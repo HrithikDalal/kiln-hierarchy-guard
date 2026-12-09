@@ -364,24 +364,25 @@ final class Records {
 	 * that url_to_postid() resolves to a page of the record's own type makes
 	 * a page target (set_page()); any other http(s) URL with a host makes a
 	 * URL target (set_url()). Anything else is refused and nothing is
-	 * written.
+	 * written, as is text that sanitizing emptied.
 	 *
 	 * The record is read here, from its ID, so the save writes what is
 	 * stored now; one gone since, or moved, which changes its ID, saves
 	 * nothing.
 	 *
-	 * @param string   $id   Record ID.
-	 * @param string   $url  The URL or path entered, or '' to keep where it points.
-	 * @param int|null $code One of Overrides::CODES, or null to keep the code it has.
+	 * @param string   $id      Record ID.
+	 * @param string   $url     The URL or path entered, or '' to keep where it points.
+	 * @param int|null $code    One of Overrides::CODES, or null to keep the code it has.
+	 * @param bool     $emptied Whether $url is '' because sanitizing emptied what was entered.
 	 * @return true|WP_Error|null Null when no record has that ID.
 	 */
-	public function save( string $id, string $url, ?int $code ) {
+	public function save( string $id, string $url, ?int $code, bool $emptied = false ) {
 		$record = $this->find( $id );
 		if ( null === $record ) {
 			return null;
 		}
 		$code ??= null !== $record['target'] ? $record['target']['code'] : Overrides::CODE_AUTOMATIC;
-		if ( '' === Overrides::entered( $url ) ) {
+		if ( '' === Overrides::entered( $url ) && ! $emptied ) {
 			return $this->ledger->set_target( $record['post_type'], $record['path'], $record['holder'], null !== $record['target'] ? $record['target']['url'] : '', $code ) ? true : self::not_saved();
 		}
 		$clean = Overrides::url( $url );

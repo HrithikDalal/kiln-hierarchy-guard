@@ -22,17 +22,17 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class Database_Read {
 
 	/**
-	 * The rows a prepared SELECT returned, each an array by column, or null
-	 * when its query failed.
+	 * The rows the SELECT just run returned, each an array by column, or
+	 * null when it failed. The caller runs it as
+	 * $wpdb->query( $wpdb->prepare( … ) ) and passes what query() answered.
 	 *
-	 * @param string $sql A prepared SELECT.
+	 * @param int|bool $answered What $wpdb->query() answered.
 	 * @return array<int,array<string,string|null>>|null
 	 */
-	public static function rows( string $sql ): ?array {
+	public static function rows( $answered ): ?array {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Every caller passes a query it prepared; each caller caches as its data needs.
-		if ( false === $wpdb->query( $sql ) ) {
+		if ( false === $answered ) {
 			return null;
 		}
 		return array_map( 'get_object_vars', (array) $wpdb->last_result );

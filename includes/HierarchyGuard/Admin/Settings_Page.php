@@ -259,15 +259,13 @@ final class Settings_Page {
 		// The search heading belongs to the list, not the Edit view, whose links carry the list's search.
 		$listing = self::TAB_REDIRECTS === $tab && ! $this->edit->is_editing();
 		$search  = $listing ? Redirects_Table::search() : '';
-		// A search sanitizing empties, as one of tags only, says what was searched, escaped.
-		$search = '' === $search && $listing ? Redirects_Table::searched() : $search;
 		echo '<div class="wrap">';
 		if ( '' === $search ) {
 			echo '<h1>' . esc_html__( 'Hierarchy Guard', 'hierarchy-guard' ) . '</h1>';
 		} else {
 			echo '<h1 class="wp-heading-inline">' . esc_html__( 'Hierarchy Guard', 'hierarchy-guard' ) . '</h1> ';
 			/* translators: %s: the search text. */
-			printf( '<span class="subtitle">%s</span>', sprintf( esc_html__( 'Search results for: %s', 'hierarchy-guard' ), '<strong><span dir="ltr">' . esc_html( $search ) . '</span></strong>' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Both parts are escaped.
+			printf( '<span class="subtitle">' . esc_html__( 'Search results for: %s', 'hierarchy-guard' ) . '</span>', '<strong><span dir="ltr">' . esc_html( $search ) . '</span></strong>' );
 		}
 		$this->render_tabs( $tab );
 		// Core moves notices to just after this, below the tabs.
@@ -307,7 +305,9 @@ final class Settings_Page {
 		}
 
 		$bulk = __( 'Delete the selected redirects?', 'hierarchy-guard' ) . ' ' . __( 'This can’t be undone.', 'hierarchy-guard' );
-		printf( '<form method="get" id="hierarchy-guard-redirects-list"%s>', Contract::attributes( [ Contract::DATA_CONFIRM => $bulk ] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by Contract::attributes().
+		echo '<form method="get" id="hierarchy-guard-redirects-list"';
+		Contract::print_attributes( [ Contract::DATA_CONFIRM => $bulk ] );
+		echo '>';
 		printf( '<input type="hidden" name="page" value="%s">', esc_attr( self::SLUG ) );
 		printf( '<input type="hidden" name="%1$s" value="%2$s">', esc_attr( self::TAB_ARG ), esc_attr( self::TAB_REDIRECTS ) );
 		$table->search_box( __( 'Search Redirects', 'hierarchy-guard' ), 'hierarchy-guard-search' );
@@ -511,14 +511,17 @@ final class Settings_Page {
 		foreach ( Settings::policy_copy() as $value => $copy ) {
 			$described = '' !== $copy['description'];
 			printf(
-				'<div style="margin-bottom:12px"><label><input type="radio" name="%1$s" value="%2$s" %3$s%4$s> %5$s</label>%6$s</div>',
+				'<div style="margin-bottom:12px"><label><input type="radio" name="%1$s" value="%2$s" %3$s%4$s> %5$s</label>',
 				esc_attr( Settings::OPTION . '[' . Settings::KEY_TRASH_POLICY . ']' ),
 				esc_attr( $value ),
 				checked( $current, $value, false ),
 				$described ? ' aria-describedby="hierarchy-guard-policy-' . esc_attr( $value ) . '"' : '',
-				esc_html( $copy['label'] ),
-				$described ? '<p class="description" id="hierarchy-guard-policy-' . esc_attr( $value ) . '" style="margin-top:0;margin-inline-start:24px">' . esc_html( $copy['description'] ) . '</p>' : '' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Each part is escaped.
+				esc_html( $copy['label'] )
 			);
+			if ( $described ) {
+				printf( '<p class="description" id="hierarchy-guard-policy-%1$s" style="margin-top:0;margin-inline-start:24px">%2$s</p>', esc_attr( $value ), esc_html( $copy['description'] ) );
+			}
+			echo '</div>';
 		}
 
 		$help = __( 'Applies whenever there’s no chance to ask, for example in the editor, the REST API or WP-CLI.', 'hierarchy-guard' ) . ' ' . __( 'With JavaScript on, the Pages list asks each time.', 'hierarchy-guard' );

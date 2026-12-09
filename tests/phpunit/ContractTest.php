@@ -34,6 +34,20 @@ final class ContractTest extends WP_UnitTestCase {
 		return (array) json_decode( $json, true, 512, JSON_THROW_ON_ERROR );
 	}
 
+	public function test_printed_attributes_are_the_attributes_escaped_as_they_print(): void {
+		$values = [
+			Contract::DATA_CONFIRM => 'Delete "/a&b/" <now>?',
+			Contract::DATA_PAGE    => 2,
+		];
+
+		ob_start();
+		Contract::print_attributes( $values );
+		$printed = (string) ob_get_clean();
+
+		$this->assertSame( ' ' . Contract::DATA_CONFIRM . '="Delete &quot;/a&amp;b/&quot; &lt;now&gt;?" ' . Contract::DATA_PAGE . '="2"', $printed );
+		$this->assertSame( Contract::attributes( $values ), $printed );
+	}
+
 	public function test_the_scripts_import_every_name_with_the_value_php_prints(): void {
 		$this->assertSame(
 			( new ReflectionClass( Contract::class ) )->getConstants(),

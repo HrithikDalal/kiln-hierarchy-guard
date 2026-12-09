@@ -172,7 +172,8 @@ final class ProcessorTest extends WP_UnitTestCase {
 			static function ( array $ids, int $from ) use ( $about, $queue, &$scheduled ): void {
 				if ( $about === $from ) {
 					$scheduled = $queue->is_scheduled();
-					throw new \RuntimeException( 'Another plugin failed.' );
+					// A failed option write, whose message Option_Writer escapes where it throws it.
+					throw new \RuntimeException( esc_html( "hierarchy_guard_root_paths could not be written: Table 'wp.x' doesn't exist" ) );
 				}
 			},
 			10,
@@ -187,7 +188,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 		$this->assertFalse( $this->queue->is_scheduled(), 'The failed root waits for the watchdog, not the next page load.' );
 		$this->assertNotFalse( wp_next_scheduled( Queue::WATCHDOG ) );
 		if ( null !== $reports ) {
-			$this->assertSame( [ "HierarchyGuard\\Batch\\Processor::step_root(): The background job for post {$about} failed: Another plugin failed." ], $reports );
+			$this->assertSame( [ "HierarchyGuard\\Batch\\Processor::step_root(): The background job for post {$about} failed: hierarchy_guard_root_paths could not be written: Table 'wp.x' doesn't exist" ], $reports, 'The log reads the message as text.' );
 		}
 	}
 

@@ -132,7 +132,8 @@ final class Paths {
 	public static function trashed_slug( WP_Post $post ): string {
 		$slug = (string) $post->post_name;
 		if ( ! str_ends_with( $slug, '__trashed' ) ) {
-			$slug = _truncate_post_slug( $slug, 191 ) . '__trashed';
+			// WordPress 7.2 replaces _truncate_post_slug() with wp_truncate_slug().
+			$slug = ( function_exists( 'wp_truncate_slug' ) ? wp_truncate_slug( $slug, 191 ) : _truncate_post_slug( $slug, 191 ) ) . '__trashed';
 		}
 		return wp_unique_post_slug( $slug, (int) $post->ID, 'trash', (string) $post->post_type, (int) $post->post_parent );
 	}

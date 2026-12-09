@@ -489,7 +489,7 @@ final class PluginTest extends WP_UnitTestCase {
 				"Ledger::answer 'trash'"                   => 1,
 				"Ledger::newest_in_trash 'trash'"          => 1,
 				"List_Table::count_parts 'trash'"          => 1,
-				"List_Table::parent_name 'trash'"          => 2,
+				"List_Table::parent_name 'trash'"          => 1,
 				"List_Table::screen_counts 'trash'"        => 1,
 				"List_Table::trail 'trash'"                => 1,
 				// A move's result, an array key.
@@ -520,7 +520,6 @@ final class PluginTest extends WP_UnitTestCase {
 				"Providers::all 'active'"                  => 7,
 				"Records::page_reason 'trash'"             => 1,
 				"Records::reachable 'trash'"               => 1,
-				"Request::core_bulk 'trash'"               => 1,
 				"Request::loop 'trash'"                    => 1,
 				// The route kinds none and other, a closed set of their own, which share their values with the unresolved reason and the origin.
 				"Rules::KIND_NONE 'none'"                  => 1,
@@ -1018,5 +1017,19 @@ final class PluginTest extends WP_UnitTestCase {
 				$this->assertLessThan( $first[0][1], $guard, $file . ': before any code runs.' );
 			}
 		}
+	}
+
+	public function test_every_phpcs_ignore_in_the_plugin_says_why_on_its_own_line(): void {
+		$root  = dirname( __DIR__, 2 );
+		$files = array_merge( [ $root . '/hierarchy-guard.php', $root . '/uninstall.php' ], array_values( self::source_files() ) );
+		$bare  = [];
+		foreach ( $files as $file ) {
+			foreach ( (array) file( $file ) as $number => $line ) {
+				if ( str_contains( (string) $line, 'phpcs:ignore' ) && ! preg_match( '/phpcs:ignore [\w.,]+ -- \S/', (string) $line ) ) {
+					$bare[] = substr( $file, strlen( $root ) + 1 ) . ':' . ( $number + 1 );
+				}
+			}
+		}
+		$this->assertSame( [], $bare );
 	}
 }

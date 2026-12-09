@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace HierarchyGuard\Batch;
 
+use HierarchyGuard\Option_Writer;
 use HierarchyGuard\Trash\Operations;
 use HierarchyGuard\Trash\Trash_Handler;
 use Throwable;
@@ -179,7 +180,7 @@ final class CLI_Command {
 			$result = $this->drain( $root_id, $pause );
 		} catch ( Throwable $e ) {
 			// As a cron run does: the root is passed over, and the roots behind it go on.
-			\WP_CLI::warning( sprintf( 'Page %d: its job failed, so it is left for the next run: %s', $root_id, $e->getMessage() ) );
+			\WP_CLI::warning( sprintf( 'Page %d: its job failed, so it is left for the next run: %s', $root_id, Option_Writer::text( $e ) ) );
 			$result = [
 				'state' => Processor::STATE_FAILED,
 				'job'   => null,

@@ -765,6 +765,123 @@ final class RedirectEditTest extends WP_UnitTestCase {
 		$this->assertSame( [ 'old-about' ], $this->ledger->paths_for( $this->ids['history'] ), 'The path of a page moves the record onto it.' );
 	}
 
+	/**
+	 * Targets the tests save or refuse, and others a form may send. {home}
+	 * stands for the home URL, {slug} for that page's permalink.
+	 *
+	 * @return array<string,array{string}>
+	 */
+	public static function typed_targets(): array {
+		$targets = [
+			'https://example.org/',
+			'https://jobs.example.org/',
+			'https://jobs.example.org/open?team=web%20design',
+			' https://jobs.example.org/open?team=web ',
+			' HTTPS://jobs.example.org/a b ',
+			"https://careers.example.org/o'neil",
+			'https://example.org/old-about/',
+			'https://example.org/?a=1&b=2#f',
+			'https://example.org/café/',
+			'https://example.org/a[1]/',
+			'{history}',
+			'{team}?ref=menu',
+			'{company}#contact',
+			'{home}/company/about/history',
+			'{home}/café/',
+			'{home}/caf%C3%A9/',
+			'/company/about/history/',
+			'/careers/?team=web',
+			'/elsewhere/',
+			'/café/',
+			'/CAF%C3%A9/',
+			'/a b/',
+			'/old-about/',
+			'{home}/old-about/',
+			'ftp://example.org/',
+			'javascript:alert(1)',
+			'mailto:jobs@example.org',
+			'example.org/x',
+			'//evil.example/x',
+			'?team=web',
+			'https://',
+			'',
+			'  ',
+		];
+		return array_combine( $targets, array_map( static fn( string $target ): array => [ $target ], $targets ) );
+	}
+
+	/**
+	 * @dataProvider typed_targets
+	 *
+	 * @param string $typed Target as typed.
+	 */
+	public function test_a_target_saved_through_the_form_is_saved_or_refused_as_records_takes_it_as_typed( string $typed ): void {
+		$typed = str_replace( '{home}', untrailingslashit( home_url() ), $typed );
+		$typed = (string) preg_replace_callback( '/\{(\w+)\}/', fn( array $m ): string => (string) get_permalink( $this->ids[ $m[1] ] ), $typed );
+		$this->ledger->record( $this->ids['about'], 'old-direct' );
+		$this->ledger->record( $this->ids['about'], 'old-form' );
+		$direct = $this->records->save( Records::id( $this->ids['about'], 'page', 'old-direct' ), $typed, 302 );
+
+		$this->id = Records::id( $this->ids['about'], 'page', 'old-form' );
+		$this->submit( $typed, '302' );
+		$form = null === $this->edit->handle() ? array_column( get_settings_errors( Settings::GROUP ), 'code' ) : [];
+
+		$this->assertSame( is_wp_error( $direct ) ? [ $direct->get_error_code() ] : [], $form, 'Refused alike.' );
+		$this->assertSame( $this->ledger->find( 'page', 'old-direct' ), $this->ledger->find( 'page', 'old-form' ), 'Held by the same page.' );
+		$this->assertSame( $this->ledger->target( 'page', 'old-direct', (int) $this->ledger->find( 'page', 'old-direct' ) ), $this->ledger->target( 'page', 'old-form', (int) $this->ledger->find( 'page', 'old-form' ) ), 'Stored byte for byte alike.' );
+	}
+
+	/**
+	 * Targets with tags, control characters or a < that opens no tag, and
+	 * what is stored, or shown again when the save is refused.
+	 *
+	 * @return array<string,array{string,string|null,string|null}>
+	 */
+	public static function marked_up_targets(): array {
+		return [
+			'a script in a URL'              => [ 'https://example.org/<script>alert(1)</script>x', 'https://example.org/x', null ],
+			'a tag in a path'                => [ '/careers/<b>web</b>/', '/careers/web/', null ],
+			'a control character in a URL'   => [ "https://example.org/a\x01b\x7F/", 'https://example.org/ab/', null ],
+			'a tag in a URL refused'         => [ 'ftp://<b>example.org</b>/', null, 'ftp://example.org/' ],
+			'a control character refused'    => [ "javascript:\x01alert(1)", null, 'javascript:alert(1)' ],
+			'tags alone are refused'         => [ '<b></b>', null, '' ],
+			'a script alone is refused'      => [ '<script>alert(1)</script>', null, '' ],
+			'control characters are refused' => [ "\x01\x02", null, '' ],
+			'a stray < in a URL is refused'  => [ 'https://example.org/search?q=a<b', null, 'https://example.org/search?q=a&lt;b' ],
+			'a < before a space is refused'  => [ '/careers/a < b/', null, '/careers/a &lt; b/' ],
+			'a stray < after a tag'          => [ '/careers/<b>web</b>?q=1<2', null, '/careers/web?q=1&lt;2' ],
+			'an encoded < is kept as typed'  => [ 'https://example.org/search?q=a%3Cb', 'https://example.org/search?q=a%3Cb', null ],
+			'a tag with a double quote'      => [ '/a<b"c>d/e', null, '/a' ],
+			'a tag with a single quote'      => [ "/a<b'c>d/e", null, '/a' ],
+			'a processing instruction'       => [ '/a<?b>c/e', null, '/a' ],
+			'a comment that never closes'    => [ '/a<!--b>c/e', null, '/a' ],
+			'an entity < is kept as typed'   => [ 'https://example.org/search?q=a&lt;b', 'https://example.org/search?q=a&lt;b', null ],
+		];
+	}
+
+	/**
+	 * @dataProvider marked_up_targets
+	 *
+	 * @param string      $typed  Target as typed.
+	 * @param string|null $stored The URL stored, or null when the save is refused.
+	 * @param string|null $shown  What the field shows again when it is refused.
+	 */
+	public function test_a_target_s_tags_and_control_characters_are_dropped_before_it_is_stored_or_shown( string $typed, ?string $stored, ?string $shown ): void {
+		$this->submit( $typed, '302' );
+
+		$back = $this->edit->handle();
+
+		if ( null !== $stored ) {
+			$this->assertNotNull( $back );
+			$this->assertSame( str_starts_with( $stored, '/' ) ? untrailingslashit( home_url() ) . $stored : $stored, Records::target_url( $this->records->find( $this->id ) ?? [] ) );
+			return;
+		}
+		$this->assertNull( $back, 'Refused, not kept as an empty field would be.' );
+		$this->assertSame( [ Records::ERROR_NOT_HTTP ], array_column( get_settings_errors( Settings::GROUP ), 'code' ) );
+		$this->assertNull( $this->ledger->target( 'page', 'old-about', $this->ids['about'] ), 'Nothing is saved.' );
+		$this->assertStringContainsString( 'name="target" value="' . esc_attr( (string) $shown ) . '" dir="ltr"', $this->view() );
+	}
+
 	public function test_the_edit_view_is_named_in_the_browser_title(): void {
 		set_current_screen( 'settings_page_hierarchy-guard' );
 		$page = new Settings_Page( new Providers(), $this->records );

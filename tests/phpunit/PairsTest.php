@@ -28,6 +28,7 @@ use HierarchyGuard\Settings;
 use HierarchyGuard\Trash\Change_Log;
 use HierarchyGuard\Trash\Markers;
 use HierarchyGuard\Trash\Trash_Handler;
+use WP_Post;
 use WP_UnitTestCase;
 
 /**
@@ -1828,14 +1829,18 @@ final class PairsTest extends WP_UnitTestCase {
 	public function test_with_two_pages_at_one_path_the_pairs_follow_the_one_core_finds(): void {
 		$services = $this->page( 'services', $this->ids['company'] );
 		// Core leaves a draft's slug as it is, so the draft sits at the same path.
-		$this->page( 'services', $this->ids['company'], 'draft' );
+		$draft = $this->page( 'services', $this->ids['company'], 'draft' );
 
 		$collected = $this->pairs->collect_change( $this->rename( $this->ids['company'], 'company-new' ) );
 
 		$this->assertSame( 'company-new/services', Paths::uri( get_post( $services ) ) );
-		$this->assertNotContains( '/company/services/ -> /company-new/services/', $this->lines( $collected ), 'get_page_by_path() finds the draft there, the later of the two, which nobody can view.' );
+		// Up to WordPress 7.1 get_page_by_path() finds the draft, the later of the two; from 7.2 it finds the published page first.
+		$found = get_page_by_path( 'company-new/services', OBJECT, [ 'page' ] );
+		$found = $found instanceof WP_Post ? $found->ID : 0;
+		$this->assertContains( $found, [ $services, $draft ], 'Precondition: core finds one of the two.' );
+		$this->assertSame( $services === $found, in_array( '/company/services/ -> /company-new/services/', $this->lines( $collected ), true ), 'The pair is listed only when core finds the page a visitor can view.' );
 		$this->assertContains( '/company/about/ -> /company-new/about/', $this->lines( $collected ) );
-		$this->assertSame( '', $this->served_on_request( 'company/services' ) );
+		$this->assertSame( $services === $found ? '/company-new/services/' : '', $this->served_on_request( 'company/services' ) );
 		$this->assert_the_resolver_agrees( $collected );
 	}
 

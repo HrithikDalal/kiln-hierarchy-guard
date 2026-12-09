@@ -256,6 +256,39 @@ final class TreeViewTest extends WP_UnitTestCase {
 		$this->assertNotContains( $bold, wp_list_pluck( $query->posts, 'ID' ) );
 	}
 
+	/**
+	 * Searches, and whether each is markup alone, which finds nothing.
+	 *
+	 * @return array<string,array{string,bool}>
+	 */
+	public static function searches(): array {
+		return [
+			'text'                          => [ 'team', false ],
+			'a tag'                         => [ '<b>', true ],
+			'tags around nothing'           => [ ' <b></b> ', true ],
+			'a script'                      => [ '<script>alert(1)</script>', true ],
+			'a tag around text'             => [ '<b>team</b>', false ],
+			'a less-than sign'              => [ '<5', false ],
+			'percent-encoded text'          => [ '%20', false ],
+			'percent-encoded text in a tag' => [ '<b>%ab</b>', false ],
+		];
+	}
+
+	/**
+	 * @dataProvider searches
+	 *
+	 * @param string $search  The search.
+	 * @param bool   $nothing Whether it is markup alone.
+	 */
+	public function test_only_a_search_of_markup_alone_finds_nothing( string $search, bool $nothing ): void {
+		$_GET['s'] = $search;
+
+		$vars = $this->tree->filter_request( self::core_vars() + [ 's' => $search ] );
+
+		$this->assertSame( Tree_View::MODE_SEARCH, $this->tree->mode( 'page' ) );
+		$this->assertSame( $nothing ? [ 0 ] : null, $vars['post__in'] ?? null );
+	}
+
 	public function test_other_lists_are_left_alone(): void {
 		$_GET = [ 'post_type' => 'page' ];
 
@@ -882,6 +915,13 @@ final class TreeViewTest extends WP_UnitTestCase {
 		$this->assertSame( admin_url( 'edit.php?post_type=page&hierarchy_guard_view=tree' ), Tree_View::place_url( 'page' ) );
 	}
 
+	public function test_a_sort_s_markup_is_left_out_of_the_place(): void {
+		$_GET['orderby'] = '<b>title</b>';
+		$_GET['order']   = 'DESC';
+
+		$this->assertSame( admin_url( 'edit.php?post_type=page&hierarchy_guard_view=tree&orderby=title&order=desc' ), Tree_View::place_url( 'page' ) );
+	}
+
 	public function test_a_crafted_sort_stays_one_argument_of_the_place(): void {
 		$_GET['orderby'] = 'title&hierarchy_guard_open=5#x';
 
@@ -953,6 +993,47 @@ final class TreeViewTest extends WP_UnitTestCase {
 		$location = apply_filters( 'wp_redirect', $core, 302 ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's own redirect filter.
 
 		$this->assertSame( str_replace( 'paged=1', 'paged=3', $core ), $location, 'Core sets the page from the Undo link, which has none.' );
+	}
+
+	/**
+	 * Undo as core's edit.php compares it, exactly, and whether the tree
+	 * keeps its page for it.
+	 *
+	 * @return array<string,array{string,bool}>
+	 */
+	public static function undo_values(): array {
+		return [
+			'undo'          => [ 'undo', true ],
+			'in capitals'   => [ 'UNDO', false ],
+			'with a space'  => [ 'undo ', false ],
+			'with a suffix' => [ 'undo2', false ],
+		];
+	}
+
+	/**
+	 * @dataProvider undo_values
+	 *
+	 * @param string $sent  The doaction field.
+	 * @param bool   $kept  Whether the tree keeps its page.
+	 */
+	public function test_undo_is_undo_only_as_core_reads_it( string $sent, bool $kept ): void {
+		$_GET['doaction']        = $sent;
+		$_SERVER['HTTP_REFERER'] = Tree_View::place_url( 'page', $this->ids['about'] ) . '&paged=3&trashed=1&ids=9';
+		$core                    = admin_url( 'edit.php?post_type=page&hierarchy_guard_view=tree&hierarchy_guard_open=' . $this->ids['about'] . '&paged=1&untrashed=1' );
+
+		$this->tree->keep_page_on_undo();
+
+		$this->assertSame( $kept ? str_replace( 'paged=1', 'paged=3', $core ) : $core, apply_filters( 'wp_redirect', $core, 302 ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's own redirect filter.
+	}
+
+	public function test_an_undo_sent_as_a_list_is_left_to_core(): void {
+		$_GET['doaction']        = [ 'undo' ];
+		$_SERVER['HTTP_REFERER'] = Tree_View::place_url( 'page', $this->ids['about'] ) . '&paged=3&trashed=1&ids=9';
+		$core                    = admin_url( 'edit.php?post_type=page&hierarchy_guard_view=tree&paged=1&untrashed=1' );
+
+		$this->tree->keep_page_on_undo();
+
+		$this->assertSame( $core, apply_filters( 'wp_redirect', $core, 302 ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's own redirect filter.
 	}
 
 	public function test_undo_elsewhere_is_left_to_core(): void {

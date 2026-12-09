@@ -189,6 +189,8 @@ final class TrashChoiceTest extends WP_UnitTestCase {
 			'the nonce as a list'         => [ [ '_wpnonce' => [ '{nonce}' ] ], null ],
 			'the nonce left out'          => [ [ '_wpnonce' => null ], null ],
 			'the action as a list'        => [ [ 'action' => [ 'trash' ] ], null ],
+			'the action in capitals'      => [ [ 'action' => 'TRASH' ], 'keep' ],
+			'the nonce padded'            => [ [ '_wpnonce' => ' {nonce} ' ], 'keep' ],
 			'another action'              => [ [ 'action' => 'untrash' ], null ],
 			'as the dialog sends it'      => [ [], 'keep' ],
 		];

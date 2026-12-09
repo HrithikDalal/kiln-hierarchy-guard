@@ -56,8 +56,8 @@ final class Trash_Choice {
 	 * @return string|null
 	 */
 	public static function chosen( int $post_id ): ?string {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Read as a policy key by Settings::read_policy(); trashes() verifies core's own nonce for the request.
-		$policy = Settings::read_policy( isset( $_REQUEST[ self::PARAM ] ) ? wp_unslash( $_REQUEST[ self::PARAM ] ) : null );
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- trashes() verifies core's own nonce for the request.
+		$policy = Settings::read_policy( isset( $_REQUEST[ self::PARAM ] ) ? sanitize_key( wp_unslash( $_REQUEST[ self::PARAM ] ) ) : null );
 		return null !== $policy && is_admin() && self::trashes( $post_id ) ? $policy : null;
 	}
 
@@ -70,9 +70,12 @@ final class Trash_Choice {
 	 * @return bool
 	 */
 	private static function trashes( int $post_id ): bool {
-		$nonce = self::field( '_wpnonce', 'sanitize_text_field' );
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read to verify core's own nonce below.
+		$nonce = isset( $_REQUEST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['_wpnonce'] ) ) : '';
 		// Core's list table reads only `action`; its script keeps both selects in step.
-		if ( '' === $nonce || 'trash' !== self::field( 'action', 'sanitize_key' ) ) {
+		$action = isset( $_REQUEST['action'] ) ? sanitize_key( wp_unslash( $_REQUEST['action'] ) ) : '';
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		if ( '' === $nonce || 'trash' !== $action ) {
 			return false;
 		}
 		return match ( (string) ( $GLOBALS['pagenow'] ?? '' ) ) {
@@ -80,21 +83,6 @@ final class Trash_Choice {
 			'edit.php' => in_array( $post_id, Request::core_ids(), true ) && false !== wp_verify_nonce( $nonce, 'bulk-posts' ),
 			default    => false,
 		};
-	}
-
-	/**
-	 * One field of the request, sanitized; '' when it is missing or not a
-	 * string.
-	 *
-	 * @param string   $name     Field.
-	 * @param callable $sanitize Sanitizer for a string.
-	 * @return string
-	 */
-	private static function field( string $name, callable $sanitize ): string {
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized below; trashes() verifies core's own nonce.
-		$value = isset( $_REQUEST[ $name ] ) ? wp_unslash( $_REQUEST[ $name ] ) : '';
-		// phpcs:enable WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-		return is_string( $value ) ? (string) $sanitize( $value ) : '';
 	}
 
 	/**

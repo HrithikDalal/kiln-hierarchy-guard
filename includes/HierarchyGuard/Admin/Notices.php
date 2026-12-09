@@ -886,8 +886,7 @@ final class Notices {
 	 */
 	private function matches( array $change ): bool {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read only, to pick the notice text.
-		$raw = isset( $_REQUEST['ids'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['ids'] ) ) : '';
-		$ids = array_map( 'absint', explode( ',', $raw ) );
+		$ids = isset( $_REQUEST['ids'] ) && is_string( $_REQUEST['ids'] ) ? wp_parse_id_list( wp_unslash( $_REQUEST['ids'] ) ) : [];
 		return [] !== array_intersect( $ids, array_map( 'intval', array_keys( (array) $change['roots'] ) ) );
 	}
 }

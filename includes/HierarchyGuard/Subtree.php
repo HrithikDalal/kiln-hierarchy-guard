@@ -283,17 +283,14 @@ final class Subtree {
 			return $counts;
 		}
 
-		$cap   = max( 1, $cap );
-		$parts = [];
+		$cap  = max( 1, $cap );
+		$args = [];
 		foreach ( $ids as $id ) {
-			$parts[] = $wpdb->prepare(
-				"( SELECT %d AS parent_id, COUNT(*) AS children FROM ( SELECT ID FROM {$wpdb->posts} WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( " . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' ) LIMIT %d ) AS c%d )',
-				array_merge( [ $id, $id, $post_type ], self::NOT_LIVE, [ $cap, $id ] )
-			);
+			$args = array_merge( $args, [ $id, $id, $post_type ], self::NOT_LIVE, [ $cap, $id ] );
 		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared -- Every part was prepared above; each is an index range on post_parent bounded by LIMIT.
-		$rows = $wpdb->get_results( implode( ' UNION ALL ', $parts ), ARRAY_A );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- One part per post, each an index range on post_parent bounded by LIMIT; their values come as one array, in order.
+		$rows = $wpdb->get_results( $wpdb->prepare( implode( ' UNION ALL ', array_fill( 0, count( $ids ), "( SELECT %d AS parent_id, COUNT(*) AS children FROM ( SELECT ID FROM {$wpdb->posts} WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( " . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' ) LIMIT %d ) AS c%d )' ) ), $args ), ARRAY_A );
 		foreach ( (array) $rows as $row ) {
 			$counts[ (int) $row['parent_id'] ] = (int) $row['children'];
 		}
@@ -315,7 +312,7 @@ final class Subtree {
 	 * @return array<int,array{ID:string,post_parent:string,post_name:string,post_status:string}>
 	 */
 	public static function ordered_children( array $parent_ids, string $post_type, int $limit ): array {
-		return self::children_read( $parent_ids, $post_type, $limit, static fn( string $sql ): array => Database_Read::rows( $sql ) ?? [] );
+		return self::children_read( $parent_ids, $post_type, $limit, static fn( $answered ): array => Database_Read::rows( $answered ) ?? [] );
 	}
 
 	/**
@@ -329,7 +326,7 @@ final class Subtree {
 	 * @throws Read_Failed When a read failed.
 	 */
 	public static function lookup_children( array $parent_ids, string $post_type, int $limit ): array {
-		return self::children_read( $parent_ids, $post_type, $limit, static fn( string $sql ): array => Ledger::looked_up( $sql, static fn( array $rows ): array => $rows ) );
+		return self::children_read( $parent_ids, $post_type, $limit, static fn( $answered ): array => Ledger::looked_up( $answered, static fn( array $rows ): array => $rows ) );
 	}
 
 	/**
@@ -338,7 +335,7 @@ final class Subtree {
 	 * @param int[]    $parent_ids Parent post IDs; 0 stands for top level.
 	 * @param string   $post_type  Post type name.
 	 * @param int      $limit      Most children to read.
-	 * @param callable $read       Takes a prepared SELECT and gives its rows (Database_Read::rows()).
+	 * @param callable $read       Takes what $wpdb->query() answered for each SELECT and gives its rows (Database_Read::rows()).
 	 * @return array<int,array{ID:string,post_parent:string,post_name:string,post_status:string}>
 	 */
 	private static function children_read( array $parent_ids, string $post_type, int $limit, callable $read ): array {
@@ -350,16 +347,16 @@ final class Subtree {
 		}
 
 		$in = implode( ',', array_fill( 0, count( $parent_ids ), '%d' ) );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $in holds only %d, one per parent; the index's own order lets LIMIT stop the read.
-		$ids = array_column( $read( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_parent IN ( {$in} ) AND post_type = %s AND post_status NOT IN ( " . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' ) ORDER BY post_parent ASC, ID ASC LIMIT %d', array_merge( $parent_ids, [ $post_type ], self::NOT_LIVE, [ $limit ] ) ) ), 'ID' );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $in holds only %d, one per parent; the index's own order lets LIMIT stop the read.
+		$ids = array_column( $read( $wpdb->query( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_parent IN ( {$in} ) AND post_type = %s AND post_status NOT IN ( " . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' ) ORDER BY post_parent ASC, ID ASC LIMIT %d', array_merge( $parent_ids, [ $post_type ], self::NOT_LIVE, [ $limit ] ) ) ) ), 'ID' );
 		if ( [] === $ids ) {
 			return [];
 		}
 
 		$ids          = array_map( 'intval', $ids );
 		$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $placeholders holds only %d, one per ID read above, at most $limit of them.
-		return $read( $wpdb->prepare( "SELECT ID, post_parent, post_name, post_status FROM {$wpdb->posts} WHERE ID IN ( {$placeholders} ) ORDER BY menu_order ASC, post_title ASC, ID ASC", $ids ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $placeholders holds only %d, one per ID read above, at most $limit of them.
+		return $read( $wpdb->query( $wpdb->prepare( "SELECT ID, post_parent, post_name, post_status FROM {$wpdb->posts} WHERE ID IN ( {$placeholders} ) ORDER BY menu_order ASC, post_title ASC, ID ASC", $ids ) ) );
 	}
 
 	/**

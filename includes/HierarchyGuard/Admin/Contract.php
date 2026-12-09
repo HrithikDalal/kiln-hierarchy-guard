@@ -238,4 +238,16 @@ final class Contract {
 		}
 		return $html;
 	}
+
+	/**
+	 * Prints data attributes as attributes() writes them, each escaped as it
+	 * is printed.
+	 *
+	 * @param array<string,int|string> $values Values, by attribute name.
+	 */
+	public static function print_attributes( array $values ): void {
+		foreach ( $values as $name => $value ) {
+			printf( ' %1$s="%2$s"', esc_attr( $name ), esc_attr( (string) $value ) );
+		}
+	}
 }

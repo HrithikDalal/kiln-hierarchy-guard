@@ -88,12 +88,14 @@ final class Meta_Box {
 			Contract::DATA_SLUG        => (string) apply_filters( 'editable_slug', $post->post_name, $post ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's own filter, as its Slug field applies it.
 			Contract::DATA_PARENT      => (int) $post->post_parent,
 		];
-		printf( '<div class="%1$s"%2$s>', esc_attr( Contract::CLASS_BOX ), Contract::attributes( $facts ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by Contract::attributes().
+		printf( '<div class="%s"', esc_attr( Contract::CLASS_BOX ) );
+		Contract::print_attributes( $facts );
+		echo '>';
 		self::parents( $data['ancestors'] );
 		self::subpages( $data );
 		if ( '' !== $data['trash_note'] ) {
-			// Plain text that names a page, encoded as a page's name is (name_html()).
-			echo '<p class="description">' . Overview::name_html( (string) $data['trash_note'] ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Encoded by Overview::name_html().
+			// Plain text that names a page, encoded as a page's name is (name_html()); esc_html() leaves its entities as they are.
+			echo '<p class="description">' . esc_html( Overview::name_html( (string) $data['trash_note'] ) ) . '</p>';
 		}
 		echo '</div>';
 	}
@@ -121,7 +123,10 @@ final class Meta_Box {
 			echo ' ';
 			esc_html_e( 'This is a top-level page.', 'hierarchy-guard' );
 		} else {
-			echo implode( '<span aria-hidden="true"> › </span>', array_map( [ self::class, 'link' ], $ancestors ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Each crumb is escaped by link().
+			foreach ( array_values( $ancestors ) as $i => $ancestor ) {
+				echo 0 < $i ? '<span aria-hidden="true"> › </span>' : '';
+				self::link( $ancestor );
+			}
 		}
 		echo '</p>';
 	}
@@ -166,9 +171,10 @@ final class Meta_Box {
 			? sprintf( _n( '%s subpage', '%s subpages', $count, 'hierarchy-guard' ), Subtree::format_count( $count, (bool) $child['children_capped'] ) )
 			: '';
 		$state = 'publish' !== $child['status'] ? (string) $child['status_label'] : '';
+		echo '<li>';
+		self::link( $child );
 		printf(
-			'<li>%1$s%2$s%3$s</li>',
-			self::link( $child ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by link().
+			'%1$s%2$s</li>',
 			'' !== $state ? '<span aria-hidden="true"> — </span>' . esc_html( $state ) : '',
 			'' !== $note ? '<span aria-hidden="true"> · </span>' . esc_html( $note ) : ''
 		);
@@ -188,17 +194,17 @@ final class Meta_Box {
 	}
 
 	/**
-	 * A post's title, linked to its editor when the user may edit it and core
-	 * would open it: Overview gives a page in the Trash no edit link.
+	 * Prints a page's name, linked to its edit screen when the user may edit
+	 * it. The name is encoded as name_html() encodes it, and esc_html()
+	 * leaves its entities as they are.
 	 *
 	 * @param array<string,mixed> $ref Post reference from Overview.
-	 * @return string HTML.
 	 */
-	private static function link( array $ref ): string {
-		$title = Overview::name_html( (string) $ref['title'] );
+	private static function link( array $ref ): void {
 		if ( null === $ref['edit_link'] ) {
-			return $title;
+			echo esc_html( Overview::name_html( (string) $ref['title'] ) );
+			return;
 		}
-		return sprintf( '<a href="%1$s">%2$s</a>', esc_url( (string) $ref['edit_link'] ), $title );
+		printf( '<a href="%1$s">%2$s</a>', esc_url( (string) $ref['edit_link'] ), esc_html( Overview::name_html( (string) $ref['title'] ) ) );
 	}
 }

@@ -12,6 +12,7 @@ namespace HierarchyGuard\REST;
 use HierarchyGuard\Admin\Notices;
 use HierarchyGuard\Admin\Settings_Page;
 use HierarchyGuard\Export\Csv;
+use HierarchyGuard\Post_Types;
 use HierarchyGuard\Read_Failed;
 use HierarchyGuard\Redirects\Pairs;
 use HierarchyGuard\Subtree;
@@ -89,7 +90,7 @@ final class Changes_Controller {
 			[
 				'methods'             => WP_REST_Server::READABLE,
 				'callback'            => [ $this, 'pairs' ],
-				'permission_callback' => 'is_user_logged_in',
+				'permission_callback' => [ $this, 'can_read' ],
 				'args'                => [
 					'id'       => $id,
 					'page'     => [
@@ -113,7 +114,7 @@ final class Changes_Controller {
 			[
 				'methods'             => WP_REST_Server::READABLE,
 				'callback'            => [ $this, 'csv' ],
-				'permission_callback' => 'is_user_logged_in',
+				'permission_callback' => [ $this, 'can_read' ],
 				'args'                => [
 					'id'     => $id,
 					'format' => [
@@ -124,6 +125,35 @@ final class Changes_Controller {
 				],
 			]
 		);
+	}
+
+	/**
+	 * Whether the user may ask for a change: one who may edit posts of a
+	 * supported type (can_edit_some()), or one who has made a change, as one
+	 * who saved a page through a grant for that page alone. collected()
+	 * answers any change but the user's latest as gone.
+	 *
+	 * @return bool
+	 */
+	public function can_read(): bool {
+		return $this->can_edit_some() || null !== $this->log->latest( get_current_user_id() );
+	}
+
+	/**
+	 * Whether the user may edit posts of a supported type: every change
+	 * comes from a save or a trash of one. A change of another user's
+	 * still answers as gone.
+	 *
+	 * @return bool
+	 */
+	public function can_edit_some(): bool {
+		foreach ( Post_Types::supported() as $type ) {
+			$object = get_post_type_object( $type );
+			if ( null !== $object && current_user_can( $object->cap->edit_posts ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

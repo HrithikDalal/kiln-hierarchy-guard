@@ -409,8 +409,9 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $reads );
 	}
 
-	public function test_a_post_state_callback_that_asks_for_the_screen_does_not_break_the_route(): void {
+	public function test_a_post_state_callback_that_asks_for_the_screen_gets_no_screen_in_the_route(): void {
 		// A plugin's display_post_states callback, hooked everywhere, that reads the admin screen as core's list does.
+		// This bootstrap loads wp-admin's includes, so whether the route loads them itself is RestWithoutAdminTest's to check.
 		add_filter(
 			'display_post_states',
 			static function ( array $states ): array {
@@ -926,6 +927,35 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$data = $this->get( '/posts/' . $this->ids['about'] . '/hierarchy' )->get_data();
 
 		$this->assertSame( [ 'Team' ], array_column( $data['children'], 'title' ) );
+	}
+
+	public function test_post_states_are_asked_only_for_the_children_the_user_may_read(): void {
+		$hidden = $this->ids['history'];
+		add_filter(
+			'map_meta_cap',
+			static function ( array $caps, string $cap, int $user_id, array $args ) use ( $hidden ): array {
+				return 'read_post' === $cap && isset( $args[0] ) && $hidden === (int) $args[0] ? [ 'do_not_allow' ] : $caps;
+			},
+			10,
+			4
+		);
+		$asked = [];
+		add_filter(
+			'display_post_states',
+			static function ( array $states, \WP_Post $post ) use ( &$asked ): array {
+				$asked[] = (int) $post->ID;
+				return $states + [ 'seen' => 'Seen ' . $post->ID ];
+			},
+			10,
+			2
+		);
+
+		$children = $this->get( '/posts/' . $this->ids['about'] . '/hierarchy' )->get_data()['children'];
+
+		$this->assertSame( [ $this->ids['team'] ], $asked, 'Not for the child the user may not read.' );
+		$this->assertSame( [ $this->ids['team'] ], array_column( $children, 'id' ) );
+		$this->assertSame( [ 'Seen ' . $this->ids['team'] ], $children[0]['states'] );
+		$this->assertSame( 2, $children[0]['position'], 'The unseen child keeps its place.' );
 	}
 
 	public function test_whether_redirects_are_served_is_the_type_s_answer_whatever_the_page_s_state(): void {

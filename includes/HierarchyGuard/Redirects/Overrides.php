@@ -153,7 +153,7 @@ final class Overrides {
 	 * @param string $url URL.
 	 * @return bool
 	 */
-	private static function is_http( string $url ): bool {
+	public static function is_http( string $url ): bool {
 		return in_array( strtolower( (string) wp_parse_url( $url, PHP_URL_SCHEME ) ), [ 'http', 'https' ], true );
 	}
 }

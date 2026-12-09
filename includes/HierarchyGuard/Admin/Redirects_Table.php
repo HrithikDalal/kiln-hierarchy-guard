@@ -40,6 +40,12 @@ final class Redirects_Table extends WP_List_Table {
 	public const TYPE_ARG = 'hierarchy_guard_type';
 
 	/**
+	 * A field holding more than spaces: a character other than those trim()
+	 * drops.
+	 */
+	public const TYPED = '/[^ \t\n\r\0\x0B]/';
+
+	/**
 	 * Records.
 	 *
 	 * @var Records
@@ -92,31 +98,54 @@ final class Redirects_Table extends WP_List_Table {
 	}
 
 	/**
-	 * The search text, from the request.
+	 * The search text, from the request: its tags stripped and the spaces
+	 * around it trimmed where it is read, then decoded, as a pasted URL is
+	 * percent-encoded, and sanitized. It is decoded first because
+	 * sanitize_text_field() strips percent-encoded octets. '' for no search,
+	 * and for one that sanitizing empties.
 	 *
 	 * @return string
 	 */
 	public static function search(): string {
-		// Decoded first: sanitize_text_field() strips percent-encoded octets, as a pasted URL has them.
-		return trim( sanitize_text_field( rawurldecode( self::searched() ) ) );
+		return self::read_search()[1];
 	}
 
 	/**
-	 * The search as it was typed, unslashed and trimmed, not sanitized: ''
-	 * for no search. A search that search() empties, as one of tags only,
-	 * is still a search, which finds nothing. Escape it to print it.
+	 * Whether the request searches: the box holds more than spaces. A
+	 * search that search() empties, as one of tags only, is still a search,
+	 * which finds nothing.
 	 *
-	 * @return string
+	 * @return bool
 	 */
-	public static function searched(): string {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- A search reads, it changes nothing; search() sanitizes it, and it is escaped wherever it prints.
-		return isset( $_REQUEST['s'] ) && is_string( $_REQUEST['s'] ) ? trim( wp_unslash( $_REQUEST['s'] ) ) : '';
+	public static function searching(): bool {
+		return self::read_search()[0];
+	}
+
+	/**
+	 * The search box, read once: whether it holds more than spaces, and its
+	 * text as search() gives it.
+	 *
+	 * @return array{0:bool,1:string}
+	 */
+	private static function read_search(): array {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A search reads, it changes nothing.
+		return isset( $_REQUEST['s'] ) && is_string( $_REQUEST['s'] ) ? (array) filter_var( wp_unslash( $_REQUEST['s'] ), FILTER_CALLBACK, [ 'options' => [ self::class, 'clean_search' ] ] ) : [ false, '' ];
+	}
+
+	/**
+	 * What read_search() gives for the box's text.
+	 *
+	 * @param string $raw The box, unslashed.
+	 * @return array{0:bool,1:string}
+	 */
+	private static function clean_search( string $raw ): array {
+		return [ 1 === preg_match( self::TYPED, $raw ), trim( sanitize_text_field( rawurldecode( wp_strip_all_tags( $raw ) ) ) ) ];
 	}
 
 	/**
 	 * The list's search, filter and page from the request, as query
-	 * arguments, the search percent-encoded: what a link from the list
-	 * carries, so the list comes back as it was.
+	 * arguments, the search as search() reads it, percent-encoded: what a
+	 * link from the list carries, so the list comes back as it was.
 	 *
 	 * @param int|null $page The page shown, or null for the request's.
 	 * @return array<string,string>
@@ -126,11 +155,38 @@ final class Redirects_Table extends WP_List_Table {
 		$page = $page ?? ( isset( $_REQUEST['paged'] ) && is_string( $_REQUEST['paged'] ) ? absint( wp_unslash( $_REQUEST['paged'] ) ) : 0 );
 		return array_filter(
 			[
-				's'            => rawurlencode( self::searched() ),
+				's'            => rawurlencode( self::search() ),
 				self::TYPE_ARG => self::post_type(),
 				'paged'        => $page > 1 ? (string) $page : '',
 			]
 		);
+	}
+
+	/**
+	 * The type of core's own list buttons: compact where core has a compact
+	 * button, as from WordPress 7.1, and plain before.
+	 *
+	 * @return string
+	 */
+	private static function list_button(): string {
+		return str_contains( get_submit_button( '', 'compact', '', false ), 'button-compact' ) ? 'compact' : '';
+	}
+
+	/**
+	 * Core's search box, holding the search as search() reads it rather
+	 * than as it was typed.
+	 *
+	 * @param string $text     The button's text.
+	 * @param string $input_id The field's ID, before its -search-input suffix.
+	 */
+	public function search_box( $text, $input_id ): void {
+		if ( ! self::searching() && ! $this->has_items() ) {
+			return;
+		}
+		$input_id .= '-search-input';
+		printf( '<p class="search-box"><label class="screen-reader-text" for="%1$s">%2$s:</label><input type="search" id="%1$s" name="s" value="%3$s" />', esc_attr( $input_id ), esc_html( $text ), esc_attr( self::search() ) );
+		submit_button( $text, self::list_button(), '', false, [ 'id' => 'search-submit' ] );
+		echo '</p>';
 	}
 
 	/**
@@ -184,7 +240,7 @@ final class Redirects_Table extends WP_List_Table {
 	public function prepare_items(): void {
 		$this->_column_headers = [ $this->get_columns(), [], [], 'old' ];
 
-		if ( '' !== self::searched() && '' === self::search() ) {
+		if ( self::searching() && '' === self::search() ) {
 			// Nothing is left to search for once sanitized: no record matches it.
 			$page = [
 				'rows'   => [],
@@ -234,16 +290,18 @@ final class Redirects_Table extends WP_List_Table {
 	 * @param string $which Top or bottom.
 	 */
 	protected function pagination( $which ): void {
-		ob_start();
-		parent::pagination( $which );
-		$html = (string) ob_get_clean();
-		if ( $this->capped ) {
-			$cap = Subtree::count_cap();
-			/* translators: %s: number of redirects, such as 1,000+. */
-			$count = sprintf( _n( '%s item', '%s items', $cap, 'hierarchy-guard' ), Subtree::format_count( $cap, true ) );
-			$html  = (string) preg_replace( '#<span class="displaying-num">[^<]*</span>#', '<span class="displaying-num">' . esc_html( $count ) . '</span>', $html );
+		if ( ! $this->capped ) {
+			parent::pagination( $which );
+			return;
 		}
-		echo $html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Core's own pagination markup, with an escaped count.
+		$cap = Subtree::count_cap();
+		/* translators: %s: number of redirects, such as 1,000+. */
+		$count = sprintf( _n( '%s item', '%s items', $cap, 'hierarchy-guard' ), Subtree::format_count( $cap, true ) );
+		// Core's "%s item" count, while it prints, reads as this one, escaped, its % doubled for core's sprintf().
+		$swap = static fn( $translation, $single, $plural ) => '%s item' === $single && '%s items' === $plural ? str_replace( '%', '%%', esc_html( $count ) ) : $translation;
+		add_filter( 'ngettext_default', $swap, 10, 3 );
+		parent::pagination( $which );
+		remove_filter( 'ngettext_default', $swap, 10 );
 	}
 
 	/**
@@ -254,7 +312,7 @@ final class Redirects_Table extends WP_List_Table {
 			esc_html_e( 'No redirects found.', 'hierarchy-guard' );
 			return;
 		}
-		if ( '' !== self::searched() ) {
+		if ( self::searching() ) {
 			esc_html_e( 'No redirects match your search.', 'hierarchy-guard' );
 			return;
 		}
@@ -286,7 +344,7 @@ final class Redirects_Table extends WP_List_Table {
 			printf( '<option value="%1$s"%2$s>%3$s</option>', esc_attr( $type ), selected( $current, $type, false ), esc_html( null !== $object ? $object->labels->name : $type ) );
 		}
 		echo '</select>';
-		submit_button( __( 'Filter', 'hierarchy-guard' ), '', Contract::CORE_FILTER, false, [ 'id' => 'hierarchy-guard-filter' ] );
+		submit_button( __( 'Filter', 'hierarchy-guard' ), self::list_button(), Contract::CORE_FILTER, false, [ 'id' => 'hierarchy-guard-filter' ] );
 		echo '</div>';
 	}
 
@@ -426,7 +484,20 @@ final class Redirects_Table extends WP_List_Table {
 	}
 
 	/**
-	 * A record's old URL as HTML, in code so it reads left to right in a
+	 * print_old_label() as HTML, for the table's column, which core prints.
+	 *
+	 * @param array<string,mixed> $item Record.
+	 * @param string              $edit The record's Edit link, or '' for none.
+	 * @return string
+	 */
+	public static function old_label( array $item, string $edit = '' ): string {
+		ob_start();
+		self::print_old_label( $item, $edit );
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * Prints a record's old URL, in code so it reads left to right in a
 	 * right-to-left language too; as a row title, core's monospace .code
 	 * without code's grey fill, which takes the link below AA contrast on a
 	 * striped row. With "and the URLs under it" for a page
@@ -436,23 +507,24 @@ final class Redirects_Table extends WP_List_Table {
 	 *
 	 * @param array<string,mixed> $item Record.
 	 * @param string              $edit The record's Edit link, or '' for none.
-	 * @return string
 	 */
-	public static function old_label( array $item, string $edit = '' ): string {
-		$old = '<code>' . esc_html( (string) $item['old'] ) . '</code>';
-		if ( '' !== $edit ) {
-			// Named by its own text, the old URL, as core's row titles are.
-			$old = sprintf( '<a class="row-title" href="%1$s"><span class="code">%2$s</span></a>', esc_url( $edit ), esc_html( (string) $item['old'] ) );
+	public static function print_old_label( array $item, string $edit = '' ): void {
+		$old    = (string) $item['old'];
+		$format = '%s';
+		if ( null === $item['target'] || '' === (string) $item['target']['url'] ) {
+			$format = Records::is_top_level( $item )
+				/* translators: %s: an old URL, such as /about/; its subpages are top-level pages now. */
+				? __( 'The URLs under %s', 'hierarchy-guard' )
+				/* translators: %s: an old URL, such as /about/team/. */
+				: __( '%s and the URLs under it', 'hierarchy-guard' );
 		}
-		if ( null !== $item['target'] && '' !== (string) $item['target']['url'] ) {
-			return $old;
-		}
-		if ( Records::is_top_level( $item ) ) {
-			/* translators: %s: an old URL, such as /about/; its subpages are top-level pages now. */
-			return sprintf( esc_html__( 'The URLs under %s', 'hierarchy-guard' ), $old );
-		}
-		/* translators: %s: an old URL, such as /about/team/. */
-		return sprintf( esc_html__( '%s and the URLs under it', 'hierarchy-guard' ), $old );
+		printf(
+			esc_html( $format ),
+			'' !== $edit
+				// Named by its own text, the old URL, as core's row titles are.
+				? sprintf( '<a class="row-title" href="%1$s"><span class="code">%2$s</span></a>', esc_url( $edit ), esc_html( $old ) )
+				: '<code>' . esc_html( $old ) . '</code>'
+		);
 	}
 
 	/**

@@ -282,23 +282,16 @@ final class Markers {
 
 		$root_ids = array_values( array_unique( array_filter( array_map( 'intval', $root_ids ) ) ) );
 		$counts   = array_fill_keys( $root_ids, 0 );
-		$parts    = [];
-		foreach ( $root_ids as $root_id ) {
-			$parts[] = $wpdb->prepare(
-				"( SELECT %d AS root_id, COUNT(*) AS markers FROM ( SELECT meta_id FROM {$wpdb->postmeta} WHERE meta_key IN ( %s, %s ) LIMIT %d ) AS m%d )",
-				$root_id,
-				self::moved_key( $root_id ),
-				self::trashed_key( $root_id ),
-				max( 1, $cap ),
-				$root_id
-			);
-		}
-		if ( [] === $parts ) {
+		if ( [] === $root_ids ) {
 			return $counts;
 		}
+		$args = [];
+		foreach ( $root_ids as $root_id ) {
+			array_push( $args, $root_id, self::moved_key( $root_id ), self::trashed_key( $root_id ), max( 1, $cap ), $root_id );
+		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared -- Every part was prepared above; each is a seek on the meta_key index bounded by LIMIT.
-		$rows = $wpdb->get_results( implode( ' UNION ALL ', $parts ), ARRAY_A );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- One part per root, each a seek on the meta_key index bounded by LIMIT; their values come as one array, in order.
+		$rows = $wpdb->get_results( $wpdb->prepare( implode( ' UNION ALL ', array_fill( 0, count( $root_ids ), "( SELECT %d AS root_id, COUNT(*) AS markers FROM ( SELECT meta_id FROM {$wpdb->postmeta} WHERE meta_key IN ( %s, %s ) LIMIT %d ) AS m%d )" ) ), $args ), ARRAY_A );
 		foreach ( (array) $rows as $row ) {
 			$counts[ (int) $row['root_id'] ] = (int) $row['markers'];
 		}
@@ -338,7 +331,7 @@ final class Markers {
 		}
 		$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $placeholders holds only %d, one per post, at most a few per pair listed; seeks on the post_id index.
-		$rows = Ledger::looked_up( $wpdb->prepare( "SELECT post_id, meta_key FROM {$wpdb->postmeta} WHERE post_id IN ( {$placeholders} ) AND meta_key LIKE %s", ...array_merge( $ids, [ $wpdb->esc_like( self::MOVED_PREFIX ) . '%' ] ) ), static fn( array $rows ): array => $rows );
+		$rows = Ledger::looked_up( $wpdb->query( $wpdb->prepare( "SELECT post_id, meta_key FROM {$wpdb->postmeta} WHERE post_id IN ( {$placeholders} ) AND meta_key LIKE %s", ...array_merge( $ids, [ $wpdb->esc_like( self::MOVED_PREFIX ) . '%' ] ) ) ), static fn( array $rows ): array => $rows );
 
 		$roots = [];
 		foreach ( $rows as $row ) {

@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace HierarchyGuard\Batch;
 
 use HierarchyGuard\Ledger;
+use HierarchyGuard\Option_Writer;
 use HierarchyGuard\Subtree;
 use HierarchyGuard\Trash\Change_Log;
 use HierarchyGuard\Trash\Operations;
@@ -243,7 +244,7 @@ final class Processor {
 					/* translators: 1: post ID, 2: the error's message. */
 					__( 'The background job for post %1$d failed: %2$s', 'hierarchy-guard' ),
 					$root_id,
-					$e->getMessage()
+					Option_Writer::text( $e )
 				)
 			);
 		}
@@ -616,7 +617,7 @@ final class Processor {
 	 * @return float
 	 */
 	public static function box_start( int $max, float $now ): float {
-		$request = isset( $_SERVER['REQUEST_TIME_FLOAT'] ) && is_numeric( $_SERVER['REQUEST_TIME_FLOAT'] ) ? (float) $_SERVER['REQUEST_TIME_FLOAT'] : 0.0;
+		$request = isset( $_SERVER['REQUEST_TIME_FLOAT'] ) ? (float) filter_var( wp_unslash( $_SERVER['REQUEST_TIME_FLOAT'] ), FILTER_VALIDATE_FLOAT ) : 0.0;
 		if ( $max > 0 && $request > 0 && $request <= $now ) {
 			return $request;
 		}

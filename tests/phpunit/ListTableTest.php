@@ -603,6 +603,21 @@ final class ListTableTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '(2 of them, the levels nearest the top first)', (string) ob_get_clean() );
 	}
 
+	public function test_a_translated_filter_sentence_takes_its_parts_where_it_puts_them_and_is_escaped(): void {
+		add_filter( 'hierarchy_guard_count_cap', static fn(): int => 2 );
+		$_GET[ List_Table::QUERY_VAR ] = (string) $this->ids['about'];
+		$translate                     = static fn( $translation, $text ) => 'Subpages of %1$s (%2$s of them, the levels nearest the top first)' === $text ? '%2$s & 100%% <b> of %1$s' : $translation;
+		add_filter( 'gettext_hierarchy-guard', $translate, 10, 2 );
+
+		ob_start();
+		$this->table->filter_controls( 'page', 'top' );
+		$html = (string) ob_get_clean();
+		remove_filter( 'gettext_hierarchy-guard', $translate, 10 );
+
+		$trail = '<a href="' . esc_url( List_Table::filter_url( 'page', $this->ids['company'] ) ) . '">Company</a><span aria-hidden="true"> › </span><strong>About</strong>';
+		$this->assertStringContainsString( '">2 &amp; 100% &lt;b&gt; of ' . $trail . '<span aria-hidden="true"> · </span>', $html, 'The count goes first, as the translation puts it; the translation is escaped, the trail is markup.' );
+	}
+
 	public function test_the_filter_controls_keep_the_filter_and_show_the_ancestors(): void {
 		$_GET[ List_Table::QUERY_VAR ] = (string) $this->ids['team'];
 

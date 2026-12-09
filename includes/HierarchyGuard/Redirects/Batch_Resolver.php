@@ -507,7 +507,7 @@ final class Batch_Resolver {
 		}
 		$placeholders = implode( ',', array_fill( 0, count( $keys ) + count( $targets ), '%s' ) );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $placeholders holds only %s, two per path listed or prefix of one (its entry and its override), bounded by the count cap and one own old path per block; a range on the meta_key index.
-		$rows = Ledger::looked_up( $wpdb->prepare( "SELECT pm.meta_key, pm.post_id, pm.meta_value, p.post_status FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key IN ( {$placeholders} ) AND p.post_type = %s ORDER BY pm.meta_id DESC", ...array_merge( array_keys( $keys ), array_keys( $targets ), [ $post_type ] ) ), static fn( array $rows ): array => $rows );
+		$rows = Ledger::looked_up( $wpdb->query( $wpdb->prepare( "SELECT pm.meta_key, pm.post_id, pm.meta_value, p.post_status FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key IN ( {$placeholders} ) AND p.post_type = %s ORDER BY pm.meta_id DESC", ...array_merge( array_keys( $keys ), array_keys( $targets ), [ $post_type ] ) ) ), static fn( array $rows ): array => $rows );
 
 		$overrides = [];
 		$out       = self::fold_rows( $out, $rows, $keys, $targets, $overrides );
@@ -615,11 +615,10 @@ final class Batch_Resolver {
 
 	/**
 	 * get_page_by_path() for many paths in one query, two ways: as the main
-	 * query looks a request up, for the type and attachments with the first
-	 * post of the type winning; and as the resolver looks a candidate up, for
-	 * the type alone, where core keeps the last match. The rows are taken in
-	 * the order core's query reads them on the post_name index, by ID within
-	 * a slug. Where that order decides, between two posts at one full path,
+	 * query looks a request up, for the type and attachments, where a post of
+	 * the type wins over an attachment; and as the resolver looks a candidate
+	 * up, for the type alone. Between two posts at one full path core's row
+	 * order decides, and WordPress versions order the rows differently, so
 	 * core's own get_page_by_path() is asked, at most $budget times; past
 	 * that the path counts as UNKNOWN, as a request and as a candidate.
 	 * Each request path is routed by the rewrite rules (Rules::route()), and
@@ -730,7 +729,7 @@ final class Batch_Resolver {
 		$placeholders = implode( ',', array_fill( 0, count( $names ), '%s' ) );
 		$type_list    = implode( ',', array_fill( 0, count( $types ), '%s' ) );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $placeholders and $type_list hold only %s, one per segment of the paths and slug a rule asks for and one per post type; core's get_page_by_path() query for every path at once, on the post_name index.
-		$rows = Ledger::looked_up( $wpdb->prepare( "SELECT ID, post_name, post_parent, post_type FROM {$wpdb->posts} WHERE post_name IN ( {$placeholders} ) AND post_type IN ( {$type_list} )", ...array_merge( $names, $types ) ), static fn( array $rows ): array => array_combine( array_map( 'intval', array_column( $rows, 'ID' ) ), array_map( static fn( array $row ): object => (object) $row, $rows ) ) );
+		$rows = Ledger::looked_up( $wpdb->query( $wpdb->prepare( "SELECT ID, post_name, post_parent, post_type FROM {$wpdb->posts} WHERE post_name IN ( {$placeholders} ) AND post_type IN ( {$type_list} )", ...array_merge( $names, $types ) ) ), static fn( array $rows ): array => array_combine( array_map( 'intval', array_column( $rows, 'ID' ) ), array_map( static fn( array $row ): object => (object) $row, $rows ) ) );
 		// Core's own query reads one slug's rows by ID on the post_name index, and its loop keeps the first or the last.
 		ksort( $rows );
 		return $rows;
@@ -870,7 +869,7 @@ final class Batch_Resolver {
 	 * @param array<int,object>               $rows        Rows by ID.
 	 * @param array<string,array<int,object>> $named       The same rows by slug, by ID within a slug.
 	 * @param string                          $post_type   Post type name.
-	 * @param bool                            $attachments Whether attachments take part, with the first post of the type winning; otherwise the last match does.
+	 * @param bool                            $attachments Whether attachments take part, a post of the type winning over them; otherwise the type alone does.
 	 * @return array{0:array<string,int>,1:string[]} Post ID by path, and the paths where the row order decides between full matches.
 	 */
 	private static function match( array $paths, array $rows, array $named, string $post_type, bool $attachments ): array {
@@ -942,9 +941,10 @@ final class Batch_Resolver {
 	}
 
 	/**
-	 * Which of the posts at a full path core's loop keeps: as a request the
-	 * first post of the type, or else the last attachment; as a candidate the
-	 * last match. Either way two of those leave it to the order.
+	 * Which of the posts at a full path core's loop keeps: as a request a
+	 * post of the type over any attachment; as a candidate any match. Where
+	 * two of those are left, core's row order decides, which differs between
+	 * WordPress versions.
 	 *
 	 * @param array<string,int[]> $matches     Post IDs by type, from full_matches().
 	 * @param string              $post_type   Post type name.

@@ -240,6 +240,65 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 401, $this->get( '/changes/' . $this->change_id . '/pairs' )->get_status() );
 	}
 
+	/**
+	 * Roles that can edit no page.
+	 *
+	 * @return array<string,array{0:string}>
+	 */
+	public static function roles_that_edit_no_page(): array {
+		return [
+			'a subscriber'                             => [ 'subscriber' ],
+			'an author, who edits posts but not pages' => [ 'author' ],
+		];
+	}
+
+	/**
+	 * @dataProvider roles_that_edit_no_page
+	 *
+	 * @param string $role Role.
+	 */
+	public function test_a_user_who_can_edit_no_page_is_refused( string $role ): void {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => $role ] ) );
+
+		foreach ( [ 'pairs', 'csv' ] as $route ) {
+			$this->assertSame( 403, $this->get( '/changes/' . $this->change_id . '/' . $route )->get_status(), $route );
+		}
+	}
+
+	public function test_an_editor_reads_the_pairs_and_the_csv_of_their_own_change(): void {
+		$editor = self::factory()->user->create( [ 'role' => 'editor' ] );
+		wp_set_current_user( $editor );
+		wp_trash_post( $this->ids['team'] );
+		$change = (string) ( new Change_Log() )->latest( $editor )['id'];
+
+		foreach ( [ 'pairs', 'csv' ] as $route ) {
+			$this->assertSame( 200, $this->get( '/changes/' . $change . '/' . $route )->get_status(), $route );
+		}
+		$this->assertSame( 404, $this->get( '/changes/' . $this->change_id . '/pairs' )->get_status(), 'Another user’s change is still gone.' );
+	}
+
+	public function test_a_user_who_edits_one_page_by_a_grant_reads_their_own_change(): void {
+		// A per-page grant, as a permissions plugin gives through map_meta_cap, with no edit_pages.
+		$user = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		$team = $this->ids['team'];
+		add_filter(
+			'map_meta_cap',
+			static fn( array $caps, string $cap, int $user_id, array $args ): array => $user === $user_id && in_array( $cap, [ 'edit_post', 'delete_post' ], true ) && (int) ( $args[0] ?? 0 ) === $team ? [ 'exist' ] : $caps,
+			10,
+			4
+		);
+		wp_set_current_user( $user );
+		$this->assertFalse( current_user_can( 'edit_pages' ), 'Precondition: no edit_pages.' );
+		wp_trash_post( $team );
+		$change = (string) ( new Change_Log() )->latest( $user )['id'];
+
+		foreach ( [ 'pairs', 'csv' ] as $route ) {
+			$this->assertSame( 200, $this->get( '/changes/' . $change . '/' . $route )->get_status(), $route );
+			$this->assertSame( 404, $this->get( '/changes/' . $this->change_id . '/' . $route )->get_status(), $route . ': another user’s change is still gone.' );
+		}
+		$this->assertSame( 'These redirects are no longer available. A later change replaced them. Each change’s redirects are listed for 30 minutes.', $this->get( '/changes/' . wp_generate_uuid4() . '/pairs' )->get_data()['message'], 'Any change but their latest says why it is gone.' );
+	}
+
 	public function test_the_csv_of_the_change(): void {
 		$response = $this->get( '/changes/' . $this->change_id . '/csv', [ 'format' => 'generic' ] );
 

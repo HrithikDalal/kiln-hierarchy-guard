@@ -202,15 +202,17 @@ final class PathsTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_slug_a_page_will_have_in_the_trash_is_core_s(): void {
-		$parent = self::factory()->post->create( [ 'post_type' => 'page' ] );
-		$long   = str_repeat( 'a', 200 );
-		$pages  = [
+		$parent  = self::factory()->post->create( [ 'post_type' => 'page' ] );
+		$long    = str_repeat( 'a', 200 );
+		$encoded = str_repeat( '%c3%a9', 40 );
+		$pages   = [
 			'about'         => 'about__trashed',
 			$long           => str_repeat( 'a', 191 ) . '__trashed',
+			$encoded        => str_repeat( '%c3%a9', 31 ) . '__trashed',
 			'kept__trashed' => 'kept__trashed',
 			'held'          => 'held__trashed-2',
 		];
-		$holder = self::factory()->post->create(
+		$holder  = self::factory()->post->create(
 			[
 				'post_type'   => 'page',
 				'post_parent' => $parent,

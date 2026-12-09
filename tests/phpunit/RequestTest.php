@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace HierarchyGuard\Tests;
 
 use HierarchyGuard\Trash\Request;
+use WP_Post;
 use WP_UnitTestCase;
 
 /**
@@ -55,12 +56,9 @@ final class RequestTest extends WP_UnitTestCase {
 	 * Selections core's list never sends, each with the IDs core's loop acts
 	 * on: {slug} stands for that page's ID, and the selection goes in the
 	 * post field unless the ids field is named. The pages named next are in
-	 * the Trash when core's loop starts. Where core's get_post() reads a
-	 * value differently by version, the last list is what the loop acts on
-	 * when get_post() reads letters after a number as that number's post,
-	 * as WordPress before 7.1 does.
+	 * the Trash when core's loop starts.
 	 *
-	 * @return array<string,array{mixed,string,mixed,string[],string[],string[]|null}>
+	 * @return array<string,array{mixed,string,mixed,string[],string[]}>
 	 */
 	public static function crafted_selections(): array {
 		return [
@@ -68,7 +66,6 @@ final class RequestTest extends WP_UnitTestCase {
 			'a negative ID'                  => [ 'trash', 'post', [ '{about}', '-{team}', '{history}' ], [ 'about' ] ],
 			'zero'                           => [ 'trash', 'post', [ '0', '{about}' ], [] ],
 			'letters after the number'       => [ 'trash', 'post', [ '{history}abc' ], [ 'history' ] ],
-			'letters after a number in ids'  => [ 'untrash', 'ids', '{about},{team}abc,{history}', [ 'about' ], [ 'about', 'team', 'history' ], [ 'about', 'team', 'history' ] ],
 			'a page someone else is editing' => [ 'trash', 'post', [ '{about}', '{team}', '{history}' ], [ 'about', 'history' ] ],
 			'a page the user may not trash'  => [ 'trash', 'post', [ '{about}', '{company}', '{history}' ], [ 'about' ] ],
 			'an empty selection'             => [ 'trash', 'post', [], [] ],
@@ -86,6 +83,11 @@ final class RequestTest extends WP_UnitTestCase {
 			'the media field'                => [ 'trash', 'media', [ '{about}', '{history}' ], [ 'about', 'history' ] ],
 			'the media field as a string'    => [ 'trash', 'media', '{about}', [ 'about' ] ],
 			'an empty media field'           => [ 'trash', 'media', '0', [] ],
+			'markup around a checked row'    => [ 'trash', 'post', [ '<b>{about}</b>', '{history}' ], [] ],
+			'markup around a media ID'       => [ 'trash', 'media', [ '<b>{about}</b>', '{history}' ], [] ],
+			'a space before a media ID'      => [ 'trash', 'media', [ '{about}', ' {history}' ], [ 'about', 'history' ] ],
+			'a space in the ids list'        => [ 'untrash', 'ids', '{about}, {team}', [ 'about', 'team' ], [ 'about', 'team' ] ],
+			'markup in the ids list'         => [ 'untrash', 'ids', '{about},<b>{team}</b>', [ 'about' ], [ 'about', 'team' ] ],
 		];
 	}
 
@@ -96,14 +98,9 @@ final class RequestTest extends WP_UnitTestCase {
 	 * @param string   $field    post, ids or media.
 	 * @param mixed    $value    The selection.
 	 * @param string[] $expected Slugs of the pages core's loop acts on, in order.
-	 * @param string[]      $trashed  Slugs of the pages in the Trash when the loop starts.
-	 * @param string[]|null $lenient  What the loop acts on where get_post() reads "12abc" as post 12; null where it makes no difference.
+	 * @param string[] $trashed  Slugs of the pages in the Trash when the loop starts.
 	 */
-	public function test_a_crafted_selection_names_only_the_pages_core_acts_on( $action, string $field, $value, array $expected, array $trashed = [], ?array $lenient = null ): void {
-		// Core decides what counts as a post, and its answer for "12abc" changed in 7.1: ask it, rather than a version string.
-		if ( null !== $lenient && get_post( $this->ids['team'] . 'abc' ) instanceof \WP_Post ) {
-			$expected = $lenient;
-		}
+	public function test_a_crafted_selection_names_only_the_pages_core_acts_on( $action, string $field, $value, array $expected, array $trashed = [] ): void {
 		foreach ( $trashed as $slug ) {
 			$this->trash_raw( $this->ids[ $slug ] );
 		}
@@ -124,6 +121,100 @@ final class RequestTest extends WP_UnitTestCase {
 		$_REQUEST[ $field ] = is_array( $value ) ? array_map( $replace, $value ) : $replace( $value );
 
 		$this->assertSame( array_map( static fn( string $slug ): int => $ids[ $slug ], $expected ), Request::core_ids() );
+	}
+
+	/**
+	 * Selections with a value the plugin can't vouch for once it sanitizes
+	 * it, though core may act on it: the pages core's loop acts on, the
+	 * pages the plugin counts on, which stop before that value, and the
+	 * pages in the Trash when the loop starts. Where core's get_post()
+	 * reads letters after a number as that number's post, the last column
+	 * is what the loop acts on instead.
+	 *
+	 * @return array<string,array{0:string,1:string,2:mixed,3:string[],4:string[],5:string[],6?:string[]}>
+	 */
+	public static function unvouched_selections(): array {
+		return [
+			'a leading zero in a media ID'  => [ 'trash', 'media', [ '{history}', '0{about}' ], [ 'history', 'about' ], [ 'history' ], [] ],
+			'a number with a point'         => [ 'trash', 'media', [ '{history}', '{about}.0' ], [ 'history', 'about' ], [ 'history' ], [] ],
+			// WordPress before 7.1 reads "12abc" as post 12, and core acts on the rest of the list; later versions stop there.
+			'letters after a number in ids' => [ 'untrash', 'ids', '{about},{team}abc,{history}', [ 'about' ], [ 'about' ], [ 'about', 'team', 'history' ], [ 'about', 'team', 'history' ] ],
+		];
+	}
+
+	/**
+	 * @dataProvider unvouched_selections
+	 *
+	 * @param string        $action  The action field.
+	 * @param string        $field   ids or media.
+	 * @param mixed         $value   The selection.
+	 * @param string[]      $core    Slugs of the pages core's loop acts on.
+	 * @param string[]      $counted Slugs of the pages the plugin counts on.
+	 * @param string[]      $trashed Slugs of the pages in the Trash when the loop starts.
+	 * @param string[]|null $lenient Slugs of the pages core's loop acts on where get_post() reads "12abc" as post 12; null where it makes no difference.
+	 */
+	public function test_a_value_the_plugin_cannot_vouch_for_ends_what_it_counts_on( string $action, string $field, $value, array $core, array $counted, array $trashed, ?array $lenient = null ): void {
+		// Core decides what counts as a post, and its answer for "12abc" changed in 7.1: ask it, rather than a version string.
+		if ( null !== $lenient && get_post( $this->ids['team'] . 'abc' ) instanceof WP_Post ) {
+			$core = $lenient;
+		}
+		foreach ( $trashed as $slug ) {
+			$this->trash_raw( $this->ids[ $slug ] );
+		}
+		$ids     = $this->ids;
+		$replace = static fn( string $item ): string => (string) preg_replace_callback( '/\{(\w+)\}/', static fn( array $m ): string => (string) $ids[ $m[1] ], $item );
+		$value   = is_array( $value ) ? array_map( $replace, $value ) : $replace( $value );
+		$values  = is_array( $value ) ? $value : explode( ',', $value );
+		$read    = array_map( static fn( string $item ): int => (int) ( get_post( $item )->ID ?? 0 ), $values );
+
+		$GLOBALS['pagenow'] = 'edit.php';
+		$_REQUEST['action'] = $action;
+		$_REQUEST[ $field ] = $value;
+
+		$slugs = static fn( array $names ): array => array_map( static fn( string $slug ): int => $ids[ $slug ], $names );
+		$stop  = array_search( 0, $read, true );
+		$this->assertSame( $slugs( $core ), false === $stop ? $read : array_slice( $read, 0, $stop ), 'Core’s get_post() reads these values as those pages, and its loop stops at the first it finds no post for.' );
+		$this->assertSame( $slugs( $counted ), Request::core_ids() );
+	}
+
+	public function test_the_loop_asks_about_each_page_by_its_integer_id(): void {
+		$asked = [];
+		add_filter(
+			'map_meta_cap',
+			static function ( array $caps, string $cap, int $user_id, array $args ) use ( &$asked ): array {
+				if ( 'delete_post' === $cap ) {
+					$asked[] = $args[0] ?? null;
+				}
+				return $caps;
+			},
+			10,
+			4
+		);
+		$GLOBALS['pagenow'] = 'edit.php';
+		$_REQUEST['action'] = 'trash';
+		$_REQUEST['media']  = [ ' ' . $this->ids['about'], $this->ids['history'] . ' ' ];
+
+		$this->assertSame( [ $this->ids['about'], $this->ids['history'] ], Request::core_ids() );
+		$this->assertSame( [ $this->ids['about'], $this->ids['history'] ], $asked, 'Each capability check gets the ID as an integer.' );
+	}
+
+	public function test_a_media_value_the_plugin_cannot_vouch_for_never_reads_as_the_global_post(): void {
+		// Core stops at "<b>x</b>": get_post() finds no post for it. Read as empty, it would be the global post.
+		$GLOBALS['post']    = get_post( $this->ids['team'] );
+		$GLOBALS['pagenow'] = 'edit.php';
+		$_REQUEST['action'] = 'trash';
+		$_REQUEST['media']  = [ (string) $this->ids['history'], '<b>x</b>', (string) $this->ids['about'] ];
+
+		try {
+			$this->assertNull( get_post( '<b>x</b>' ) );
+			$this->assertSame( [ $this->ids['history'] ], Request::core_ids() );
+
+			// Core reads 0 as the global post; the plugin can't vouch for that, so it stops there.
+			$_REQUEST['media'] = [ (string) $this->ids['history'], '0', (string) $this->ids['about'] ];
+			$this->assertSame( [ $this->ids['history'] ], Request::core_ids() );
+		} finally {
+			unset( $GLOBALS['post'] );
+		}
 	}
 
 	public function test_core_s_media_field_comes_before_the_checked_rows_and_the_ids_list(): void {
@@ -235,35 +326,30 @@ final class RequestTest extends WP_UnitTestCase {
 	public function test_a_bulk_edit_reads_its_selection_as_core_does(): void {
 		$this->start_core_bulk( 'edit', [] );
 		$_REQUEST['bulk_edit'] = 'Update';
-		$_REQUEST['post']      = [ '-' . $this->ids['history'], (string) $this->ids['about'], '0', 'abc' ];
+		$_REQUEST['post']      = [ '-' . $this->ids['history'], (string) $this->ids['about'], '0', 'abc', '<b>' . $this->ids['team'] . '</b>' ];
 
-		$this->assertSame( [ $this->ids['about'] ], Request::bulk_edit_ids(), 'Core reads -history as -history, which names no page.' );
+		$this->assertSame( [ $this->ids['about'] ], Request::bulk_edit_ids(), 'Core reads -history as -history, which names no page, and <b>team</b> as 0.' );
 	}
 
 	public function test_a_bulk_edit_selection_is_read_once_until_it_changes(): void {
 		$this->start_core_bulk( 'edit', range( 1, 999 ) );
 		$_REQUEST['bulk_edit'] = 'Update';
-		$parses                = 0;
-		add_filter(
-			'sanitize_text_field',
-			static function ( $filtered, $str ) use ( &$parses ) {
-				if ( '999' === $str ) {
-					++$parses;
-				}
-				return $filtered;
-			},
-			10,
-			2
-		);
+		$this->assertSame( range( 1, 999 ), Request::bulk_edit_ids() );
+		$this->assertSame( implode( ',', range( 1, 999 ) ), Request::bulk_edit_key() );
+
+		// The IDs worked out from it are kept: what is kept is what comes back while the selection reads the same.
+		$bulk = new \ReflectionProperty( Request::class, 'bulk' );
+		$bulk->setAccessible( true );
+		$kept        = $bulk->getValue();
+		$kept['ids'] = [ 7 ];
+		$bulk->setValue( null, $kept );
+		$_REQUEST['post'] = array_map( static fn( int $id ): string => ' ' . $id, range( 1, 999 ) );
 
 		for ( $i = 0; $i < 1998; $i++ ) {
 			$ids = Request::bulk_edit_ids();
 		}
 
-		$this->assertSame( 1, $parses, 'A Bulk Edit of 999 pages asks twice per saved page; the selection is parsed once.' );
-		$this->assertSame( range( 1, 999 ), $ids );
-		$this->assertSame( implode( ',', range( 1, 999 ) ), Request::bulk_edit_key() );
-		$this->assertSame( 1, $parses );
+		$this->assertSame( [ 7 ], $ids, 'A Bulk Edit of 999 pages asks twice per saved page; a selection that reads the same through intval() is worked out once.' );
 
 		$_REQUEST['post'] = [ '5', '3', '5' ];
 		$this->assertSame( [ 5, 3 ], Request::bulk_edit_ids(), 'A different selection is read again.' );

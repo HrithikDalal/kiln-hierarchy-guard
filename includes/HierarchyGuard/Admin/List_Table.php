@@ -200,7 +200,7 @@ final class List_Table {
 	 *
 	 * @param WP_Post $post Row's post.
 	 * @param string  $mode One of the Tree_View::MODE_ constants.
-	 * @return string[] HTML parts.
+	 * @return callable[] Each prints one part.
 	 */
 	private function parent_parts( WP_Post $post, string $mode ): array {
 		$above = (int) $post->post_parent > 0 ? get_post( (int) $post->post_parent ) : null;
@@ -208,8 +208,8 @@ final class List_Table {
 			return [];
 		}
 		return match ( $mode ) {
-			Tree_View::MODE_SEARCH => [ $this->parent_trail( $post ) ],
-			Tree_View::MODE_NONE   => [ self::parent_cell( (string) $post->post_type, $above ) ],
+			Tree_View::MODE_SEARCH => [ fn() => $this->parent_trail( $post ) ],
+			Tree_View::MODE_NONE   => [ static fn() => self::parent_cell( (string) $post->post_type, $above ) ],
 			// The tree's indent shows the parent.
 			Tree_View::MODE_TREE   => [],
 		};
@@ -221,7 +221,7 @@ final class List_Table {
 	 *
 	 * @param WP_Post $post  Row's post.
 	 * @param int     $count Live children, up to the cap plus one.
-	 * @return string[] HTML parts.
+	 * @return callable[] Each prints one part.
 	 */
 	private function count_parts( WP_Post $post, int $count ): array {
 		$cap   = Subtree::count_cap();
@@ -233,12 +233,18 @@ final class List_Table {
 			$label = sprintf( _n( '%s subpage', '%s subpages', min( $count, $cap ), 'hierarchy-guard' ), $shown );
 			/* translators: 1: number of subpages, such as 3 or 1,000+, 2: page title. */
 			$aria    = sprintf( _n( 'View the %1$s subpage of “%2$s”', 'View the %1$s subpages of “%2$s”', min( $count, $cap ), 'hierarchy-guard' ), $shown, Overview::title_html( (int) $post->ID ) );
-			$parts[] = sprintf( '<a href="%1$s" aria-label="%2$s">%3$s</a>', esc_url( self::filter_url( (string) $post->post_type, (int) $post->ID ) ), esc_attr( $aria ), esc_html( $label ) );
+			$url     = self::filter_url( (string) $post->post_type, (int) $post->ID );
+			$parts[] = static function () use ( $url, $aria, $label ): void {
+				printf( '<a href="%1$s" aria-label="%2$s">%3$s</a>', esc_url( $url ), esc_attr( $aria ), esc_html( $label ) );
+			};
 		}
 		$back = 'trash' === $post->post_status ? ( $this->restorable[ (int) $post->ID ] ?? 0 ) : 0;
 		if ( $back > 0 ) {
 			/* translators: %s: number of subpages, such as 3 or 1,000+; "it" is the trashed page of this row. */
-			$parts[] = esc_html( sprintf( _n( 'Restoring it brings back %s subpage.', 'Restoring it brings back %s subpages.', min( $back, $cap ), 'hierarchy-guard' ), Subtree::format_count( min( $back, $cap ), $back > $cap ) ) );
+			$restoring = sprintf( _n( 'Restoring it brings back %s subpage.', 'Restoring it brings back %s subpages.', min( $back, $cap ), 'hierarchy-guard' ), Subtree::format_count( min( $back, $cap ), $back > $cap ) );
+			$parts[]   = static function () use ( $restoring ): void {
+				echo esc_html( $restoring );
+			};
 		}
 		return $parts;
 	}
@@ -272,16 +278,21 @@ final class List_Table {
 	 * empty cell means for screen readers.
 	 *
 	 * @param array<string,int|string> $data  By data attribute.
-	 * @param string[]                 $parts HTML parts, each escaped as it was built.
+	 * @param callable[]               $parts Each prints one part, escaped as it prints.
 	 * @param string                   $none  What an empty cell means.
 	 */
 	private static function print_cell( array $data, array $parts, string $none ): void {
-		printf(
-			'<span class="%1$s"%2$s>%3$s</span>',
-			esc_attr( Contract::CLASS_CELL ),
-			Contract::attributes( $data ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by Contract::attributes().
-			[] !== $parts ? implode( '<span aria-hidden="true"> · </span>', $parts ) : '<span aria-hidden="true">—</span><span class="screen-reader-text">' . esc_html( $none ) . '</span>' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Every part was escaped as it was built.
-		);
+		printf( '<span class="%s"', esc_attr( Contract::CLASS_CELL ) );
+		Contract::print_attributes( $data );
+		echo '>';
+		if ( [] === $parts ) {
+			echo '<span aria-hidden="true">—</span><span class="screen-reader-text">' . esc_html( $none ) . '</span>';
+		}
+		foreach ( array_values( $parts ) as $i => $part ) {
+			echo 0 < $i ? '<span aria-hidden="true"> · </span>' : '';
+			$part();
+		}
+		echo '</span>';
 	}
 
 	/**
@@ -289,14 +300,14 @@ final class List_Table {
 	 * a link to its own subtree.
 	 *
 	 * @param WP_Post $post Row's post, which has a parent.
-	 * @return string HTML.
 	 */
-	private function parent_trail( WP_Post $post ): string {
+	private function parent_trail( WP_Post $post ): void {
 		$type      = (string) $post->post_type;
 		$ancestors = get_post_ancestors( $post );
 		// The type's own label names one parent; core has no plural label, so a trail of several takes the plugin's plural.
 		$label = count( $ancestors ) > 1 ? _n( 'Parent page:', 'Parent pages:', count( $ancestors ), 'hierarchy-guard' ) : Post_Types::label( $type, 'parent_item_colon', __( 'Parent page:', 'hierarchy-guard' ) );
-		return '<span class="screen-reader-text">' . esc_html( $label ) . ' </span>' . $this->trail( $type, $ancestors );
+		echo '<span class="screen-reader-text">' . esc_html( $label ) . ' </span>';
+		$this->trail( $type, $ancestors );
 	}
 
 	/**
@@ -304,33 +315,38 @@ final class List_Table {
 	 *
 	 * @param string  $type  Post type.
 	 * @param WP_Post $above The parent.
-	 * @return string HTML.
 	 */
-	private static function parent_cell( string $type, WP_Post $above ): string {
-		return '<span class="screen-reader-text">' . esc_html( Post_Types::label( $type, 'parent_item_colon', __( 'Parent page:', 'hierarchy-guard' ) ) ) . ' </span>' . self::parent_name( $above );
+	private static function parent_cell( string $type, WP_Post $above ): void {
+		echo '<span class="screen-reader-text">' . esc_html( Post_Types::label( $type, 'parent_item_colon', __( 'Parent page:', 'hierarchy-guard' ) ) ) . ' </span>';
+		self::parent_name( $above );
 	}
 
 	/**
 	 * A parent's name in a row's cell: its title linked to its edit screen,
 	 * marked when it is in the Trash, or private_label() when the user may
-	 * not read it, in every view and sort.
+	 * not read it, in every view and sort. _draft_or_post_title() escapes
+	 * the title, and esc_html() leaves its entities as they are.
 	 *
 	 * @param WP_Post $above The parent.
-	 * @return string HTML.
 	 */
-	private static function parent_name( WP_Post $above ): string {
+	private static function parent_name( WP_Post $above ): void {
 		if ( ! Overview::readable( (int) $above->ID ) ) {
-			return esc_html( Overview::private_label() );
+			echo esc_html( Overview::private_label() );
+			return;
 		}
 		$title = _draft_or_post_title( $above->ID );
 		// Core refuses to edit a page in the Trash.
-		$link = 'trash' !== $above->post_status ? get_edit_post_link( $above->ID ) : null;
-		$name = is_string( $link ) && '' !== $link ? sprintf( '<a href="%s">%s</a>', esc_url( $link ), $title ) : $title;
 		if ( 'trash' === $above->post_status ) {
 			/* translators: %s: title of a parent page that is in the trash. */
-			$name = sprintf( esc_html__( '%s (in the Trash)', 'hierarchy-guard' ), $name );
+			printf( esc_html__( '%s (in the Trash)', 'hierarchy-guard' ), esc_html( $title ) );
+			return;
 		}
-		return $name;
+		$link = get_edit_post_link( $above->ID );
+		if ( is_string( $link ) && '' !== $link ) {
+			printf( '<a href="%1$s">%2$s</a>', esc_url( $link ), esc_html( $title ) );
+			return;
+		}
+		echo esc_html( $title );
 	}
 
 	/**
@@ -343,7 +359,7 @@ final class List_Table {
 	 * @param WP_Post                  $post  Row's post.
 	 * @param int                      $count Live children, up to the cap plus one.
 	 * @param array<string,int|string> $data  The cell's data, cell_data().
-	 * @param string[]                 $parts The count's link, if any.
+	 * @param callable[]               $parts The count's link, if any.
 	 */
 	private function render_tree_cell( WP_Post $post, int $count, array $data, array $parts ): void {
 		$row = null !== $this->tree ? $this->tree->row( (int) $post->ID ) : null;
@@ -360,24 +376,28 @@ final class List_Table {
 	 *
 	 * @param WP_Post                  $post Row's post.
 	 * @param array<string,mixed>|null $row  The row's facts in the tree, if any.
-	 * @return string HTML.
+	 * @return callable Prints it.
 	 */
-	private static function toggle_part( WP_Post $post, ?array $row ): string {
+	private static function toggle_part( WP_Post $post, ?array $row ): callable {
 		$type  = (string) $post->post_type;
 		$open  = null !== $row && $row['open'];
 		$title = Overview::title_html( (int) $post->ID );
-		return sprintf(
-			'<a class="%1$s" href="%2$s"><span class="dashicons dashicons-arrow-%3$s-alt2" aria-hidden="true"></span><span class="screen-reader-text">%4$s</span></a>',
-			esc_attr( Contract::CLASS_TOGGLE ),
-			esc_url( $open ? Tree_View::place_url( $type, $row['parent'], $row['page'] ) : Tree_View::place_url( $type, (int) $post->ID ) ),
-			// A closed toggle points along the line toward the title.
-			$open ? 'down' : ( is_rtl() ? 'left' : 'right' ),
-			$open
-				/* translators: %s: page title. */
-				? sprintf( esc_html__( 'Hide the subpages of “%s”', 'hierarchy-guard' ), $title )
-				/* translators: %s: page title. */
-				: sprintf( esc_html__( 'Show the subpages of “%s”', 'hierarchy-guard' ), $title )
-		);
+		$url   = $open ? Tree_View::place_url( $type, $row['parent'], $row['page'] ) : Tree_View::place_url( $type, (int) $post->ID );
+		return static function () use ( $open, $title, $url ): void {
+			printf(
+				'<a class="%1$s" href="%2$s"><span class="dashicons dashicons-arrow-%3$s-alt2" aria-hidden="true"></span><span class="screen-reader-text">%4$s</span></a>',
+				esc_attr( Contract::CLASS_TOGGLE ),
+				esc_url( $url ),
+				// A closed toggle points along the line toward the title.
+				$open ? 'down' : ( is_rtl() ? 'left' : 'right' ),
+				// The title is encoded as name_html() encodes it, and esc_html() leaves its entities as they are.
+				$open
+					/* translators: %s: page title. */
+					? sprintf( esc_html__( 'Hide the subpages of “%s”', 'hierarchy-guard' ), esc_html( $title ) )
+					/* translators: %s: page title. */
+					: sprintf( esc_html__( 'Show the subpages of “%s”', 'hierarchy-guard' ), esc_html( $title ) )
+			);
+		};
 	}
 
 	/**
@@ -387,7 +407,7 @@ final class List_Table {
 	 *
 	 * @param WP_Post                  $post Row's post.
 	 * @param array<string,mixed>|null $row  The row's facts in the tree, if any.
-	 * @return string[] HTML parts.
+	 * @return callable[] Each prints one part.
 	 */
 	private static function opened_parts( WP_Post $post, ?array $row ): array {
 		if ( null === $row ) {
@@ -395,19 +415,23 @@ final class List_Table {
 		}
 		$parts = [];
 		if ( $row['hidden'] ) {
-			$parts[] = '<span class="' . esc_attr( Contract::CLASS_HIDDEN ) . '">' . esc_html__( 'You can’t view these subpages.', 'hierarchy-guard' ) . '</span>';
+			$parts[] = static function (): void {
+				echo '<span class="' . esc_attr( Contract::CLASS_HIDDEN ) . '">' . esc_html__( 'You can’t view these subpages.', 'hierarchy-guard' ) . '</span>';
+			};
 		}
 		if ( $row['more'] ) {
 			$parts[] = self::more_part( $post, $row['shown'] + 1 );
 		} elseif ( $row['capped'] ) {
 			$cap     = Subtree::count_cap();
-			$parts[] = '<span class="' . esc_attr( Contract::CLASS_CAPPED ) . '">' . esc_html(
-				sprintf(
-					/* translators: %s: the most subpages the tree shows, such as 1,000. */
-					_n( 'Only the %s oldest subpage is shown.', 'Only the %s oldest subpages are shown.', $cap, 'hierarchy-guard' ),
-					Subtree::format_count( $cap )
-				)
-			) . '</span>';
+			$parts[] = static function () use ( $cap ): void {
+				echo '<span class="' . esc_attr( Contract::CLASS_CAPPED ) . '">' . esc_html(
+					sprintf(
+						/* translators: %s: the most subpages the tree shows, such as 1,000. */
+						_n( 'Only the %s oldest subpage is shown.', 'Only the %s oldest subpages are shown.', $cap, 'hierarchy-guard' ),
+						Subtree::format_count( $cap )
+					)
+				) . '</span>';
+			};
 		}
 		return $parts;
 	}
@@ -418,18 +442,17 @@ final class List_Table {
 	 *
 	 * @param WP_Post $post Row's post.
 	 * @param int     $next The next page of its subpages.
-	 * @return string HTML.
+	 * @return callable Prints it.
 	 */
-	private static function more_part( WP_Post $post, int $next ): string {
-		return sprintf(
-			'<a class="%1$s" href="%2$s"%3$s aria-label="%4$s">%5$s</a>',
-			esc_attr( Contract::CLASS_MORE ),
-			esc_url( Tree_View::place_url( (string) $post->post_type, (int) $post->ID, $next ) ),
-			Contract::attributes( [ Contract::DATA_PAGE => $next ] ),
-			/* translators: %s: page title. */
-			esc_attr( sprintf( __( 'Show more subpages of “%s”', 'hierarchy-guard' ), Overview::title_html( (int) $post->ID ) ) ),
-			esc_html__( 'Show more', 'hierarchy-guard' )
-		);
+	private static function more_part( WP_Post $post, int $next ): callable {
+		$url = Tree_View::place_url( (string) $post->post_type, (int) $post->ID, $next );
+		/* translators: %s: page title. */
+		$label = sprintf( __( 'Show more subpages of “%s”', 'hierarchy-guard' ), Overview::title_html( (int) $post->ID ) );
+		return static function () use ( $url, $next, $label ): void {
+			printf( '<a class="%1$s" href="%2$s"', esc_attr( Contract::CLASS_MORE ), esc_url( $url ) );
+			Contract::print_attributes( [ Contract::DATA_PAGE => $next ] );
+			printf( ' aria-label="%1$s">%2$s</a>', esc_attr( $label ), esc_html__( 'Show more', 'hierarchy-guard' ) );
+		};
 	}
 
 	/**
@@ -468,25 +491,24 @@ final class List_Table {
 	 *
 	 * @param string $type      Post type name.
 	 * @param int[]  $ancestors The row's ancestor IDs, nearest first, as get_post_ancestors() returns them.
-	 * @return string
 	 */
-	private function trail( string $type, array $ancestors ): string {
-		$crumbs = [];
-		foreach ( array_reverse( $ancestors ) as $ancestor_id ) {
+	private function trail( string $type, array $ancestors ): void {
+		foreach ( array_values( array_reverse( $ancestors ) ) as $i => $ancestor_id ) {
+			echo 0 < $i ? '<span aria-hidden="true"> › </span>' : '';
 			$ancestor_id = (int) $ancestor_id;
 			if ( ! Overview::readable( $ancestor_id ) ) {
-				$crumbs[] = esc_html( Overview::private_label() );
+				echo esc_html( Overview::private_label() );
 				continue;
 			}
+			// _draft_or_post_title() escapes the title, and esc_html() leaves its entities as they are.
 			$title = _draft_or_post_title( $ancestor_id );
 			if ( 'trash' === get_post_status( $ancestor_id ) ) {
 				/* translators: %s: title of a parent page that is in the trash. */
-				$crumbs[] = sprintf( esc_html__( '%s (in the Trash)', 'hierarchy-guard' ), $title );
+				printf( esc_html__( '%s (in the Trash)', 'hierarchy-guard' ), esc_html( $title ) );
 				continue;
 			}
-			$crumbs[] = sprintf( '<a href="%1$s">%2$s</a>', esc_url( self::filter_url( $type, $ancestor_id ) ), $title );
+			printf( '<a href="%1$s">%2$s</a>', esc_url( self::filter_url( $type, $ancestor_id ) ), esc_html( $title ) );
 		}
-		return implode( '<span aria-hidden="true"> › </span>', $crumbs );
 	}
 
 	/**
@@ -561,33 +583,70 @@ final class List_Table {
 		}
 		$this->request_list_script();
 
-		$crumbs = [];
-		foreach ( array_reverse( get_post_ancestors( $root ) ) as $ancestor_id ) {
-			$crumbs[] = Overview::readable( (int) $ancestor_id )
-				? sprintf( '<a href="%s">%s</a>', esc_url( self::filter_url( $type, (int) $ancestor_id ) ), _draft_or_post_title( (int) $ancestor_id ) )
-				: esc_html( Overview::private_label() );
-		}
-		$crumbs[] = '<strong>' . _draft_or_post_title( $root ) . '</strong>';
-
 		$walk  = $this->walk( $root, $type );
 		$clear = remove_query_arg( [ self::QUERY_VAR, 'paged' ] );
 
 		printf( '<input type="hidden" name="%1$s" value="%2$d">', esc_attr( self::QUERY_VAR ), (int) $root );
 		echo '<span class="' . esc_attr( Contract::CLASS_UNDER ) . '">';
-		$trail = implode( '<span aria-hidden="true"> › </span>', $crumbs );
+		$trail = static fn() => self::filter_trail( $type, $root );
 		if ( $walk['capped'] ) {
-			printf(
+			$count = Subtree::format_count( count( $walk['ids'] ) );
+			self::print_sentence(
 				/* translators: 1: the filtered page, after its ancestors, such as "Company › About", 2: the most subpages the filter lists, such as 1,000. */
-				esc_html__( 'Subpages of %1$s (%2$s of them, the levels nearest the top first)', 'hierarchy-guard' ),
-				$trail, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Every crumb was escaped as it was built.
-				esc_html( Subtree::format_count( count( $walk['ids'] ) ) )
+				__( 'Subpages of %1$s (%2$s of them, the levels nearest the top first)', 'hierarchy-guard' ),
+				$trail,
+				static function () use ( $count ): void {
+					echo esc_html( $count );
+				}
 			);
 		} else {
 			/* translators: %s: the filtered page, after its ancestors, such as "Company › About". */
-			printf( esc_html__( 'Subpages of %s', 'hierarchy-guard' ), $trail ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Every crumb was escaped as it was built.
+			self::print_sentence( __( 'Subpages of %s', 'hierarchy-guard' ), $trail );
 		}
 		printf( '<span aria-hidden="true"> · </span><a href="%1$s">%2$s</a>', esc_url( $clear ), esc_html( Post_Types::label( $type, 'all_items', __( 'Show all pages', 'hierarchy-guard' ) ) ) );
 		echo '</span>';
+	}
+
+	/**
+	 * Prints the filtered page after its ancestors, top level first, each
+	 * ancestor a link to its own subpages. _draft_or_post_title() escapes a
+	 * title, and esc_html() leaves its entities as they are.
+	 *
+	 * @param string $type Post type name.
+	 * @param int    $root The filtered page.
+	 */
+	private static function filter_trail( string $type, int $root ): void {
+		foreach ( array_reverse( get_post_ancestors( $root ) ) as $ancestor_id ) {
+			if ( Overview::readable( (int) $ancestor_id ) ) {
+				printf( '<a href="%1$s">%2$s</a>', esc_url( self::filter_url( $type, (int) $ancestor_id ) ), esc_html( _draft_or_post_title( (int) $ancestor_id ) ) );
+			} else {
+				echo esc_html( Overview::private_label() );
+			}
+			echo '<span aria-hidden="true"> › </span>';
+		}
+		echo '<strong>' . esc_html( _draft_or_post_title( $root ) ) . '</strong>';
+	}
+
+	/**
+	 * Prints a translated sentence, escaped, each placeholder printed in its
+	 * place by the matching callable, so the markup inside the sentence is
+	 * escaped where it prints.
+	 *
+	 * @param string   $format The sentence, translated, with sprintf() placeholders.
+	 * @param callable ...$parts Each prints one placeholder's part, in order.
+	 */
+	private static function print_sentence( string $format, callable ...$parts ): void {
+		$marks = [];
+		foreach ( array_keys( $parts ) as $i ) {
+			$marks[] = "\u{E000}{$i}\u{E001}";
+		}
+		foreach ( (array) preg_split( '/\x{E000}(\d+)\x{E001}/u', vsprintf( $format, $marks ), -1, PREG_SPLIT_DELIM_CAPTURE ) as $j => $piece ) {
+			if ( 1 === $j % 2 ) {
+				$parts[ (int) $piece ]();
+				continue;
+			}
+			echo esc_html( (string) $piece );
+		}
 	}
 
 	/**

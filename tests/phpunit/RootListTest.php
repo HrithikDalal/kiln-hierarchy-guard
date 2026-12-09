@@ -413,8 +413,8 @@ final class RootListTest extends WP_UnitTestCase {
 		$wpdb->suppress_errors( $errors );
 
 		$this->assertSame( 1, $tries, 'Not tried again: no other request changed the row.' );
-		$this->assertStringStartsWith( "hierarchy_guard_root_paths could not be written: Table '", $thrown );
-		$this->assertStringEndsWith( "options_missing' doesn't exist", $thrown );
+		$this->assertStringStartsWith( 'hierarchy_guard_root_paths could not be written: Table &#039;', $thrown, 'The message is escaped where it is thrown.' );
+		$this->assertStringEndsWith( 'options_missing&#039; doesn&#039;t exist', $thrown );
 		$this->assertSame( [ 'page' => [ 'one' ] ], $this->stored( Root_List::OPTION ) );
 	}
 

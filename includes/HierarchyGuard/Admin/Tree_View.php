@@ -105,19 +105,50 @@ final class Tree_View {
 		if ( self::VIEW !== $view || List_Table::under() > 0 || ! in_array( $status, [ '', 'all' ], true ) ) {
 			return self::MODE_NONE;
 		}
-		return '' !== self::searched() ? self::MODE_SEARCH : self::MODE_TREE;
+		return self::searching() ? self::MODE_SEARCH : self::MODE_TREE;
 	}
 
 	/**
-	 * The search as it was typed, unslashed and trimmed, not sanitized: ''
-	 * for no search. A search of tags only is still a search, which finds
-	 * nothing. It is only compared here.
+	 * Whether the list searches: the box holds more than spaces. A search
+	 * of tags only is still a search, which finds nothing.
 	 *
-	 * @return string
+	 * @return bool
 	 */
-	private static function searched(): string {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- A read-only list argument, only checked for being empty or markup alone.
-		return isset( $_GET['s'] ) && is_string( $_GET['s'] ) ? trim( wp_unslash( $_GET['s'] ) ) : '';
+	private static function searching(): bool {
+		return self::read_search()[0];
+	}
+
+	/**
+	 * Whether the search is markup alone, which leaves nothing to search
+	 * for: both sanitize_text_field() and wp_strip_all_tags() empty it.
+	 * sanitize_text_field() alone also empties "%20", which the list
+	 * searches as text; wp_strip_all_tags() alone also empties "<5".
+	 *
+	 * @return bool
+	 */
+	private static function markup_alone(): bool {
+		return self::read_search()[1];
+	}
+
+	/**
+	 * The search box, read once: whether it holds more than spaces, and
+	 * whether it is markup alone (markup_alone()).
+	 *
+	 * @return array{0:bool,1:bool}
+	 */
+	private static function read_search(): array {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A read-only list argument.
+		return isset( $_GET['s'] ) && is_string( $_GET['s'] ) ? (array) filter_var( wp_unslash( $_GET['s'] ), FILTER_CALLBACK, [ 'options' => [ self::class, 'search_facts' ] ] ) : [ false, true ];
+	}
+
+	/**
+	 * What read_search() gives for the box's text.
+	 *
+	 * @param string $raw The box, unslashed.
+	 * @return array{0:bool,1:bool}
+	 */
+	private static function search_facts( string $raw ): array {
+		return [ 1 === preg_match( Redirects_Table::TYPED, $raw ), '' === sanitize_text_field( $raw ) && '' === wp_strip_all_tags( $raw ) ];
 	}
 
 	/**
@@ -225,7 +256,7 @@ final class Tree_View {
 	 * @return array<string,mixed>
 	 */
 	private static function search_vars( array $vars ): array {
-		if ( '' === wp_strip_all_tags( wp_pre_kses_less_than( self::searched() ) ) ) {
+		if ( self::markup_alone() ) {
 			$vars['post__in'] = [ 0 ];
 		}
 		return $vars;
@@ -349,10 +380,12 @@ final class Tree_View {
 	 * @return array<string,int|string|null>
 	 */
 	private static function carried(): array {
-		$orderby = sanitize_text_field( self::argument( 'orderby' ) );
-		$order   = sanitize_key( self::argument( 'order' ) );
-		$month   = absint( self::argument( 'm' ) );
-		$paged   = absint( self::argument( 'paged' ) );
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only list arguments.
+		$orderby = isset( $_GET['orderby'] ) ? sanitize_text_field( wp_unslash( $_GET['orderby'] ) ) : '';
+		$order   = isset( $_GET['order'] ) ? sanitize_key( wp_unslash( $_GET['order'] ) ) : '';
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		$month = self::number( 'm' );
+		$paged = self::number( 'paged' );
 		return [
 			// add_query_arg() doesn't encode: a sort with & or # would add arguments or a fragment.
 			'orderby' => '' !== $orderby ? rawurlencode( $orderby ) : null,
@@ -363,15 +396,15 @@ final class Tree_View {
 	}
 
 	/**
-	 * A list argument of the request, unslashed: '' when it is missing or not
-	 * a string. Each caller sanitizes it for its own use.
+	 * A list argument of the request as a number, through absint(): 0 when
+	 * it is missing or not a string.
 	 *
 	 * @param string $key Argument.
-	 * @return string
+	 * @return int
 	 */
-	private static function argument( string $key ): string {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- A read-only list argument, sanitized by each caller.
-		return isset( $_GET[ $key ] ) && is_string( $_GET[ $key ] ) ? wp_unslash( $_GET[ $key ] ) : '';
+	private static function number( string $key ): int {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A read-only list argument.
+		return isset( $_GET[ $key ] ) && is_string( $_GET[ $key ] ) ? absint( wp_unslash( $_GET[ $key ] ) ) : 0;
 	}
 
 	/**
@@ -444,10 +477,13 @@ final class Tree_View {
 		do_action( self::SCRIPT ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- The plugin's own hook, by its constant: hierarchy_guard_tree_script.
 
 		printf( '<input type="hidden" name="%1$s" value="%2$s">', esc_attr( self::QUERY_VAR ), esc_attr( self::VIEW ) );
-		echo match ( $mode ) { // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Each arm escapes its parts.
-			self::MODE_SEARCH => sprintf( '<span class="%1$s"><a href="%2$s">%3$s</a></span>', esc_attr( Contract::CLASS_BACK ), esc_url( self::url( $type ) ), esc_html__( 'Back to the tree', 'hierarchy-guard' ) ),
-			self::MODE_TREE   => sprintf( '<span class="%1$s" hidden%2$s></span>', esc_attr( Contract::CLASS_TREE ), Contract::attributes( self::tree_data( $type ) ) ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by Contract::attributes().
-		};
+		if ( self::MODE_SEARCH === $mode ) {
+			printf( '<span class="%1$s"><a href="%2$s">%3$s</a></span>', esc_attr( Contract::CLASS_BACK ), esc_url( self::url( $type ) ), esc_html__( 'Back to the tree', 'hierarchy-guard' ) );
+			return;
+		}
+		printf( '<span class="%s" hidden', esc_attr( Contract::CLASS_TREE ) );
+		Contract::print_attributes( self::tree_data( $type ) );
+		echo '></span>';
 	}
 
 	/**
@@ -499,8 +535,10 @@ final class Tree_View {
 	 * For the tree, the page number comes back from that referring page.
 	 */
 	public function keep_page_on_undo(): void {
+		// Exactly undo, as core's edit.php compares it: UNDO is no Undo there.
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Core checks the bulk-posts nonce before it redirects.
-		if ( ! isset( $_GET['doaction'] ) || 'undo' !== $_GET['doaction'] ) {
+		$undo = isset( $_GET['doaction'] ) && is_string( $_GET['doaction'] ) && false !== filter_var( wp_unslash( $_GET['doaction'] ), FILTER_VALIDATE_REGEXP, [ 'options' => [ 'regexp' => '/\Aundo\z/' ] ] );
+		if ( ! $undo ) {
 			return;
 		}
 		$referer = wp_get_referer();

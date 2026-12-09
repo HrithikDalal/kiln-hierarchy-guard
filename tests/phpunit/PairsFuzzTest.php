@@ -749,8 +749,8 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 				'file'           => $slug . '.jpg',
 			]
 		);
-		$this->others[] = sprintf( 'attachment #%d %s under %s', $id, get_post( $id )->post_name, $this->name( $parent ) );
-		return sprintf( 'attachment #%d %s under %s', $id, get_post( $id )->post_name, $this->name( $parent ) );
+		$this->others[] = sprintf( 'attachment #%d %s under %s', $id, get_post( $id )->post_name, $this->label( $parent ) );
+		return sprintf( 'attachment #%d %s under %s', $id, get_post( $id )->post_name, $this->label( $parent ) );
 	}
 
 	/**
@@ -892,7 +892,7 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 				continue;
 			}
 			if ( $this->served( $resolver, $old ) === $id ) {
-				$out[] = sprintf( '%s: %s lacks /%s/ -> %s, which the site serves [%s]', $code, $name, $old, $this->name( $id ), $this->describe( $old ) );
+				$out[] = sprintf( '%s: %s lacks /%s/ -> %s, which the site serves [%s]', $code, $name, $old, $this->label( $id ), $this->describe( $old ) );
 				continue;
 			}
 			// A blog post or an attachment the 404 test says is shown there: a real request says whether it is.
@@ -923,7 +923,7 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 		foreach ( $doubts as $old => $id ) {
 			++self::$requests;
 			if ( Paths::relative( (string) get_permalink( $id ) ) === $this->request( $server, (string) $old ) ) {
-				$out[] = sprintf( '%s: %s lacks /%s/ -> %s, and a request for it is redirected there [%s]', $code, $name, $old, $this->name( $id ), $this->describe( (string) $old ) );
+				$out[] = sprintf( '%s: %s lacks /%s/ -> %s, and a request for it is redirected there [%s]', $code, $name, $old, $this->label( $id ), $this->describe( (string) $old ) );
 			}
 		}
 		wp_set_current_user( $user );
@@ -1277,7 +1277,7 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 				// For another type, the server's candidates decide, which only the real request below tells.
 				$served = 'page' === $type ? $this->served( $resolver, $old ) : $pair['id'];
 				if ( $served !== $pair['id'] ) {
-					$out[] = sprintf( 'A: %s lists /%s/ -> %s, the site serves %s [%s]', $name, $old, $this->name( $pair['id'] ), $this->name( $served ), $this->describe( $old ) );
+					$out[] = sprintf( 'A: %s lists /%s/ -> %s, the site serves %s [%s]', $name, $old, $this->label( $pair['id'] ), $this->label( $served ), $this->describe( $old ) );
 				}
 				$asked[ $old ][ $pair['id'] ] = $name;
 				$codes[ $old ][ $pair['id'] ] = ! empty( $pair['temporary'] ) ? 302 : 301;
@@ -1324,9 +1324,9 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 			foreach ( $ids as $id => $name ) {
 				++self::$requests;
 				if ( Paths::relative( (string) get_permalink( $id ) ) !== $got ) {
-					$out[] = sprintf( 'A: %s lists /%s/ -> %s, a request for it gets %s', $name, $old, $this->name( $id ), '' !== $got ? $got : 'no redirect' );
+					$out[] = sprintf( 'A: %s lists /%s/ -> %s, a request for it gets %s', $name, $old, $this->label( $id ), '' !== $got ? $got : 'no redirect' );
 				} elseif ( $codes[ $old ][ $id ] !== $status ) {
-					$out[] = sprintf( 'C: %s lists /%s/ -> %s as a %d, a request for it gets a %d [%s]', $name, $old, $this->name( $id ), $codes[ $old ][ $id ], $status, $this->describe( (string) $old ) );
+					$out[] = sprintf( 'C: %s lists /%s/ -> %s as a %d, a request for it gets a %d [%s]', $name, $old, $this->label( $id ), $codes[ $old ][ $id ], $status, $this->describe( (string) $old ) );
 				}
 				$this->tally( 302 === $status ? 'pairs served 302' : 'pairs served 301' );
 			}
@@ -1380,7 +1380,7 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	private function describe( string $path ): string {
 		return implode(
 			' ; ',
-			array_map( fn( array $round ): string => sprintf( '%s via %s to %s', $round[0], 0 === $round[1] ? 'the root list' : $this->name( $round[1] ), $round[2] ), $this->rounds( $path ) )
+			array_map( fn( array $round ): string => sprintf( '%s via %s to %s', $round[0], 0 === $round[1] ? 'the root list' : $this->label( $round[1] ), $round[2] ), $this->rounds( $path ) )
 		);
 	}
 
@@ -1501,10 +1501,10 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A test oracle's point lookup on the meta_key index.
 			$others = array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( "SELECT pm.post_id FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key = %s AND pm.post_id <> %d AND p.post_status <> 'trash'", Ledger::key( 'page', $path ), $id ) ) );
 			foreach ( $others as $other ) {
-				$out[] = sprintf( 'L: step %d: %s took /%s/, and %s still holds it', $this->step, $this->name( $id ), $path, $this->name( $other ) );
+				$out[] = sprintf( 'L: step %d: %s took /%s/, and %s still holds it', $this->step, $this->label( $id ), $path, $this->label( $other ) );
 			}
 			if ( in_array( $path, $roots, true ) ) {
-				$out[] = sprintf( 'L: step %d: %s took /%s/, and the root list still holds it', $this->step, $this->name( $id ), $path );
+				$out[] = sprintf( 'L: step %d: %s took /%s/, and the root list still holds it', $this->step, $this->label( $id ), $path );
 			}
 		}
 		return $out;
@@ -1528,7 +1528,7 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 			$this->tally( 'taken URLs checked' );
 			$found = (int) $ledger->find( 'page', $path );
 			if ( $found > 0 && $holder !== $found ) {
-				$out[] = sprintf( 'L: step %d: /%s/ last showed %s, which took it itself, and the ledger gives it to %s [%s]', $this->step, $path, $this->name( $holder ), $this->name( $found ), $this->describe( $path ) );
+				$out[] = sprintf( 'L: step %d: /%s/ last showed %s, which took it itself, and the ledger gives it to %s [%s]', $this->step, $path, $this->label( $holder ), $this->label( $found ), $this->describe( $path ) );
 			}
 		}
 		return $out;
@@ -1589,12 +1589,13 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A page's label, or none.
+	 * A page's label, or none. Not name(): the WordPress 7.2 test case reads
+	 * a test's name through a name() method when there is one.
 	 *
 	 * @param int $id Page ID, 0 for none.
 	 * @return string
 	 */
-	private function name( int $id ): string {
+	private function label( int $id ): string {
 		return 0 === $id ? 'nothing' : ( $this->made[ $id ] ?? $this->docs[ $id ] ?? '#' . $id );
 	}
 
@@ -1632,7 +1633,7 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 			$lines[] = sprintf(
 				'  %s: %s | unresolved %s',
 				$name,
-				implode( ', ', array_map( fn( array $pair ): string => $pair['old'] . ' > ' . $this->name( $pair['id'] ), $collected['pairs'] ) ),
+				implode( ', ', array_map( fn( array $pair ): string => $pair['old'] . ' > ' . $this->label( $pair['id'] ), $collected['pairs'] ) ),
 				implode( ', ', array_map( static fn( array $row ): string => $row['old'] . ' (' . $row['reason'] . ')', $collected['unresolved'] ) )
 			);
 		}

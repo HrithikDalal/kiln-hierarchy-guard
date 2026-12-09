@@ -402,20 +402,35 @@ final class Overview {
 		}
 		// The authors and the lock holders, in one query, found or not.
 		$names = self::user_names( array_merge( array_map( static fn( WP_Post $post ): int => (int) $post->post_author, $posts ), $holders ) );
-		// Core's helper for the states lives with its list screens.
-		require_once ABSPATH . 'wp-admin/includes/template.php';
-		// A display_post_states callback may ask for the screen, as on core's list; a REST request has none, so it gets null.
-		if ( ! function_exists( 'get_current_screen' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/screen.php';
-		}
+		// A child the user may not read keeps its index, so its place among its siblings, unseen.
+		$readable = array_filter( $posts, static fn( WP_Post $post ): bool => self::readable( (int) $post->ID ) );
+		$states   = self::states( $readable );
 
 		$out = [];
-		foreach ( $posts as $index => $child ) {
-			if ( self::readable( (int) $child->ID ) ) {
-				$out[] = self::child_row( $child, $counts[ (int) $child->ID ] ?? 0, null !== $total ? $offset + $index + 1 : null, $total, $holders[ (int) $child->ID ], $names );
-			}
+		foreach ( $readable as $index => $child ) {
+			$out[] = self::child_row( $child, $counts[ (int) $child->ID ] ?? 0, null !== $total ? $offset + $index + 1 : null, $total, $holders[ (int) $child->ID ], $names, $states[ $index ] );
 		}
 		return $out;
+	}
+
+	/**
+	 * Each child's post states, as text: core prints each as HTML; the
+	 * script sets text, so it gets the text the browser reads.
+	 *
+	 * @param array<int,WP_Post> $children Children, by index.
+	 * @return array<int,string[]> Their states, by the same index.
+	 */
+	private static function states( array $children ): array {
+		// A display_post_states callback may ask for the screen, as on core's list. A REST request loads no screen
+		// code, so it is loaded here.
+		if ( ! function_exists( 'get_current_screen' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/screen.php';
+			// Null: a REST request has no screen, so a callback that asks for it gets null too.
+			$screen = get_current_screen();
+		}
+		// Core's get_post_states() lives with its list screens.
+		require_once ABSPATH . 'wp-admin/includes/template.php';
+		return array_map( static fn( WP_Post $child ): array => array_values( array_map( static fn( $state ): string => self::text( wp_strip_all_tags( (string) $state ) ), (array) get_post_states( $child ) ) ), $children );
 	}
 
 	/**
@@ -427,9 +442,10 @@ final class Overview {
 	 * @param int|null          $setsize  Its siblings in all, or null past the cap.
 	 * @param int               $holder   The user holding its edit lock, or 0.
 	 * @param array<int,string> $names    Display names of the page's authors and lock holders, by user ID.
+	 * @param string[]          $states   Its post states, as text.
 	 * @return array<string,mixed>
 	 */
-	private static function child_row( WP_Post $child, int $count, ?int $position, ?int $setsize, int $holder, array $names ): array {
+	private static function child_row( WP_Post $child, int $count, ?int $position, ?int $setsize, int $holder, array $names, array $states ): array {
 		$child_id = (int) $child->ID;
 		$status   = (string) $child->post_status;
 		$object   = get_post_status_object( $status );
@@ -456,8 +472,7 @@ final class Overview {
 			'children_capped' => $count > $cap,
 			// Not get_the_author_meta(), which reads the loop's author for a post_author of 0.
 			'author'          => $names[ (int) $child->post_author ] ?? '',
-			// Core prints each state as HTML; the script sets text, so it gets the text the browser reads.
-			'states'          => array_values( array_map( static fn( $state ): string => self::text( wp_strip_all_tags( (string) $state ) ), (array) get_post_states( $child ) ) ),
+			'states'          => $states,
 			'locked_by'       => $names[ $holder ] ?? null,
 			'date'            => self::date( $child ),
 			'view_link'       => self::view_link( $child ),

@@ -17,6 +17,7 @@ use HierarchyGuard\Post_Types;
 use HierarchyGuard\Settings;
 use HierarchyGuard\Trash\Change_Log;
 use WP_HTML_Decoder;
+use WP_HTML_Tag_Processor;
 use WP_UnitTestCase;
 
 /**
@@ -256,6 +257,42 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->assertSame( $this->core_messages(), $this->notice->append( $this->core_messages(), [ 'trashed' => 1 ] ), 'Another post type.' );
 	}
 
+	/**
+	 * The ids field as wp_parse_id_list() reads it, and whether it names
+	 * the change's page.
+	 *
+	 * @return array<string,array{0:mixed,1:bool}>
+	 */
+	public static function id_lists(): array {
+		return [
+			'its ID'                         => [ '{about}', true ],
+			'another ID, then its ID'        => [ '{history},{about}', true ],
+			'another ID alone'               => [ '{history}', false ],
+			'a space before its ID'          => [ ' {about}', true ],
+			'its ID with letters after'      => [ '{about}abc', true ],
+			'its ID after a space'           => [ '{history} {about}', true ],
+			'its ID in markup, which is 0'   => [ '<b>{about}</b>', false ],
+			'empty'                          => [ '', false ],
+			'a list, which core never sends' => [ [ '{about}' ], false ],
+		];
+	}
+
+	/**
+	 * @dataProvider id_lists
+	 *
+	 * @param mixed $ids     The ids field, with {page} for a page's ID.
+	 * @param bool  $matches Whether the notice is the change's.
+	 */
+	public function test_the_ids_field_is_read_as_a_list_of_ids( $ids, bool $matches ): void {
+		$this->change( 'trash', [ $this->about( [ 'counts' => [ 'moved' => 2 ] ] ) ] );
+		$swap            = fn( string $text ): string => str_replace( [ '{about}', '{history}' ], [ (string) $this->ids['about'], (string) $this->ids['history'] ], $text );
+		$_REQUEST['ids'] = is_array( $ids ) ? array_map( $swap, $ids ) : $swap( $ids );
+
+		$messages = $this->notice->append( $this->core_messages(), [ 'trashed' => 1 ] );
+
+		$this->assertSame( $matches, $this->core_messages() !== $messages );
+	}
+
 	public function test_a_restore_notice_without_ids_matches_no_change(): void {
 		$this->change( 'restore', [ $this->about( [ 'counts' => [ 'moved' => 2 ] ] ) ] );
 
@@ -351,7 +388,11 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'is-dismissible', $html );
 		$this->assertStringContainsString( '4 old URLs may now show “Page not found”.', $html );
 		$this->assertStringContainsString( 'changes/' . $change['id'] . '/csv', $html, 'Without JavaScript the link downloads the CSV.' );
-		$this->assertStringContainsString( 'download>Download redirects (CSV)</a>', $html );
+		// Core prints the notice's attributes in its own order, which WordPress 7.2 changes.
+		$link = new WP_HTML_Tag_Processor( $html );
+		$this->assertTrue( $link->next_tag( [ 'class_name' => 'hierarchy-guard-view-redirects' ] ) );
+		$this->assertTrue( $link->get_attribute( 'download' ) );
+		$this->assertStringContainsString( '>Download redirects (CSV)</a>', $html );
 		$this->assertSame( 0, did_action( 'hierarchy_guard_list_script' ) - $before, 'The edit screen needs no list script.' );
 		$this->assertTrue( $this->log->latest( $this->admin )['shown'] );
 

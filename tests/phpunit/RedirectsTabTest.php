@@ -22,6 +22,8 @@ use HierarchyGuard\Root_List;
 use HierarchyGuard\Settings;
 use WPDieException;
 use WP_HTML_Decoder;
+use WP_HTML_Tag_Processor;
+use WP_List_Table;
 use WP_UnitTestCase;
 
 /**
@@ -333,6 +335,21 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		remove_filter( 'hierarchy_guard_count_cap', $cap );
 		$this->assertStringContainsString( 'Only the newest 1 recorded redirect is listed. To find another, search for its full old URL.', $html );
 		$this->assertStringContainsString( '<span class="displaying-num">1+ item</span>', $html, 'Past the cap, the count is a lower bound.' );
+	}
+
+	public function test_a_capped_count_translated_with_a_percent_sign_prints_as_translated(): void {
+		$this->recorded( $this->ids['about'], 'old-about' );
+		$this->recorded( $this->ids['team'], 'old-team' );
+		$cap       = static fn(): int => 1;
+		$translate = static fn( $translation, $single ) => '%s item' === $single ? '%s <item> (100%%)' : $translation;
+		add_filter( 'hierarchy_guard_count_cap', $cap );
+		add_filter( 'ngettext_hierarchy-guard', $translate, 10, 2 );
+		$html = $this->rendered();
+		remove_filter( 'ngettext_hierarchy-guard', $translate, 10 );
+		remove_filter( 'hierarchy_guard_count_cap', $cap );
+
+		$this->assertSame( 2, substr_count( $html, '<span class="displaying-num">1+ &lt;item&gt; (100%)</span>' ), 'Top and bottom; escaped, and its % kept through core’s sprintf().' );
+		$this->assertStringNotContainsString( '<item>', $html );
 	}
 
 	public function test_a_redirect_plugin_without_a_name_is_named_generically_with_built_in_redirects_off_or_on(): void {
@@ -739,6 +756,43 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$this->assertFalse( get_transient( 'settings_errors' ) );
 	}
 
+	public function test_the_search_and_filter_buttons_are_the_size_of_core_s_list_buttons(): void {
+		$this->recorded( $this->ids['about'], 'old-about' );
+		register_post_type(
+			'hg_docs',
+			[
+				'public'       => true,
+				'hierarchical' => true,
+				'label'        => 'Docs',
+			]
+		);
+		Post_Types::reset();
+		$core = new class( [ 'screen' => 'edit-page' ] ) extends WP_List_Table {
+			/**
+			 * Has rows, so core prints its search box.
+			 *
+			 * @return bool
+			 */
+			public function has_items() {
+				return true;
+			}
+		};
+		ob_start();
+		$core->search_box( 'Search', 'core' );
+		$button = new WP_HTML_Tag_Processor( (string) ob_get_clean() );
+		$this->assertTrue( $button->next_tag( 'input' ) && $button->next_tag( 'input' ) );
+		$class = $button->get_attribute( 'class' );
+
+		$html = new WP_HTML_Tag_Processor( $this->rendered() );
+		foreach ( [ 'search-submit', 'hierarchy-guard-filter' ] as $id ) {
+			while ( $html->next_tag( 'input' ) && $id !== $html->get_attribute( 'id' ) ) {
+				continue;
+			}
+			$this->assertSame( $id, $html->get_attribute( 'id' ) );
+			$this->assertSame( $class, $html->get_attribute( 'class' ), $id . ': compact on WordPress 7.1 and later, as core’s list buttons are, and plain before.' );
+		}
+	}
+
 	public function test_the_filter_button_the_tab_prints_runs_no_bulk_delete(): void {
 		$id = $this->recorded( $this->ids['about'], 'old-about' );
 		register_post_type(
@@ -861,18 +915,60 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'No redirects have been recorded yet.', $this->rendered() );
 	}
 
-	public function test_a_search_that_sanitizing_empties_finds_nothing_and_says_what_was_searched(): void {
+	public function test_a_search_that_sanitizing_empties_finds_nothing_and_shows_nothing_of_it(): void {
 		$this->recorded( $this->ids['about'], 'old-about' );
 
-		foreach ( [ '<script>alert(1)</script>', '%e9' ] as $search ) {
+		foreach ( [ '<script>alert(1)</script>', '<b></b>', '%e9' ] as $search ) {
 			$_REQUEST['s'] = $search;
 			$html          = $this->rendered();
 
 			$this->assertStringContainsString( 'No redirects match your search.', $html, $search );
 			$this->assertStringNotContainsString( '/old-about/', $html, $search . ': not the whole list.' );
-			$this->assertStringContainsString( '<span class="subtitle">Search results for: <strong><span dir="ltr">' . esc_html( $search ) . '</span></strong></span>', $html, $search );
+			$this->assertStringNotContainsString( 'Search results for', $html, $search . ': nothing is left to show.' );
+			$this->assertStringContainsString( 'name="s" value=""', $html, $search );
+			$this->assertSame( [], Redirects_Table::list_args(), $search . ': no link carries it.' );
 			$this->assertStringNotContainsString( '<script>', $html );
+			$this->assertStringNotContainsString( '<b></b>', $html );
 		}
+	}
+
+	public function test_a_search_is_read_with_its_tags_stripped_before_it_is_decoded(): void {
+		$_REQUEST['s'] = 'about<5';
+		$this->assertSame( 'about', Redirects_Table::search(), 'A < that opens no tag ends the search, as wp_strip_all_tags() reads it.' );
+
+		$_REQUEST['s'] = '%3Cb%3Eabout%3C%2Fb%3E';
+		$this->assertSame( 'about', Redirects_Table::search(), 'Tags that decoding brings are stripped as well.' );
+	}
+
+	public function test_a_search_of_spaces_alone_is_no_search(): void {
+		$this->recorded( $this->ids['about'], 'old-about' );
+		$_REQUEST['s'] = " \t ";
+
+		$html = $this->rendered();
+
+		$this->assertStringContainsString( '/old-about/', $html );
+		$this->assertStringNotContainsString( 'No redirects match your search.', $html );
+	}
+
+	public function test_the_search_box_and_the_links_carry_the_search_as_sanitized(): void {
+		$this->recorded( $this->ids['about'], Paths::normalize( 'café/équipe' ) );
+		$this->recorded( $this->ids['team'], 'other' );
+		$_REQUEST['s'] = ' <b>' . home_url( '/caf%C3%A9/' ) . '</b>%C3%A9quipe/ ';
+		$search        = home_url( '/café/' ) . 'équipe/';
+		$id            = Records::id( $this->ids['about'], 'page', Paths::normalize( 'café/équipe' ) );
+
+		$html = $this->rendered();
+
+		$this->assertStringContainsString( 'name="s" value="' . esc_attr( $search ) . '"', $html );
+		$this->assertSame( [ 's' => rawurlencode( $search ) ], Redirects_Table::list_args() );
+		$this->assertStringNotContainsString( '<b>', $html );
+		$this->assertStringContainsString( '<span class="code">/café/équipe/</span>', $html );
+		$this->assertStringNotContainsString( '/other/', $html );
+
+		$this->assertStringContainsString( '&amp;s=' . rawurlencode( $search ) . '&amp;', Redirect_Edit::edit_url( $id ), 'The link carries the search as sanitized.' );
+		$this->follow( Redirect_Edit::edit_url( $id ) );
+		$this->assertSame( $search, Redirects_Table::search(), 'And reads it back the same.' );
+		$this->assertSame( [ 's' => rawurlencode( $search ) ], Redirects_Table::list_args() );
 	}
 
 	public function test_under_the_table_the_tab_says_what_status_checks(): void {
