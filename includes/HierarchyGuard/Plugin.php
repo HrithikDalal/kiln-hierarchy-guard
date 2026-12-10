@@ -70,7 +70,7 @@ final class Plugin {
 		$class_name = ltrim( $class_name, '\\' );
 		if ( ! isset( $this->services[ $class_name ] ) ) {
 			/* translators: %s: the class name asked for, such as HierarchyGuard\Redirects\Server. */
-			_doing_it_wrong( __METHOD__, esc_html( sprintf( __( 'Hierarchy Guard keeps no object of the class %s.', 'hierarchy-guard' ), $class_name ) ), '1.0.0' );
+			_doing_it_wrong( __METHOD__, esc_html( sprintf( __( 'Hierarchy Guard keeps no object of the class %s.', 'kiln-hierarchy-guard' ), $class_name ) ), '1.0.0' );
 			return null;
 		}
 		return $this->services[ $class_name ];

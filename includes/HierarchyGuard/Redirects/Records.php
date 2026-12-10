@@ -387,7 +387,7 @@ final class Records {
 		}
 		$clean = Overrides::url( $url );
 		if ( '' === $clean ) {
-			return self::refused( self::ERROR_NOT_HTTP, __( 'Enter a URL that starts with http:// or https://, or a path on this site that starts with /.', 'hierarchy-guard' ) );
+			return self::refused( self::ERROR_NOT_HTTP, __( 'Enter a URL that starts with http:// or https://, or a path on this site that starts with /.', 'kiln-hierarchy-guard' ) );
 		}
 		return $this->retarget( $record, $clean, $code );
 	}
@@ -440,11 +440,11 @@ final class Records {
 	private function set_url( array $record, string $url, int $code ) {
 		$refusal = Server::url_refusal( $record['post_type'], $record['path'], $url, new Resolver( $this->ledger ) );
 		if ( Server::REFUSAL_LOOP === $refusal ) {
-			return self::refused( self::ERROR_OWN_URL, __( 'That URL is the old URL itself.', 'hierarchy-guard' ) );
+			return self::refused( self::ERROR_OWN_URL, __( 'That URL is the old URL itself.', 'kiln-hierarchy-guard' ) );
 		}
 		// Redirects that send each other round would loop.
 		if ( Server::REFUSAL_CHAINED === $refusal ) {
-			return self::refused( self::ERROR_REDIRECTED, __( 'That URL is another old URL this plugin recorded.', 'hierarchy-guard' ) );
+			return self::refused( self::ERROR_REDIRECTED, __( 'That URL is another old URL this plugin recorded.', 'kiln-hierarchy-guard' ) );
 		}
 		return $this->ledger->set_target( $record['post_type'], $record['path'], $record['holder'], $url, $code ) ? true : self::not_saved();
 	}
@@ -472,11 +472,11 @@ final class Records {
 		}
 		if ( Paths::uri( $page ) === $path ) {
 			/* translators: %s: the old URL, such as /about/team/. */
-			return self::refused( self::ERROR_SAME_PATH, sprintf( __( 'That page is at %s, so it needs no redirect.', 'hierarchy-guard' ), $record['old'] ) );
+			return self::refused( self::ERROR_SAME_PATH, sprintf( __( 'That page is at %s, so it needs no redirect.', 'kiln-hierarchy-guard' ), $record['old'] ) );
 		}
 		// url_to_postid() reads ?page_id= whatever the page's status: the record would move where nothing is served from, a page in the Trash taking another holder's redirect with it.
 		if ( ! self::reachable( $page, '' ) ) {
-			return self::refused( self::ERROR_UNPUBLISHED, __( 'That page isn’t published.', 'hierarchy-guard' ) );
+			return self::refused( self::ERROR_UNPUBLISHED, __( 'That page isn’t published.', 'kiln-hierarchy-guard' ) );
 		}
 
 		// Read before any write, so a read that failed has nothing to take back.
@@ -519,7 +519,7 @@ final class Records {
 	 * @return WP_Error
 	 */
 	private static function not_saved(): WP_Error {
-		return self::refused( self::ERROR_NOT_SAVED, __( 'The redirect could not be saved.', 'hierarchy-guard' ), false );
+		return self::refused( self::ERROR_NOT_SAVED, __( 'The redirect could not be saved.', 'kiln-hierarchy-guard' ), false );
 	}
 
 	/**

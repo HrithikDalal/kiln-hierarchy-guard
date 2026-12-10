@@ -331,7 +331,7 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 		status.row.classList.add( contract.CLASS_HIDDEN );
 		status.cell.textContent = __(
 			'You can’t view these subpages.',
-			'hierarchy-guard'
+			'kiln-hierarchy-guard'
 		);
 		return status.row;
 	};
@@ -353,7 +353,7 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 			const button = doc.createElement( 'button' );
 			button.type = 'button';
 			button.className = 'button-link';
-			button.textContent = __( 'Show more', 'hierarchy-guard' );
+			button.textContent = __( 'Show more', 'kiln-hierarchy-guard' );
 			button.setAttribute(
 				'aria-label',
 				treeMoreLabel( titleOf( row ) )
@@ -407,13 +407,13 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 		status.row.classList.add( 'hierarchy-guard-failed' );
 		status.cell.textContent = __(
 			'The subpages couldn’t be loaded.',
-			'hierarchy-guard'
+			'kiln-hierarchy-guard'
 		);
 		status.cell.appendChild( doc.createTextNode( ' ' ) );
 		const retry = doc.createElement( 'button' );
 		retry.type = 'button';
 		retry.className = 'button-link';
-		retry.textContent = __( 'Try again', 'hierarchy-guard' );
+		retry.textContent = __( 'Try again', 'kiln-hierarchy-guard' );
 		retry.setAttribute( 'aria-label', treeRetryLabel( titleOf( row ) ) );
 		retry.addEventListener( 'click', () => {
 			if ( ! pending.has( row ) ) {
@@ -423,7 +423,7 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 		} );
 		status.cell.appendChild( retry );
 		speak(
-			__( 'The subpages couldn’t be loaded.', 'hierarchy-guard' ),
+			__( 'The subpages couldn’t be loaded.', 'kiln-hierarchy-guard' ),
 			'assertive'
 		);
 		if ( page > 1 ) {
@@ -470,7 +470,10 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 	const addLoading = ( row ) => {
 		const status = addStatus( row );
 		status.row.setAttribute( 'aria-busy', 'true' );
-		status.cell.textContent = __( 'Loading subpages…', 'hierarchy-guard' );
+		status.cell.textContent = __(
+			'Loading subpages…',
+			'kiln-hierarchy-guard'
+		);
 		return status;
 	};
 
@@ -563,7 +566,7 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 		dash.textContent = '—';
 		const text = doc.createElement( 'span' );
 		text.className = 'screen-reader-text';
-		text.textContent = __( 'No subpages', 'hierarchy-guard' );
+		text.textContent = __( 'No subpages', 'kiln-hierarchy-guard' );
 		cell.replaceChildren( dash, text );
 	};
 

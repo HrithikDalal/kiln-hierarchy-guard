@@ -61,7 +61,7 @@ final class Meta_Box {
 		}
 		add_meta_box(
 			'hierarchy-guard',
-			__( 'Hierarchy', 'hierarchy-guard' ),
+			__( 'Hierarchy', 'kiln-hierarchy-guard' ),
 			[ $this, 'render' ],
 			$post_type,
 			'side',
@@ -116,12 +116,12 @@ final class Meta_Box {
 	 * @param array<int,array<string,mixed>> $ancestors Post references from Overview.
 	 */
 	private static function parents( array $ancestors ): void {
-		self::heading( __( 'Parent pages', 'hierarchy-guard' ) );
+		self::heading( __( 'Parent pages', 'kiln-hierarchy-guard' ) );
 		echo '<p>';
 		if ( [] === $ancestors ) {
-			esc_html_e( 'None.', 'hierarchy-guard' );
+			esc_html_e( 'None.', 'kiln-hierarchy-guard' );
 			echo ' ';
-			esc_html_e( 'This is a top-level page.', 'hierarchy-guard' );
+			esc_html_e( 'This is a top-level page.', 'kiln-hierarchy-guard' );
 		} else {
 			foreach ( array_values( $ancestors ) as $i => $ancestor ) {
 				echo 0 < $i ? '<span aria-hidden="true"> › </span>' : '';
@@ -138,9 +138,9 @@ final class Meta_Box {
 	 * @param array<string,mixed> $data Overview.
 	 */
 	private static function subpages( array $data ): void {
-		self::heading( __( 'Subpages', 'hierarchy-guard' ) );
+		self::heading( __( 'Subpages', 'kiln-hierarchy-guard' ) );
 		if ( 0 === (int) $data['children_total'] ) {
-			echo '<p>' . esc_html__( 'No subpages.', 'hierarchy-guard' ) . '</p>';
+			echo '<p>' . esc_html__( 'No subpages.', 'kiln-hierarchy-guard' ) . '</p>';
 			return;
 		}
 		echo '<p>' . esc_html( self::counts_line( $data ) ) . '</p><ul class="hierarchy-guard-box__children">';
@@ -154,7 +154,7 @@ final class Meta_Box {
 				'<p><a href="%1$s">%2$s</a></p>',
 				esc_url( (string) $data['list_url'] ),
 				/* translators: %s: number of subpages in all, such as 12 or 1,000+. */
-				esc_html( sprintf( _n( 'View all %s subpage in the list', 'View all %s subpages in the list', $all, 'hierarchy-guard' ), Subtree::format_count( $all, (bool) $data['descendants']['capped'] ) ) )
+				esc_html( sprintf( _n( 'View all %s subpage in the list', 'View all %s subpages in the list', $all, 'kiln-hierarchy-guard' ), Subtree::format_count( $all, (bool) $data['descendants']['capped'] ) ) )
 			);
 		}
 	}
@@ -168,7 +168,7 @@ final class Meta_Box {
 		$count = (int) $child['children_count'];
 		$note  = $count > 0
 			/* translators: %s: number of subpages, such as 3 or 1,000+. */
-			? sprintf( _n( '%s subpage', '%s subpages', $count, 'hierarchy-guard' ), Subtree::format_count( $count, (bool) $child['children_capped'] ) )
+			? sprintf( _n( '%s subpage', '%s subpages', $count, 'kiln-hierarchy-guard' ), Subtree::format_count( $count, (bool) $child['children_capped'] ) )
 			: '';
 		$state = 'publish' !== $child['status'] ? (string) $child['status_label'] : '';
 		echo '<li>';
@@ -190,7 +190,7 @@ final class Meta_Box {
 		$direct = Subtree::format_count( (int) $data['children_total'], (bool) $data['children_capped'] );
 		$all    = Subtree::format_count( (int) $data['descendants']['count'], (bool) $data['descendants']['capped'] );
 		/* translators: 1: number of direct subpages, 2: number of subpages at every level. */
-		return sprintf( __( '%1$s direct · %2$s in total', 'hierarchy-guard' ), $direct, $all );
+		return sprintf( __( '%1$s direct · %2$s in total', 'kiln-hierarchy-guard' ), $direct, $all );
 	}
 
 	/**

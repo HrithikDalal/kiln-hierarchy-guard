@@ -188,10 +188,10 @@ final class Yoast {
 			return $watcher;
 		}
 		if ( '' === $reason ) {
-			$message = __( 'Yoast SEO is active, but its post watcher could not be reached.', 'hierarchy-guard' );
+			$message = __( 'Yoast SEO is active, but its post watcher could not be reached.', 'kiln-hierarchy-guard' );
 		} else {
 			/* translators: %s: the error's message. */
-			$message = sprintf( __( 'Yoast SEO is active, but its post watcher could not be reached: %s', 'hierarchy-guard' ), $reason );
+			$message = sprintf( __( 'Yoast SEO is active, but its post watcher could not be reached: %s', 'kiln-hierarchy-guard' ), $reason );
 		}
 		wp_trigger_error( __METHOD__, $message );
 		return null;
@@ -214,7 +214,7 @@ final class Yoast {
 				__METHOD__,
 				sprintf(
 					/* translators: 1: post ID, 2: the error's message. */
-					__( 'Yoast SEO could not update its SEO data for post %1$d: %2$s', 'hierarchy-guard' ),
+					__( 'Yoast SEO could not update its SEO data for post %1$d: %2$s', 'kiln-hierarchy-guard' ),
 					$id,
 					$e->getMessage()
 				)

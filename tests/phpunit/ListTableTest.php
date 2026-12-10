@@ -607,12 +607,12 @@ final class ListTableTest extends WP_UnitTestCase {
 		add_filter( 'hierarchy_guard_count_cap', static fn(): int => 2 );
 		$_GET[ List_Table::QUERY_VAR ] = (string) $this->ids['about'];
 		$translate                     = static fn( $translation, $text ) => 'Subpages of %1$s (%2$s of them, the levels nearest the top first)' === $text ? '%2$s & 100%% <b> of %1$s' : $translation;
-		add_filter( 'gettext_hierarchy-guard', $translate, 10, 2 );
+		add_filter( 'gettext_kiln-hierarchy-guard', $translate, 10, 2 );
 
 		ob_start();
 		$this->table->filter_controls( 'page', 'top' );
 		$html = (string) ob_get_clean();
-		remove_filter( 'gettext_hierarchy-guard', $translate, 10 );
+		remove_filter( 'gettext_kiln-hierarchy-guard', $translate, 10 );
 
 		$trail = '<a href="' . esc_url( List_Table::filter_url( 'page', $this->ids['company'] ) ) . '">Company</a><span aria-hidden="true"> › </span><strong>About</strong>';
 		$this->assertStringContainsString( '">2 &amp; 100% &lt;b&gt; of ' . $trail . '<span aria-hidden="true"> · </span>', $html, 'The count goes first, as the translation puts it; the translation is escaped, the trail is markup.' );

@@ -131,19 +131,19 @@ final class Settings {
 	private static function copy_of( string $policy, bool $urls ): array {
 		return match ( $policy ) {
 			self::POLICY_REPARENT       => [
-				'label'       => __( 'Move subpages up one level', 'hierarchy-guard' ),
+				'label'       => __( 'Move subpages up one level', 'kiln-hierarchy-guard' ),
 				/* translators: "Their" are the subpages of the page being trashed. */
-				'description' => $urls ? __( 'Their URLs change.', 'hierarchy-guard' ) : '',
+				'description' => $urls ? __( 'Their URLs change.', 'kiln-hierarchy-guard' ) : '',
 			],
 			self::POLICY_TRASH_CHILDREN => [
-				'label'       => __( 'Trash subpages too', 'hierarchy-guard' ),
+				'label'       => __( 'Trash subpages too', 'kiln-hierarchy-guard' ),
 				/* translators: "Their parent" is the page being trashed; "them" are its subpages. */
-				'description' => __( 'Restoring their parent restores them with their original status.', 'hierarchy-guard' ),
+				'description' => __( 'Restoring their parent restores them with their original status.', 'kiln-hierarchy-guard' ),
 			],
 			self::POLICY_KEEP           => [
-				'label'       => __( 'Leave subpages where they are', 'hierarchy-guard' ),
+				'label'       => __( 'Leave subpages where they are', 'kiln-hierarchy-guard' ),
 				/* translators: "Their" and "them" are the subpages of the page being trashed. */
-				'description' => $urls ? __( 'Their URLs will contain “__trashed” until you move them.', 'hierarchy-guard' ) : '',
+				'description' => $urls ? __( 'Their URLs will contain “__trashed” until you move them.', 'kiln-hierarchy-guard' ) : '',
 			],
 		};
 	}

@@ -128,8 +128,8 @@ final class Redirect_Edit {
 	 */
 	public static function confirm_one( string $old ): string {
 		/* translators: %s: an old URL, such as /about/team/. */
-		$question = sprintf( __( 'Delete the redirect from %s?', 'hierarchy-guard' ), $old );
-		return $question . ' ' . __( 'This can’t be undone.', 'hierarchy-guard' );
+		$question = sprintf( __( 'Delete the redirect from %s?', 'kiln-hierarchy-guard' ), $old );
+		return $question . ' ' . __( 'This can’t be undone.', 'kiln-hierarchy-guard' );
 	}
 
 	/**
@@ -144,7 +144,7 @@ final class Redirect_Edit {
 			return empty( $_REQUEST['_wp_http_referer'] ) ? null : $this->tab_url( false );
 		}
 		if ( ! current_user_can( Settings_Page::CAPABILITY ) ) {
-			wp_die( esc_html__( 'Sorry, you are not allowed to change redirects.', 'hierarchy-guard' ), 403 );
+			wp_die( esc_html__( 'Sorry, you are not allowed to change redirects.', 'kiln-hierarchy-guard' ), 403 );
 		}
 		return match ( $action ) {
 			self::ACTION_EDIT   => $this->open( self::requested_id() ),
@@ -203,7 +203,7 @@ final class Redirect_Edit {
 		[ $record, $url, $code ] = $shown;
 		$old                     = (string) $record['old'];
 
-		echo '<h2>' . esc_html__( 'Edit redirect', 'hierarchy-guard' ) . '</h2>';
+		echo '<h2>' . esc_html__( 'Edit redirect', 'kiln-hierarchy-guard' ) . '</h2>';
 		printf( '<form method="post" action="%s">', esc_url( Settings_Page::url( Settings_Page::TAB_REDIRECTS ) ) );
 		printf( '<input type="hidden" name="%1$s" value="%2$s">', esc_attr( Contract::CORE_BULK_ACTION ), esc_attr( self::ACTION_SAVE ) );
 		printf( '<input type="hidden" name="%1$s" value="%2$s">', esc_attr( Contract::PARAM_REDIRECT ), esc_attr( (string) $record['id'] ) );
@@ -213,22 +213,22 @@ final class Redirect_Edit {
 		}
 		wp_nonce_field( self::NONCE_SAVE . $record['id'] );
 		echo '<table class="form-table" role="presentation"><tbody>';
-		printf( '<tr><th scope="row">%s</th><td>', esc_html__( 'Old URL', 'hierarchy-guard' ) );
+		printf( '<tr><th scope="row">%s</th><td>', esc_html__( 'Old URL', 'kiln-hierarchy-guard' ) );
 		Redirects_Table::print_old_label( $record );
 		echo '</td></tr>';
 		$this->target_row( $record, $url );
-		echo '<tr><th scope="row">' . esc_html_x( 'Code', 'redirect code', 'hierarchy-guard' ) . '</th><td><fieldset><legend class="screen-reader-text"><span>' . esc_html_x( 'Code', 'redirect code', 'hierarchy-guard' ) . '</span></legend>';
+		echo '<tr><th scope="row">' . esc_html_x( 'Code', 'redirect code', 'kiln-hierarchy-guard' ) . '</th><td><fieldset><legend class="screen-reader-text"><span>' . esc_html_x( 'Code', 'redirect code', 'kiln-hierarchy-guard' ) . '</span></legend>';
 		foreach ( Overrides::CODES as $choice ) {
 			self::code_choice( $choice, $code );
 		}
 		echo '</fieldset></td></tr>';
 		echo '</tbody></table>';
 		echo '<p class="submit">';
-		submit_button( __( 'Save', 'hierarchy-guard' ), 'primary', 'submit', false );
-		printf( ' <a class="button" href="%1$s">%2$s</a>', esc_url( add_query_arg( Redirects_Table::list_args(), Settings_Page::url( Settings_Page::TAB_REDIRECTS ) ) ), esc_html__( 'Cancel', 'hierarchy-guard' ) );
+		submit_button( __( 'Save', 'kiln-hierarchy-guard' ), 'primary', 'submit', false );
+		printf( ' <a class="button" href="%1$s">%2$s</a>', esc_url( add_query_arg( Redirects_Table::list_args(), Settings_Page::url( Settings_Page::TAB_REDIRECTS ) ) ), esc_html__( 'Cancel', 'kiln-hierarchy-guard' ) );
 		printf( ' <span id="delete-link"><a class="delete" href="%s"', esc_url( self::delete_url( (string) $record['id'] ) ) );
 		Contract::print_attributes( [ Contract::DATA_CONFIRM => self::confirm_one( $old ) ] );
-		printf( '>%s</a></span>', esc_html__( 'Delete', 'hierarchy-guard' ) );
+		printf( '>%s</a></span>', esc_html__( 'Delete', 'kiln-hierarchy-guard' ) );
 		echo '</p>';
 		echo '</form>';
 		return true;
@@ -264,7 +264,7 @@ final class Redirect_Edit {
 	 */
 	private function target_row( array $record, string $url ): void {
 		$refused = null !== $this->refused;
-		printf( '<tr><th scope="row"><label for="hierarchy-guard-target">%s</label></th><td><p id="hierarchy-guard-target-now">', esc_html__( 'Redirect to', 'hierarchy-guard' ) );
+		printf( '<tr><th scope="row"><label for="hierarchy-guard-target">%s</label></th><td><p id="hierarchy-guard-target-now">', esc_html__( 'Redirect to', 'kiln-hierarchy-guard' ) );
 		self::now( $record );
 		echo '</p>';
 		if ( $refused ) {
@@ -293,19 +293,19 @@ final class Redirect_Edit {
 		$page = Records::unpublished_page( $record );
 		if ( null !== $page ) {
 			/* translators: %s: the title of the page the redirect points to. */
-			printf( esc_html__( 'This redirect points to %s, which isn’t published, so it isn’t served.', 'hierarchy-guard' ), esc_html( Redirects_Table::title( $page ) ) );
+			printf( esc_html__( 'This redirect points to %s, which isn’t published, so it isn’t served.', 'kiln-hierarchy-guard' ), esc_html( Redirects_Table::title( $page ) ) );
 			return;
 		}
 		if ( ! Records::is_top_level( $record ) ) {
 			/* translators: %s: where the redirect points now, a URL such as https://example.org/about/team/. */
-			printf( esc_html__( 'This redirect now points to %s.', 'hierarchy-guard' ), '<code>' . esc_html( Records::target_url( $record ) ) . '</code>' );
+			printf( esc_html__( 'This redirect now points to %s.', 'kiln-hierarchy-guard' ), '<code>' . esc_html( Records::target_url( $record ) ) . '</code>' );
 			return;
 		}
 		$example = trailingslashit( (string) $record['old'] ) . 'example/';
 		// The same page at the top level, under the type's own prefix, if it has one.
 		$top = Records::old_url( (string) $record['post_type'], 'example' );
 		/* translators: 1: the old URL, such as /about/; 2: a URL under it, such as /about/example/; 3: where that one leads, such as /example/. */
-		printf( esc_html__( 'URLs under %1$s now go to the same page at the top level, for example %2$s to %3$s.', 'hierarchy-guard' ), '<code>' . esc_html( (string) $record['old'] ) . '</code>', '<code>' . esc_html( $example ) . '</code>', '<code>' . esc_html( $top ) . '</code>' );
+		printf( esc_html__( 'URLs under %1$s now go to the same page at the top level, for example %2$s to %3$s.', 'kiln-hierarchy-guard' ), '<code>' . esc_html( (string) $record['old'] ) . '</code>', '<code>' . esc_html( $example ) . '</code>', '<code>' . esc_html( $top ) . '</code>' );
 	}
 
 	/**
@@ -318,22 +318,22 @@ final class Redirect_Edit {
 	private static function help( array $record ): void {
 		if ( Records::is_top_level( $record ) ) {
 			/* translators: "them" are the URLs under the old URL, which go to the same pages at the top level. */
-			echo esc_html__( 'Leave this empty to keep sending them to the same page at the top level.', 'hierarchy-guard' ) . '</p><p class="description">';
+			echo esc_html__( 'Leave this empty to keep sending them to the same page at the top level.', 'kiln-hierarchy-guard' ) . '</p><p class="description">';
 			/* translators: "them" are the URLs under the old URL. */
-			echo esc_html__( 'Or enter a URL to send them somewhere else.', 'hierarchy-guard' );
+			echo esc_html__( 'Or enter a URL to send them somewhere else.', 'kiln-hierarchy-guard' );
 		} else {
 			/* translators: "it" is the redirect being edited. */
-			echo esc_html__( 'Leave this empty to keep where it points now.', 'hierarchy-guard' );
+			echo esc_html__( 'Leave this empty to keep where it points now.', 'kiln-hierarchy-guard' );
 		}
 		echo '</p><p class="description">';
 		/* translators: %s: the old URL, such as /about/team/. */
-		printf( esc_html__( 'If you enter a page on this site, the redirect follows that page when it moves, and URLs under %s go to the matching URLs under that page.', 'hierarchy-guard' ), '<code>' . esc_html( (string) $record['old'] ) . '</code>' );
+		printf( esc_html__( 'If you enter a page on this site, the redirect follows that page when it moves, and URLs under %s go to the matching URLs under that page.', 'kiln-hierarchy-guard' ), '<code>' . esc_html( (string) $record['old'] ) . '</code>' );
 		echo '</p><p class="description">';
 		/* translators: %s: the old URL, such as /about/team/. */
-		printf( esc_html__( 'If you enter any other URL, only %s itself redirects there, and this redirect no longer covers the URLs under it.', 'hierarchy-guard' ), '<code>' . esc_html( (string) $record['old'] ) . '</code>' );
+		printf( esc_html__( 'If you enter any other URL, only %s itself redirects there, and this redirect no longer covers the URLs under it.', 'kiln-hierarchy-guard' ), '<code>' . esc_html( (string) $record['old'] ) . '</code>' );
 		echo '</p><p class="description">';
 		/* translators: %s: an example path, /about/team/. */
-		printf( esc_html__( 'You can enter a path on this site, such as %s, instead of a full URL.', 'hierarchy-guard' ), '<code>/about/team/</code>' );
+		printf( esc_html__( 'You can enter a path on this site, such as %s, instead of a full URL.', 'kiln-hierarchy-guard' ), '<code>/about/team/</code>' );
 	}
 
 	/**
@@ -350,11 +350,11 @@ final class Redirect_Edit {
 			checked( $choice, $code, false )
 		);
 		if ( Overrides::CODE_AUTOMATIC === $choice ) {
-			echo esc_html_x( 'Automatic', 'redirect code', 'hierarchy-guard' ) . '</label><p class="description" id="hierarchy-guard-code-automatic-description">' . esc_html__( 'Uses 301 (permanent), or 302 (temporary) while a restore from the Trash can still undo the move.', 'hierarchy-guard' ) . '</p>';
+			echo esc_html_x( 'Automatic', 'redirect code', 'kiln-hierarchy-guard' ) . '</label><p class="description" id="hierarchy-guard-code-automatic-description">' . esc_html__( 'Uses 301 (permanent), or 302 (temporary) while a restore from the Trash can still undo the move.', 'kiln-hierarchy-guard' ) . '</p>';
 		} elseif ( Overrides::CODE_301 === $choice ) {
-			echo esc_html__( '301 (permanent)', 'hierarchy-guard' ) . '</label><br>';
+			echo esc_html__( '301 (permanent)', 'kiln-hierarchy-guard' ) . '</label><br>';
 		} else {
-			echo esc_html__( '302 (temporary)', 'hierarchy-guard' ) . '</label>';
+			echo esc_html__( '302 (temporary)', 'kiln-hierarchy-guard' ) . '</label>';
 		}
 	}
 
@@ -408,7 +408,7 @@ final class Redirect_Edit {
 			];
 			return null;
 		}
-		return $this->notice( esc_html__( 'Redirect updated.', 'hierarchy-guard' ), 'success' );
+		return $this->notice( esc_html__( 'Redirect updated.', 'kiln-hierarchy-guard' ), 'success' );
 	}
 
 	/**
@@ -487,10 +487,10 @@ final class Redirect_Edit {
 		return match ( $outcome ) {
 			Records::GONE    => $this->gone(),
 			/* translators: %s: the redirect's old URL, such as /about/team/. */
-			Records::REFUSED => $this->notice( sprintf( esc_html__( 'The redirect from %s could not be deleted.', 'hierarchy-guard' ), $in_code ), 'error', self::NOTICE_NOT_DELETED ),
+			Records::REFUSED => $this->notice( sprintf( esc_html__( 'The redirect from %s could not be deleted.', 'kiln-hierarchy-guard' ), $in_code ), 'error', self::NOTICE_NOT_DELETED ),
 			// Says what was deleted, not what is no longer served: another record may still serve the same old URL.
 			/* translators: %s: the deleted redirect's old URL, such as /about/team/. */
-			Records::DELETED => $this->notice( sprintf( esc_html__( 'The redirect from %s was deleted.', 'hierarchy-guard' ), $in_code ), 'success' ),
+			Records::DELETED => $this->notice( sprintf( esc_html__( 'The redirect from %s was deleted.', 'kiln-hierarchy-guard' ), $in_code ), 'success' ),
 		};
 	}
 
@@ -517,11 +517,11 @@ final class Redirect_Edit {
 		}
 		if ( $counts[ Records::DELETED ] > 0 ) {
 			/* translators: %s: number of redirects. */
-			$this->notice( esc_html( sprintf( _n( '%s redirect deleted.', '%s redirects deleted.', $counts[ Records::DELETED ], 'hierarchy-guard' ), number_format_i18n( $counts[ Records::DELETED ] ) ) ), 'success' );
+			$this->notice( esc_html( sprintf( _n( '%s redirect deleted.', '%s redirects deleted.', $counts[ Records::DELETED ], 'kiln-hierarchy-guard' ), number_format_i18n( $counts[ Records::DELETED ] ) ) ), 'success' );
 		}
 		if ( $counts[ Records::REFUSED ] > 0 ) {
 			/* translators: %s: number of redirects. */
-			$this->notice( esc_html( sprintf( _n( '%s redirect could not be deleted.', '%s redirects could not be deleted.', $counts[ Records::REFUSED ], 'hierarchy-guard' ), number_format_i18n( $counts[ Records::REFUSED ] ) ) ), 'error', self::NOTICE_NOT_DELETED );
+			$this->notice( esc_html( sprintf( _n( '%s redirect could not be deleted.', '%s redirects could not be deleted.', $counts[ Records::REFUSED ], 'kiln-hierarchy-guard' ), number_format_i18n( $counts[ Records::REFUSED ] ) ) ), 'error', self::NOTICE_NOT_DELETED );
 		}
 		return $this->tab_url( true );
 	}
@@ -533,7 +533,7 @@ final class Redirect_Edit {
 	 * @return string The Redirects tab.
 	 */
 	private function gone( int $count = 1 ): string {
-		return $this->notice( esc_html( _n( 'This redirect no longer exists.', 'These redirects no longer exist.', $count, 'hierarchy-guard' ) ), 'error' );
+		return $this->notice( esc_html( _n( 'This redirect no longer exists.', 'These redirects no longer exist.', $count, 'kiln-hierarchy-guard' ) ), 'error' );
 	}
 
 	/**

@@ -514,7 +514,7 @@ final class Recent_Records {
 				__METHOD__,
 				sprintf(
 					/* translators: %s: the error's message. */
-					__( 'The list of the newest redirects on the Redirects tab could not be saved, so it will be rebuilt on the next cron run: %s', 'hierarchy-guard' ),
+					__( 'The list of the newest redirects on the Redirects tab could not be saved, so it will be rebuilt on the next cron run: %s', 'kiln-hierarchy-guard' ),
 					Option_Writer::text( $e )
 				)
 			);

@@ -185,7 +185,7 @@ final class Assets {
 
 		wp_enqueue_script( $handle, $url, $deps, $asset['version'], true );
 		if ( $strings ) {
-			wp_set_script_translations( $handle, 'hierarchy-guard' );
+			wp_set_script_translations( $handle, 'kiln-hierarchy-guard' );
 		}
 		if ( $settings ) {
 			wp_add_inline_script( $handle, 'window.hierarchyGuard = ' . wp_json_encode( $this->config() ) . ';', 'before' );

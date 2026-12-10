@@ -202,15 +202,15 @@ final class Changes_Controller {
 		if ( null === $change || $change_id !== $change['id'] ) {
 			$minutes = (int) ( Change_Log::TTL / MINUTE_IN_SECONDS );
 			/* translators: "them" are the redirects the user asked for. */
-			$message  = null !== $change ? __( 'A later change replaced them.', 'hierarchy-guard' ) . ' ' : '';
+			$message  = null !== $change ? __( 'A later change replaced them.', 'kiln-hierarchy-guard' ) . ' ' : '';
 			$message .= sprintf(
 				/* translators: %s: number of minutes. */
-				_n( 'Each change’s redirects are listed for %s minute.', 'Each change’s redirects are listed for %s minutes.', $minutes, 'hierarchy-guard' ),
+				_n( 'Each change’s redirects are listed for %s minute.', 'Each change’s redirects are listed for %s minutes.', $minutes, 'kiln-hierarchy-guard' ),
 				number_format_i18n( $minutes )
 			);
 			if ( current_user_can( Settings_Page::CAPABILITY ) ) {
 				/* translators: "them" are the redirects the user asked for. */
-				$message .= ' ' . __( 'Find them on the Redirects tab.', 'hierarchy-guard' );
+				$message .= ' ' . __( 'Find them on the Redirects tab.', 'kiln-hierarchy-guard' );
 			}
 			return self::gone( $message );
 		}
@@ -223,7 +223,7 @@ final class Changes_Controller {
 		}
 		if ( ! empty( $collected['gone'] ) ) {
 			/* translators: Follows "These redirects are no longer available."; "they" are those redirects. */
-			return self::gone( __( 'A page they belong to was deleted for good.', 'hierarchy-guard' ) );
+			return self::gone( __( 'A page they belong to was deleted for good.', 'kiln-hierarchy-guard' ) );
 		}
 		return $collected;
 	}
@@ -235,6 +235,6 @@ final class Changes_Controller {
 	 * @return WP_Error
 	 */
 	private static function gone( string $why ): WP_Error {
-		return new WP_Error( 'hierarchy_guard_change_gone', __( 'These redirects are no longer available.', 'hierarchy-guard' ) . ' ' . $why, [ 'status' => 404 ] );
+		return new WP_Error( 'hierarchy_guard_change_gone', __( 'These redirects are no longer available.', 'kiln-hierarchy-guard' ) . ' ' . $why, [ 'status' => 404 ] );
 	}
 }

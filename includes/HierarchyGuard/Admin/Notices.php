@@ -194,9 +194,9 @@ final class Notices {
 		$title = Overview::title_html( (int) $roots[0]['root'] );
 		$first = 'trashed' === $slot
 			/* translators: %s: page title. */
-			? sprintf( esc_html__( '“%s” moved to the Trash.', 'hierarchy-guard' ), $title )
+			? sprintf( esc_html__( '“%s” moved to the Trash.', 'kiln-hierarchy-guard' ), $title )
 			/* translators: %s: page title. */
-			: sprintf( esc_html__( '“%s” restored from the Trash.', 'hierarchy-guard' ), $title );
+			: sprintf( esc_html__( '“%s” restored from the Trash.', 'kiln-hierarchy-guard' ), $title );
 		// Core runs the message through sprintf() with the count.
 		return str_replace( '%', '%%', $first );
 	}
@@ -261,7 +261,7 @@ final class Notices {
 			'status'   => $served ? 'success' : ( null !== $provider ? 'info' : 'warning' ),
 			'sentence' => $served ? self::served_sentence( $n, $shown ) : self::unserved_sentence( $n, $shown, $provider ),
 			/* translators: %s: number of redirects, such as 12 or 1,000+. */
-			'view'     => $served ? '' : sprintf( __( 'View redirects (%s)', 'hierarchy-guard' ), $shown ),
+			'view'     => $served ? '' : sprintf( __( 'View redirects (%s)', 'kiln-hierarchy-guard' ), $shown ),
 			'setup'    => self::setup_url( $provider ),
 		];
 	}
@@ -275,7 +275,7 @@ final class Notices {
 	 */
 	private static function served_sentence( int $n, string $shown ): string {
 		/* translators: %s: number of old URLs, such as 12 or 1,000+. */
-		return sprintf( _n( '%s old URL now redirects to its new page.', '%s old URLs now redirect to their new pages.', $n, 'hierarchy-guard' ), $shown );
+		return sprintf( _n( '%s old URL now redirects to its new page.', '%s old URLs now redirect to their new pages.', $n, 'kiln-hierarchy-guard' ), $shown );
 	}
 
 	/**
@@ -290,16 +290,16 @@ final class Notices {
 	private static function unserved_sentence( int $n, string $shown, ?array $provider ): string {
 		if ( null === $provider ) {
 			/* translators: %s: number of old URLs, such as 12 or 1,000+. */
-			return sprintf( _n( '%s old URL may now show “Page not found”.', '%s old URLs may now show “Page not found”.', $n, 'hierarchy-guard' ), $shown );
+			return sprintf( _n( '%s old URL may now show “Page not found”.', '%s old URLs may now show “Page not found”.', $n, 'kiln-hierarchy-guard' ), $shown );
 		}
 		$name = (string) $provider['name'];
 		/* translators: %s: number of URLs, such as 12 or 1,000+. */
-		$text = sprintf( _n( '%s URL changed.', '%s URLs changed.', $n, 'hierarchy-guard' ), $shown ) . ' ';
+		$text = sprintf( _n( '%s URL changed.', '%s URLs changed.', $n, 'kiln-hierarchy-guard' ), $shown ) . ' ';
 		return $text . ( '' !== $name
 			/* translators: %s: name of the redirect plugin; "its" and "their" are the changed URLs'. */
-			? sprintf( _n( 'Add its redirect in %s.', 'Add their redirects in %s.', $n, 'hierarchy-guard' ), $name )
+			? sprintf( _n( 'Add its redirect in %s.', 'Add their redirects in %s.', $n, 'kiln-hierarchy-guard' ), $name )
 			/* translators: "its" and "their" are the changed URLs'. */
-			: _n( 'Add its redirect in your redirect plugin.', 'Add their redirects in your redirect plugin.', $n, 'hierarchy-guard' ) );
+			: _n( 'Add its redirect in your redirect plugin.', 'Add their redirects in your redirect plugin.', $n, 'kiln-hierarchy-guard' ) );
 	}
 
 	/**
@@ -346,7 +346,7 @@ final class Notices {
 			$message .= ' ' . $this->download_link( (string) $change['id'], $notice['view'] );
 		}
 		if ( '' !== $notice['setup'] ) {
-			$message .= sprintf( '<span class="%1$s" aria-hidden="true"> ·</span> <a href="%2$s">%3$s</a>', esc_attr( Contract::CLASS_DIVIDER ), esc_url( $notice['setup'] ), esc_html__( 'Set up redirects', 'hierarchy-guard' ) );
+			$message .= sprintf( '<span class="%1$s" aria-hidden="true"> ·</span> <a href="%2$s">%3$s</a>', esc_attr( Contract::CLASS_DIVIDER ), esc_url( $notice['setup'] ), esc_html__( 'Set up redirects', 'kiln-hierarchy-guard' ) );
 		}
 		return [
 			'type'    => $notice['status'],
@@ -374,7 +374,7 @@ final class Notices {
 					Contract::DATA_LABEL  => $label,
 				]
 			),
-			esc_html__( 'Download redirects (CSV)', 'hierarchy-guard' )
+			esc_html__( 'Download redirects (CSV)', 'kiln-hierarchy-guard' )
 		);
 	}
 
@@ -465,9 +465,9 @@ final class Notices {
 		wp_admin_notice(
 			sprintf(
 				'%1$s <a href="%2$s">%3$s</a>',
-				esc_html__( 'Hierarchy Guard has recorded old page URLs, but nothing on this site redirects them yet.', 'hierarchy-guard' ),
+				esc_html__( 'Hierarchy Guard has recorded old page URLs, but nothing on this site redirects them yet.', 'kiln-hierarchy-guard' ),
 				esc_url( $setup ),
-				esc_html__( 'Set up redirects', 'hierarchy-guard' )
+				esc_html__( 'Set up redirects', 'kiln-hierarchy-guard' )
 			),
 			[
 				'type'               => 'info',
@@ -575,7 +575,7 @@ final class Notices {
 		$rest = count( $running ) - count( $first ) - max( 0, count( $stopped ) - self::MAX_PROGRESS );
 		if ( $rest > 0 && [] !== $out ) {
 			/* translators: %s: number of pages. */
-			$out[] = esc_html( sprintf( _n( 'The subpages of %s more page are still being processed in the background.', 'The subpages of %s more pages are still being processed in the background.', $rest, 'hierarchy-guard' ), number_format_i18n( $rest ) ) );
+			$out[] = esc_html( sprintf( _n( 'The subpages of %s more page are still being processed in the background.', 'The subpages of %s more pages are still being processed in the background.', $rest, 'kiln-hierarchy-guard' ), number_format_i18n( $rest ) ) );
 		}
 		return $out;
 	}
@@ -644,9 +644,9 @@ final class Notices {
 		$command = '<code>' . esc_html( CLI_Command::PROCESS_JOBS ) . '</code>';
 		return match ( $action ) {
 			/* translators: 1: page title, 2: a WP-CLI command, shown as code. */
-			Change_Log::ACTION_TRASH   => sprintf( esc_html__( 'Moving the subpages of “%1$s” stopped because of an error: run %2$s to try again, or restore the page.', 'hierarchy-guard' ), $title, $command ),
+			Change_Log::ACTION_TRASH   => sprintf( esc_html__( 'Moving the subpages of “%1$s” stopped because of an error: run %2$s to try again, or restore the page.', 'kiln-hierarchy-guard' ), $title, $command ),
 			/* translators: 1: page title, 2: a WP-CLI command, shown as code. */
-			Change_Log::ACTION_RESTORE => sprintf( esc_html__( 'Restoring the subpages of “%1$s” stopped because of an error: run %2$s to try again.', 'hierarchy-guard' ), $title, $command ),
+			Change_Log::ACTION_RESTORE => sprintf( esc_html__( 'Restoring the subpages of “%1$s” stopped because of an error: run %2$s to try again.', 'kiln-hierarchy-guard' ), $title, $command ),
 		};
 	}
 
@@ -665,9 +665,9 @@ final class Notices {
 		return match ( $action ) {
 			Change_Log::ACTION_RESTORE => $total > 0
 				/* translators: 1: page title, 2: subpages done, 3: subpages in all. */
-				? sprintf( esc_html__( 'Still restoring the subpages of “%1$s” in the background: %2$s of %3$s done.', 'hierarchy-guard' ), $title, number_format_i18n( $done ), number_format_i18n( $total ) )
+				? sprintf( esc_html__( 'Still restoring the subpages of “%1$s” in the background: %2$s of %3$s done.', 'kiln-hierarchy-guard' ), $title, number_format_i18n( $done ), number_format_i18n( $total ) )
 				/* translators: 1: page title, 2: subpages done. */
-				: sprintf( esc_html__( 'Still restoring the subpages of “%1$s” in the background: %2$s done so far.', 'hierarchy-guard' ), $title, number_format_i18n( $done ) ),
+				: sprintf( esc_html__( 'Still restoring the subpages of “%1$s” in the background: %2$s done so far.', 'kiln-hierarchy-guard' ), $title, number_format_i18n( $done ) ),
 			Change_Log::ACTION_TRASH   => self::trash_progress_sentence( $policy, $title, $done, $total ),
 		};
 	}
@@ -685,15 +685,15 @@ final class Notices {
 		if ( Settings::POLICY_TRASH_CHILDREN === $policy ) {
 			return $total > 0
 				/* translators: 1: page title, 2: subpages done, 3: subpages in all. */
-				? sprintf( esc_html__( 'Still moving the subpages of “%1$s” to the Trash in the background: %2$s of %3$s done.', 'hierarchy-guard' ), $title, number_format_i18n( $done ), number_format_i18n( $total ) )
+				? sprintf( esc_html__( 'Still moving the subpages of “%1$s” to the Trash in the background: %2$s of %3$s done.', 'kiln-hierarchy-guard' ), $title, number_format_i18n( $done ), number_format_i18n( $total ) )
 				/* translators: 1: page title, 2: subpages done. */
-				: sprintf( esc_html__( 'Still moving the subpages of “%1$s” to the Trash in the background: %2$s done so far.', 'hierarchy-guard' ), $title, number_format_i18n( $done ) );
+				: sprintf( esc_html__( 'Still moving the subpages of “%1$s” to the Trash in the background: %2$s done so far.', 'kiln-hierarchy-guard' ), $title, number_format_i18n( $done ) );
 		}
 		return $total > 0
 			/* translators: 1: page title, 2: subpages done, 3: subpages in all. */
-			? sprintf( esc_html__( 'Still moving the subpages of “%1$s” in the background: %2$s of %3$s done.', 'hierarchy-guard' ), $title, number_format_i18n( $done ), number_format_i18n( $total ) )
+			? sprintf( esc_html__( 'Still moving the subpages of “%1$s” in the background: %2$s of %3$s done.', 'kiln-hierarchy-guard' ), $title, number_format_i18n( $done ), number_format_i18n( $total ) )
 			/* translators: 1: page title, 2: subpages done. */
-			: sprintf( esc_html__( 'Still moving the subpages of “%1$s” in the background: %2$s done so far.', 'hierarchy-guard' ), $title, number_format_i18n( $done ) );
+			: sprintf( esc_html__( 'Still moving the subpages of “%1$s” in the background: %2$s done so far.', 'kiln-hierarchy-guard' ), $title, number_format_i18n( $done ) );
 	}
 
 	/**
@@ -759,9 +759,9 @@ final class Notices {
 			return [
 				Settings::POLICY_TRASH_CHILDREN === $root['policy']
 					/* translators: "The rest" are the subpages not yet moved to the Trash. */
-					? esc_html__( 'The rest are still going to the Trash in the background.', 'hierarchy-guard' )
+					? esc_html__( 'The rest are still going to the Trash in the background.', 'kiln-hierarchy-guard' )
 					/* translators: "The rest" are the subpages not yet moved. */
-					: esc_html__( 'The rest are still moving in the background.', 'hierarchy-guard' ),
+					: esc_html__( 'The rest are still moving in the background.', 'kiln-hierarchy-guard' ),
 			];
 		}
 		return [];
@@ -780,29 +780,29 @@ final class Notices {
 
 		if ( $counts['trashed'] > 0 ) {
 			/* translators: %s: number of subpages. */
-			$out[] = esc_html( sprintf( _n( '%s subpage moved to the Trash too.', '%s subpages moved to the Trash too.', $counts['trashed'], 'hierarchy-guard' ), number_format_i18n( $counts['trashed'] ) ) );
+			$out[] = esc_html( sprintf( _n( '%s subpage moved to the Trash too.', '%s subpages moved to the Trash too.', $counts['trashed'], 'kiln-hierarchy-guard' ), number_format_i18n( $counts['trashed'] ) ) );
 		}
 
 		$stayed = $counts['kept'] - $counts['denied'];
 		if ( $stayed > 0 ) {
 			if ( null !== $single && Settings::POLICY_KEEP === $single['policy'] ) {
 				/* translators: %s: number of subpages; "Its" is the trashed page's. */
-				$out[] = esc_html( sprintf( _n( 'Its %s subpage stayed where it is.', 'Its %s subpages stayed where they are.', $stayed, 'hierarchy-guard' ), number_format_i18n( $stayed ) ) );
+				$out[] = esc_html( sprintf( _n( 'Its %s subpage stayed where it is.', 'Its %s subpages stayed where they are.', $stayed, 'kiln-hierarchy-guard' ), number_format_i18n( $stayed ) ) );
 			} else {
 				/* translators: %s: number of subpages. */
-				$out[] = esc_html( sprintf( _n( '%s subpage stayed where it is.', '%s subpages stayed where they are.', $stayed, 'hierarchy-guard' ), number_format_i18n( $stayed ) ) );
+				$out[] = esc_html( sprintf( _n( '%s subpage stayed where it is.', '%s subpages stayed where they are.', $stayed, 'kiln-hierarchy-guard' ), number_format_i18n( $stayed ) ) );
 			}
 		}
 
 		if ( $counts['denied'] > 0 ) {
 			/* translators: %s: number of subpages. */
-			$out[] = esc_html( sprintf( _n( '%s subpage you don’t have permission to change stayed where it is.', '%s subpages you don’t have permission to change stayed where they are.', $counts['denied'], 'hierarchy-guard' ), number_format_i18n( $counts['denied'] ) ) );
+			$out[] = esc_html( sprintf( _n( '%s subpage you don’t have permission to change stayed where it is.', '%s subpages you don’t have permission to change stayed where they are.', $counts['denied'], 'kiln-hierarchy-guard' ), number_format_i18n( $counts['denied'] ) ) );
 		}
 
 		if ( [] !== array_filter( array_column( $roots, 'fallback' ) ) ) {
 			$cap = Subtree::count_cap();
 			/* translators: %s: the most subpages the plugin trashes together with a page, such as 1,000. */
-			$out[] = esc_html( sprintf( _n( 'There was more than %s subpage, so they moved up instead of going to the Trash.', 'There were more than %s subpages, so they moved up instead of going to the Trash.', $cap, 'hierarchy-guard' ), number_format_i18n( $cap ) ) );
+			$out[] = esc_html( sprintf( _n( 'There was more than %s subpage, so they moved up instead of going to the Trash.', 'There were more than %s subpages, so they moved up instead of going to the Trash.', $cap, 'kiln-hierarchy-guard' ), number_format_i18n( $cap ) ) );
 		}
 
 		return $out;
@@ -821,14 +821,14 @@ final class Notices {
 		$to = null !== $single ? (int) $single['to'] : -1;
 		if ( 0 === $to ) {
 			/* translators: %s: number of subpages. */
-			return esc_html( sprintf( _n( '%s subpage is now a top-level page.', '%s subpages are now top-level pages.', $moved, 'hierarchy-guard' ), number_format_i18n( $moved ) ) );
+			return esc_html( sprintf( _n( '%s subpage is now a top-level page.', '%s subpages are now top-level pages.', $moved, 'kiln-hierarchy-guard' ), number_format_i18n( $moved ) ) );
 		}
 		if ( $to > 0 && Overview::readable( $to ) ) {
 			/* translators: 1: number of subpages, 2: title of the page they now sit under. */
-			return sprintf( esc_html( _n( '%1$s subpage moved up under “%2$s”.', '%1$s subpages moved up under “%2$s”.', $moved, 'hierarchy-guard' ) ), number_format_i18n( $moved ), Overview::title_html( $to ) );
+			return sprintf( esc_html( _n( '%1$s subpage moved up under “%2$s”.', '%1$s subpages moved up under “%2$s”.', $moved, 'kiln-hierarchy-guard' ) ), number_format_i18n( $moved ), Overview::title_html( $to ) );
 		}
 		/* translators: %s: number of subpages. */
-		return esc_html( sprintf( _n( '%s subpage moved up one level.', '%s subpages moved up one level.', $moved, 'hierarchy-guard' ), number_format_i18n( $moved ) ) );
+		return esc_html( sprintf( _n( '%s subpage moved up one level.', '%s subpages moved up one level.', $moved, 'kiln-hierarchy-guard' ), number_format_i18n( $moved ) ) );
 	}
 
 	/**
@@ -844,35 +844,35 @@ final class Notices {
 		if ( $counts['moved'] > 0 ) {
 			if ( null !== $single ) {
 				/* translators: 1: number of subpages, 2: title of the restored page. */
-				$out[] = sprintf( esc_html( _n( '%1$s subpage moved back under “%2$s”.', '%1$s subpages moved back under “%2$s”.', $counts['moved'], 'hierarchy-guard' ) ), number_format_i18n( $counts['moved'] ), Overview::title_html( (int) $single['root'] ) );
+				$out[] = sprintf( esc_html( _n( '%1$s subpage moved back under “%2$s”.', '%1$s subpages moved back under “%2$s”.', $counts['moved'], 'kiln-hierarchy-guard' ) ), number_format_i18n( $counts['moved'] ), Overview::title_html( (int) $single['root'] ) );
 			} else {
 				/* translators: %s: number of subpages. */
-				$out[] = esc_html( sprintf( _n( '%s subpage moved back under its parent.', '%s subpages moved back under their parents.', $counts['moved'], 'hierarchy-guard' ), number_format_i18n( $counts['moved'] ) ) );
+				$out[] = esc_html( sprintf( _n( '%s subpage moved back under its parent.', '%s subpages moved back under their parents.', $counts['moved'], 'kiln-hierarchy-guard' ), number_format_i18n( $counts['moved'] ) ) );
 			}
 		}
 
 		if ( $counts['restored'] > 0 ) {
 			$out[] = null !== $single
 				/* translators: %s: number of subpages; "it" is the restored page. */
-				? esc_html( sprintf( _n( '%s subpage was restored with it.', '%s subpages were restored with it.', $counts['restored'], 'hierarchy-guard' ), number_format_i18n( $counts['restored'] ) ) )
+				? esc_html( sprintf( _n( '%s subpage was restored with it.', '%s subpages were restored with it.', $counts['restored'], 'kiln-hierarchy-guard' ), number_format_i18n( $counts['restored'] ) ) )
 				/* translators: %s: number of subpages. */
-				: esc_html( sprintf( _n( '%s subpage was restored too.', '%s subpages were restored too.', $counts['restored'], 'hierarchy-guard' ), number_format_i18n( $counts['restored'] ) ) );
+				: esc_html( sprintf( _n( '%s subpage was restored too.', '%s subpages were restored too.', $counts['restored'], 'kiln-hierarchy-guard' ), number_format_i18n( $counts['restored'] ) ) );
 		}
 
 		if ( $counts['left'] > 0 ) {
 			/* translators: %s: number of subpages. */
-			$out[] = esc_html( sprintf( _n( '%s subpage couldn’t be restored and stayed where it is.', '%s subpages couldn’t be restored and stayed where they are.', $counts['left'], 'hierarchy-guard' ), number_format_i18n( $counts['left'] ) ) );
+			$out[] = esc_html( sprintf( _n( '%s subpage couldn’t be restored and stayed where it is.', '%s subpages couldn’t be restored and stayed where they are.', $counts['left'], 'kiln-hierarchy-guard' ), number_format_i18n( $counts['left'] ) ) );
 		}
 
 		if ( $counts['renamed'] > 0 ) {
 			/* translators: %s: number of subpages. */
-			$out[] = esc_html( sprintf( _n( '%s subpage couldn’t get its old URL back.', '%s subpages couldn’t get their old URLs back.', $counts['renamed'], 'hierarchy-guard' ), number_format_i18n( $counts['renamed'] ) ) );
+			$out[] = esc_html( sprintf( _n( '%s subpage couldn’t get its old URL back.', '%s subpages couldn’t get their old URLs back.', $counts['renamed'], 'kiln-hierarchy-guard' ), number_format_i18n( $counts['renamed'] ) ) );
 		}
 
 		// Core's Restore, unlike Undo, brings a page back as a draft: its subpages' URLs work, its own doesn't until it is published.
 		if ( null !== $single && $counts['moved'] + $counts['restored'] > 0 && 'draft' === get_post_status( (int) $single['root'] ) ) {
 			/* translators: "It" is the page just restored from the Trash. */
-			$out[] = esc_html__( 'It’s a draft now, so visitors can’t see it until you publish it.', 'hierarchy-guard' );
+			$out[] = esc_html__( 'It’s a draft now, so visitors can’t see it until you publish it.', 'kiln-hierarchy-guard' );
 		}
 
 		return $out;

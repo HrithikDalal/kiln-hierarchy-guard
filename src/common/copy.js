@@ -46,7 +46,7 @@ export function formatCount( count, capped = false ) {
 	return capped
 		? sprintf(
 				/* translators: %s: a number that is a lower bound, such as 1,000. */
-				__( '%s+', 'hierarchy-guard' ),
+				__( '%s+', 'kiln-hierarchy-guard' ),
 				number
 			)
 		: number;
@@ -62,7 +62,7 @@ export function formatCount( count, capped = false ) {
 export function subpagesLabel( count, capped = false ) {
 	return sprintf(
 		/* translators: %s: number of subpages, such as 3 or 1,000+. */
-		_n( '%s subpage', '%s subpages', count, 'hierarchy-guard' ),
+		_n( '%s subpage', '%s subpages', count, 'kiln-hierarchy-guard' ),
 		formatCount( count, capped )
 	);
 }
@@ -76,7 +76,7 @@ export function subpagesLabel( count, capped = false ) {
 export function countsLine( data ) {
 	return sprintf(
 		/* translators: 1: number of direct subpages, 2: number of subpages at every level. */
-		__( '%1$s direct · %2$s in total', 'hierarchy-guard' ),
+		__( '%1$s direct · %2$s in total', 'kiln-hierarchy-guard' ),
 		formatCount( data.children_total, data.children_capped ),
 		formatCount( data.descendants.count, data.descendants.capped )
 	);
@@ -96,7 +96,7 @@ export function viewAllLabel( count, capped ) {
 			'View all %s subpage in the list',
 			'View all %s subpages in the list',
 			count,
-			'hierarchy-guard'
+			'kiln-hierarchy-guard'
 		),
 		formatCount( count, capped )
 	);
@@ -110,14 +110,14 @@ export function viewAllLabel( count, capped ) {
  */
 export function dialogTitle( selected ) {
 	return 1 === selected
-		? __( 'Move this page to the Trash?', 'hierarchy-guard' )
+		? __( 'Move this page to the Trash?', 'kiln-hierarchy-guard' )
 		: sprintf(
 				/* translators: %s: number of selected pages. */
 				_n(
 					'Move %s page to the Trash?',
 					'Move %s pages to the Trash?',
 					selected,
-					'hierarchy-guard'
+					'kiln-hierarchy-guard'
 				),
 				formatCount( selected )
 			);
@@ -162,20 +162,20 @@ function genericTail( policy, urlsChange ) {
 		[ contract.POLICY_REPARENT ]: urlsChange
 			? __(
 					'The subpages move up one level and get new URLs.',
-					'hierarchy-guard'
+					'kiln-hierarchy-guard'
 				)
-			: __( 'The subpages move up one level.', 'hierarchy-guard' ),
+			: __( 'The subpages move up one level.', 'kiln-hierarchy-guard' ),
 		// What restoring brings back is the description the server prints for this policy.
 		[ contract.POLICY_TRASH_CHILDREN ]:
-			__( 'The subpages go to the Trash too.', 'hierarchy-guard' ) +
+			__( 'The subpages go to the Trash too.', 'kiln-hierarchy-guard' ) +
 			' ' +
 			printed( contract.POLICY_TRASH_CHILDREN ).description,
 		[ contract.POLICY_KEEP ]: urlsChange
 			? __(
 					'The subpages stay where they are, and their URLs will contain “__trashed” until you move them.',
-					'hierarchy-guard'
+					'kiln-hierarchy-guard'
 				)
-			: __( 'The subpages stay where they are.', 'hierarchy-guard' ),
+			: __( 'The subpages stay where they are.', 'kiln-hierarchy-guard' ),
 	};
 	return byPolicy( tails, policy );
 }
@@ -192,7 +192,7 @@ function fallbackSentence( cap ) {
 		/* translators: %s: the most subpages trashed together with a page, such as 1,000; "they" are the page's subpages. */
 		__(
 			'That’s more than %s, so they’ll move up one level instead of going to the Trash.',
-			'hierarchy-guard'
+			'kiln-hierarchy-guard'
 		),
 		formatCount( cap )
 	);
@@ -237,7 +237,7 @@ export function initialSentence(
 				'“%1$s” has %2$s subpage.',
 				'“%1$s” has %2$s subpages.',
 				children,
-				'hierarchy-guard'
+				'kiln-hierarchy-guard'
 			),
 			title,
 			formatCount( children, capped )
@@ -283,7 +283,7 @@ function trashHead( page ) {
 				'“%1$s” has %2$s subpage directly under it, %3$s in all.',
 				'“%1$s” has %2$s subpages directly under it, %3$s in all.',
 				children,
-				'hierarchy-guard'
+				'kiln-hierarchy-guard'
 			),
 			page.title,
 			formatCount( children ),
@@ -296,7 +296,7 @@ function trashHead( page ) {
 			'“%1$s” has %2$s subpage.',
 			'“%1$s” has %2$s subpages.',
 			children,
-			'hierarchy-guard'
+			'kiln-hierarchy-guard'
 		),
 		page.title,
 		formatCount( children, page.descendants.capped )
@@ -322,7 +322,7 @@ function trashedTail( page, cap ) {
 			'It goes to the Trash too.',
 			'They go to the Trash too.',
 			all,
-			'hierarchy-guard'
+			'kiln-hierarchy-guard'
 		),
 		sprintf(
 			/* translators: %s: page title; "it" or "them" are its subpages. */
@@ -330,7 +330,7 @@ function trashedTail( page, cap ) {
 				'Restoring “%s” restores it with its original status.',
 				'Restoring “%s” restores them with their original status.',
 				all,
-				'hierarchy-guard'
+				'kiln-hierarchy-guard'
 			),
 			page.title
 		),
@@ -353,14 +353,14 @@ function keptTail( children, urlsChange ) {
 					'It stays where it is, and its URL changes until you move it.',
 					'They stay where they are, and their URLs change until you move them.',
 					children,
-					'hierarchy-guard'
+					'kiln-hierarchy-guard'
 				)
 			: /* translators: "It" or "They" are the subpages of the page being trashed. */
 				_n(
 					'It stays where it is.',
 					'They stay where they are.',
 					children,
-					'hierarchy-guard'
+					'kiln-hierarchy-guard'
 				),
 	];
 }
@@ -382,7 +382,7 @@ function movedUpTail( page, urlsChange ) {
 					'It’ll move up under “%s” and get a new URL.',
 					'They’ll move up under “%s” and get new URLs.',
 					children,
-					'hierarchy-guard'
+					'kiln-hierarchy-guard'
 				),
 				page.to.title
 			),
@@ -396,7 +396,7 @@ function movedUpTail( page, urlsChange ) {
 					'It’ll move up under “%s”.',
 					'They’ll move up under “%s”.',
 					children,
-					'hierarchy-guard'
+					'kiln-hierarchy-guard'
 				),
 				page.to.title
 			),
@@ -409,14 +409,14 @@ function movedUpTail( page, urlsChange ) {
 					'It’ll become a top-level page and get a new URL.',
 					'They’ll become top-level pages and get new URLs.',
 					children,
-					'hierarchy-guard'
+					'kiln-hierarchy-guard'
 				)
 			: /* translators: "It" or "They" are the subpages of the page being trashed. */
 				_n(
 					'It’ll become a top-level page.',
 					'They’ll become top-level pages.',
 					children,
-					'hierarchy-guard'
+					'kiln-hierarchy-guard'
 				),
 	];
 }
@@ -440,7 +440,7 @@ export function bulkSentence( preview, policy, withChildren, cap, urlsChange ) {
 				'%1$s of the selected pages has subpages, %2$s in all.',
 				'%1$s of the selected pages have subpages, %2$s in all.',
 				parents,
-				'hierarchy-guard'
+				'kiln-hierarchy-guard'
 			),
 			formatCount( parents ),
 			formatCount(
@@ -462,7 +462,7 @@ export function bulkSentence( preview, policy, withChildren, cap, urlsChange ) {
 					'A page with more than %s subpage has them moved up instead.',
 					'A page with more than %s subpages has them moved up instead.',
 					cap,
-					'hierarchy-guard'
+					'kiln-hierarchy-guard'
 				),
 				formatCount( cap )
 			);
@@ -490,11 +490,14 @@ export function optionLabel( policy, page ) {
 						/* translators: %s: title of the page the subpages move under. */
 						__(
 							'Move the subpages up under “%s”',
-							'hierarchy-guard'
+							'kiln-hierarchy-guard'
 						),
 						page.to.title
 					)
-				: __( 'Make the subpages top-level pages', 'hierarchy-guard' ),
+				: __(
+						'Make the subpages top-level pages',
+						'kiln-hierarchy-guard'
+					),
 		[ contract.POLICY_TRASH_CHILDREN ]: () =>
 			sprintf(
 				/* translators: %s: number of subpages at every level. */
@@ -502,7 +505,7 @@ export function optionLabel( policy, page ) {
 					'Trash its %s subpage too',
 					'Trash all %s subpages too',
 					page.descendants.count,
-					'hierarchy-guard'
+					'kiln-hierarchy-guard'
 				),
 				formatCount( page.descendants.count, page.descendants.capped )
 			),
@@ -546,7 +549,7 @@ function pageDescriptions( page, cap ) {
 				? /* translators: "Their" are the subpages; <from /> and <to /> are replaced by URLs. */
 					__(
 						'Their URLs change, for example <from /> becomes <to />.',
-						'hierarchy-guard'
+						'kiln-hierarchy-guard'
 					)
 				: '',
 		[ contract.POLICY_TRASH_CHILDREN ]: () =>
@@ -555,7 +558,7 @@ function pageDescriptions( page, cap ) {
 						/* translators: %s: the most subpages trashed together with a page, such as 1,000. */
 						__(
 							'Not available: there are more than %s.',
-							'hierarchy-guard'
+							'kiln-hierarchy-guard'
 						),
 						formatCount( cap )
 					)
@@ -565,7 +568,7 @@ function pageDescriptions( page, cap ) {
 							'Restoring “%s” restores it with its original status.',
 							'Restoring “%s” restores them with their original status.',
 							page.descendants.count,
-							'hierarchy-guard'
+							'kiln-hierarchy-guard'
 						),
 						page.title
 					),
@@ -574,7 +577,7 @@ function pageDescriptions( page, cap ) {
 				? /* translators: "Their" and "them" are the subpages; <from /> and <to /> are replaced by URLs. */
 					__(
 						'Their URLs change until you move them, for example <from /> becomes <to />.',
-						'hierarchy-guard'
+						'kiln-hierarchy-guard'
 					)
 				: '',
 	};
@@ -591,14 +594,17 @@ export function deniedSentence( policy ) {
 		contract.POLICY_TRASH_CHILDREN === policy
 			? __(
 					'You can’t move some of the subpages to the Trash.',
-					'hierarchy-guard'
+					'kiln-hierarchy-guard'
 				)
-			: __( 'You can’t edit some of the subpages.', 'hierarchy-guard' );
+			: __(
+					'You can’t edit some of the subpages.',
+					'kiln-hierarchy-guard'
+				);
 	return (
 		first +
 		' ' +
 		/* translators: "They" are the subpages the user can't change. */
-		__( 'They’ll stay where they are.', 'hierarchy-guard' )
+		__( 'They’ll stay where they are.', 'kiln-hierarchy-guard' )
 	);
 }
 
@@ -616,21 +622,21 @@ export function previewError( policy, capped, cap ) {
 		/* translators: "they" are the subpages of the page being trashed. */
 		[ contract.POLICY_REPARENT ]: __(
 			'If you continue, they’ll move up one level.',
-			'hierarchy-guard'
+			'kiln-hierarchy-guard'
 		),
 		/* translators: "they" are the subpages of the page being trashed. */
 		[ contract.POLICY_TRASH_CHILDREN ]: __(
 			'If you continue, they’ll go to the Trash too.',
-			'hierarchy-guard'
+			'kiln-hierarchy-guard'
 		),
 		/* translators: "they" are the subpages of the page being trashed. */
 		[ contract.POLICY_KEEP ]: __(
 			'If you continue, they’ll stay where they are.',
-			'hierarchy-guard'
+			'kiln-hierarchy-guard'
 		),
 	};
 	return (
-		__( 'The subpages couldn’t be checked.', 'hierarchy-guard' ) +
+		__( 'The subpages couldn’t be checked.', 'kiln-hierarchy-guard' ) +
 		' ' +
 		( fallsBack( policy, capped )
 			? fallbackSentence( cap )
@@ -660,10 +666,13 @@ export function saveWarning( count, capped, served ) {
  */
 export function afterSaveSentence( served ) {
 	return served
-		? __( 'The old URLs will redirect to the new ones.', 'hierarchy-guard' )
+		? __(
+				'The old URLs will redirect to the new ones.',
+				'kiln-hierarchy-guard'
+			)
 		: __(
 				'After you save, you’ll see the redirects to add.',
-				'hierarchy-guard'
+				'kiln-hierarchy-guard'
 			);
 }
 
@@ -679,7 +688,7 @@ export function classicConfirm( count, capped, served ) {
 	return (
 		saveWarning( count, capped, served ) +
 		' ' +
-		__( 'Continue?', 'hierarchy-guard' )
+		__( 'Continue?', 'kiln-hierarchy-guard' )
 	);
 }
 
@@ -697,7 +706,7 @@ export function quickEditWarning( count, capped ) {
 			'Saving will change the URL of this page and of its %s subpage.',
 			'Saving will change the URLs of this page and of its %s subpages.',
 			count,
-			'hierarchy-guard'
+			'kiln-hierarchy-guard'
 		),
 		formatCount( count, capped )
 	);
@@ -718,7 +727,7 @@ export function bulkEditWarning( pages, served ) {
 			'Saving will change the URLs of the pages it moves, and of the subpages under %s of them.',
 			'Saving will change the URLs of the pages it moves, and of the subpages under %s of them.',
 			pages,
-			'hierarchy-guard'
+			'kiln-hierarchy-guard'
 		),
 		formatCount( pages )
 	);
@@ -736,11 +745,11 @@ export function csvLabel( provider ) {
 	if ( provider && provider.name && contract.CSV_GENERIC !== provider.csv ) {
 		return sprintf(
 			/* translators: %s: name of the redirect plugin. */
-			__( 'Download CSV for %s', 'hierarchy-guard' ),
+			__( 'Download CSV for %s', 'kiln-hierarchy-guard' ),
 			provider.name
 		);
 	}
-	return __( 'Download CSV', 'hierarchy-guard' );
+	return __( 'Download CSV', 'kiln-hierarchy-guard' );
 }
 
 /**
@@ -760,13 +769,13 @@ export function importNotes( provider ) {
 				/* translators: %s: name of the redirect plugin. */
 				__(
 					'If %s already added any of these redirects itself, skip those rows.',
-					'hierarchy-guard'
+					'kiln-hierarchy-guard'
 				),
 				provider.name
 			)
 		: __(
 				'If your redirect plugin already added any of these redirects itself, skip those rows.',
-				'hierarchy-guard'
+				'kiln-hierarchy-guard'
 			);
 	return provider.note ? [ provider.note, own ] : [ own ];
 }
@@ -801,7 +810,7 @@ export function unresolvedSentence( row, lower = false ) {
 						/* translators: %s: an old URL. */
 						__(
 							'%s is in the trash, so it has no new URL.',
-							'hierarchy-guard'
+							'kiln-hierarchy-guard'
 						),
 						row.old
 					)
@@ -809,7 +818,7 @@ export function unresolvedSentence( row, lower = false ) {
 						/* translators: %s: an old URL. */
 						__(
 							'%s is in the Trash, so it has no new URL.',
-							'hierarchy-guard'
+							'kiln-hierarchy-guard'
 						),
 						row.old
 					);
@@ -818,7 +827,7 @@ export function unresolvedSentence( row, lower = false ) {
 				/* translators: %s: an old URL. */
 				__(
 					'%s shows other content now, so it needs no redirect.',
-					'hierarchy-guard'
+					'kiln-hierarchy-guard'
 				),
 				row.old
 			);
@@ -827,7 +836,7 @@ export function unresolvedSentence( row, lower = false ) {
 				/* translators: %s: an old URL. */
 				__(
 					'%s leads to a page that isn’t published.',
-					'hierarchy-guard'
+					'kiln-hierarchy-guard'
 				),
 				row.old
 			);
@@ -853,7 +862,7 @@ export function unresolvedSentence( row, lower = false ) {
 function noNewUrl( old ) {
 	return sprintf(
 		/* translators: %s: an old URL. */
-		__( '%s has no new URL.', 'hierarchy-guard' ),
+		__( '%s has no new URL.', 'kiln-hierarchy-guard' ),
 		old
 	);
 }
@@ -869,10 +878,10 @@ export function copiedSentence( count, capped ) {
 	return capped
 		? sprintf(
 				/* translators: %s: number of redirects copied, such as 1,000. */
-				__( 'Copied the first %s.', 'hierarchy-guard' ),
+				__( 'Copied the first %s.', 'kiln-hierarchy-guard' ),
 				formatCount( count )
 			)
-		: __( 'Copied.', 'hierarchy-guard' );
+		: __( 'Copied.', 'kiln-hierarchy-guard' );
 }
 
 /**
@@ -896,12 +905,12 @@ export function treeToggleLabel( open, title ) {
 	return open
 		? sprintf(
 				/* translators: %s: page title. */
-				__( 'Hide the subpages of “%s”', 'hierarchy-guard' ),
+				__( 'Hide the subpages of “%s”', 'kiln-hierarchy-guard' ),
 				title
 			)
 		: sprintf(
 				/* translators: %s: page title. */
-				__( 'Show the subpages of “%s”', 'hierarchy-guard' ),
+				__( 'Show the subpages of “%s”', 'kiln-hierarchy-guard' ),
 				title
 			);
 }
@@ -915,7 +924,7 @@ export function treeToggleLabel( open, title ) {
 export function treeMoreLabel( title ) {
 	return sprintf(
 		/* translators: %s: page title. */
-		__( 'Show more subpages of “%s”', 'hierarchy-guard' ),
+		__( 'Show more subpages of “%s”', 'kiln-hierarchy-guard' ),
 		title
 	);
 }
@@ -929,7 +938,7 @@ export function treeMoreLabel( title ) {
 export function treeRetryLabel( title ) {
 	return sprintf(
 		/* translators: %s: page title. */
-		__( 'Try again loading subpages of “%s”', 'hierarchy-guard' ),
+		__( 'Try again loading subpages of “%s”', 'kiln-hierarchy-guard' ),
 		title
 	);
 }
@@ -949,7 +958,7 @@ export function treeShownLine( shown, total, capped = false ) {
 			'%1$s of %2$s subpage shown',
 			'%1$s of %2$s subpages shown',
 			total,
-			'hierarchy-guard'
+			'kiln-hierarchy-guard'
 		),
 		formatCount( shown ),
 		formatCount( total, capped )
@@ -970,7 +979,7 @@ export function treeCappedSentence( cap ) {
 			'Only the %s oldest subpage is shown.',
 			'Only the %s oldest subpages are shown.',
 			cap,
-			'hierarchy-guard'
+			'kiln-hierarchy-guard'
 		),
 		formatCount( cap )
 	);
@@ -985,35 +994,35 @@ export function treeCappedSentence( cap ) {
  */
 export function treeRowLabels( title ) {
 	return {
-		edit: __( 'Edit', 'hierarchy-guard' ),
+		edit: __( 'Edit', 'kiln-hierarchy-guard' ),
 		editLabel: sprintf(
 			/* translators: %s: page title. */
-			__( 'Edit “%s”', 'hierarchy-guard' ),
+			__( 'Edit “%s”', 'kiln-hierarchy-guard' ),
 			title
 		),
-		trash: _x( 'Trash', 'verb', 'hierarchy-guard' ),
+		trash: _x( 'Trash', 'verb', 'kiln-hierarchy-guard' ),
 		trashLabel: sprintf(
 			/* translators: %s: page title. */
-			__( 'Move “%s” to the Trash', 'hierarchy-guard' ),
+			__( 'Move “%s” to the Trash', 'kiln-hierarchy-guard' ),
 			title
 		),
-		view: _x( 'View', 'verb', 'hierarchy-guard' ),
+		view: _x( 'View', 'verb', 'kiln-hierarchy-guard' ),
 		viewLabel: sprintf(
 			/* translators: %s: page title. */
-			__( 'View “%s”', 'hierarchy-guard' ),
+			__( 'View “%s”', 'kiln-hierarchy-guard' ),
 			title
 		),
-		subpages: __( 'View subpages', 'hierarchy-guard' ),
+		subpages: __( 'View subpages', 'kiln-hierarchy-guard' ),
 		subpagesLabel: sprintf(
 			/* translators: %s: page title. */
-			__( 'View subpages of “%s”', 'hierarchy-guard' ),
+			__( 'View subpages of “%s”', 'kiln-hierarchy-guard' ),
 			title
 		),
-		details: __( 'Show more details', 'hierarchy-guard' ),
-		noSubpages: __( 'No subpages', 'hierarchy-guard' ),
-		noAuthor: __( '(no author)', 'hierarchy-guard' ),
+		details: __( 'Show more details', 'kiln-hierarchy-guard' ),
+		noSubpages: __( 'No subpages', 'kiln-hierarchy-guard' ),
+		noAuthor: __( '(no author)', 'kiln-hierarchy-guard' ),
 		// The name WordPress 7.1 gives an untitled row's title cell.
-		noTitle: __( 'no title', 'hierarchy-guard' ),
+		noTitle: __( 'no title', 'kiln-hierarchy-guard' ),
 	};
 }
 
@@ -1032,7 +1041,7 @@ export function viewSubpagesLabel( count, capped, title ) {
 			'View the %1$s subpage of “%2$s”',
 			'View the %1$s subpages of “%2$s”',
 			count,
-			'hierarchy-guard'
+			'kiln-hierarchy-guard'
 		),
 		formatCount( count, capped ),
 		title
@@ -1048,7 +1057,7 @@ export function viewSubpagesLabel( count, capped, title ) {
 export function childOfLabel( title ) {
 	return sprintf(
 		/* translators: %s: parent page title. */
-		__( 'Child of %s', 'hierarchy-guard' ),
+		__( 'Child of %s', 'kiln-hierarchy-guard' ),
 		title
 	);
 }
@@ -1062,7 +1071,7 @@ export function childOfLabel( title ) {
 export function lockedLabel( name ) {
 	return sprintf(
 		/* translators: %s: user's display name. */
-		__( '%s is currently editing', 'hierarchy-guard' ),
+		__( '%s is currently editing', 'kiln-hierarchy-guard' ),
 		name
 	);
 }

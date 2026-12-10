@@ -49,7 +49,7 @@ final class Providers {
 				'url'    => admin_url( 'edit.php?post_type=redirect_rule' ),
 				'csv'    => 'srm',
 				/* translators: %s: a WP-CLI command, which stays as it is. */
-				'note'   => sprintf( __( 'Safe Redirect Manager imports a CSV only from WP-CLI: %s', 'hierarchy-guard' ), 'wp safe-redirect-manager import <file>' ),
+				'note'   => sprintf( __( 'Safe Redirect Manager imports a CSV only from WP-CLI: %s', 'kiln-hierarchy-guard' ), 'wp safe-redirect-manager import <file>' ),
 			],
 			'yoast-premium'         => [
 				'name'   => 'Yoast SEO Premium',
@@ -62,7 +62,7 @@ final class Providers {
 				'active' => class_exists( 'RankMath\\Helper' ) && is_callable( [ 'RankMath\\Helper', 'is_module_active' ] ) && (bool) call_user_func( [ 'RankMath\\Helper', 'is_module_active' ], 'redirections' ),
 				'url'    => admin_url( 'admin.php?page=rank-math-redirections' ),
 				'csv'    => 'rank-math',
-				'note'   => __( 'Rank Math imports a CSV only in its PRO version.', 'hierarchy-guard' ),
+				'note'   => __( 'Rank Math imports a CSV only in its PRO version.', 'kiln-hierarchy-guard' ),
 			],
 			'aioseo'                => [
 				'name'   => 'All in One SEO',
@@ -81,7 +81,7 @@ final class Providers {
 				'active' => class_exists( 'Simple301Redirects' ),
 				'url'    => admin_url( 'options-general.php?page=301options' ),
 				'csv'    => 'simple-301',
-				'note'   => __( 'Simple 301 Redirects imports every row as a 301.', 'hierarchy-guard' ),
+				'note'   => __( 'Simple 301 Redirects imports every row as a 301.', 'kiln-hierarchy-guard' ),
 			],
 		];
 
@@ -167,7 +167,7 @@ final class Providers {
 			$value = $provider[ $field ] ?? $default;
 			if ( ! is_string( $value ) || ( 'csv' === $field && ! isset( Csv::LAYOUTS[ $value ] ) ) ) {
 				/* translators: 1: the redirect plugin's key in the filter, such as redirection; 2: the field, such as csv. */
-				_doing_it_wrong( self::class . '::detect', esc_html( sprintf( __( 'The hierarchy_guard_redirect_providers filter gives the redirect plugin “%1$s” a “%2$s” value Hierarchy Guard can’t use.', 'hierarchy-guard' ), $slug, $field ) ), '1.0.0' );
+				_doing_it_wrong( self::class . '::detect', esc_html( sprintf( __( 'The hierarchy_guard_redirect_providers filter gives the redirect plugin “%1$s” a “%2$s” value Hierarchy Guard can’t use.', 'kiln-hierarchy-guard' ), $slug, $field ) ), '1.0.0' );
 				$value = $default;
 			}
 			$clean[ $field ] = $value;

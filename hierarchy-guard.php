@@ -9,7 +9,7 @@
  * Author:            Hrithik Dalal
  * License:           GPLv2 or later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
- * Text Domain:       hierarchy-guard
+ * Text Domain:       kiln-hierarchy-guard
  *
  * @package HierarchyGuard
  */
