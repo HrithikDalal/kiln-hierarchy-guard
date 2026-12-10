@@ -149,11 +149,11 @@ final class List_Table {
 		foreach ( $columns as $key => $label ) {
 			$out[ $key ] = $label;
 			if ( 'title' === $key ) {
-				$out[ self::COLUMN ] = __( 'Hierarchy', 'hierarchy-guard' );
+				$out[ self::COLUMN ] = __( 'Hierarchy', 'kiln-hierarchy-guard' );
 			}
 		}
 		if ( ! isset( $out[ self::COLUMN ] ) ) {
-			$out[ self::COLUMN ] = __( 'Hierarchy', 'hierarchy-guard' );
+			$out[ self::COLUMN ] = __( 'Hierarchy', 'kiln-hierarchy-guard' );
 		}
 		return $out;
 	}
@@ -190,7 +190,7 @@ final class List_Table {
 			$this->render_tree_cell( $post, $count, $data, $parts );
 			return;
 		}
-		self::print_cell( $data + [ Contract::DATA_PARENT => (int) $post->post_parent ], $parts, __( 'Top level, no subpages', 'hierarchy-guard' ) );
+		self::print_cell( $data + [ Contract::DATA_PARENT => (int) $post->post_parent ], $parts, __( 'Top level, no subpages', 'kiln-hierarchy-guard' ) );
 	}
 
 	/**
@@ -230,9 +230,9 @@ final class List_Table {
 			$this->request_list_script();
 			$shown = Subtree::format_count( min( $count, $cap ), $count > $cap );
 			/* translators: %s: number of subpages, such as 3 or 1,000+. */
-			$label = sprintf( _n( '%s subpage', '%s subpages', min( $count, $cap ), 'hierarchy-guard' ), $shown );
+			$label = sprintf( _n( '%s subpage', '%s subpages', min( $count, $cap ), 'kiln-hierarchy-guard' ), $shown );
 			/* translators: 1: number of subpages, such as 3 or 1,000+, 2: page title. */
-			$aria    = sprintf( _n( 'View the %1$s subpage of “%2$s”', 'View the %1$s subpages of “%2$s”', min( $count, $cap ), 'hierarchy-guard' ), $shown, Overview::title_html( (int) $post->ID ) );
+			$aria    = sprintf( _n( 'View the %1$s subpage of “%2$s”', 'View the %1$s subpages of “%2$s”', min( $count, $cap ), 'kiln-hierarchy-guard' ), $shown, Overview::title_html( (int) $post->ID ) );
 			$url     = self::filter_url( (string) $post->post_type, (int) $post->ID );
 			$parts[] = static function () use ( $url, $aria, $label ): void {
 				printf( '<a href="%1$s" aria-label="%2$s">%3$s</a>', esc_url( $url ), esc_attr( $aria ), esc_html( $label ) );
@@ -241,7 +241,7 @@ final class List_Table {
 		$back = 'trash' === $post->post_status ? ( $this->restorable[ (int) $post->ID ] ?? 0 ) : 0;
 		if ( $back > 0 ) {
 			/* translators: %s: number of subpages, such as 3 or 1,000+; "it" is the trashed page of this row. */
-			$restoring = sprintf( _n( 'Restoring it brings back %s subpage.', 'Restoring it brings back %s subpages.', min( $back, $cap ), 'hierarchy-guard' ), Subtree::format_count( min( $back, $cap ), $back > $cap ) );
+			$restoring = sprintf( _n( 'Restoring it brings back %s subpage.', 'Restoring it brings back %s subpages.', min( $back, $cap ), 'kiln-hierarchy-guard' ), Subtree::format_count( min( $back, $cap ), $back > $cap ) );
 			$parts[]   = static function () use ( $restoring ): void {
 				echo esc_html( $restoring );
 			};
@@ -305,7 +305,7 @@ final class List_Table {
 		$type      = (string) $post->post_type;
 		$ancestors = get_post_ancestors( $post );
 		// The type's own label names one parent; core has no plural label, so a trail of several takes the plugin's plural.
-		$label = count( $ancestors ) > 1 ? _n( 'Parent page:', 'Parent pages:', count( $ancestors ), 'hierarchy-guard' ) : Post_Types::label( $type, 'parent_item_colon', __( 'Parent page:', 'hierarchy-guard' ) );
+		$label = count( $ancestors ) > 1 ? _n( 'Parent page:', 'Parent pages:', count( $ancestors ), 'kiln-hierarchy-guard' ) : Post_Types::label( $type, 'parent_item_colon', __( 'Parent page:', 'kiln-hierarchy-guard' ) );
 		echo '<span class="screen-reader-text">' . esc_html( $label ) . ' </span>';
 		$this->trail( $type, $ancestors );
 	}
@@ -317,7 +317,7 @@ final class List_Table {
 	 * @param WP_Post $above The parent.
 	 */
 	private static function parent_cell( string $type, WP_Post $above ): void {
-		echo '<span class="screen-reader-text">' . esc_html( Post_Types::label( $type, 'parent_item_colon', __( 'Parent page:', 'hierarchy-guard' ) ) ) . ' </span>';
+		echo '<span class="screen-reader-text">' . esc_html( Post_Types::label( $type, 'parent_item_colon', __( 'Parent page:', 'kiln-hierarchy-guard' ) ) ) . ' </span>';
 		self::parent_name( $above );
 	}
 
@@ -338,7 +338,7 @@ final class List_Table {
 		// Core refuses to edit a page in the Trash.
 		if ( 'trash' === $above->post_status ) {
 			/* translators: %s: title of a parent page that is in the trash. */
-			printf( esc_html__( '%s (in the Trash)', 'hierarchy-guard' ), esc_html( $title ) );
+			printf( esc_html__( '%s (in the Trash)', 'kiln-hierarchy-guard' ), esc_html( $title ) );
 			return;
 		}
 		$link = get_edit_post_link( $above->ID );
@@ -367,7 +367,7 @@ final class List_Table {
 			$this->request_list_script();
 			array_unshift( $parts, self::toggle_part( $post, $row ) );
 		}
-		self::print_cell( $data + self::tree_data( $post, $row ), array_merge( $parts, self::opened_parts( $post, $row ) ), __( 'No subpages', 'hierarchy-guard' ) );
+		self::print_cell( $data + self::tree_data( $post, $row ), array_merge( $parts, self::opened_parts( $post, $row ) ), __( 'No subpages', 'kiln-hierarchy-guard' ) );
 	}
 
 	/**
@@ -393,9 +393,9 @@ final class List_Table {
 				// The title is encoded as name_html() encodes it, and esc_html() leaves its entities as they are.
 				$open
 					/* translators: %s: page title. */
-					? sprintf( esc_html__( 'Hide the subpages of “%s”', 'hierarchy-guard' ), esc_html( $title ) )
+					? sprintf( esc_html__( 'Hide the subpages of “%s”', 'kiln-hierarchy-guard' ), esc_html( $title ) )
 					/* translators: %s: page title. */
-					: sprintf( esc_html__( 'Show the subpages of “%s”', 'hierarchy-guard' ), esc_html( $title ) )
+					: sprintf( esc_html__( 'Show the subpages of “%s”', 'kiln-hierarchy-guard' ), esc_html( $title ) )
 			);
 		};
 	}
@@ -416,7 +416,7 @@ final class List_Table {
 		$parts = [];
 		if ( $row['hidden'] ) {
 			$parts[] = static function (): void {
-				echo '<span class="' . esc_attr( Contract::CLASS_HIDDEN ) . '">' . esc_html__( 'You can’t view these subpages.', 'hierarchy-guard' ) . '</span>';
+				echo '<span class="' . esc_attr( Contract::CLASS_HIDDEN ) . '">' . esc_html__( 'You can’t view these subpages.', 'kiln-hierarchy-guard' ) . '</span>';
 			};
 		}
 		if ( $row['more'] ) {
@@ -427,7 +427,7 @@ final class List_Table {
 				echo '<span class="' . esc_attr( Contract::CLASS_CAPPED ) . '">' . esc_html(
 					sprintf(
 						/* translators: %s: the most subpages the tree shows, such as 1,000. */
-						_n( 'Only the %s oldest subpage is shown.', 'Only the %s oldest subpages are shown.', $cap, 'hierarchy-guard' ),
+						_n( 'Only the %s oldest subpage is shown.', 'Only the %s oldest subpages are shown.', $cap, 'kiln-hierarchy-guard' ),
 						Subtree::format_count( $cap )
 					)
 				) . '</span>';
@@ -447,11 +447,11 @@ final class List_Table {
 	private static function more_part( WP_Post $post, int $next ): callable {
 		$url = Tree_View::place_url( (string) $post->post_type, (int) $post->ID, $next );
 		/* translators: %s: page title. */
-		$label = sprintf( __( 'Show more subpages of “%s”', 'hierarchy-guard' ), Overview::title_html( (int) $post->ID ) );
+		$label = sprintf( __( 'Show more subpages of “%s”', 'kiln-hierarchy-guard' ), Overview::title_html( (int) $post->ID ) );
 		return static function () use ( $url, $next, $label ): void {
 			printf( '<a class="%1$s" href="%2$s"', esc_attr( Contract::CLASS_MORE ), esc_url( $url ) );
 			Contract::print_attributes( [ Contract::DATA_PAGE => $next ] );
-			printf( ' aria-label="%1$s">%2$s</a>', esc_attr( $label ), esc_html__( 'Show more', 'hierarchy-guard' ) );
+			printf( ' aria-label="%1$s">%2$s</a>', esc_attr( $label ), esc_html__( 'Show more', 'kiln-hierarchy-guard' ) );
 		};
 	}
 
@@ -504,7 +504,7 @@ final class List_Table {
 			$title = _draft_or_post_title( $ancestor_id );
 			if ( 'trash' === get_post_status( $ancestor_id ) ) {
 				/* translators: %s: title of a parent page that is in the trash. */
-				printf( esc_html__( '%s (in the Trash)', 'hierarchy-guard' ), esc_html( $title ) );
+				printf( esc_html__( '%s (in the Trash)', 'kiln-hierarchy-guard' ), esc_html( $title ) );
 				continue;
 			}
 			printf( '<a href="%1$s">%2$s</a>', esc_url( self::filter_url( $type, $ancestor_id ) ), esc_html( $title ) );
@@ -530,8 +530,8 @@ final class List_Table {
 			'<a href="%1$s" aria-label="%2$s">%3$s</a>',
 			esc_url( self::filter_url( (string) $post->post_type, (int) $post->ID ) ),
 			/* translators: %s: page title. */
-			esc_attr( sprintf( __( 'View subpages of “%s”', 'hierarchy-guard' ), _draft_or_post_title( $post ) ) ),
-			esc_html__( 'View subpages', 'hierarchy-guard' )
+			esc_attr( sprintf( __( 'View subpages of “%s”', 'kiln-hierarchy-guard' ), _draft_or_post_title( $post ) ) ),
+			esc_html__( 'View subpages', 'kiln-hierarchy-guard' )
 		);
 		return $actions;
 	}
@@ -593,7 +593,7 @@ final class List_Table {
 			$count = Subtree::format_count( count( $walk['ids'] ) );
 			self::print_sentence(
 				/* translators: 1: the filtered page, after its ancestors, such as "Company › About", 2: the most subpages the filter lists, such as 1,000. */
-				__( 'Subpages of %1$s (%2$s of them, the levels nearest the top first)', 'hierarchy-guard' ),
+				__( 'Subpages of %1$s (%2$s of them, the levels nearest the top first)', 'kiln-hierarchy-guard' ),
 				$trail,
 				static function () use ( $count ): void {
 					echo esc_html( $count );
@@ -601,9 +601,9 @@ final class List_Table {
 			);
 		} else {
 			/* translators: %s: the filtered page, after its ancestors, such as "Company › About". */
-			self::print_sentence( __( 'Subpages of %s', 'hierarchy-guard' ), $trail );
+			self::print_sentence( __( 'Subpages of %s', 'kiln-hierarchy-guard' ), $trail );
 		}
-		printf( '<span aria-hidden="true"> · </span><a href="%1$s">%2$s</a>', esc_url( $clear ), esc_html( Post_Types::label( $type, 'all_items', __( 'Show all pages', 'hierarchy-guard' ) ) ) );
+		printf( '<span aria-hidden="true"> · </span><a href="%1$s">%2$s</a>', esc_url( $clear ), esc_html( Post_Types::label( $type, 'all_items', __( 'Show all pages', 'kiln-hierarchy-guard' ) ) ) );
 		echo '</span>';
 	}
 

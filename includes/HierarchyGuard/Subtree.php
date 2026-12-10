@@ -422,6 +422,6 @@ final class Subtree {
 	public static function format_count( int $count, bool $capped = false ): string {
 		$number = html_entity_decode( number_format_i18n( $count ), ENT_QUOTES, 'UTF-8' );
 		/* translators: %s: a number that is a lower bound, such as 1,000. */
-		return $capped ? sprintf( __( '%s+', 'hierarchy-guard' ), $number ) : $number;
+		return $capped ? sprintf( __( '%s+', 'kiln-hierarchy-guard' ), $number ) : $number;
 	}
 }

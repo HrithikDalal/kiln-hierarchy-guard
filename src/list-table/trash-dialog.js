@@ -109,7 +109,7 @@ function Options( { policy, single, busy, onChoose } ) {
 			>
 				{ __(
 					'Change what happens to the subpages',
-					'hierarchy-guard'
+					'kiln-hierarchy-guard'
 				) }
 			</Button>
 			<fieldset
@@ -118,7 +118,10 @@ function Options( { policy, single, busy, onChoose } ) {
 				hidden={ ! expanded }
 			>
 				<legend className="screen-reader-text">
-					{ __( 'What happens to the subpages', 'hierarchy-guard' ) }
+					{ __(
+						'What happens to the subpages',
+						'kiln-hierarchy-guard'
+					) }
 				</legend>
 				{ policyOptions().map( ( value ) => (
 					<Option
@@ -157,7 +160,7 @@ function Status( { preview, failed, policy, capped } ) {
 	return preview ? null : (
 		<p className="hierarchy-guard-dialog__loading">
 			<Spinner />
-			{ __( 'Checking the subpages…', 'hierarchy-guard' ) }
+			{ __( 'Checking the subpages…', 'kiln-hierarchy-guard' ) }
 		</p>
 	);
 }
@@ -305,7 +308,7 @@ export default function TrashDialog( {
 					onClick={ onCancel }
 					disabled={ busy }
 				>
-					{ __( 'Cancel', 'hierarchy-guard' ) }
+					{ __( 'Cancel', 'kiln-hierarchy-guard' ) }
 				</Button>
 				<Button
 					variant="primary"
@@ -313,7 +316,7 @@ export default function TrashDialog( {
 					{ ...confirmButton( preview, failed, busy ) }
 					onClick={ () => confirm( policy ) }
 				>
-					{ __( 'Move to Trash', 'hierarchy-guard' ) }
+					{ __( 'Move to Trash', 'kiln-hierarchy-guard' ) }
 				</Button>
 			</div>
 		</Modal>

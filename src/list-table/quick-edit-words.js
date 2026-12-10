@@ -35,7 +35,7 @@ export function speakAfterSave( postId, sentence ) {
 	if ( row.length && row.is( ':animated' ) ) {
 		row.promise().done( () =>
 			speak(
-				`${ __( 'Changes saved.', 'hierarchy-guard' ) } ${ sentence }`,
+				`${ __( 'Changes saved.', 'kiln-hierarchy-guard' ) } ${ sentence }`,
 				'polite'
 			)
 		);

@@ -1,15 +1,15 @@
-# Hierarchy Guard
+# Kiln Hierarchy Guard
 
 Shows page hierarchy in wp-admin, warns before a change breaks subpage URLs, and records old URLs so they can be redirected.
 
 - Requires WordPress 6.6 or later and PHP 8.0 or later.
 - Tested up to WordPress 7.1.
 - License: GPLv2 or later.
-- WordPress.org: https://wordpress.org/plugins/hierarchy-guard/
+- WordPress.org: https://wordpress.org/plugins/kiln-hierarchy-guard/
 
 A page's URL is built from its parent pages. Rename a parent, move it under another page or trash it, and the URL of every subpage below it changes. WordPress keeps old slugs for posts, but not for pages or other hierarchical post types, so the old URLs show "Page not found".
 
-Hierarchy Guard shows the structure of your pages in wp-admin, warns before a change moves subpages to new URLs, and records every old URL so it can still reach its page. It is for editors and site owners who manage many nested pages, such as documentation, locations or company sections.
+Kiln Hierarchy Guard shows the structure of your pages in wp-admin, warns before a change moves subpages to new URLs, and records every old URL so it can still reach its page. It is for editors and site owners who manage many nested pages, such as documentation, locations or company sections.
 
 ## Features
 

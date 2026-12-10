@@ -209,10 +209,10 @@ final class Redirects_Table extends WP_List_Table {
 	public function get_columns(): array {
 		return [
 			'cb'        => '<input type="checkbox" />',
-			'old'       => __( 'Old URL', 'hierarchy-guard' ),
-			'target'    => __( 'Redirects to', 'hierarchy-guard' ),
-			'http_code' => _x( 'Code', 'redirect code', 'hierarchy-guard' ),
-			'status'    => __( 'Status', 'hierarchy-guard' ),
+			'old'       => __( 'Old URL', 'kiln-hierarchy-guard' ),
+			'target'    => __( 'Redirects to', 'kiln-hierarchy-guard' ),
+			'http_code' => _x( 'Code', 'redirect code', 'kiln-hierarchy-guard' ),
+			'status'    => __( 'Status', 'kiln-hierarchy-guard' ),
 		];
 	}
 
@@ -222,7 +222,7 @@ final class Redirects_Table extends WP_List_Table {
 	 * @return array<string,string>
 	 */
 	protected function get_bulk_actions(): array {
-		return [ Redirect_Edit::ACTION_DELETE => __( 'Delete', 'hierarchy-guard' ) ];
+		return [ Redirect_Edit::ACTION_DELETE => __( 'Delete', 'kiln-hierarchy-guard' ) ];
 	}
 
 	/**
@@ -296,7 +296,7 @@ final class Redirects_Table extends WP_List_Table {
 		}
 		$cap = Subtree::count_cap();
 		/* translators: %s: number of redirects, such as 1,000+. */
-		$count = sprintf( _n( '%s item', '%s items', $cap, 'hierarchy-guard' ), Subtree::format_count( $cap, true ) );
+		$count = sprintf( _n( '%s item', '%s items', $cap, 'kiln-hierarchy-guard' ), Subtree::format_count( $cap, true ) );
 		// Core's "%s item" count, while it prints, reads as this one, escaped, its % doubled for core's sprintf().
 		$swap = static fn( $translation, $single, $plural ) => '%s item' === $single && '%s items' === $plural ? str_replace( '%', '%%', esc_html( $count ) ) : $translation;
 		add_filter( 'ngettext_default', $swap, 10, 3 );
@@ -309,19 +309,19 @@ final class Redirects_Table extends WP_List_Table {
 	 */
 	public function no_items(): void {
 		if ( '' !== self::post_type() ) {
-			esc_html_e( 'No redirects found.', 'hierarchy-guard' );
+			esc_html_e( 'No redirects found.', 'kiln-hierarchy-guard' );
 			return;
 		}
 		if ( self::searching() ) {
-			esc_html_e( 'No redirects match your search.', 'hierarchy-guard' );
+			esc_html_e( 'No redirects match your search.', 'kiln-hierarchy-guard' );
 			return;
 		}
 		if ( Recent_Records::building() ) {
 			// Records may exist that the list does not hold yet; the notice above says so.
-			esc_html_e( 'No redirects are listed yet.', 'hierarchy-guard' );
+			esc_html_e( 'No redirects are listed yet.', 'kiln-hierarchy-guard' );
 			return;
 		}
-		esc_html_e( 'No redirects have been recorded yet.', 'hierarchy-guard' );
+		esc_html_e( 'No redirects have been recorded yet.', 'kiln-hierarchy-guard' );
 	}
 
 	/**
@@ -336,15 +336,15 @@ final class Redirects_Table extends WP_List_Table {
 		}
 		$current = self::post_type();
 		echo '<div class="alignleft actions">';
-		echo '<label class="screen-reader-text" for="hierarchy-guard-post-type">' . esc_html__( 'Filter by post type', 'hierarchy-guard' ) . '</label>';
+		echo '<label class="screen-reader-text" for="hierarchy-guard-post-type">' . esc_html__( 'Filter by post type', 'kiln-hierarchy-guard' ) . '</label>';
 		printf( '<select name="%s" id="hierarchy-guard-post-type">', esc_attr( self::TYPE_ARG ) );
-		echo '<option value="">' . esc_html__( 'All post types', 'hierarchy-guard' ) . '</option>';
+		echo '<option value="">' . esc_html__( 'All post types', 'kiln-hierarchy-guard' ) . '</option>';
 		foreach ( $types as $type ) {
 			$object = get_post_type_object( $type );
 			printf( '<option value="%1$s"%2$s>%3$s</option>', esc_attr( $type ), selected( $current, $type, false ), esc_html( null !== $object ? $object->labels->name : $type ) );
 		}
 		echo '</select>';
-		submit_button( __( 'Filter', 'hierarchy-guard' ), self::list_button(), Contract::CORE_FILTER, false, [ 'id' => 'hierarchy-guard-filter' ] );
+		submit_button( __( 'Filter', 'kiln-hierarchy-guard' ), self::list_button(), Contract::CORE_FILTER, false, [ 'id' => 'hierarchy-guard-filter' ] );
 		echo '</div>';
 	}
 
@@ -357,7 +357,7 @@ final class Redirects_Table extends WP_List_Table {
 	 */
 	protected function column_cb( $item ): string {
 		/* translators: %s: an old URL, such as /about/team/. */
-		$label = sprintf( __( 'Select the redirect from %s', 'hierarchy-guard' ), (string) $item['old'] );
+		$label = sprintf( __( 'Select the redirect from %s', 'kiln-hierarchy-guard' ), (string) $item['old'] );
 		return sprintf(
 			'<input id="cb-select-%1$s" type="checkbox" name="%3$s[]" value="%1$s"%4$s /><label for="cb-select-%1$s"><span class="screen-reader-text">%2$s</span></label>',
 			esc_attr( (string) $item['id'] ),
@@ -378,7 +378,7 @@ final class Redirects_Table extends WP_List_Table {
 		$label = self::old_label( $item, Redirect_Edit::edit_url( (string) $item['id'], $this->list ) );
 		if ( 0 === (int) $item['holder'] ) {
 			// A root-list record stands for every page that once sat under it, and nothing records which, so it outlives them.
-			$label .= '<p class="description">' . esc_html__( 'This redirect stays even after the pages under it are gone, so delete it once you no longer need it.', 'hierarchy-guard' ) . '</p>';
+			$label .= '<p class="description">' . esc_html__( 'This redirect stays even after the pages under it are gone, so delete it once you no longer need it.', 'kiln-hierarchy-guard' ) . '</p>';
 		}
 		return $label;
 	}
@@ -396,7 +396,7 @@ final class Redirects_Table extends WP_List_Table {
 			return '<span dir="ltr">' . esc_html( $url ) . '</span>';
 		}
 		if ( 0 === (int) $item['holder'] ) {
-			return esc_html__( 'Top level', 'hierarchy-guard' );
+			return esc_html__( 'Top level', 'kiln-hierarchy-guard' );
 		}
 		$post = get_post( (int) $item['holder'] );
 		if ( ! $post instanceof WP_Post ) {
@@ -418,7 +418,7 @@ final class Redirects_Table extends WP_List_Table {
 	 */
 	public static function title( WP_Post $post ): string {
 		$title = get_the_title( $post );
-		return ! empty( $title ) ? $title : __( '(no title)', 'hierarchy-guard' );
+		return ! empty( $title ) ? $title : __( '(no title)', 'kiln-hierarchy-guard' );
 	}
 
 	/**
@@ -430,7 +430,7 @@ final class Redirects_Table extends WP_List_Table {
 	protected function column_http_code( $item ): string {
 		$code = null !== $item['target'] ? $item['target']['code'] : Overrides::CODE_AUTOMATIC;
 		return match ( $code ) {
-			Overrides::CODE_AUTOMATIC => esc_html_x( 'Automatic', 'redirect code', 'hierarchy-guard' ),
+			Overrides::CODE_AUTOMATIC => esc_html_x( 'Automatic', 'redirect code', 'kiln-hierarchy-guard' ),
 			Overrides::CODE_301, Overrides::CODE_302 => (string) $code,
 		};
 	}
@@ -462,22 +462,22 @@ final class Redirects_Table extends WP_List_Table {
 		$id  = (string) $item['id'];
 		$old = (string) $item['old'];
 		/* translators: %s: an old URL, such as /about/team/. */
-		$delete = sprintf( __( 'Delete the redirect from %s', 'hierarchy-guard' ), $old );
+		$delete = sprintf( __( 'Delete the redirect from %s', 'kiln-hierarchy-guard' ), $old );
 		return $this->row_actions(
 			[
 				Redirect_Edit::ACTION_EDIT   => sprintf(
 					'<a href="%1$s" aria-label="%2$s">%3$s</a>',
 					esc_url( Redirect_Edit::edit_url( $id, $this->list ) ),
 					/* translators: %s: an old URL, such as /about/team/. */
-					esc_attr( sprintf( __( 'Edit the redirect from %s', 'hierarchy-guard' ), $old ) ),
-					esc_html__( 'Edit', 'hierarchy-guard' )
+					esc_attr( sprintf( __( 'Edit the redirect from %s', 'kiln-hierarchy-guard' ), $old ) ),
+					esc_html__( 'Edit', 'kiln-hierarchy-guard' )
 				),
 				Redirect_Edit::ACTION_DELETE => sprintf(
 					'<a href="%1$s" class="submitdelete" aria-label="%2$s"%3$s>%4$s</a>',
 					esc_url( Redirect_Edit::delete_url( $id, $this->list ) ),
 					esc_attr( $delete ),
 					Contract::attributes( [ Contract::DATA_CONFIRM => Redirect_Edit::confirm_one( $old ) ] ),
-					esc_html__( 'Delete', 'hierarchy-guard' )
+					esc_html__( 'Delete', 'kiln-hierarchy-guard' )
 				),
 			]
 		);
@@ -514,9 +514,9 @@ final class Redirects_Table extends WP_List_Table {
 		if ( null === $item['target'] || '' === (string) $item['target']['url'] ) {
 			$format = Records::is_top_level( $item )
 				/* translators: %s: an old URL, such as /about/; its subpages are top-level pages now. */
-				? __( 'The URLs under %s', 'hierarchy-guard' )
+				? __( 'The URLs under %s', 'kiln-hierarchy-guard' )
 				/* translators: %s: an old URL, such as /about/team/. */
-				: __( '%s and the URLs under it', 'hierarchy-guard' );
+				: __( '%s and the URLs under it', 'kiln-hierarchy-guard' );
 		}
 		printf(
 			esc_html( $format ),
@@ -535,17 +535,17 @@ final class Redirects_Table extends WP_List_Table {
 	 */
 	public static function status_label( string $status ): string {
 		return match ( $status ) {
-			Records::STATUS_IN_USE      => __( 'Not active: a page uses this URL', 'hierarchy-guard' ),
+			Records::STATUS_IN_USE      => __( 'Not active: a page uses this URL', 'kiln-hierarchy-guard' ),
 			/* translators: "it" is the redirect. */
-			Records::STATUS_UNPUBLISHED => __( 'Not active: the page it points to isn’t published', 'hierarchy-guard' ),
-			Records::STATUS_TOO_DEEP    => __( 'Not active: the URL has too many levels', 'hierarchy-guard' ),
+			Records::STATUS_UNPUBLISHED => __( 'Not active: the page it points to isn’t published', 'kiln-hierarchy-guard' ),
+			Records::STATUS_TOO_DEEP    => __( 'Not active: the URL has too many levels', 'kiln-hierarchy-guard' ),
 			/* translators: "it" is the redirect. */
-			Records::STATUS_LOOP        => __( 'Not active: it points back to its own old URL', 'hierarchy-guard' ),
+			Records::STATUS_LOOP        => __( 'Not active: it points back to its own old URL', 'kiln-hierarchy-guard' ),
 			/* translators: "it" is the redirect. */
-			Records::STATUS_CHAINED     => __( 'Not active: it points to another redirected URL', 'hierarchy-guard' ),
-			Records::STATUS_OFF         => __( 'Not active: built-in redirects are off', 'hierarchy-guard' ),
-			Records::STATUS_PLAIN       => __( 'Not active: permalinks are set to Plain', 'hierarchy-guard' ),
-			Records::STATUS_ACTIVE      => _x( 'Active', 'redirect status', 'hierarchy-guard' ),
+			Records::STATUS_CHAINED     => __( 'Not active: it points to another redirected URL', 'kiln-hierarchy-guard' ),
+			Records::STATUS_OFF         => __( 'Not active: built-in redirects are off', 'kiln-hierarchy-guard' ),
+			Records::STATUS_PLAIN       => __( 'Not active: permalinks are set to Plain', 'kiln-hierarchy-guard' ),
+			Records::STATUS_ACTIVE      => _x( 'Active', 'redirect status', 'kiln-hierarchy-guard' ),
 		};
 	}
 }

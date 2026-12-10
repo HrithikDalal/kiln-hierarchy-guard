@@ -1,4 +1,4 @@
-=== Hierarchy Guard ===
+=== Kiln Hierarchy Guard ===
 Contributors: hrithikd
 Tags: pages, hierarchy, subpages, redirects, permalinks
 Requires at least: 6.6
@@ -14,7 +14,7 @@ Shows page hierarchy in wp-admin, warns before a change breaks subpage URLs, and
 
 A page's URL is built from its parent pages. Rename a parent, move it under another page or trash it, and the URL of every subpage below it changes. WordPress keeps old slugs for posts, but not for pages or other hierarchical post types, so the old URLs show "Page not found".
 
-Hierarchy Guard shows the structure of your pages in wp-admin, warns before a change moves subpages to new URLs, and records every old URL so it can still reach its page.
+Kiln Hierarchy Guard shows the structure of your pages in wp-admin, warns before a change moves subpages to new URLs, and records every old URL so it can still reach its page.
 
 It is for editors and site owners who manage many nested pages, such as documentation, locations or company sections.
 
@@ -67,11 +67,11 @@ The Redirects tab in Settings › Hierarchy Guard lists every redirect the plugi
 
 = Source code =
 
-The source code is at https://github.com/HrithikDalal/hierarchy-guard. The files in build/ are compiled from src/ with @wordpress/scripts: run `npm install`, then `npm run build`.
+The source code is at https://github.com/HrithikDalal/kiln-hierarchy-guard. The files in build/ are compiled from src/ with @wordpress/scripts: run `npm install`, then `npm run build`.
 
 == Installation ==
 
-1. In Plugins › Add New Plugin, search for "Hierarchy Guard", then install and activate it.
+1. In Plugins › Add New Plugin, search for "Kiln Hierarchy Guard", then install and activate it.
 2. Go to Settings › Hierarchy Guard to choose the post types, the trash option and whether to use built-in redirects.
 3. If the site has no redirect plugin, turn on Built-in redirects.
 

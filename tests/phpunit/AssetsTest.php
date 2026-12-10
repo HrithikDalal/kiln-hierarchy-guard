@@ -99,7 +99,7 @@ final class AssetsTest extends WP_UnitTestCase {
 		$this->assertSame( [ 'wp-api-fetch', 'wp-components', 'wp-element', 'wp-i18n' ], $script->deps );
 		$this->assertSame( 'abc123', $script->ver );
 		$this->assertStringContainsString( 'window.hierarchyGuard = {', implode( '', (array) $script->extra['before'] ) );
-		$this->assertSame( 'hierarchy-guard', $script->textdomain );
+		$this->assertSame( 'kiln-hierarchy-guard', $script->textdomain );
 		$this->assertTrue( wp_style_is( 'wp-components', 'enqueued' ), 'Components need their styles.' );
 	}
 
@@ -224,7 +224,7 @@ final class AssetsTest extends WP_UnitTestCase {
 		$assets->enqueue_list_table();
 		$this->assertTrue( wp_script_is( 'hierarchy-guard-tree', 'enqueued' ) );
 		$this->assertSame( [ 'wp-a11y', 'hierarchy-guard-list-table', 'wp-i18n' ], wp_scripts()->registered['hierarchy-guard-tree']->deps, 'Its own, from its asset file; the list’s, whose settings it reads and whose trash dialog it uses; and wp-i18n, which core adds for its translations.' );
-		$this->assertSame( 'hierarchy-guard', wp_scripts()->registered['hierarchy-guard-tree']->textdomain );
+		$this->assertSame( 'kiln-hierarchy-guard', wp_scripts()->registered['hierarchy-guard-tree']->textdomain );
 		$this->assertFalse( wp_scripts()->get_data( 'hierarchy-guard-tree', 'before' ), 'The settings print once, with the list’s bundle.' );
 	}
 

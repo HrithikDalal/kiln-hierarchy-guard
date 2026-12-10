@@ -37,7 +37,7 @@ function rangeLabel( data ) {
 	const first = ( data.page - 1 ) * PER_PAGE + 1;
 	return sprintf(
 		/* translators: 1: first pair shown, 2: last pair shown, 3: pairs in all. */
-		__( 'Showing %1$s–%2$s of %3$s', 'hierarchy-guard' ),
+		__( 'Showing %1$s–%2$s of %3$s', 'kiln-hierarchy-guard' ),
 		formatCount( first ),
 		formatCount( first + data.pairs.length - 1 ),
 		formatCount( data.total, data.capped )
@@ -55,21 +55,21 @@ function introSentence( served, provider ) {
 	if ( served ) {
 		return __(
 			'These old URLs redirect to their new pages.',
-			'hierarchy-guard'
+			'kiln-hierarchy-guard'
 		);
 	}
 	if ( provider && provider.name ) {
 		return sprintf(
 			/* translators: %s: name of the redirect plugin. */
-			__( 'Add these in %s.', 'hierarchy-guard' ),
+			__( 'Add these in %s.', 'kiln-hierarchy-guard' ),
 			provider.name
 		);
 	}
 	return provider
-		? __( 'Add these in your redirect plugin.', 'hierarchy-guard' )
+		? __( 'Add these in your redirect plugin.', 'kiln-hierarchy-guard' )
 		: __(
 				'Nothing on this site redirects these old URLs to their new pages yet.',
-				'hierarchy-guard'
+				'kiln-hierarchy-guard'
 			);
 }
 
@@ -110,7 +110,7 @@ function usePairsPage( source, page ) {
 					failure.message ||
 						__(
 							'The redirects couldn’t be loaded.',
-							'hierarchy-guard'
+							'kiln-hierarchy-guard'
 						)
 				);
 			} );
@@ -161,7 +161,10 @@ function useCopyAll( source, setError ) {
 				const manual = () => {
 					setCopy( { busy: false, done: '', text: lines } );
 					speak(
-						__( 'Select the text and copy it.', 'hierarchy-guard' ),
+						__(
+							'Select the text and copy it.',
+							'kiln-hierarchy-guard'
+						),
 						'polite'
 					);
 				};
@@ -182,7 +185,7 @@ function useCopyAll( source, setError ) {
 			.catch( () => {
 				setCopy( { busy: false, done: '', text: '' } );
 				setError(
-					__( 'The list couldn’t be copied.', 'hierarchy-guard' )
+					__( 'The list couldn’t be copied.', 'kiln-hierarchy-guard' )
 				);
 			} );
 	};
@@ -201,7 +204,9 @@ function useCopyAll( source, setError ) {
 function PairsTable( { data, loading } ) {
 	if ( ! data.total ) {
 		return (
-			<p>{ __( 'No old URL needs a redirect.', 'hierarchy-guard' ) }</p>
+			<p>
+				{ __( 'No old URL needs a redirect.', 'kiln-hierarchy-guard' ) }
+			</p>
 		);
 	}
 	return (
@@ -210,12 +215,16 @@ function PairsTable( { data, loading } ) {
 			aria-busy={ loading }
 		>
 			<caption className="screen-reader-text">
-				{ __( 'Old URLs and their new URLs', 'hierarchy-guard' ) }
+				{ __( 'Old URLs and their new URLs', 'kiln-hierarchy-guard' ) }
 			</caption>
 			<thead>
 				<tr>
-					<th scope="col">{ __( 'Old URL', 'hierarchy-guard' ) }</th>
-					<th scope="col">{ __( 'New URL', 'hierarchy-guard' ) }</th>
+					<th scope="col">
+						{ __( 'Old URL', 'kiln-hierarchy-guard' ) }
+					</th>
+					<th scope="col">
+						{ __( 'New URL', 'kiln-hierarchy-guard' ) }
+					</th>
 				</tr>
 			</thead>
 			<tbody>
@@ -281,7 +290,7 @@ function Pager( { data, page, loading, setPage } ) {
 				isBusy={ loading && page < data.page }
 				onClick={ () => turn( 'previous' ) }
 			>
-				{ __( 'Previous', 'hierarchy-guard' ) }
+				{ __( 'Previous', 'kiln-hierarchy-guard' ) }
 			</Button>
 			<Button
 				ref={ next }
@@ -291,7 +300,7 @@ function Pager( { data, page, loading, setPage } ) {
 				isBusy={ loading && page > data.page }
 				onClick={ () => turn( 'next' ) }
 			>
-				{ __( 'Next', 'hierarchy-guard' ) }
+				{ __( 'Next', 'kiln-hierarchy-guard' ) }
 			</Button>
 		</div>
 	);
@@ -310,10 +319,10 @@ function OpenPlugin( { provider } ) {
 			{ provider.name
 				? sprintf(
 						/* translators: %s: name of the redirect plugin. */
-						__( 'Open %s', 'hierarchy-guard' ),
+						__( 'Open %s', 'kiln-hierarchy-guard' ),
 						provider.name
 					)
-				: __( 'Open the redirect plugin', 'hierarchy-guard' ) }
+				: __( 'Open the redirect plugin', 'kiln-hierarchy-guard' ) }
 		</ExternalLink>
 	);
 }
@@ -346,7 +355,8 @@ function Actions( { source, data, served, provider, copy, copyAll } ) {
 						// Not disabled: a disabled button would drop the keyboard out of the modal while it copies.
 						aria-disabled={ copy.busy || undefined }
 					>
-						{ copy.done || __( 'Copy as text', 'hierarchy-guard' ) }
+						{ copy.done ||
+							__( 'Copy as text', 'kiln-hierarchy-guard' ) }
 					</Button>
 					<Button
 						variant="secondary"
@@ -362,7 +372,7 @@ function Actions( { source, data, served, provider, copy, copyAll } ) {
 			) }
 			{ config.setupUrl && (
 				<Button variant="primary" href={ config.setupUrl }>
-					{ __( 'Set up redirects', 'hierarchy-guard' ) }
+					{ __( 'Set up redirects', 'kiln-hierarchy-guard' ) }
 				</Button>
 			) }
 		</div>
@@ -420,7 +430,10 @@ function ModalBody( {
 					rows={ 6 }
 					readOnly
 					value={ copy.text }
-					aria-label={ __( 'Redirects as text', 'hierarchy-guard' ) }
+					aria-label={ __(
+						'Redirects as text',
+						'kiln-hierarchy-guard'
+					) }
 					onFocus={ ( event ) => event.target.select() }
 				/>
 			) }
@@ -470,8 +483,8 @@ export default function RedirectsModal( {
 		<Modal
 			title={
 				served
-					? _x( 'Redirects', 'modal title', 'hierarchy-guard' )
-					: __( 'Redirects needed', 'hierarchy-guard' )
+					? _x( 'Redirects', 'modal title', 'kiln-hierarchy-guard' )
+					: __( 'Redirects needed', 'kiln-hierarchy-guard' )
 			}
 			onRequestClose={ onClose }
 			className="hierarchy-guard-modal"

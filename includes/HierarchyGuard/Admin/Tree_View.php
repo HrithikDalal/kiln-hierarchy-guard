@@ -209,7 +209,7 @@ final class Tree_View {
 			'<a href="%1$s"%2$s>%3$s</a>',
 			esc_url( self::url( $type ) ),
 			self::MODE_NONE !== $this->mode( $type ) ? ' class="current" aria-current="page"' : '',
-			esc_html_x( 'Tree', 'list view', 'hierarchy-guard' )
+			esc_html_x( 'Tree', 'list view', 'kiln-hierarchy-guard' )
 		);
 		return $views;
 	}
@@ -478,7 +478,7 @@ final class Tree_View {
 
 		printf( '<input type="hidden" name="%1$s" value="%2$s">', esc_attr( self::QUERY_VAR ), esc_attr( self::VIEW ) );
 		if ( self::MODE_SEARCH === $mode ) {
-			printf( '<span class="%1$s"><a href="%2$s">%3$s</a></span>', esc_attr( Contract::CLASS_BACK ), esc_url( self::url( $type ) ), esc_html__( 'Back to the tree', 'hierarchy-guard' ) );
+			printf( '<span class="%1$s"><a href="%2$s">%3$s</a></span>', esc_attr( Contract::CLASS_BACK ), esc_url( self::url( $type ) ), esc_html__( 'Back to the tree', 'kiln-hierarchy-guard' ) );
 			return;
 		}
 		printf( '<span class="%s" hidden', esc_attr( Contract::CLASS_TREE ) );
@@ -515,7 +515,7 @@ final class Tree_View {
 			'<div class="alignleft actions"><a class="%1$s" href="%2$s">%3$s</a></div>',
 			esc_attr( Contract::CLASS_COLLAPSE ),
 			esc_url( self::place_url( $type ) ),
-			esc_html__( 'Collapse all', 'hierarchy-guard' )
+			esc_html__( 'Collapse all', 'kiln-hierarchy-guard' )
 		);
 	}
 

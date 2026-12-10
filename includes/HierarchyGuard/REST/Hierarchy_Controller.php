@@ -147,10 +147,10 @@ final class Hierarchy_Controller {
 	public function can_edit( WP_REST_Request $request ) {
 		$post = get_post( (int) $request['id'] );
 		if ( ! $post instanceof WP_Post || ! Post_Types::is_supported( (string) $post->post_type ) ) {
-			return new WP_Error( 'rest_post_invalid_id', __( 'Invalid post ID.', 'hierarchy-guard' ), [ 'status' => 404 ] );
+			return new WP_Error( 'rest_post_invalid_id', __( 'Invalid post ID.', 'kiln-hierarchy-guard' ), [ 'status' => 404 ] );
 		}
 		if ( ! current_user_can( 'edit_post', (int) $post->ID ) ) {
-			return new WP_Error( 'rest_forbidden', __( 'Sorry, you are not allowed to edit this post.', 'hierarchy-guard' ), [ 'status' => rest_authorization_required_code() ] );
+			return new WP_Error( 'rest_forbidden', __( 'Sorry, you are not allowed to edit this post.', 'kiln-hierarchy-guard' ), [ 'status' => rest_authorization_required_code() ] );
 		}
 		return true;
 	}

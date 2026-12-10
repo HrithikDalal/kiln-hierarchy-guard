@@ -76,7 +76,7 @@ function Overview( { data } ) {
 			{ data.ancestors.length > 1 && (
 				<div className="hierarchy-guard-panel__section">
 					<Heading>
-						{ __( 'Parent pages', 'hierarchy-guard' ) }
+						{ __( 'Parent pages', 'kiln-hierarchy-guard' ) }
 					</Heading>
 					<p>
 						{ data.ancestors.map( ( item, index ) => (
@@ -92,9 +92,9 @@ function Overview( { data } ) {
 			) }
 
 			<div className="hierarchy-guard-panel__section">
-				<Heading>{ __( 'Subpages', 'hierarchy-guard' ) }</Heading>
+				<Heading>{ __( 'Subpages', 'kiln-hierarchy-guard' ) }</Heading>
 				{ 0 === data.children_total ? (
-					<p>{ __( 'No subpages.', 'hierarchy-guard' ) }</p>
+					<p>{ __( 'No subpages.', 'kiln-hierarchy-guard' ) }</p>
 				) : (
 					<>
 						<p className="description">{ countsLine( data ) }</p>
@@ -145,7 +145,7 @@ function Overview( { data } ) {
 						<a href={ config.policyUrl }>
 							{ __(
 								'Change this in Settings',
-								'hierarchy-guard'
+								'kiln-hierarchy-guard'
 							) }
 						</a>
 					) }
@@ -230,7 +230,7 @@ function useHierarchy( postId, needed, status ) {
 							failure.message ||
 								__(
 									'The hierarchy couldn’t be loaded.',
-									'hierarchy-guard'
+									'kiln-hierarchy-guard'
 								)
 						);
 					}
@@ -442,7 +442,7 @@ export default function HierarchyPlugin() {
 			<SaveWarning data={ data } urlEdited={ edited.urlEdited } />
 			<PluginDocumentSettingPanel
 				name="hierarchy-guard"
-				title={ __( 'Hierarchy', 'hierarchy-guard' ) }
+				title={ __( 'Hierarchy', 'kiln-hierarchy-guard' ) }
 				className="hierarchy-guard-panel"
 			>
 				<PanelBody data={ data } error={ error } />

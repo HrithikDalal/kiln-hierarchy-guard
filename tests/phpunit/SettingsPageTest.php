@@ -82,7 +82,7 @@ final class SettingsPageTest extends WP_UnitTestCase {
 		$this->assertTrue( $this->page_on( 'admin_menu', 'add_page' ) );
 		$this->assertTrue( $this->page_on( 'admin_init', 'add_fields' ) );
 		$this->assertTrue( $this->page_on( 'plugin_action_links_' . plugin_basename( HIERARCHY_GUARD_FILE ), 'action_links' ) );
-		$this->assertSame( 'hierarchy-guard.php', wp_basename( plugin_basename( HIERARCHY_GUARD_FILE ) ), 'The link follows the plugin’s file, whatever its folder is named.' );
+		$this->assertSame( 'kiln-hierarchy-guard.php', wp_basename( plugin_basename( HIERARCHY_GUARD_FILE ) ), 'The link follows the plugin’s file, whatever its folder is named.' );
 	}
 
 	public function test_the_settings_tab_s_save_asks_for_the_capability_the_page_asks_for(): void {

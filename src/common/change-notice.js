@@ -20,9 +20,9 @@ export function failureNotice() {
 		status: 'warning',
 		sentence: __(
 			'This save changed URLs, but their redirects couldn’t be loaded.',
-			'hierarchy-guard'
+			'kiln-hierarchy-guard'
 		),
-		view: __( 'View redirects', 'hierarchy-guard' ),
+		view: __( 'View redirects', 'kiln-hierarchy-guard' ),
 		setup: config.setupUrl,
 	};
 }
@@ -43,7 +43,7 @@ export function noticeActions( notice, view ) {
 	}
 	if ( notice.setup ) {
 		actions.push( {
-			label: __( 'Set up redirects', 'hierarchy-guard' ),
+			label: __( 'Set up redirects', 'kiln-hierarchy-guard' ),
 			url: notice.setup,
 		} );
 	}

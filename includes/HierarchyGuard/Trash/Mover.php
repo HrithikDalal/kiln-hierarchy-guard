@@ -165,7 +165,7 @@ final class Mover {
 			__METHOD__,
 			sprintf(
 				/* translators: 1: post ID, 2: the database's error message. */
-				__( 'Post %1$d could not be moved: %2$s', 'hierarchy-guard' ),
+				__( 'Post %1$d could not be moved: %2$s', 'kiln-hierarchy-guard' ),
 				$post_id,
 				$wpdb->last_error
 			)

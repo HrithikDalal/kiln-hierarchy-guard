@@ -116,9 +116,9 @@ final class Overview {
 		$direct   = Subtree::format_count( $children, (bool) $subpages['children_capped'] );
 		return match ( $outcome ) {
 			/* translators: %s: number of subpages at every level. */
-			Settings::POLICY_TRASH_CHILDREN => sprintf( _n( 'Trashing this page moves its %s subpage to the Trash too.', 'Trashing this page moves its %s subpages to the Trash too.', $all['count'], 'hierarchy-guard' ), Subtree::format_count( $all['count'], $all['capped'] ) ),
+			Settings::POLICY_TRASH_CHILDREN => sprintf( _n( 'Trashing this page moves its %s subpage to the Trash too.', 'Trashing this page moves its %s subpages to the Trash too.', $all['count'], 'kiln-hierarchy-guard' ), Subtree::format_count( $all['count'], $all['capped'] ) ),
 			/* translators: %s: number of direct subpages. */
-			Settings::POLICY_KEEP           => sprintf( _n( 'Trashing this page leaves its %s subpage where it is.', 'Trashing this page leaves its %s subpages where they are.', $children, 'hierarchy-guard' ), $direct ),
+			Settings::POLICY_KEEP           => sprintf( _n( 'Trashing this page leaves its %s subpage where it is.', 'Trashing this page leaves its %s subpages where they are.', $children, 'kiln-hierarchy-guard' ), $direct ),
 			Settings::POLICY_REPARENT       => Trash_Handler::trash_is_off() ? self::deleted_note( $children, $direct, $to ) : self::moved_note( $children, $direct, $to ),
 		};
 	}
@@ -135,10 +135,10 @@ final class Overview {
 	private static function deleted_note( int $children, string $direct, int $to ): string {
 		if ( $to > 0 ) {
 			/* translators: 1: number of direct subpages, 2: title of the page they would move under. */
-			return sprintf( _n( 'Deleting this page permanently moves its %1$s subpage under “%2$s”.', 'Deleting this page permanently moves its %1$s subpages under “%2$s”.', $children, 'hierarchy-guard' ), $direct, self::ref( $to )['title'] );
+			return sprintf( _n( 'Deleting this page permanently moves its %1$s subpage under “%2$s”.', 'Deleting this page permanently moves its %1$s subpages under “%2$s”.', $children, 'kiln-hierarchy-guard' ), $direct, self::ref( $to )['title'] );
 		}
 		/* translators: %s: number of direct subpages. */
-		return sprintf( _n( 'Deleting this page permanently makes its %s subpage a top-level page.', 'Deleting this page permanently makes its %s subpages top-level pages.', $children, 'hierarchy-guard' ), $direct );
+		return sprintf( _n( 'Deleting this page permanently makes its %s subpage a top-level page.', 'Deleting this page permanently makes its %s subpages top-level pages.', $children, 'kiln-hierarchy-guard' ), $direct );
 	}
 
 	/**
@@ -153,10 +153,10 @@ final class Overview {
 	private static function moved_note( int $children, string $direct, int $to ): string {
 		if ( $to > 0 ) {
 			/* translators: 1: number of direct subpages, 2: title of the page they would move under. */
-			return sprintf( _n( 'Trashing this page moves its %1$s subpage under “%2$s”.', 'Trashing this page moves its %1$s subpages under “%2$s”.', $children, 'hierarchy-guard' ), $direct, self::ref( $to )['title'] );
+			return sprintf( _n( 'Trashing this page moves its %1$s subpage under “%2$s”.', 'Trashing this page moves its %1$s subpages under “%2$s”.', $children, 'kiln-hierarchy-guard' ), $direct, self::ref( $to )['title'] );
 		}
 		/* translators: %s: number of direct subpages. */
-		return sprintf( _n( 'Trashing this page makes its %s subpage a top-level page.', 'Trashing this page makes its %s subpages top-level pages.', $children, 'hierarchy-guard' ), $direct );
+		return sprintf( _n( 'Trashing this page makes its %s subpage a top-level page.', 'Trashing this page makes its %s subpages top-level pages.', $children, 'kiln-hierarchy-guard' ), $direct );
 	}
 
 	/**
@@ -262,7 +262,7 @@ final class Overview {
 		$title = html_entity_decode( $raw, ENT_QUOTES, 'UTF-8' );
 		$title = $strip ? wp_strip_all_tags( $title ) : $title;
 		// As _draft_or_post_title() tests the title before any markup is stripped: "0" is no title, "<b>0</b>" is one; and a name is never empty.
-		return empty( $raw ) || '' === $title ? __( '(no title)', 'hierarchy-guard' ) : $title;
+		return empty( $raw ) || '' === $title ? __( '(no title)', 'kiln-hierarchy-guard' ) : $title;
 	}
 
 	/**
@@ -324,7 +324,7 @@ final class Overview {
 	 * @return string
 	 */
 	public static function private_label(): string {
-		return _x( '(private)', 'title of a page the user can’t read', 'hierarchy-guard' );
+		return _x( '(private)', 'title of a page the user can’t read', 'kiln-hierarchy-guard' );
 	}
 
 	/**
@@ -637,27 +637,27 @@ final class Overview {
 	 */
 	public static function date( WP_Post $post ): array {
 		if ( '0000-00-00 00:00:00' === $post->post_date ) {
-			$date = __( 'Unpublished', 'hierarchy-guard' );
+			$date = __( 'Unpublished', 'kiln-hierarchy-guard' );
 			$late = false;
 		} else {
 			$date = sprintf(
 				/* translators: 1: post date, 2: post time. */
-				__( '%1$s at %2$s', 'hierarchy-guard' ),
+				__( '%1$s at %2$s', 'kiln-hierarchy-guard' ),
 				/* translators: Post date format. See https://www.php.net/manual/datetime.format.php */
-				get_the_time( __( 'Y/m/d', 'hierarchy-guard' ), $post ),
+				get_the_time( __( 'Y/m/d', 'kiln-hierarchy-guard' ), $post ),
 				/* translators: Post time format. See https://www.php.net/manual/datetime.format.php */
-				get_the_time( __( 'g:i a', 'hierarchy-guard' ), $post )
+				get_the_time( __( 'g:i a', 'kiln-hierarchy-guard' ), $post )
 			);
 			$late = time() > (int) get_post_timestamp( $post );
 		}
 
 		$missed = 'future' === $post->post_status && $late;
 		if ( 'publish' === $post->post_status ) {
-			$label = __( 'Published', 'hierarchy-guard' );
+			$label = __( 'Published', 'kiln-hierarchy-guard' );
 		} elseif ( 'future' === $post->post_status ) {
-			$label = $missed ? __( 'Missed schedule', 'hierarchy-guard' ) : __( 'Scheduled', 'hierarchy-guard' );
+			$label = $missed ? __( 'Missed schedule', 'kiln-hierarchy-guard' ) : __( 'Scheduled', 'kiln-hierarchy-guard' );
 		} else {
-			$label = __( 'Last Modified', 'hierarchy-guard' );
+			$label = __( 'Last Modified', 'kiln-hierarchy-guard' );
 		}
 
 		return [

@@ -343,9 +343,9 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$cap       = static fn(): int => 1;
 		$translate = static fn( $translation, $single ) => '%s item' === $single ? '%s <item> (100%%)' : $translation;
 		add_filter( 'hierarchy_guard_count_cap', $cap );
-		add_filter( 'ngettext_hierarchy-guard', $translate, 10, 2 );
+		add_filter( 'ngettext_kiln-hierarchy-guard', $translate, 10, 2 );
 		$html = $this->rendered();
-		remove_filter( 'ngettext_hierarchy-guard', $translate, 10 );
+		remove_filter( 'ngettext_kiln-hierarchy-guard', $translate, 10 );
 		remove_filter( 'hierarchy_guard_count_cap', $cap );
 
 		$this->assertSame( 2, substr_count( $html, '<span class="displaying-num">1+ &lt;item&gt; (100%)</span>' ), 'Top and bottom; escaped, and its % kept through core’s sprintf().' );

@@ -242,7 +242,7 @@ final class Processor {
 				__METHOD__,
 				sprintf(
 					/* translators: 1: post ID, 2: the error's message. */
-					__( 'The background job for post %1$d failed: %2$s', 'hierarchy-guard' ),
+					__( 'The background job for post %1$d failed: %2$s', 'kiln-hierarchy-guard' ),
 					$root_id,
 					Option_Writer::text( $e )
 				)

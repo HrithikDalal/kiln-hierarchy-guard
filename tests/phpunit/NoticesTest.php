@@ -1244,7 +1244,7 @@ final class NoticesTest extends WP_UnitTestCase {
 	public function test_the_stopped_notice_shows_the_command_as_code_whatever_quotes_a_translation_uses(): void {
 		add_filter(
 			'gettext',
-			static fn( string $translation, string $text, string $domain ): string => 'hierarchy-guard' === $domain && str_contains( $text, 'stopped because of an error' )
+			static fn( string $translation, string $text, string $domain ): string => 'kiln-hierarchy-guard' === $domain && str_contains( $text, 'stopped because of an error' )
 				? str_replace( [ '`wp hierarchy-guard process-jobs`', '“', '”' ], [ '„wp hierarchy-guard process-jobs“', '«', '»' ], $translation )
 				: $translation,
 			10,

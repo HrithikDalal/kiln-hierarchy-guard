@@ -12,7 +12,7 @@ import { __ } from '@wordpress/i18n';
  * @return {string} The words.
  */
 export function loadingText() {
-	return __( 'Loading…', 'hierarchy-guard' );
+	return __( 'Loading…', 'kiln-hierarchy-guard' );
 }
 
 /**
