@@ -1,6 +1,6 @@
 name: Release
 
-# Builds hierarchy-guard.zip from .distignore and attaches it to the release.
+# Builds kiln-hierarchy-guard.zip from .distignore and attaches it to the release.
 # A tag pushed without a release gets a draft release, so publishing that
 # draft later fires the release event and the deploy job. Publishing a release
 # for a new tag fires both events; the concurrency group runs them one after
@@ -41,25 +41,25 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - name: Make hierarchy-guard.zip
+      - name: Make kiln-hierarchy-guard.zip
         run: |
-          mkdir -p "$RUNNER_TEMP/dist/hierarchy-guard"
-          rsync -rc --exclude-from=.distignore ./ "$RUNNER_TEMP/dist/hierarchy-guard/"
+          mkdir -p "$RUNNER_TEMP/dist/kiln-hierarchy-guard"
+          rsync -rc --exclude-from=.distignore ./ "$RUNNER_TEMP/dist/kiln-hierarchy-guard/"
           cd "$RUNNER_TEMP/dist"
-          zip -qr -X hierarchy-guard.zip hierarchy-guard
-          unzip -l hierarchy-guard.zip
+          zip -qr -X kiln-hierarchy-guard.zip kiln-hierarchy-guard
+          unzip -l kiln-hierarchy-guard.zip
       - name: Attach it to the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes "" --verify-tag --draft
-          gh release upload "$TAG" "$RUNNER_TEMP/dist/hierarchy-guard.zip" --clobber
+          gh release upload "$TAG" "$RUNNER_TEMP/dist/kiln-hierarchy-guard.zip" --clobber
 
   # Enable after WordPress.org approval: add the SVN_USERNAME and SVN_PASSWORD
   # repository secrets. Until both exist, every step after the check is skipped.
   # Runs once per published release, never for a pre-release, and commits
   # trunk, tags/<version> and .wordpress-org/ (as assets/) to
-  # plugins.svn.wordpress.org/hierarchy-guard.
+  # plugins.svn.wordpress.org/kiln-hierarchy-guard.
   deploy:
     name: WordPress.org deploy
     needs: zip
@@ -97,5 +97,5 @@ jobs:
         env:
           SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
           SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
-          SLUG: hierarchy-guard
+          SLUG: kiln-hierarchy-guard
           VERSION: ${{ steps.secrets.outputs.version }}
