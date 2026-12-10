@@ -128,7 +128,7 @@ final class PluginTest extends WP_UnitTestCase {
 		$seen      = [];
 		$elsewhere = 0;
 		$root      = dirname( __DIR__, 2 ) . '/includes';
-		$files     = [ dirname( __DIR__, 2 ) . '/hierarchy-guard.php' ];
+		$files     = [ dirname( __DIR__, 2 ) . '/kiln-hierarchy-guard.php' ];
 		foreach ( new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $root, \FilesystemIterator::SKIP_DOTS ) ) as $file ) {
 			$files[] = $file->getPathname();
 		}
@@ -1005,7 +1005,7 @@ final class PluginTest extends WP_UnitTestCase {
 
 	public function test_the_main_file_and_every_file_in_includes_stop_when_requested_directly(): void {
 		$root  = dirname( __DIR__, 2 );
-		$files = array_merge( [ $root . '/hierarchy-guard.php' ], array_values( self::source_files() ) );
+		$files = array_merge( [ $root . '/kiln-hierarchy-guard.php' ], array_values( self::source_files() ) );
 		$this->assertGreaterThan( 40, count( $files ) );
 
 		foreach ( $files as $file ) {
@@ -1021,7 +1021,7 @@ final class PluginTest extends WP_UnitTestCase {
 
 	public function test_every_phpcs_ignore_in_the_plugin_says_why_on_its_own_line(): void {
 		$root  = dirname( __DIR__, 2 );
-		$files = array_merge( [ $root . '/hierarchy-guard.php', $root . '/uninstall.php' ], array_values( self::source_files() ) );
+		$files = array_merge( [ $root . '/kiln-hierarchy-guard.php', $root . '/uninstall.php' ], array_values( self::source_files() ) );
 		$bare  = [];
 		foreach ( $files as $file ) {
 			foreach ( (array) file( $file ) as $number => $line ) {

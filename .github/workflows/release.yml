@@ -32,8 +32,8 @@ jobs:
       - name: Check the tag matches the plugin version
         run: |
           version="${TAG#v}"
-          grep -Eq "^ \* Version: +${version}$" hierarchy-guard.php
-          grep -Eq "^define\( 'HIERARCHY_GUARD_VERSION', '${version}' \);$" hierarchy-guard.php
+          grep -Eq "^ \* Version: +${version}$" kiln-hierarchy-guard.php
+          grep -Eq "^define\( 'HIERARCHY_GUARD_VERSION', '${version}' \);$" kiln-hierarchy-guard.php
           grep -Eq "^Stable tag: ${version}$" readme.txt
       - uses: actions/setup-node@v7
         with:

@@ -2,7 +2,7 @@
 <ruleset name="Hierarchy Guard">
 	<description>WordPress-Extra, VIP Go and PHP 8.0+ compatibility.</description>
 
-	<file>hierarchy-guard.php</file>
+	<file>kiln-hierarchy-guard.php</file>
 	<file>uninstall.php</file>
 	<file>includes</file>
 	<file>tests</file>

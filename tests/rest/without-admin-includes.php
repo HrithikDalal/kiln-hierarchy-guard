@@ -31,7 +31,7 @@ define( 'DISABLE_WP_CRON', true ); // phpcs:ignore WordPress.NamingConventions.P
 // The plugin, loaded as the PHPUnit bootstrap loads it, unless the site has it active.
 $GLOBALS['wp_filter']['muplugins_loaded'][10][] = [
 	'function'      => static function (): void {
-		$main = dirname( __DIR__, 2 ) . '/hierarchy-guard.php';
+		$main = dirname( __DIR__, 2 ) . '/kiln-hierarchy-guard.php';
 		if ( ! in_array( $main, wp_get_active_and_valid_plugins(), true ) ) {
 			require $main;
 		}

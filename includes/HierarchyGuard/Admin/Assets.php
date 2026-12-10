@@ -181,7 +181,7 @@ final class Assets {
 
 		$handle = self::HANDLE_PREFIX . $name;
 		$deps   = array_values( array_unique( array_merge( $asset['dependencies'], $extra ) ) );
-		$url    = plugins_url( 'build/' . $name . '.js', $this->dir . '/hierarchy-guard.php' );
+		$url    = plugins_url( 'build/' . $name . '.js', $this->dir . '/kiln-hierarchy-guard.php' );
 
 		wp_enqueue_script( $handle, $url, $deps, $asset['version'], true );
 		if ( $strings ) {
@@ -244,7 +244,7 @@ final class Assets {
 		$handle = self::HANDLE_PREFIX . $name;
 		$styles = in_array( 'wp-components', $deps, true ) ? [ 'wp-components' ] : [];
 		if ( is_readable( $this->dir . '/build/' . $name . '.css' ) ) {
-			wp_enqueue_style( $handle, plugins_url( 'build/' . $name . '.css', $this->dir . '/hierarchy-guard.php' ), $styles, $version );
+			wp_enqueue_style( $handle, plugins_url( 'build/' . $name . '.css', $this->dir . '/kiln-hierarchy-guard.php' ), $styles, $version );
 			if ( is_readable( $this->dir . '/build/' . $name . '-rtl.css' ) ) {
 				// The build's mirrored stylesheet, {name}-rtl.css, loads in its place right to left.
 				wp_style_add_data( $handle, 'rtl', 'replace' );
