@@ -2,16 +2,16 @@
 /**
  * What tests do between two requests that one PHP process runs.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Trash\Change_Log;
-use HierarchyGuard\Trash\Operations;
-use HierarchyGuard\Trash\Trash_Handler;
+use KilnHierarchyGuard\Trash\Change_Log;
+use KilnHierarchyGuard\Trash\Operations;
+use KilnHierarchyGuard\Trash\Trash_Handler;
 use ReflectionProperty;
 
 /**

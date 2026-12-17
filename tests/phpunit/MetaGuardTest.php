@@ -2,23 +2,23 @@
 /**
  * Other plugins' copies of the plugin's post meta.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Ledger;
-use HierarchyGuard\Meta_Guard;
-use HierarchyGuard\Recent_Records;
-use HierarchyGuard\Redirects\Resolver;
-use HierarchyGuard\Root_List;
-use HierarchyGuard\Trash\Markers;
+use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Meta_Guard;
+use KilnHierarchyGuard\Recent_Records;
+use KilnHierarchyGuard\Redirects\Resolver;
+use KilnHierarchyGuard\Root_List;
+use KilnHierarchyGuard\Trash\Markers;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Meta_Guard
+ * @covers \KilnHierarchyGuard\Meta_Guard
  */
 final class MetaGuardTest extends WP_UnitTestCase {
 
@@ -209,13 +209,13 @@ final class MetaGuardTest extends WP_UnitTestCase {
 
 	public function test_other_meta_is_left_alone(): void {
 		$this->assertIsInt( add_post_meta( $this->ids['team'], '_other_plugin', 'x' ) );
-		$this->assertIsInt( add_post_meta( $this->ids['team'], 'hierarchy_guard_lookalike', 'x' ) );
+		$this->assertIsInt( add_post_meta( $this->ids['team'], 'kiln_hierarchy_guard_lookalike', 'x' ) );
 		$this->assertFalse( add_post_meta( $this->ids['team'], Ledger::key( 'page', 'forged' ), 'forged' ) );
 	}
 
 	public function test_yoast_duplicate_post_leaves_the_keys_out(): void {
 		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Yoast Duplicate Post's own filter.
-		$this->assertSame( [ '_edit_lock', '_hierarchy_guard_*' ], apply_filters( 'duplicate_post_excludelist_filter', [ '_edit_lock' ] ) );
+		$this->assertSame( [ '_edit_lock', '_kiln_hierarchy_guard_*' ], apply_filters( 'duplicate_post_excludelist_filter', [ '_edit_lock' ] ) );
 	}
 
 	/**

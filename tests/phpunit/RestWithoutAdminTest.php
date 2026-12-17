@@ -2,12 +2,12 @@
 /**
  * The hierarchy route where no wp-admin code is loaded, as in a REST request.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
 use WP_UnitTestCase;
 
@@ -25,6 +25,6 @@ final class RestWithoutAdminTest extends WP_UnitTestCase {
 		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.system_calls_exec -- The check needs a process of its own; every argument is escaped.
 		exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( $script ) . ' ' . escapeshellarg( ABSPATH ) . ' 2>&1', $output, $status );
 
-		$this->assertSame( [ 0, [ 'hierarchy-guard-rest-check: ok' ] ], [ $status, $output ], 'WordPress exits 0 from its own early exits too, so the check’s line is asserted.' );
+		$this->assertSame( [ 0, [ 'kiln-hierarchy-guard-rest-check: ok' ] ], [ $status, $output ], 'WordPress exits 0 from its own early exits too, so the check’s line is asserted.' );
 	}
 }

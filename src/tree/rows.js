@@ -427,7 +427,7 @@ export function childRow( template, child, context ) {
 		[
 			...child.classes,
 			`level-${ context.level }`,
-			'hierarchy-guard-loaded',
+			'kiln-hierarchy-guard-loaded',
 			...( child.locked_by ? [ 'wp-locked' ] : [] ),
 		].join( ' ' )
 	);
@@ -472,7 +472,7 @@ export function childRow( template, child, context ) {
  */
 export function statusRow( template, parent, level ) {
 	const doc = template.ownerDocument;
-	const row = el( doc, 'tr', `level-${ level } hierarchy-guard-status` );
+	const row = el( doc, 'tr', `level-${ level } kiln-hierarchy-guard-status` );
 	row.dataset.parent = String( parent );
 	// Its level for the keys, from 0 as the row's class and the cells count it.
 	row.dataset.level = String( level );

@@ -54,7 +54,7 @@ function render( {
 					( row ) =>
 						`<tr id="post-${ row.id }"><th class="check-column"><input type="checkbox" name="post[]" value="${ row.id }"${
 							ticked.includes( row.id ) ? ' checked' : ''
-						}></th><td class="column-title"><strong><a class="row-title" href="#">${ row.title }</a></strong><div class="row-actions"><span class="edit"><a href="post.php?post=${ row.id }&amp;action=edit">Edit</a> | </span><span class="trash"><a href="http://localhost/wp-admin/post.php?post=${ row.id }&amp;action=trash&amp;_wpnonce=abc" class="submitdelete">Trash</a></span></div></td><td><span class="hierarchy-guard-cell" data-children="${ row.children }" data-capped="${
+						}></th><td class="column-title"><strong><a class="row-title" href="#">${ row.title }</a></strong><div class="row-actions"><span class="edit"><a href="post.php?post=${ row.id }&amp;action=edit">Edit</a> | </span><span class="trash"><a href="http://localhost/wp-admin/post.php?post=${ row.id }&amp;action=trash&amp;_wpnonce=abc" class="submitdelete">Trash</a></span></div></td><td><span class="kiln-hierarchy-guard-cell" data-children="${ row.children }" data-capped="${
 							row.capped ? 1 : 0
 						}" data-policy="keep" data-title="${ row.title }"></span></td></tr>`
 				)
@@ -318,7 +318,7 @@ describe( 'the guard on the screen', () => {
 		clickTrash( 5 );
 		ask.mock.calls[ 0 ][ 0 ].onConfirm( 'reparent' );
 		expect( win.location.assign ).toHaveBeenCalledWith(
-			'http://localhost/wp-admin/post.php?post=5&action=trash&_wpnonce=abc&hierarchy_guard_policy=reparent'
+			'http://localhost/wp-admin/post.php?post=5&action=trash&_wpnonce=abc&kiln_hierarchy_guard_policy=reparent'
 		);
 	} );
 
@@ -326,10 +326,10 @@ describe( 'the guard on the screen', () => {
 		submit( byId( 'doaction' ) );
 		ask.mock.calls[ 0 ][ 0 ].onConfirm( 'trash_children' );
 		expect( win.location.assign ).toHaveBeenCalledWith(
-			'http://localhost:3000/wp-admin/edit.php?s=&post_status=all&post_type=page&action=trash&post%5B%5D=5&action2=trash&hierarchy_guard_policy=trash_children'
+			'http://localhost:3000/wp-admin/edit.php?s=&post_status=all&post_type=page&action=trash&post%5B%5D=5&action2=trash&kiln_hierarchy_guard_policy=trash_children'
 		);
 		expect(
-			form().querySelectorAll( '[name="hierarchy_guard_policy"]' )
+			form().querySelectorAll( '[name="kiln_hierarchy_guard_policy"]' )
 		).toHaveLength( 0 );
 	} );
 

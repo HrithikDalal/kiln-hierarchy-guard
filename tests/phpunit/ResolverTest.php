@@ -2,27 +2,27 @@
 /**
  * Longest-prefix resolution of old paths.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Ledger;
-use HierarchyGuard\Paths;
-use HierarchyGuard\Post_Types;
-use HierarchyGuard\Redirects\Batch_Resolver;
-use HierarchyGuard\Redirects\Live_View;
-use HierarchyGuard\Redirects\Resolver;
-use HierarchyGuard\Root_List;
-use HierarchyGuard\Settings;
-use HierarchyGuard\Trash\Markers;
+use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Paths;
+use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Redirects\Batch_Resolver;
+use KilnHierarchyGuard\Redirects\Live_View;
+use KilnHierarchyGuard\Redirects\Resolver;
+use KilnHierarchyGuard\Root_List;
+use KilnHierarchyGuard\Settings;
+use KilnHierarchyGuard\Trash\Markers;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Redirects\Resolver
- * @covers \HierarchyGuard\Redirects\Rules
+ * @covers \KilnHierarchyGuard\Redirects\Resolver
+ * @covers \KilnHierarchyGuard\Redirects\Rules
  */
 final class ResolverTest extends WP_UnitTestCase {
 
@@ -46,7 +46,7 @@ final class ResolverTest extends WP_UnitTestCase {
 		Post_Types::reset();
 		$this->set_permalink_structure( '/%postname%/' );
 		// These tests exercise core's own trash behaviour, which the keep policy leaves untouched.
-		add_filter( 'hierarchy_guard_trash_policy', static fn(): string => Settings::POLICY_KEEP );
+		add_filter( 'kiln_hierarchy_guard_trash_policy', static fn(): string => Settings::POLICY_KEEP );
 
 		$this->ledger   = new Ledger();
 		$this->resolver = new Resolver( $this->ledger );
@@ -709,7 +709,7 @@ final class ResolverTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_newer_page_s_old_url_resolves_while_an_older_holder_is_in_the_trash(): void {
-		add_filter( 'hierarchy_guard_trash_policy', static fn(): string => Settings::POLICY_REPARENT, 20 );
+		add_filter( 'kiln_hierarchy_guard_trash_policy', static fn(): string => Settings::POLICY_REPARENT, 20 );
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
 		$history = self::factory()->post->create(
 			[

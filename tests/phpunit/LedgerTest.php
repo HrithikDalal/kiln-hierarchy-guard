@@ -2,25 +2,25 @@
 /**
  * The old-path ledger.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Edge_Purge;
-use HierarchyGuard\Ledger;
-use HierarchyGuard\Paths;
-use HierarchyGuard\Post_Types;
-use HierarchyGuard\Read_Failed;
-use HierarchyGuard\Recent_Records;
-use HierarchyGuard\Root_List;
-use HierarchyGuard\Settings;
+use KilnHierarchyGuard\Edge_Purge;
+use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Paths;
+use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Read_Failed;
+use KilnHierarchyGuard\Recent_Records;
+use KilnHierarchyGuard\Root_List;
+use KilnHierarchyGuard\Settings;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Ledger
+ * @covers \KilnHierarchyGuard\Ledger
  */
 final class LedgerTest extends WP_UnitTestCase {
 
@@ -103,8 +103,8 @@ final class LedgerTest extends WP_UnitTestCase {
 
 		$this->purge_site( $site, $spot );
 
-		$this->assertSame( array_map( 'home_url', $urls ), $GLOBALS['hierarchy_guard_purged'], 'VIP\'s current function, for each URL this method changed.' );
-		$this->assertSame( [], $GLOBALS['hierarchy_guard_purged_deprecated'] );
+		$this->assertSame( array_map( 'home_url', $urls ), $GLOBALS['kiln_hierarchy_guard_purged'], 'VIP\'s current function, for each URL this method changed.' );
+		$this->assertSame( [], $GLOBALS['kiln_hierarchy_guard_purged_deprecated'] );
 	}
 
 	/**
@@ -207,16 +207,16 @@ final class LedgerTest extends WP_UnitTestCase {
 			]
 		);
 
-		$this->assertSame( [ home_url( '/about-us/' ), home_url( '/about/' ) ], $GLOBALS['hierarchy_guard_purged'], 'The edge forgets the redirect it keeps for /about/, which now leads to the page itself.' );
+		$this->assertSame( [ home_url( '/about-us/' ), home_url( '/about/' ) ], $GLOBALS['kiln_hierarchy_guard_purged'], 'The edge forgets the redirect it keeps for /about/, which now leads to the page itself.' );
 	}
 
 	/**
 	 * Clears what the VIP stubs recorded and what this request purged.
 	 */
 	private function forget_purges(): void {
-		$GLOBALS['hierarchy_guard_purged']            = [];
-		$GLOBALS['hierarchy_guard_purged_deprecated'] = [];
-		$purged                                       = new \ReflectionProperty( Edge_Purge::class, 'purged' );
+		$GLOBALS['kiln_hierarchy_guard_purged']            = [];
+		$GLOBALS['kiln_hierarchy_guard_purged_deprecated'] = [];
+		$purged = new \ReflectionProperty( Edge_Purge::class, 'purged' );
 		$purged->setAccessible( true );
 		$purged->setValue( null, [] );
 	}
@@ -507,9 +507,9 @@ final class LedgerTest extends WP_UnitTestCase {
 	}
 
 	public function test_record_respects_the_should_record_filter(): void {
-		add_filter( 'hierarchy_guard_should_record', '__return_false' );
+		add_filter( 'kiln_hierarchy_guard_should_record', '__return_false' );
 		$this->assertFalse( $this->ledger->record( $this->about, 'about-us' ) );
-		remove_filter( 'hierarchy_guard_should_record', '__return_false' );
+		remove_filter( 'kiln_hierarchy_guard_should_record', '__return_false' );
 	}
 
 	public function test_record_ignores_unknown_posts(): void {

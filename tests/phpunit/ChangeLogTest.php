@@ -2,20 +2,20 @@
 /**
  * Per-user change summary.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Post_Types;
-use HierarchyGuard\Redirects\Pairs;
-use HierarchyGuard\Trash\Change_Log;
+use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Redirects\Pairs;
+use KilnHierarchyGuard\Trash\Change_Log;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Trash\Change_Log
+ * @covers \KilnHierarchyGuard\Trash\Change_Log
  */
 final class ChangeLogTest extends WP_UnitTestCase {
 
@@ -223,7 +223,7 @@ final class ChangeLogTest extends WP_UnitTestCase {
 			$writes,
 			'A job writes its own record, never the change.'
 		);
-		$this->assertSame( 'hierarchy_guard_change_' . $this->admin . '_12', Change_Log::job_key( $this->admin, 12 ) );
+		$this->assertSame( 'kiln_hierarchy_guard_change_' . $this->admin . '_12', Change_Log::job_key( $this->admin, 12 ) );
 		$record = get_transient( Change_Log::job_key( $this->admin, 12 ) );
 		$this->assertSame( $id, $record['change'] );
 		$this->assertSame( 400, $record['counts']['moved'] );

@@ -27,8 +27,8 @@ import { needsHierarchy, saveStep } from './state';
 import { warningOf } from './warning';
 import RedirectsModal from '../common/redirects-modal';
 
-const PANEL = 'hierarchy-guard/hierarchy-guard';
-const NOTICE = 'hierarchy-guard-urls-changed';
+const PANEL = 'kiln-hierarchy-guard/kiln-hierarchy-guard';
+const NOTICE = 'kiln-hierarchy-guard-urls-changed';
 
 /**
  * A title linked to its editor when the user may edit it.
@@ -56,7 +56,7 @@ function Heading( { children } ) {
 	return (
 		<BaseControl.VisualLabel
 			as="h3"
-			className="hierarchy-guard-panel__heading"
+			className="kiln-hierarchy-guard-panel__heading"
 		>
 			{ children }
 		</BaseControl.VisualLabel>
@@ -72,9 +72,9 @@ function Heading( { children } ) {
  */
 function Overview( { data } ) {
 	return (
-		<div className="hierarchy-guard-panel__body">
+		<div className="kiln-hierarchy-guard-panel__body">
 			{ data.ancestors.length > 1 && (
-				<div className="hierarchy-guard-panel__section">
+				<div className="kiln-hierarchy-guard-panel__section">
 					<Heading>
 						{ __( 'Parent pages', 'kiln-hierarchy-guard' ) }
 					</Heading>
@@ -91,14 +91,14 @@ function Overview( { data } ) {
 				</div>
 			) }
 
-			<div className="hierarchy-guard-panel__section">
+			<div className="kiln-hierarchy-guard-panel__section">
 				<Heading>{ __( 'Subpages', 'kiln-hierarchy-guard' ) }</Heading>
 				{ 0 === data.children_total ? (
 					<p>{ __( 'No subpages.', 'kiln-hierarchy-guard' ) }</p>
 				) : (
 					<>
 						<p className="description">{ countsLine( data ) }</p>
-						<ul className="hierarchy-guard-panel__list">
+						<ul className="kiln-hierarchy-guard-panel__list">
 							{ data.children.map( ( child ) => (
 								<li key={ child.id }>
 									<Title item={ child } />
@@ -139,7 +139,7 @@ function Overview( { data } ) {
 			</div>
 
 			{ data.trash_note && (
-				<p className="hierarchy-guard-panel__note">
+				<p className="kiln-hierarchy-guard-panel__note">
 					{ data.trash_note }{ ' ' }
 					{ config.policyUrl && (
 						<a href={ config.policyUrl }>
@@ -372,7 +372,7 @@ function SaveWarning( { data, urlEdited } ) {
 		return null;
 	}
 	return (
-		<PluginPostStatusInfo className="hierarchy-guard-save-warning">
+		<PluginPostStatusInfo className="kiln-hierarchy-guard-save-warning">
 			<Notice status="warning" isDismissible={ false }>
 				{ text }
 			</Notice>
@@ -441,9 +441,9 @@ export default function HierarchyPlugin() {
 		<>
 			<SaveWarning data={ data } urlEdited={ edited.urlEdited } />
 			<PluginDocumentSettingPanel
-				name="hierarchy-guard"
+				name="kiln-hierarchy-guard"
 				title={ __( 'Hierarchy', 'kiln-hierarchy-guard' ) }
-				className="hierarchy-guard-panel"
+				className="kiln-hierarchy-guard-panel"
 			>
 				<PanelBody data={ data } error={ error } />
 			</PluginDocumentSettingPanel>

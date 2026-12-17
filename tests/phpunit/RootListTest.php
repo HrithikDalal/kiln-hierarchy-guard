@@ -2,25 +2,25 @@
 /**
  * The root list and its overrides, written from the row as stored.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Ledger;
-use HierarchyGuard\Option_Writer;
-use HierarchyGuard\Post_Types;
-use HierarchyGuard\Read_Failed;
-use HierarchyGuard\Root_List;
-use HierarchyGuard\Settings;
+use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Option_Writer;
+use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Read_Failed;
+use KilnHierarchyGuard\Root_List;
+use KilnHierarchyGuard\Settings;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Ledger
- * @covers \HierarchyGuard\Root_List
- * @covers \HierarchyGuard\Option_Writer
+ * @covers \KilnHierarchyGuard\Ledger
+ * @covers \KilnHierarchyGuard\Root_List
+ * @covers \KilnHierarchyGuard\Option_Writer
  */
 final class RootListTest extends WP_UnitTestCase {
 
@@ -243,7 +243,7 @@ final class RootListTest extends WP_UnitTestCase {
 			$thrown = $e->getMessage();
 		}
 
-		$this->assertSame( 'hierarchy_guard_root_paths was changed by other requests on every try; nothing was written.', $thrown, 'A write that never lands is not reported as written.' );
+		$this->assertSame( 'kiln_hierarchy_guard_root_paths was changed by other requests on every try; nothing was written.', $thrown, 'A write that never lands is not reported as written.' );
 		$this->assertSame( 10, $other, 'Ten tries, each read afresh.' );
 		$this->assertSame( [ 'page' => [ 'one', 'other-10' ] ], $this->stored( Root_List::OPTION ) );
 	}
@@ -413,7 +413,7 @@ final class RootListTest extends WP_UnitTestCase {
 		$wpdb->suppress_errors( $errors );
 
 		$this->assertSame( 1, $tries, 'Not tried again: no other request changed the row.' );
-		$this->assertStringStartsWith( 'hierarchy_guard_root_paths could not be written: Table &#039;', $thrown, 'The message is escaped where it is thrown.' );
+		$this->assertStringStartsWith( 'kiln_hierarchy_guard_root_paths could not be written: Table &#039;', $thrown, 'The message is escaped where it is thrown.' );
 		$this->assertStringEndsWith( 'options_missing&#039; doesn&#039;t exist', $thrown );
 		$this->assertSame( [ 'page' => [ 'one' ] ], $this->stored( Root_List::OPTION ) );
 	}

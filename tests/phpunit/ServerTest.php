@@ -2,25 +2,25 @@
 /**
  * Serving redirects on 404s.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Ledger;
-use HierarchyGuard\Paths;
-use HierarchyGuard\Post_Types;
-use HierarchyGuard\Redirects\Resolver;
-use HierarchyGuard\Redirects\Server;
-use HierarchyGuard\Root_List;
-use HierarchyGuard\Settings;
-use HierarchyGuard\Trash\Markers;
+use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Paths;
+use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Redirects\Resolver;
+use KilnHierarchyGuard\Redirects\Server;
+use KilnHierarchyGuard\Root_List;
+use KilnHierarchyGuard\Settings;
+use KilnHierarchyGuard\Trash\Markers;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Redirects\Server
+ * @covers \KilnHierarchyGuard\Redirects\Server
  */
 final class ServerTest extends WP_UnitTestCase {
 
@@ -323,10 +323,10 @@ final class ServerTest extends WP_UnitTestCase {
 			$filtered = $url;
 			return $url;
 		};
-		add_filter( 'hierarchy_guard_redirect_url', $see );
+		add_filter( 'kiln_hierarchy_guard_redirect_url', $see );
 
 		$target = $this->server->target_for_current_request();
-		remove_filter( 'hierarchy_guard_redirect_url', $see );
+		remove_filter( 'kiln_hierarchy_guard_redirect_url', $see );
 
 		$this->assertSame( home_url( '/company/company-info/team/?' . $seen ), $filtered, 'Read sanitized: a filter on the URL never sees the raw request.' );
 		$this->assertSame( home_url( '/company/company-info/team/?' . $sent ), $target['url'] );
@@ -413,14 +413,14 @@ final class ServerTest extends WP_UnitTestCase {
 		$this->go_to( '/company/about/team/' );
 
 		$status = static fn(): int => 302;
-		add_filter( 'hierarchy_guard_redirect_status', $status );
+		add_filter( 'kiln_hierarchy_guard_redirect_status', $status );
 		$this->assertSame( 302, $this->server->target_for_current_request()['status'] );
-		remove_filter( 'hierarchy_guard_redirect_status', $status );
+		remove_filter( 'kiln_hierarchy_guard_redirect_status', $status );
 
 		$offsite = static fn(): string => 'https://evil.example/elsewhere';
-		add_filter( 'hierarchy_guard_redirect_url', $offsite );
+		add_filter( 'kiln_hierarchy_guard_redirect_url', $offsite );
 		$this->assertNull( $this->server->target_for_current_request() );
-		remove_filter( 'hierarchy_guard_redirect_url', $offsite );
+		remove_filter( 'kiln_hierarchy_guard_redirect_url', $offsite );
 	}
 
 	public function test_unicode_slugs_resolve(): void {
@@ -528,11 +528,11 @@ final class ServerTest extends WP_UnitTestCase {
 		$this->assertSame( 0, get_num_queries() - $before, 'The cap must stop the lookup before any query.' );
 
 		$raise  = static fn(): int => 25;
-		add_filter( 'hierarchy_guard_max_segments', $raise );
+		add_filter( 'kiln_hierarchy_guard_max_segments', $raise );
 		$before = get_num_queries();
 		$this->assertNull( $this->server->target_for_current_request() );
 		$this->assertGreaterThan( 0, get_num_queries() - $before, 'With the cap raised the resolver runs and finds nothing.' );
-		remove_filter( 'hierarchy_guard_max_segments', $raise );
+		remove_filter( 'kiln_hierarchy_guard_max_segments', $raise );
 	}
 
 	public function test_never_redirects_to_the_requested_url(): void {
@@ -631,7 +631,7 @@ final class ServerTest extends WP_UnitTestCase {
 		global $wpdb;
 
 		// What the trash flow leaves: about in the trash, team moved up with its marker, the alias, and about's own path.
-		add_filter( 'hierarchy_guard_trash_policy', static fn(): string => Settings::POLICY_KEEP );
+		add_filter( 'kiln_hierarchy_guard_trash_policy', static fn(): string => Settings::POLICY_KEEP );
 		wp_trash_post( $this->about );
 		$wpdb->update( $wpdb->posts, [ 'post_parent' => $this->company ], [ 'ID' => $this->team ] );
 		clean_post_cache( $this->team );
@@ -922,24 +922,24 @@ final class ServerTest extends WP_UnitTestCase {
 		$this->go_to( '/old-about/' );
 
 		$scheme = static fn(): string => 'javascript:alert(1)';
-		add_filter( 'hierarchy_guard_redirect_url', $scheme );
+		add_filter( 'kiln_hierarchy_guard_redirect_url', $scheme );
 		$this->assertNull( $this->server->target_for_current_request() );
-		remove_filter( 'hierarchy_guard_redirect_url', $scheme );
+		remove_filter( 'kiln_hierarchy_guard_redirect_url', $scheme );
 
 		$passed = [];
 		$spy    = static function ( $value, $target ) use ( &$passed ) {
 			$passed[ current_filter() ] = $target;
 			return $value;
 		};
-		add_filter( 'hierarchy_guard_redirect_status', $spy, 10, 2 );
-		add_filter( 'hierarchy_guard_redirect_url', $spy, 10, 2 );
+		add_filter( 'kiln_hierarchy_guard_redirect_status', $spy, 10, 2 );
+		add_filter( 'kiln_hierarchy_guard_redirect_url', $spy, 10, 2 );
 		$this->assertSame( 'https://example.org/', $this->server->target_for_current_request()['url'] );
-		remove_filter( 'hierarchy_guard_redirect_status', $spy );
-		remove_filter( 'hierarchy_guard_redirect_url', $spy );
+		remove_filter( 'kiln_hierarchy_guard_redirect_status', $spy );
+		remove_filter( 'kiln_hierarchy_guard_redirect_url', $spy );
 		$this->assertSame(
 			[
-				'hierarchy_guard_redirect_status' => null,
-				'hierarchy_guard_redirect_url'    => null,
+				'kiln_hierarchy_guard_redirect_status' => null,
+				'kiln_hierarchy_guard_redirect_url'    => null,
 			],
 			$passed,
 			'Both filters get no post for a URL target.'
@@ -954,9 +954,9 @@ final class ServerTest extends WP_UnitTestCase {
 
 		foreach ( [ '//evil.example.org/x', '/relative/', 'evil.example.org/x', 'ftp://example.org/' ] as $url ) {
 			$to = static fn(): string => $url;
-			add_filter( 'hierarchy_guard_redirect_url', $to );
+			add_filter( 'kiln_hierarchy_guard_redirect_url', $to );
 			$this->assertNull( $this->server->target_for_current_request(), $url . ' is not http(s).' );
-			remove_filter( 'hierarchy_guard_redirect_url', $to );
+			remove_filter( 'kiln_hierarchy_guard_redirect_url', $to );
 		}
 		$this->assertSame( 'https://example.org/', $this->server->target_for_current_request()['url'], 'Unfiltered, it is sent.' );
 	}
@@ -1078,9 +1078,9 @@ final class ServerTest extends WP_UnitTestCase {
 
 		foreach ( [ 'http:example.org', 'https:///x', 'http:/path' ] as $url ) {
 			$to = static fn(): string => $url;
-			add_filter( 'hierarchy_guard_redirect_url', $to );
+			add_filter( 'kiln_hierarchy_guard_redirect_url', $to );
 			$this->assertNull( $this->server->target_for_current_request(), $url . ' has no host.' );
-			remove_filter( 'hierarchy_guard_redirect_url', $to );
+			remove_filter( 'kiln_hierarchy_guard_redirect_url', $to );
 		}
 		$this->assertSame( 'https://example.org/', $this->server->target_for_current_request()['url'] ?? null, 'Unfiltered, it is sent.' );
 	}
@@ -1140,7 +1140,7 @@ final class ServerTest extends WP_UnitTestCase {
 	public function test_a_type_s_room_is_the_segment_cap_less_its_rewrite_prefix(): void {
 		$this->register_docs();
 		$this->set_permalink_structure( '/%postname%/' );
-		add_filter( 'hierarchy_guard_max_segments', static fn(): int => 3 );
+		add_filter( 'kiln_hierarchy_guard_max_segments', static fn(): int => 3 );
 
 		$this->assertSame( 3, Server::room( 'page' ) );
 		$this->assertSame( 2, Server::room( 'hg_docs' ) );
@@ -1149,7 +1149,7 @@ final class ServerTest extends WP_UnitTestCase {
 	public function test_the_refusal_names_why_the_server_would_not_send_a_record_first_reason_first(): void {
 		$this->register_docs();
 		$this->set_permalink_structure( '/%postname%/' );
-		add_filter( 'hierarchy_guard_max_segments', static fn(): int => 3 );
+		add_filter( 'kiln_hierarchy_guard_max_segments', static fn(): int => 3 );
 		$ledger = new Ledger();
 		$ledger->record( $this->team, 'old-team' );
 
@@ -1199,12 +1199,12 @@ final class ServerTest extends WP_UnitTestCase {
 			$seen = [ $status, $post instanceof \WP_Post ? $post->ID : null, $path ];
 			return 307;
 		};
-		add_filter( 'hierarchy_guard_redirect_status', $filter, 10, 3 );
+		add_filter( 'kiln_hierarchy_guard_redirect_status', $filter, 10, 3 );
 		$this->assertSame( 307, Server::status_for( 0, true, get_post( $this->team ), 'company/old' ) );
 		$this->assertSame( [ 302, $this->team, 'company/old' ], $seen );
-		remove_filter( 'hierarchy_guard_redirect_status', $filter, 10 );
+		remove_filter( 'kiln_hierarchy_guard_redirect_status', $filter, 10 );
 
-		add_filter( 'hierarchy_guard_redirect_status', static fn(): int => 200 );
+		add_filter( 'kiln_hierarchy_guard_redirect_status', static fn(): int => 200 );
 		$this->assertSame( 301, Server::status_for( 302, false, null, 'old' ), 'Anything but a redirect status is 301.' );
 	}
 

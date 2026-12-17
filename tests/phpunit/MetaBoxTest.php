@@ -2,23 +2,23 @@
 /**
  * The Hierarchy box in the classic editor.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Admin\Meta_Box;
-use HierarchyGuard\Overview;
-use HierarchyGuard\Post_Types;
-use HierarchyGuard\Redirects\Providers;
-use HierarchyGuard\Settings;
-use HierarchyGuard\Trash\Change_Log;
+use KilnHierarchyGuard\Admin\Meta_Box;
+use KilnHierarchyGuard\Overview;
+use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Redirects\Providers;
+use KilnHierarchyGuard\Settings;
+use KilnHierarchyGuard\Trash\Change_Log;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Admin\Meta_Box
+ * @covers \KilnHierarchyGuard\Admin\Meta_Box
  */
 final class MetaBoxTest extends WP_UnitTestCase {
 
@@ -69,7 +69,7 @@ final class MetaBoxTest extends WP_UnitTestCase {
 		$this->box->add( 'page', get_post( $this->ids['about'] ) );
 		$this->box->add( 'post', get_post( self::factory()->post->create() ) );
 
-		$box = $wp_meta_boxes['page']['side']['default']['hierarchy-guard'] ?? null;
+		$box = $wp_meta_boxes['page']['side']['default']['kiln-hierarchy-guard'] ?? null;
 		$this->assertIsArray( $box );
 		$this->assertTrue( $box['args']['__back_compat_meta_box'], 'The block editor shows the panel instead.' );
 		$this->assertArrayNotHasKey( 'post', $wp_meta_boxes );
@@ -131,7 +131,7 @@ final class MetaBoxTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_parent_in_the_trash_is_not_linked(): void {
-		add_filter( 'hierarchy_guard_trash_policy', static fn(): string => Settings::POLICY_KEEP );
+		add_filter( 'kiln_hierarchy_guard_trash_policy', static fn(): string => Settings::POLICY_KEEP );
 		wp_trash_post( $this->ids['team'] );
 
 		$html = $this->html( $this->ids['leadership'] );
@@ -157,11 +157,11 @@ final class MetaBoxTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_capped_count_links_to_the_list(): void {
-		add_filter( 'hierarchy_guard_count_cap', static fn(): int => 2 );
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 2 );
 
 		$html = $this->html( $this->ids['about'] );
 
-		remove_all_filters( 'hierarchy_guard_count_cap' );
+		remove_all_filters( 'kiln_hierarchy_guard_count_cap' );
 		$this->assertStringContainsString( 'View all 2+ subpages in the list', $html );
 	}
 
@@ -186,7 +186,7 @@ final class MetaBoxTest extends WP_UnitTestCase {
 			$this->assertStringContainsString( '<p class="description">' . $note . '</p></div>', $this->html( $this->ids['about'] ), $policy );
 		}
 
-		add_filter( 'hierarchy_guard_count_cap', static fn(): int => 2 );
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 2 );
 		update_option( Settings::OPTION, [ Settings::KEY_TRASH_POLICY => Settings::POLICY_TRASH_CHILDREN ] );
 		$this->assertStringContainsString( '<p class="description">Trashing this page moves its 2 subpages under “Company”.</p>', $this->html( $this->ids['about'] ), 'Past the cap they move up.' );
 	}
@@ -206,13 +206,13 @@ final class MetaBoxTest extends WP_UnitTestCase {
 
 	public function test_a_capped_count_in_the_trash_sentence_is_a_lower_bound(): void {
 		$this->page( 'extra', $this->ids['about'] );
-		add_filter( 'hierarchy_guard_count_cap', static fn(): int => 2 );
-		add_filter( 'hierarchy_guard_trash_policy', static fn(): string => Settings::POLICY_KEEP );
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 2 );
+		add_filter( 'kiln_hierarchy_guard_trash_policy', static fn(): string => Settings::POLICY_KEEP );
 
 		$html = $this->html( $this->ids['about'] );
 
-		remove_all_filters( 'hierarchy_guard_count_cap' );
-		remove_all_filters( 'hierarchy_guard_trash_policy' );
+		remove_all_filters( 'kiln_hierarchy_guard_count_cap' );
+		remove_all_filters( 'kiln_hierarchy_guard_trash_policy' );
 		$this->assertStringContainsString( 'Trashing this page leaves its 2+ subpages where they are.', $html );
 	}
 

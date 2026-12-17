@@ -2,12 +2,12 @@
 /**
  * Deletes a post as WordPress does while the plugin is inactive.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
 /**
  * For test cases about what a deletion the plugin never saw leaves behind.
@@ -30,7 +30,7 @@ trait Inactive_Plugin {
 			foreach ( $hook->callbacks as $priority => $callbacks ) {
 				foreach ( $callbacks as $callback ) {
 					$owner = self::callback_class( $callback['function'] );
-					if ( str_starts_with( $owner, 'HierarchyGuard\\' ) && ! str_starts_with( $owner, 'HierarchyGuard\\Tests\\' ) ) {
+					if ( str_starts_with( $owner, 'KilnHierarchyGuard\\' ) && ! str_starts_with( $owner, 'KilnHierarchyGuard\\Tests\\' ) ) {
 						remove_filter( $name, $callback['function'], $priority );
 					}
 				}

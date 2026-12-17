@@ -2,27 +2,27 @@
 /**
  * The restore and cleanup steps.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Ledger;
-use HierarchyGuard\Post_Types;
-use HierarchyGuard\Redirects\Resolver;
-use HierarchyGuard\Root_List;
-use HierarchyGuard\Settings;
-use HierarchyGuard\Trash\Change_Log;
-use HierarchyGuard\Trash\Guard;
-use HierarchyGuard\Trash\Markers;
-use HierarchyGuard\Trash\Mover;
-use HierarchyGuard\Trash\Operations;
+use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Redirects\Resolver;
+use KilnHierarchyGuard\Root_List;
+use KilnHierarchyGuard\Settings;
+use KilnHierarchyGuard\Trash\Change_Log;
+use KilnHierarchyGuard\Trash\Guard;
+use KilnHierarchyGuard\Trash\Markers;
+use KilnHierarchyGuard\Trash\Mover;
+use KilnHierarchyGuard\Trash\Operations;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Trash\Operations
+ * @covers \KilnHierarchyGuard\Trash\Operations
  */
 final class OperationsRestoreTest extends WP_UnitTestCase {
 
@@ -351,7 +351,7 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 		$this->untrash_raw( $this->ids['about'] );
 		$seen = [];
 		add_action(
-			'hierarchy_guard_children_reparented',
+			'kiln_hierarchy_guard_children_reparented',
 			static function ( array $ids, int $from, int $to ) use ( &$seen ): void {
 				$seen[] = [ $ids, $from, $to ];
 			},
@@ -384,7 +384,7 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 		$this->assertSame( $this->ids['about'], (int) get_post( $history )->post_parent, 'Precondition: both are back, their rows not yet deleted.' );
 		$seen = [];
 		add_action(
-			'hierarchy_guard_children_reparented',
+			'kiln_hierarchy_guard_children_reparented',
 			static function ( array $ids, int $from, int $to ) use ( &$seen ): void {
 				$seen[] = [ $ids, $from, $to ];
 			},
@@ -426,12 +426,12 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 		$fail = static function (): void {
 			throw new \RuntimeException( 'Another plugin failed.' );
 		};
-		add_action( 'hierarchy_guard_children_reparented', $fail );
+		add_action( 'kiln_hierarchy_guard_children_reparented', $fail );
 		try {
 			$this->restore();
 			$this->fail( 'The listener throws.' );
 		} catch ( \RuntimeException $e ) {
-			remove_action( 'hierarchy_guard_children_reparented', $fail );
+			remove_action( 'kiln_hierarchy_guard_children_reparented', $fail );
 		}
 
 		$this->assertCount( 2, Markers::rows( Markers::moved_key( $this->ids['about'] ), 10 ), 'The rows go only after the listeners heard.' );

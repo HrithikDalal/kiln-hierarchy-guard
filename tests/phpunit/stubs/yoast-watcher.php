@@ -3,7 +3,7 @@
  * Yoast SEO's post watcher, as the compat class calls it: it records the
  * posts whose indexable it was asked to build.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );

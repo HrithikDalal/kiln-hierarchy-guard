@@ -2,20 +2,20 @@
 /**
  * Which override values are valid: the codes, and the URL targets the server can send.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Post_Types;
-use HierarchyGuard\Redirects\Overrides;
-use HierarchyGuard\Settings;
+use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Redirects\Overrides;
+use KilnHierarchyGuard\Settings;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Redirects\Overrides
+ * @covers \KilnHierarchyGuard\Redirects\Overrides
  */
 final class OverridesTest extends WP_UnitTestCase {
 

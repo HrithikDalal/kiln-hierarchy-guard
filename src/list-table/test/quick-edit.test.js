@@ -33,7 +33,7 @@ function render(
 	cell = 'data-children="4" data-capped="0" data-urls-change="1"',
 	bar = '<div class="submit inline-edit-save"><button type="button" class="button button-primary save">Update</button></div>'
 ) {
-	window.document.body.innerHTML = `<div class="wrap"><h1>Pages</h1><hr class="wp-header-end"><table><tbody id="the-list"><tr id="post-5" class="hidden"><td><span class="hierarchy-guard-cell" ${ cell }></span></td></tr><tr id="edit-5" class="inline-edit-row"><td><input type="text" name="post_name" value="about"><select name="post_parent"><option value="0">Main Page (no parent)</option><option value="7" selected>Company</option></select>${ bar }</td></tr></tbody></table></div>`;
+	window.document.body.innerHTML = `<div class="wrap"><h1>Pages</h1><hr class="wp-header-end"><table><tbody id="the-list"><tr id="post-5" class="hidden"><td><span class="kiln-hierarchy-guard-cell" ${ cell }></span></td></tr><tr id="edit-5" class="inline-edit-row"><td><input type="text" name="post_name" value="about"><select name="post_parent"><option value="0">Main Page (no parent)</option><option value="7" selected>Company</option></select>${ bar }</td></tr></tbody></table></div>`;
 }
 
 /**
@@ -73,13 +73,13 @@ describe( 'which rows the Quick Edit warning watches', () => {
 		render();
 		expect(
 			cellDescendants(
-				window.document.querySelector( '.hierarchy-guard-cell' )
+				window.document.querySelector( '.kiln-hierarchy-guard-cell' )
 			)
 		).toEqual( { count: 4, capped: true } );
 		render( 'data-children="1000" data-capped="1" data-urls-change="1"' );
 		expect(
 			cellDescendants(
-				window.document.querySelector( '.hierarchy-guard-cell' )
+				window.document.querySelector( '.kiln-hierarchy-guard-cell' )
 			)
 		).toEqual( { count: 1000, capped: true } );
 	} );
@@ -167,7 +167,7 @@ describe( 'Quick Edit on the screen', () => {
 	} );
 
 	const box = () =>
-		window.document.getElementById( 'hierarchy-guard-quick-edit-5' );
+		window.document.getElementById( 'kiln-hierarchy-guard-quick-edit-5' );
 	const typeSlug = ( value ) => {
 		const slug = window.document.querySelector( 'input[name="post_name"]' );
 		slug.value = value;
@@ -209,7 +209,7 @@ describe( 'Quick Edit on the screen', () => {
 			window.document
 				.querySelector( 'input[name="post_name"]' )
 				.getAttribute( 'aria-describedby' )
-		).toBe( 'hierarchy-guard-quick-edit-5' );
+		).toBe( 'kiln-hierarchy-guard-quick-edit-5' );
 	} );
 
 	it( 'prints the server’s notice after a save that recorded a change, and opens its redirects', async () => {
@@ -243,7 +243,9 @@ describe( 'Quick Edit on the screen', () => {
 		);
 		await settle();
 
-		const notice = window.document.querySelector( '.hierarchy-guard-urls' );
+		const notice = window.document.querySelector(
+			'.kiln-hierarchy-guard-urls'
+		);
 		expect( notice.textContent ).toBe(
 			'13 old URLs now redirect to their new pages. View redirects'
 		);
@@ -298,7 +300,8 @@ describe( 'Quick Edit on the screen', () => {
 
 		expect( fetchPairs ).toHaveBeenCalledWith( { change: 'c2' }, 1, 1 );
 		expect(
-			window.document.querySelector( '.hierarchy-guard-urls' ).textContent
+			window.document.querySelector( '.kiln-hierarchy-guard-urls' )
+				.textContent
 		).toBe( '1 old URL may now show “Page not found”. View redirects' );
 	} );
 
@@ -306,9 +309,9 @@ describe( 'Quick Edit on the screen', () => {
 		await saveLeaf( 'c1' );
 
 		expect( fetchPairs ).not.toHaveBeenCalled();
-		expect( window.document.querySelector( '.hierarchy-guard-urls' ) ).toBe(
-			null
-		);
+		expect(
+			window.document.querySelector( '.kiln-hierarchy-guard-urls' )
+		).toBe( null );
 	} );
 } );
 

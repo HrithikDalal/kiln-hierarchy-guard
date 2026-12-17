@@ -60,11 +60,11 @@ function Description( { text, policy, page } ) {
 function Option( { value, policy, single, busy, onChoose } ) {
 	const option = optionView( value, single, config.cap );
 	return (
-		<div className="hierarchy-guard-dialog__option">
+		<div className="kiln-hierarchy-guard-dialog__option">
 			<input
 				type="radio"
 				id={ option.id }
-				name="hierarchy-guard-policy"
+				name="kiln-hierarchy-guard-policy"
 				value={ value }
 				checked={ policy === value }
 				disabled={ option.unavailable || busy }
@@ -104,7 +104,7 @@ function Options( { policy, single, busy, onChoose } ) {
 				icon={ expanded ? chevronUp : chevronDown }
 				iconPosition="right"
 				aria-expanded={ expanded }
-				aria-controls="hierarchy-guard-options"
+				aria-controls="kiln-hierarchy-guard-options"
 				onClick={ () => setExpanded( ! expanded ) }
 			>
 				{ __(
@@ -113,8 +113,8 @@ function Options( { policy, single, busy, onChoose } ) {
 				) }
 			</Button>
 			<fieldset
-				id="hierarchy-guard-options"
-				className="hierarchy-guard-dialog__options"
+				id="kiln-hierarchy-guard-options"
+				className="kiln-hierarchy-guard-dialog__options"
 				hidden={ ! expanded }
 			>
 				<legend className="screen-reader-text">
@@ -158,7 +158,7 @@ function Status( { preview, failed, policy, capped } ) {
 		);
 	}
 	return preview ? null : (
-		<p className="hierarchy-guard-dialog__loading">
+		<p className="kiln-hierarchy-guard-dialog__loading">
 			<Spinner />
 			{ __( 'Checking the subpages…', 'kiln-hierarchy-guard' ) }
 		</p>
@@ -280,11 +280,11 @@ export default function TrashDialog( {
 			isDismissible={ closable }
 			shouldCloseOnEsc={ closable }
 			shouldCloseOnClickOutside={ closable }
-			className="hierarchy-guard-dialog"
+			className="kiln-hierarchy-guard-dialog"
 			size="medium"
-			aria={ { describedby: 'hierarchy-guard-trash-sentence' } }
+			aria={ { describedby: 'kiln-hierarchy-guard-trash-sentence' } }
 		>
-			<div id="hierarchy-guard-trash-sentence">
+			<div id="kiln-hierarchy-guard-trash-sentence">
 				{ sentence && <p>{ sentence }</p> }
 				{ denied && <p>{ deniedSentence( policy ) }</p> }
 			</div>
@@ -302,7 +302,7 @@ export default function TrashDialog( {
 					onChoose={ setPolicy }
 				/>
 			) }
-			<div className="hierarchy-guard-modal__actions">
+			<div className="kiln-hierarchy-guard-modal__actions">
 				<Button
 					variant="tertiary"
 					onClick={ onCancel }

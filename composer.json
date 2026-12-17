@@ -16,12 +16,12 @@
 	},
 	"autoload": {
 		"psr-4": {
-			"HierarchyGuard\\": "includes/HierarchyGuard/"
+			"KilnHierarchyGuard\\": "includes/KilnHierarchyGuard/"
 		}
 	},
 	"autoload-dev": {
 		"psr-4": {
-			"HierarchyGuard\\Tests\\": "tests/phpunit/"
+			"KilnHierarchyGuard\\Tests\\": "tests/phpunit/"
 		}
 	},
 	"config": {

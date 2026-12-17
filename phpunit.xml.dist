@@ -9,7 +9,7 @@
 	beStrictAboutTestsThatDoNotTestAnything="true"
 >
 	<testsuites>
-		<testsuite name="hierarchy-guard">
+		<testsuite name="kiln-hierarchy-guard">
 			<directory suffix="Test.php">./tests/phpunit</directory>
 		</testsuite>
 	</testsuites>

@@ -2,18 +2,18 @@
 /**
  * Bounded subtree queries.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Subtree;
+use KilnHierarchyGuard\Subtree;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Subtree
+ * @covers \KilnHierarchyGuard\Subtree
  */
 final class SubtreeTest extends WP_UnitTestCase {
 
@@ -65,7 +65,7 @@ final class SubtreeTest extends WP_UnitTestCase {
 
 	public function test_the_count_cap_is_filterable_with_a_floor_of_one(): void {
 		$this->assertSame( 1000, Subtree::count_cap() );
-		add_filter( 'hierarchy_guard_count_cap', static fn(): int => 0 );
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 0 );
 		$this->assertSame( 1, Subtree::count_cap() );
 	}
 

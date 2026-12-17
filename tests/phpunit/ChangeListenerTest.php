@@ -2,26 +2,26 @@
 /**
  * Recording URL changes from core hooks.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Change_Listener;
-use HierarchyGuard\Ledger;
-use HierarchyGuard\Post_Types;
-use HierarchyGuard\Redirects\Resolver;
-use HierarchyGuard\Root_List;
-use HierarchyGuard\Settings;
-use HierarchyGuard\Trash\Change_Log;
-use HierarchyGuard\Trash\Markers;
+use KilnHierarchyGuard\Change_Listener;
+use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Redirects\Resolver;
+use KilnHierarchyGuard\Root_List;
+use KilnHierarchyGuard\Settings;
+use KilnHierarchyGuard\Trash\Change_Log;
+use KilnHierarchyGuard\Trash\Markers;
 use WP_REST_Request;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Change_Listener
+ * @covers \KilnHierarchyGuard\Change_Listener
  */
 final class ChangeListenerTest extends WP_UnitTestCase {
 
@@ -45,7 +45,7 @@ final class ChangeListenerTest extends WP_UnitTestCase {
 		Harness::new_request();
 		$this->set_permalink_structure( '/%postname%/' );
 		// These tests exercise core's own trash behaviour, which the keep policy leaves untouched.
-		add_filter( 'hierarchy_guard_trash_policy', static fn(): string => Settings::POLICY_KEEP );
+		add_filter( 'kiln_hierarchy_guard_trash_policy', static fn(): string => Settings::POLICY_KEEP );
 
 		$this->ledger  = new Ledger();
 		$this->log     = new Change_Log();
@@ -233,7 +233,7 @@ final class ChangeListenerTest extends WP_UnitTestCase {
 	public function test_a_save_the_ledger_does_not_record_is_no_change(): void {
 		$user = self::factory()->user->create( [ 'role' => 'administrator' ] );
 		wp_set_current_user( $user );
-		add_filter( 'hierarchy_guard_should_record', '__return_false' );
+		add_filter( 'kiln_hierarchy_guard_should_record', '__return_false' );
 
 		wp_update_post(
 			[
@@ -305,7 +305,7 @@ final class ChangeListenerTest extends WP_UnitTestCase {
 		$this->assertSame( [ $this->team ], array_keys( $second['roots'] ) );
 
 		Harness::new_request();
-		remove_all_filters( 'hierarchy_guard_trash_policy' );
+		remove_all_filters( 'kiln_hierarchy_guard_trash_policy' );
 		wp_trash_post( $this->company );
 		$this->assertSame( 'trash', $this->log->latest( $user )['action'], 'A trash replaces the save.' );
 	}

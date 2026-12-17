@@ -2,34 +2,34 @@
 /**
  * The trash flow end to end through core's APIs.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Admin\Notices;
-use HierarchyGuard\Batch\Processor;
-use HierarchyGuard\Batch\Queue;
-use HierarchyGuard\Ledger;
-use HierarchyGuard\Paths;
-use HierarchyGuard\Post_Types;
-use HierarchyGuard\Redirects\Pairs;
-use HierarchyGuard\Redirects\Providers;
-use HierarchyGuard\Redirects\Resolver;
-use HierarchyGuard\Root_List;
-use HierarchyGuard\Settings;
-use HierarchyGuard\Subtree;
-use HierarchyGuard\Trash\Change_Log;
-use HierarchyGuard\Trash\Markers;
-use HierarchyGuard\Trash\Mover;
-use HierarchyGuard\Trash\Operations;
-use HierarchyGuard\Trash\Trash_Handler;
+use KilnHierarchyGuard\Admin\Notices;
+use KilnHierarchyGuard\Batch\Processor;
+use KilnHierarchyGuard\Batch\Queue;
+use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Paths;
+use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Redirects\Pairs;
+use KilnHierarchyGuard\Redirects\Providers;
+use KilnHierarchyGuard\Redirects\Resolver;
+use KilnHierarchyGuard\Root_List;
+use KilnHierarchyGuard\Settings;
+use KilnHierarchyGuard\Subtree;
+use KilnHierarchyGuard\Trash\Change_Log;
+use KilnHierarchyGuard\Trash\Markers;
+use KilnHierarchyGuard\Trash\Mover;
+use KilnHierarchyGuard\Trash\Operations;
+use KilnHierarchyGuard\Trash\Trash_Handler;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Trash\Trash_Handler
+ * @covers \KilnHierarchyGuard\Trash\Trash_Handler
  */
 final class TrashHandlerTest extends WP_UnitTestCase {
 
@@ -124,7 +124,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	 * @param string $policy Policy.
 	 */
 	private function policy( string $policy ): void {
-		add_filter( 'hierarchy_guard_trash_policy', static fn(): string => $policy );
+		add_filter( 'kiln_hierarchy_guard_trash_policy', static fn(): string => $policy );
 	}
 
 	/**
@@ -160,7 +160,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 			$this->page( $subpage, $id );
 		}
 		add_filter(
-			'hierarchy_guard_trash_policy',
+			'kiln_hierarchy_guard_trash_policy',
 			static fn( string $policy, \WP_Post $post ): string => $id === $post->ID ? Settings::POLICY_KEEP : $policy,
 			10,
 			2
@@ -315,7 +315,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 
 	public function test_an_inline_step_that_throws_leaves_its_job_with_a_watchdog(): void {
 		add_action(
-			'hierarchy_guard_children_reparented',
+			'kiln_hierarchy_guard_children_reparented',
 			static function (): void {
 				throw new \RuntimeException( 'Another plugin failed.' );
 			}
@@ -334,7 +334,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 		$root = $this->log->latest( $this->admin )['roots'][ $this->ids['about'] ];
 		$this->assertTrue( $root['job'] );
 		$this->assertTrue( $root['failed'], 'Its change says the step failed.' );
-		$this->assertSame( [ 'Moving the subpages of “About” stopped because of an error: run <code>wp hierarchy-guard process-jobs</code> to try again, or restore the page.' ], $this->notices()->progress_sentences( 'page' ) );
+		$this->assertSame( [ 'Moving the subpages of “About” stopped because of an error: run <code>wp kiln-hierarchy-guard process-jobs</code> to try again, or restore the page.' ], $this->notices()->progress_sentences( 'page' ) );
 		$this->assertGreaterThan( 0, $this->queue->lock( $this->ids['about'] ), 'The lock was released.' );
 	}
 
@@ -518,7 +518,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	}
 
 	public function test_large_subtrees_move_in_background_batches(): void {
-		add_filter( 'hierarchy_guard_batch_threshold', static fn(): int => 2 );
+		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 2 );
 		$this->more_subpages( [ 'a', 'b', 'c' ] );
 
 		wp_trash_post( $this->ids['about'] );
@@ -607,7 +607,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_bulk_trash_past_the_budget_queues_every_parent_with_one_event(): void {
-		add_filter( 'hierarchy_guard_batch_threshold', static fn(): int => 1 );
+		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 1 );
 		$parents = [];
 		for ( $i = 1; $i <= 5; $i++ ) {
 			$parents[] = $this->page( "parent-{$i}" );
@@ -638,7 +638,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_bulk_trash_shares_one_budget_and_one_summary(): void {
-		add_filter( 'hierarchy_guard_batch_threshold', static fn(): int => 3 );
+		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 3 );
 		$services = $this->page( 'services' );
 		$this->page( 'design', $services );
 		$this->page( 'build', $services );
@@ -653,7 +653,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	}
 
 	public function test_restoring_mid_batch_stops_the_job_and_brings_back_what_moved(): void {
-		add_filter( 'hierarchy_guard_batch_threshold', static fn(): int => 2 );
+		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 2 );
 		$this->more_subpages( [ 'a', 'b', 'c' ] );
 		wp_trash_post( $this->ids['about'] );
 
@@ -668,7 +668,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_restore_while_a_batch_runs_is_handed_to_that_batch(): void {
-		add_filter( 'hierarchy_guard_batch_threshold', static fn(): int => 1 );
+		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 1 );
 		wp_trash_post( $this->ids['about'] );
 		$token = $this->queue->lock( $this->ids['about'] );
 
@@ -686,7 +686,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 
 	public function test_a_restore_handed_to_the_process_holding_the_lock_counts_its_total_under_that_lock(): void {
 		global $wpdb;
-		add_filter( 'hierarchy_guard_batch_threshold', static fn(): int => 2 );
+		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 2 );
 		$this->more_subpages( [ 'a', 'b', 'c' ] );
 		wp_trash_post( $this->ids['about'] );
 		$left = array_values( array_filter( [ 'team', 'history', 'a', 'b', 'c' ], fn( string $slug ): bool => (int) get_post( $this->ids[ $slug ] )->post_parent === $this->ids['about'] ) );
@@ -715,7 +715,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_background_run_before_the_trash_request_ends_keeps_what_it_did(): void {
-		add_filter( 'hierarchy_guard_batch_threshold', static fn(): int => 2 );
+		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 2 );
 		$this->more_subpages( [ 'a', 'b', 'c' ] );
 		// The user's change from an earlier request.
 		wp_update_post(
@@ -747,7 +747,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_end_of_the_trash_request_keeps_what_a_background_run_did_since(): void {
-		add_filter( 'hierarchy_guard_batch_threshold', static fn(): int => 2 );
+		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 2 );
 		$this->more_subpages( [ 'a', 'b', 'c' ] );
 		$services = $this->keep_policy_page( 'services', [ 'design' ] );
 
@@ -767,7 +767,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_restore_handed_to_a_running_batch_keeps_what_that_batch_did(): void {
-		add_filter( 'hierarchy_guard_batch_threshold', static fn(): int => 1 );
+		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 1 );
 		wp_trash_post( $this->ids['about'] );
 		// The Undo is a new request, while a run holds the lock.
 		Harness::new_request();
@@ -794,7 +794,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 
 	public function test_a_run_that_finishes_before_a_bulk_trash_ends_keeps_its_root_after_a_later_one(): void {
 		// About's job is queued, services is recorded after it, and about's run finishes in another process before the request ends.
-		add_filter( 'hierarchy_guard_batch_threshold', static fn(): int => 2 );
+		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 2 );
 		$this->more_subpages( [ 'a', 'b', 'c' ] );
 		$services = $this->keep_policy_page( 'services', [ 'design' ] );
 
@@ -814,7 +814,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 
 	public function test_a_run_that_finishes_between_two_job_roots_of_a_bulk_trash_keeps_its_root(): void {
 		// About's run finishes in another process while the request trashes careers, which queues a job too.
-		add_filter( 'hierarchy_guard_batch_threshold', static fn(): int => 2 );
+		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 2 );
 		$this->more_subpages( [ 'a', 'b', 'c' ] );
 		$careers = $this->page( 'careers' );
 		foreach ( [ 'x', 'y', 'z', 'w' ] as $slug ) {
@@ -850,7 +850,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 
 	public function test_a_cron_process_that_runs_two_jobs_keeps_a_root_the_request_wrote_in_between(): void {
 		// One cron process, keeping its cache across its runs, finishes about's job, the request ends, then the same process runs careers' job.
-		add_filter( 'hierarchy_guard_batch_threshold', static fn(): int => 2 );
+		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 2 );
 		$this->more_subpages( [ 'a', 'b', 'c' ] );
 		$careers = $this->page( 'careers' );
 		foreach ( [ 'x', 'y', 'z', 'w' ] as $slug ) {
@@ -906,7 +906,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 			$this->markTestSkipped( 'Multisite only: run with npm run test:php:multisite.' );
 		}
 		grant_super_admin( $this->admin );
-		add_filter( 'hierarchy_guard_batch_threshold', static fn(): int => 2 );
+		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 2 );
 		$site = self::factory()->blog->create();
 		switch_to_blog( $site );
 		update_option( 'permalink_structure', '/%postname%/' );
@@ -1308,7 +1308,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	 * @param bool   $fallback    Whether the cap made the subpages move up.
 	 */
 	public function test_what_trashing_does_is_the_policy_except_past_the_cap( string $policy, int $descendants, string $applied, bool $fallback ): void {
-		add_filter( 'hierarchy_guard_count_cap', static fn(): int => 2 );
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 2 );
 
 		$this->assertSame(
 			[
@@ -1321,7 +1321,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 
 	public function test_too_many_subpages_to_trash_move_up_instead(): void {
 		$this->policy( Settings::POLICY_TRASH_CHILDREN );
-		add_filter( 'hierarchy_guard_count_cap', static fn(): int => 2 );
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 2 );
 
 		wp_trash_post( $this->ids['about'] );
 
@@ -1335,7 +1335,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 
 	public function test_subpages_of_a_page_under_a_trashed_parent_move_to_the_nearest_live_ancestor(): void {
 		$company = $this->ids['company'];
-		add_filter( 'hierarchy_guard_trash_policy', static fn( string $policy, \WP_Post $post ): string => $post->ID === $company ? Settings::POLICY_KEEP : $policy, 10, 2 );
+		add_filter( 'kiln_hierarchy_guard_trash_policy', static fn( string $policy, \WP_Post $post ): string => $post->ID === $company ? Settings::POLICY_KEEP : $policy, 10, 2 );
 		wp_trash_post( $this->ids['company'] );
 
 		wp_trash_post( $this->ids['about'] );
@@ -1411,7 +1411,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 			[
 				'Moved 200 subpages of page 12 up under page 7.',
 				'Skipped 2 subpages the user cannot change.',
-				'698 more are queued. Run `wp hierarchy-guard process-jobs` to finish now.',
+				'698 more are queued. Run `wp kiln-hierarchy-guard process-jobs` to finish now.',
 			],
 			Trash_Handler::cli_lines( $job, true )
 		);
@@ -1431,12 +1431,12 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 		$this->assertSame(
 			[
 				'Moved 899 subpages of page 12 up under page 7.',
-				'1 more is queued. Run `wp hierarchy-guard process-jobs` to finish now.',
+				'1 more is queued. Run `wp kiln-hierarchy-guard process-jobs` to finish now.',
 			],
 			Trash_Handler::cli_lines( $job, true )
 		);
 		$job['total'] = 1000;
-		$this->assertSame( 'The rest are queued. Run `wp hierarchy-guard process-jobs` to finish now.', Trash_Handler::cli_lines( $job, true )[1], 'At the cap, the total is only where counting stopped.' );
+		$this->assertSame( 'The rest are queued. Run `wp kiln-hierarchy-guard process-jobs` to finish now.', Trash_Handler::cli_lines( $job, true )[1], 'At the cap, the total is only where counting stopped.' );
 
 		$cleanup                     = Operations::new_job( Operations::TYPE_CLEANUP, 12, 'page', 0, [ 'total' => 900 ] );
 		$cleanup['counts']['denied'] = 2;
@@ -1445,9 +1445,9 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 		$handed = Operations::new_job( Operations::TYPE_RESTORE, 12, 'page', 0, [ 'total' => 0 ] );
 		$this->assertSame( [], Trash_Handler::cli_lines( $handed, true ), 'A restore handed off with nothing counted says nothing is queued.' );
 		$handed['counts']['moved'] = 1;
-		$this->assertSame( [ 'Moved 1 subpage back under page 12.', 'The rest are queued. Run `wp hierarchy-guard process-jobs` to finish now.' ], Trash_Handler::cli_lines( $handed, true ), 'Once it has brought one back, the rest are queued.' );
+		$this->assertSame( [ 'Moved 1 subpage back under page 12.', 'The rest are queued. Run `wp kiln-hierarchy-guard process-jobs` to finish now.' ], Trash_Handler::cli_lines( $handed, true ), 'Once it has brought one back, the rest are queued.' );
 		$trash = Operations::new_job( Operations::TYPE_REPARENT, 12, 'page', 0, [ 'total' => 0 ] );
-		$this->assertSame( [ 'The rest are queued. Run `wp hierarchy-guard process-jobs` to finish now.' ], Trash_Handler::cli_lines( $trash, true ), 'A trash says the rest are queued even with nothing counted.' );
+		$this->assertSame( [ 'The rest are queued. Run `wp kiln-hierarchy-guard process-jobs` to finish now.' ], Trash_Handler::cli_lines( $trash, true ), 'A trash says the rest are queued even with nothing counted.' );
 	}
 
 	public function test_a_subpage_with_its_parent_s_slug_leaves_the_parent_its_url(): void {
@@ -1467,7 +1467,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 
 	public function test_deleting_a_page_whose_batch_is_running_leaves_the_job_to_that_batch(): void {
 		$this->policy( Settings::POLICY_TRASH_CHILDREN );
-		add_filter( 'hierarchy_guard_core_call_threshold', static fn(): int => 1 );
+		add_filter( 'kiln_hierarchy_guard_core_call_threshold', static fn(): int => 1 );
 		wp_trash_post( $this->ids['about'] );
 		$this->assertNotNull( $this->queue->load( $this->ids['about'] ), 'Precondition: a trash job is queued.' );
 		$token = $this->queue->lock( $this->ids['about'] );
@@ -1487,7 +1487,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 		add_filter(
 			'query',
 			static function ( $sql ) use ( &$locks ) {
-				if ( str_contains( (string) $sql, 'hierarchy_guard_lock_' ) ) {
+				if ( str_contains( (string) $sql, 'kiln_hierarchy_guard_lock_' ) ) {
 					$locks[] = $sql;
 				}
 				return $sql;

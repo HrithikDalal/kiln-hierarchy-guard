@@ -2,22 +2,22 @@
 /**
  * The trash-subtree step.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Ledger;
-use HierarchyGuard\Trash\Guard;
-use HierarchyGuard\Trash\Markers;
-use HierarchyGuard\Trash\Mover;
-use HierarchyGuard\Trash\Operations;
+use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Trash\Guard;
+use KilnHierarchyGuard\Trash\Markers;
+use KilnHierarchyGuard\Trash\Mover;
+use KilnHierarchyGuard\Trash\Operations;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Trash\Operations
+ * @covers \KilnHierarchyGuard\Trash\Operations
  */
 final class OperationsTrashTest extends WP_UnitTestCase {
 

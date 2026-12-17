@@ -2,26 +2,26 @@
 /**
  * The outcome notice, background progress and the redirects nudge.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Admin\Notices;
-use HierarchyGuard\Batch\Queue;
-use HierarchyGuard\Redirects\Pairs;
-use HierarchyGuard\Redirects\Providers;
-use HierarchyGuard\Post_Types;
-use HierarchyGuard\Settings;
-use HierarchyGuard\Trash\Change_Log;
+use KilnHierarchyGuard\Admin\Notices;
+use KilnHierarchyGuard\Batch\Queue;
+use KilnHierarchyGuard\Redirects\Pairs;
+use KilnHierarchyGuard\Redirects\Providers;
+use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Settings;
+use KilnHierarchyGuard\Trash\Change_Log;
 use WP_HTML_Decoder;
 use WP_HTML_Tag_Processor;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Admin\Notices
+ * @covers \KilnHierarchyGuard\Admin\Notices
  */
 final class NoticesTest extends WP_UnitTestCase {
 
@@ -147,7 +147,7 @@ final class NoticesTest extends WP_UnitTestCase {
 	 */
 	private function with_provider(): void {
 		add_filter(
-			'hierarchy_guard_redirect_providers',
+			'kiln_hierarchy_guard_redirect_providers',
 			static fn(): array => [
 				'redirection' => [
 					'name'   => 'Redirection',
@@ -352,7 +352,7 @@ final class NoticesTest extends WP_UnitTestCase {
 			$this->assertSame( $this->core_messages(), $this->notice->append( $this->core_messages(), [ $slot => 1 ] ), $slot );
 		}
 		$this->assertFalse( $this->log->latest( $this->admin )['shown'], 'The save’s own notice is still to come.' );
-		$this->assertStringNotContainsString( 'hierarchy-guard-urls', $this->rendered(), 'The list screen prints no URLs notice for a save.' );
+		$this->assertStringNotContainsString( 'kiln-hierarchy-guard-urls', $this->rendered(), 'The list screen prints no URLs notice for a save.' );
 	}
 
 	public function test_a_save_s_urls_notice_says_what_handles_its_redirects(): void {
@@ -361,7 +361,7 @@ final class NoticesTest extends WP_UnitTestCase {
 		$notice = $this->notice->urls_notice( $change );
 		$this->assertSame( 'warning', $notice['type'] );
 		$this->assertStringStartsWith( '4 old URLs may now show “Page not found”. <a href="', $notice['message'] );
-		$this->assertStringContainsString( '/hierarchy-guard/v1/changes/' . $change['id'] . '/csv', $notice['message'] );
+		$this->assertStringContainsString( '/kiln-hierarchy-guard/v1/changes/' . $change['id'] . '/csv', $notice['message'] );
 
 		update_option( Settings::OPTION, [ 'serve_redirects' => true ] );
 		$this->assertSame(
@@ -379,21 +379,21 @@ final class NoticesTest extends WP_UnitTestCase {
 
 	public function test_the_classic_editor_prints_the_save_s_urls_notice_once(): void {
 		$change = $this->save_about();
-		$before = did_action( 'hierarchy_guard_list_script' );
+		$before = did_action( 'kiln_hierarchy_guard_list_script' );
 
 		$html = $this->rendered_on_edit( $this->ids['about'] );
 
 		$this->assertStringContainsString( 'notice-warning', $html );
-		$this->assertStringContainsString( 'hierarchy-guard-urls', $html );
+		$this->assertStringContainsString( 'kiln-hierarchy-guard-urls', $html );
 		$this->assertStringContainsString( 'is-dismissible', $html );
 		$this->assertStringContainsString( '4 old URLs may now show “Page not found”.', $html );
 		$this->assertStringContainsString( 'changes/' . $change['id'] . '/csv', $html, 'Without JavaScript the link downloads the CSV.' );
 		// Core prints the notice's attributes in its own order, which WordPress 7.2 changes.
 		$link = new WP_HTML_Tag_Processor( $html );
-		$this->assertTrue( $link->next_tag( [ 'class_name' => 'hierarchy-guard-view-redirects' ] ) );
+		$this->assertTrue( $link->next_tag( [ 'class_name' => 'kiln-hierarchy-guard-view-redirects' ] ) );
 		$this->assertTrue( $link->get_attribute( 'download' ) );
 		$this->assertStringContainsString( '>Download redirects (CSV)</a>', $html );
-		$this->assertSame( 0, did_action( 'hierarchy_guard_list_script' ) - $before, 'The edit screen needs no list script.' );
+		$this->assertSame( 0, did_action( 'kiln_hierarchy_guard_list_script' ) - $before, 'The edit screen needs no list script.' );
 		$this->assertTrue( $this->log->latest( $this->admin )['shown'] );
 
 		$this->assertSame( '', $this->rendered_on_edit( $this->ids['about'] ), 'Shown once.' );
@@ -448,18 +448,18 @@ final class NoticesTest extends WP_UnitTestCase {
 		$change = $this->log->latest( $this->admin );
 		// Core redirects back to the Pages list.
 		Harness::new_request();
-		$before = did_action( 'hierarchy_guard_list_script' );
+		$before = did_action( 'kiln_hierarchy_guard_list_script' );
 
 		$html = $this->rendered();
 
-		$this->assertStringContainsString( 'hierarchy-guard-urls', $html );
+		$this->assertStringContainsString( 'kiln-hierarchy-guard-urls', $html );
 		$this->assertStringContainsString( '4 old URLs may now show “Page not found”.', $html );
 		$this->assertStringContainsString( 'data-change="' . $change['id'] . '"', $html );
-		$this->assertSame( 1, did_action( 'hierarchy_guard_list_script' ) - $before, 'The list script turns its link into the modal’s button.' );
-		$this->assertStringNotContainsString( 'hierarchy-guard-nudge', $html, 'Never beside the nudge.' );
+		$this->assertSame( 1, did_action( 'kiln_hierarchy_guard_list_script' ) - $before, 'The list script turns its link into the modal’s button.' );
+		$this->assertStringNotContainsString( 'kiln-hierarchy-guard-nudge', $html, 'Never beside the nudge.' );
 		$this->assertTrue( $this->log->latest( $this->admin )['shown'] );
 
-		$this->assertStringNotContainsString( 'hierarchy-guard-urls', $this->rendered(), 'Shown once.' );
+		$this->assertStringNotContainsString( 'kiln-hierarchy-guard-urls', $this->rendered(), 'Shown once.' );
 		$this->assertSame( '', $this->rendered_on_edit( $this->ids['about'] ), 'Nor on the edit screen.' );
 	}
 
@@ -474,7 +474,7 @@ final class NoticesTest extends WP_UnitTestCase {
 			)
 		);
 		Harness::new_request();
-		$this->assertStringNotContainsString( 'hierarchy-guard-urls', $this->rendered(), 'Quick Edit showed it in place.' );
+		$this->assertStringNotContainsString( 'kiln-hierarchy-guard-urls', $this->rendered(), 'Quick Edit showed it in place.' );
 
 		$this->bulk_edit( [ $this->ids['about'] ], 0 );
 		Harness::new_request();
@@ -485,13 +485,13 @@ final class NoticesTest extends WP_UnitTestCase {
 				'hierarchical' => true,
 			]
 		);
-		add_filter( 'hierarchy_guard_post_types', static fn(): array => [ 'page', 'doc' ] );
+		add_filter( 'kiln_hierarchy_guard_post_types', static fn(): array => [ 'page', 'doc' ] );
 		Post_Types::reset();
 		try {
 			set_current_screen( 'edit-doc' );
 			ob_start();
 			$this->notice->render();
-			$this->assertStringNotContainsString( 'hierarchy-guard-urls', (string) ob_get_clean(), 'Only the list of its own type.' );
+			$this->assertStringNotContainsString( 'kiln-hierarchy-guard-urls', (string) ob_get_clean(), 'Only the list of its own type.' );
 			$this->assertFalse( $this->log->latest( $this->admin )['shown'] );
 		} finally {
 			unregister_post_type( 'doc' );
@@ -690,7 +690,7 @@ final class NoticesTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_fallback_sentence_agrees_with_the_cap(): void {
-		add_filter( 'hierarchy_guard_count_cap', static fn(): int => 1 );
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 1 );
 
 		$change = $this->change(
 			'trash',
@@ -793,7 +793,7 @@ final class NoticesTest extends WP_UnitTestCase {
 
 		$this->assertSame( 'info', $notice['type'] );
 		$this->assertStringStartsWith( '3 URLs changed. Add their redirects in Redirection. <a href="', $notice['message'] );
-		$this->assertStringContainsString( 'class="hierarchy-guard-view-redirects" data-change="', $notice['message'] );
+		$this->assertStringContainsString( 'class="kiln-hierarchy-guard-view-redirects" data-change="', $notice['message'] );
 		$this->assertStringContainsString( 'data-label="View redirects (3)" download>Download redirects (CSV)</a>', $notice['message'], 'Without JavaScript it downloads the CSV.' );
 		$this->assertStringContainsString( 'format=redirection', $notice['message'] );
 	}
@@ -818,8 +818,8 @@ final class NoticesTest extends WP_UnitTestCase {
 
 		$this->assertSame( 'warning', $notice['type'] );
 		$this->assertStringStartsWith( '3 old URLs may now show “Page not found”. <a href="', $notice['message'] );
-		$this->assertStringContainsString( 'class="hierarchy-guard-view-redirects"', $notice['message'] );
-		$this->assertStringEndsWith( 'download>Download redirects (CSV)</a><span class="hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="' . esc_url( admin_url( 'options-general.php?page=hierarchy-guard#hierarchy-guard-redirects' ) ) . '">Set up redirects</a>', $notice['message'], 'View comes first, as in the other two notices.' );
+		$this->assertStringContainsString( 'class="kiln-hierarchy-guard-view-redirects"', $notice['message'] );
+		$this->assertStringEndsWith( 'download>Download redirects (CSV)</a><span class="kiln-hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="' . esc_url( admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-redirects' ) ) . '">Set up redirects</a>', $notice['message'], 'View comes first, as in the other two notices.' );
 		$this->assertStringContainsString( 'format=generic', $notice['message'] );
 	}
 
@@ -832,7 +832,7 @@ final class NoticesTest extends WP_UnitTestCase {
 				'publicly_queryable' => false,
 			]
 		);
-		$setup = admin_url( 'options-general.php?page=hierarchy-guard#hierarchy-guard-redirects' );
+		$setup = admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-redirects' );
 		$this->trash_about();
 		$change = $this->log->latest( $this->admin );
 
@@ -886,8 +886,8 @@ final class NoticesTest extends WP_UnitTestCase {
 	}
 
 	public function test_setting_redirects_up_leads_to_what_stops_the_server_for_a_user_who_can(): void {
-		$switch = admin_url( 'options-general.php?page=hierarchy-guard#hierarchy-guard-redirects' );
-		$tab    = admin_url( 'options-general.php?page=hierarchy-guard&tab=redirects' );
+		$switch = admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-redirects' );
+		$tab    = admin_url( 'options-general.php?page=kiln-hierarchy-guard&tab=redirects' );
 		$this->set_permalink_structure( '/%postname%/' );
 
 		$this->assertSame( $switch, Notices::setup_url( null ), 'Built-in redirects off: their checkbox.' );
@@ -914,7 +914,7 @@ final class NoticesTest extends WP_UnitTestCase {
 
 		$this->assertSame( 1, preg_match( '#<a href="([^"]*)">Set up redirects</a>#', $this->rendered(), $link ) );
 		// esc_url() writes the ampersand as &#038;, and wp_admin_notice()'s wp_kses_post() on 7.1 writes it again as &amp;: a browser reads either as &.
-		$this->assertSame( admin_url( 'options-general.php?page=hierarchy-guard&tab=redirects' ), WP_HTML_Decoder::decode_attribute( $link[1] ) );
+		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard&tab=redirects' ), WP_HTML_Decoder::decode_attribute( $link[1] ) );
 	}
 
 	public function test_an_editor_is_not_offered_the_settings(): void {
@@ -939,8 +939,8 @@ final class NoticesTest extends WP_UnitTestCase {
 		$html = $this->rendered();
 
 		$this->assertStringContainsString( 'notice-warning', $html );
-		$this->assertStringContainsString( 'hierarchy-guard-urls', $html );
-		$this->assertStringNotContainsString( 'hierarchy-guard-nudge', $html, 'The URLs notice already offers to set up redirects.' );
+		$this->assertStringContainsString( 'kiln-hierarchy-guard-urls', $html );
+		$this->assertStringNotContainsString( 'kiln-hierarchy-guard-nudge', $html, 'The URLs notice already offers to set up redirects.' );
 	}
 
 	public function test_a_root_title_with_a_percent_sign_survives_core_s_sprintf(): void {
@@ -1143,7 +1143,7 @@ final class NoticesTest extends WP_UnitTestCase {
 			true
 		);
 
-		$this->assertSame( [ 'Moving the subpages of “About” stopped because of an error: run <code>wp hierarchy-guard process-jobs</code> to try again, or restore the page.' ], $this->notice->progress_sentences( 'page' ) );
+		$this->assertSame( [ 'Moving the subpages of “About” stopped because of an error: run <code>wp kiln-hierarchy-guard process-jobs</code> to try again, or restore the page.' ], $this->notice->progress_sentences( 'page' ) );
 		$this->assertSame( [ '25 subpages moved up under “Company”.' ], $this->notice->told( $this->log->latest( $this->admin ) ), 'Nothing says the rest are still moving.' );
 
 		Harness::new_request();
@@ -1161,7 +1161,7 @@ final class NoticesTest extends WP_UnitTestCase {
 			true,
 			true
 		);
-		$this->assertSame( [ 'Restoring the subpages of “About” stopped because of an error: run <code>wp hierarchy-guard process-jobs</code> to try again.' ], $this->notice->progress_sentences( 'page' ) );
+		$this->assertSame( [ 'Restoring the subpages of “About” stopped because of an error: run <code>wp kiln-hierarchy-guard process-jobs</code> to try again.' ], $this->notice->progress_sentences( 'page' ) );
 		$queue->delete( $this->ids['about'] );
 	}
 
@@ -1190,7 +1190,7 @@ final class NoticesTest extends WP_UnitTestCase {
 		$queue->save( $job );
 		$this->assertSame( [ 'Still moving the subpages of ' . $spelled . ' in the background: 25 of 40 done.' ], $this->notice->progress_sentences( 'page' ), 'While its job runs.' );
 		$this->log->update( $job, true, true );
-		$this->assertSame( [ 'Moving the subpages of ' . $spelled . ' stopped because of an error: run <code>wp hierarchy-guard process-jobs</code> to try again, or restore the page.' ], $this->notice->progress_sentences( 'page' ), 'Once it stopped.' );
+		$this->assertSame( [ 'Moving the subpages of ' . $spelled . ' stopped because of an error: run <code>wp kiln-hierarchy-guard process-jobs</code> to try again, or restore the page.' ], $this->notice->progress_sentences( 'page' ), 'Once it stopped.' );
 
 		$_REQUEST['ids'] = (string) $this->ids['about'];
 		$this->assertStringStartsWith( $spelled . ' moved to the Trash.', $this->notice->append( $this->core_messages(), [ 'trashed' => 1 ] )['page']['trashed'], 'Core\'s first sentence.' );
@@ -1210,7 +1210,7 @@ final class NoticesTest extends WP_UnitTestCase {
 		$queue->save( $job );
 		$this->log->update( $job, true, true );
 
-		$this->assertStringContainsString( 'Moving the subpages of “About” stopped because of an error: run <code>wp hierarchy-guard process-jobs</code> to try again, or restore the page.', $this->rendered() );
+		$this->assertStringContainsString( 'Moving the subpages of “About” stopped because of an error: run <code>wp kiln-hierarchy-guard process-jobs</code> to try again, or restore the page.', $this->rendered() );
 
 		wp_update_post(
 			[
@@ -1218,13 +1218,13 @@ final class NoticesTest extends WP_UnitTestCase {
 				'post_title' => 'Old `about` page',
 			]
 		);
-		$this->assertStringContainsString( 'Moving the subpages of “Old `about` page” stopped because of an error: run <code>wp hierarchy-guard process-jobs</code> to try again, or restore the page.', $this->rendered(), 'Backticks in the title stay as they are.' );
+		$this->assertStringContainsString( 'Moving the subpages of “Old `about` page” stopped because of an error: run <code>wp kiln-hierarchy-guard process-jobs</code> to try again, or restore the page.', $this->rendered(), 'Backticks in the title stay as they are.' );
 
 		global $wpdb;
 		// Written as it is, past the save's filters.
 		$wpdb->update( $wpdb->posts, [ 'post_title' => 'Q&A < 5' ], [ 'ID' => $this->ids['about'] ] );
 		clean_post_cache( $this->ids['about'] );
-		$this->assertSame( [ 'Moving the subpages of “Q&amp;A &lt; 5” stopped because of an error: run <code>wp hierarchy-guard process-jobs</code> to try again, or restore the page.' ], $this->notice->progress_sentences( 'page' ), 'The title is escaped; only the command is markup.' );
+		$this->assertSame( [ 'Moving the subpages of “Q&amp;A &lt; 5” stopped because of an error: run <code>wp kiln-hierarchy-guard process-jobs</code> to try again, or restore the page.' ], $this->notice->progress_sentences( 'page' ), 'The title is escaped; only the command is markup.' );
 
 		Harness::new_request();
 		$id  = $this->change( 'restore', [ $this->about( [ 'job' => true ] ) ] )['id'];
@@ -1237,7 +1237,7 @@ final class NoticesTest extends WP_UnitTestCase {
 		);
 		$queue->save( $job );
 		$this->log->update( $job, true, true );
-		$this->assertSame( [ 'Restoring the subpages of “Q&amp;A &lt; 5” stopped because of an error: run <code>wp hierarchy-guard process-jobs</code> to try again.' ], $this->notice->progress_sentences( 'page' ), 'The restore sentence escapes the title too.' );
+		$this->assertSame( [ 'Restoring the subpages of “Q&amp;A &lt; 5” stopped because of an error: run <code>wp kiln-hierarchy-guard process-jobs</code> to try again.' ], $this->notice->progress_sentences( 'page' ), 'The restore sentence escapes the title too.' );
 		$queue->delete( $this->ids['about'] );
 	}
 
@@ -1245,7 +1245,7 @@ final class NoticesTest extends WP_UnitTestCase {
 		add_filter(
 			'gettext',
 			static fn( string $translation, string $text, string $domain ): string => 'kiln-hierarchy-guard' === $domain && str_contains( $text, 'stopped because of an error' )
-				? str_replace( [ '`wp hierarchy-guard process-jobs`', '“', '”' ], [ '„wp hierarchy-guard process-jobs“', '«', '»' ], $translation )
+				? str_replace( [ '`wp kiln-hierarchy-guard process-jobs`', '“', '”' ], [ '„wp kiln-hierarchy-guard process-jobs“', '«', '»' ], $translation )
 				: $translation,
 			10,
 			3
@@ -1262,7 +1262,7 @@ final class NoticesTest extends WP_UnitTestCase {
 		$queue->save( $job );
 		$this->log->update( $job, true, true );
 
-		$this->assertStringContainsString( 'Moving the subpages of «About» stopped because of an error: run <code>wp hierarchy-guard process-jobs</code> to try again, or restore the page.', $this->rendered() );
+		$this->assertStringContainsString( 'Moving the subpages of «About» stopped because of an error: run <code>wp kiln-hierarchy-guard process-jobs</code> to try again, or restore the page.', $this->rendered() );
 		$queue->delete( $this->ids['about'] );
 	}
 
@@ -1313,9 +1313,9 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->record_an_old_url();
 
 		$html = $this->rendered();
-		$this->assertStringContainsString( 'hierarchy-guard-nudge', $html );
+		$this->assertStringContainsString( 'kiln-hierarchy-guard-nudge', $html );
 		$this->assertStringContainsString( 'is-dismissible', $html );
-		$this->assertStringContainsString( '<a href="' . esc_url( admin_url( 'options-general.php?page=hierarchy-guard#hierarchy-guard-redirects' ) ) . '">Set up redirects</a>', $html );
+		$this->assertStringContainsString( '<a href="' . esc_url( admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-redirects' ) ) . '">Set up redirects</a>', $html );
 
 		set_current_screen( 'dashboard' );
 		ob_start();
@@ -1385,9 +1385,9 @@ final class NoticesTest extends WP_UnitTestCase {
 
 		$this->assertSame(
 			[
-				'Moving the subpages of “Two” stopped because of an error: run <code>wp hierarchy-guard process-jobs</code> to try again, or restore the page.',
-				'Moving the subpages of “Three” stopped because of an error: run <code>wp hierarchy-guard process-jobs</code> to try again, or restore the page.',
-				'Moving the subpages of “Four” stopped because of an error: run <code>wp hierarchy-guard process-jobs</code> to try again, or restore the page.',
+				'Moving the subpages of “Two” stopped because of an error: run <code>wp kiln-hierarchy-guard process-jobs</code> to try again, or restore the page.',
+				'Moving the subpages of “Three” stopped because of an error: run <code>wp kiln-hierarchy-guard process-jobs</code> to try again, or restore the page.',
+				'Moving the subpages of “Four” stopped because of an error: run <code>wp kiln-hierarchy-guard process-jobs</code> to try again, or restore the page.',
 				'The subpages of 1 more page are still being processed in the background.',
 			],
 			$this->notice->progress_sentences( 'page' ),
@@ -1402,30 +1402,30 @@ final class NoticesTest extends WP_UnitTestCase {
 		update_option( Settings::OPTION, [ 'serve_redirects' => true ] );
 		$this->trash_about();
 
-		$before = did_action( 'hierarchy_guard_list_script' );
+		$before = did_action( 'kiln_hierarchy_guard_list_script' );
 		$html   = $this->rendered();
 
-		$this->assertStringContainsString( 'hierarchy-guard-urls', $html );
+		$this->assertStringContainsString( 'kiln-hierarchy-guard-urls', $html );
 		$this->assertStringContainsString( 'notice-success', $html );
-		$this->assertGreaterThanOrEqual( 1, did_action( 'hierarchy_guard_list_script' ) - $before );
+		$this->assertGreaterThanOrEqual( 1, did_action( 'kiln_hierarchy_guard_list_script' ) - $before );
 	}
 
 	public function test_building_a_urls_notice_does_not_load_the_list_script(): void {
 		$this->trash_about();
 
-		$before = did_action( 'hierarchy_guard_list_script' );
+		$before = did_action( 'kiln_hierarchy_guard_list_script' );
 		$this->urls_notice();
 
-		$this->assertSame( 0, did_action( 'hierarchy_guard_list_script' ) - $before );
+		$this->assertSame( 0, did_action( 'kiln_hierarchy_guard_list_script' ) - $before );
 	}
 
 	public function test_the_nudge_asks_for_the_list_script(): void {
 		$this->record_an_old_url();
 
-		$before = did_action( 'hierarchy_guard_list_script' );
+		$before = did_action( 'kiln_hierarchy_guard_list_script' );
 		$html   = $this->rendered();
 
-		$this->assertStringContainsString( 'hierarchy-guard-nudge', $html );
-		$this->assertGreaterThanOrEqual( 1, did_action( 'hierarchy_guard_list_script' ) - $before );
+		$this->assertStringContainsString( 'kiln-hierarchy-guard-nudge', $html );
+		$this->assertGreaterThanOrEqual( 1, did_action( 'kiln_hierarchy_guard_list_script' ) - $before );
 	}
 }

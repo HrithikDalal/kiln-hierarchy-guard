@@ -2,12 +2,12 @@
 /**
  * Records what code reports through wp_trigger_error().
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
 /**
  * For test cases that check a failure is reported under WP_DEBUG.

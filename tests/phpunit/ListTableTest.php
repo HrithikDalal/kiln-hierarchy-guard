@@ -2,24 +2,24 @@
 /**
  * Hierarchy column, subtree filter and "View subpages".
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Admin\List_Table;
-use HierarchyGuard\Admin\Tree_View;
-use HierarchyGuard\Overview;
-use HierarchyGuard\Post_Types;
-use HierarchyGuard\Settings;
+use KilnHierarchyGuard\Admin\List_Table;
+use KilnHierarchyGuard\Admin\Tree_View;
+use KilnHierarchyGuard\Overview;
+use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Settings;
 use WP_HTML_Decoder;
 use WP_Query;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Admin\List_Table
+ * @covers \KilnHierarchyGuard\Admin\List_Table
  */
 final class ListTableTest extends WP_UnitTestCase {
 
@@ -116,7 +116,7 @@ final class ListTableTest extends WP_UnitTestCase {
 		$GLOBALS['wp_query']->set( 'post_status', 'trash' );
 		$reads = 0;
 		$count = static function ( string $query ) use ( &$reads ): string {
-			if ( str_contains( $query, '_hierarchy_guard_moved_' ) && str_starts_with( ltrim( $query ), '(' ) ) {
+			if ( str_contains( $query, '_kiln_hierarchy_guard_moved_' ) && str_starts_with( ltrim( $query ), '(' ) ) {
 				++$reads;
 			}
 			return $query;
@@ -245,7 +245,7 @@ final class ListTableTest extends WP_UnitTestCase {
 
 	public function test_a_cell_holds_the_page_s_own_trash_policy_for_the_dialog(): void {
 		$about = $this->ids['about'];
-		add_filter( 'hierarchy_guard_trash_policy', static fn( string $policy, \WP_Post $post ): string => $about === (int) $post->ID ? Settings::POLICY_KEEP : $policy, 10, 2 );
+		add_filter( 'kiln_hierarchy_guard_trash_policy', static fn( string $policy, \WP_Post $post ): string => $about === (int) $post->ID ? Settings::POLICY_KEEP : $policy, 10, 2 );
 		update_option( Settings::OPTION, [ Settings::KEY_TRASH_POLICY => Settings::POLICY_TRASH_CHILDREN ] );
 
 		$this->assertStringContainsString( 'data-policy="keep"', $this->cell( $about ), 'A filter chose this page’s own.' );
@@ -255,7 +255,7 @@ final class ListTableTest extends WP_UnitTestCase {
 	public function test_a_cell_shows_the_parent_and_the_subpage_count(): void {
 		$cell = $this->cell( $this->ids['about'] );
 
-		$this->assertStringContainsString( 'class="hierarchy-guard-cell" data-children="2" data-capped="0" data-urls-change="0" data-policy="reparent" data-title="About" data-parent="' . $this->ids['company'] . '"', $cell, 'The parent the row has now, which Bulk Edit compares with the one chosen; the row is known by core\'s own id.' );
+		$this->assertStringContainsString( 'class="kiln-hierarchy-guard-cell" data-children="2" data-capped="0" data-urls-change="0" data-policy="reparent" data-title="About" data-parent="' . $this->ids['company'] . '"', $cell, 'The parent the row has now, which Bulk Edit compares with the one chosen; the row is known by core\'s own id.' );
 		$this->assertStringContainsString( '<span class="screen-reader-text">Parent Page: </span><a href="', $cell );
 		$this->set_permalink_structure( '/%postname%/' );
 		$this->assertStringContainsString( 'data-urls-change="1"', $this->cell( $this->ids['about'] ), 'A published page whose URL a save changes, with pretty permalinks only.' );
@@ -356,7 +356,7 @@ final class ListTableTest extends WP_UnitTestCase {
 	}
 
 	public function test_counts_above_the_cap_show_a_plus(): void {
-		add_filter( 'hierarchy_guard_count_cap', static fn(): int => 1 );
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 1 );
 
 		$cell = $this->cell( $this->ids['about'] );
 
@@ -402,7 +402,7 @@ final class ListTableTest extends WP_UnitTestCase {
 		$this->screen_rows( [ $this->ids['company'], $this->ids['about'], $this->ids['history'], $this->ids['team'], $this->ids['leadership'] ], 'id=>parent' );
 		$asked = 0;
 		add_action(
-			'hierarchy_guard_list_script',
+			'kiln_hierarchy_guard_list_script',
 			static function () use ( &$asked ): void {
 				++$asked;
 			}
@@ -476,8 +476,8 @@ final class ListTableTest extends WP_UnitTestCase {
 	public function test_rows_with_subpages_get_view_subpages(): void {
 		$actions = $this->table->row_actions( [ 'edit' => 'Edit' ], get_post( $this->ids['about'] ) );
 
-		$this->assertArrayHasKey( 'hierarchy_guard_subpages', $actions );
-		$this->assertStringContainsString( 'hierarchy_guard_under=' . $this->ids['about'], $actions['hierarchy_guard_subpages'] );
+		$this->assertArrayHasKey( 'kiln_hierarchy_guard_subpages', $actions );
+		$this->assertStringContainsString( 'kiln_hierarchy_guard_under=' . $this->ids['about'], $actions['kiln_hierarchy_guard_subpages'] );
 		$this->assertSame( [ 'edit' => 'Edit' ], $this->table->row_actions( [ 'edit' => 'Edit' ], get_post( $this->ids['leadership'] ) ) );
 	}
 
@@ -593,7 +593,7 @@ final class ListTableTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_filter_stops_at_the_cap_and_says_so(): void {
-		add_filter( 'hierarchy_guard_count_cap', static fn(): int => 2 );
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 2 );
 		$_GET[ List_Table::QUERY_VAR ] = (string) $this->ids['about'];
 
 		$this->assertCount( 2, $this->table->filter_request( [ 'post_type' => 'page' ] )['post__in'] );
@@ -604,7 +604,7 @@ final class ListTableTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_translated_filter_sentence_takes_its_parts_where_it_puts_them_and_is_escaped(): void {
-		add_filter( 'hierarchy_guard_count_cap', static fn(): int => 2 );
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 2 );
 		$_GET[ List_Table::QUERY_VAR ] = (string) $this->ids['about'];
 		$translate                     = static fn( $translation, $text ) => 'Subpages of %1$s (%2$s of them, the levels nearest the top first)' === $text ? '%2$s & 100%% <b> of %1$s' : $translation;
 		add_filter( 'gettext_kiln-hierarchy-guard', $translate, 10, 2 );
@@ -625,7 +625,7 @@ final class ListTableTest extends WP_UnitTestCase {
 		$this->table->filter_controls( 'page', 'top' );
 		$html = (string) ob_get_clean();
 
-		$this->assertStringContainsString( '<input type="hidden" name="hierarchy_guard_under" value="' . $this->ids['team'] . '">', $html );
+		$this->assertStringContainsString( '<input type="hidden" name="kiln_hierarchy_guard_under" value="' . $this->ids['team'] . '">', $html );
 		$this->assertStringContainsString( 'Subpages of <a href="' . esc_url( List_Table::filter_url( 'page', $this->ids['company'] ) ) . '">Company</a><span aria-hidden="true"> › </span><a href="' . esc_url( List_Table::filter_url( 'page', $this->ids['about'] ) ) . '">About</a><span aria-hidden="true"> › </span><strong>Team</strong>', $html );
 		$this->assertStringContainsString( '>All Pages</a>', $html );
 
@@ -707,7 +707,7 @@ final class ListTableTest extends WP_UnitTestCase {
 	public function test_the_list_script_is_asked_for_once_when_a_row_has_subpages(): void {
 		$asked = 0;
 		add_action(
-			'hierarchy_guard_list_script',
+			'kiln_hierarchy_guard_list_script',
 			static function () use ( &$asked ): void {
 				++$asked;
 			}
@@ -724,7 +724,7 @@ final class ListTableTest extends WP_UnitTestCase {
 	public function test_the_list_script_is_asked_for_a_page_without_subpages_whose_url_a_save_changes(): void {
 		$asked = 0;
 		add_action(
-			'hierarchy_guard_list_script',
+			'kiln_hierarchy_guard_list_script',
 			static function () use ( &$asked ): void {
 				++$asked;
 			}
@@ -769,9 +769,9 @@ final class ListTableTest extends WP_UnitTestCase {
 		$cell = $this->cell( $this->ids['team'] );
 
 		$this->assertStringNotContainsString( 'Parent:', $cell, 'The indent shows the parent.' );
-		$this->assertStringContainsString( '<a class="hierarchy-guard-toggle" href="' . esc_url( Tree_View::place_url( 'page', $this->ids['team'] ) ) . '"><span class="dashicons dashicons-arrow-right-alt2" aria-hidden="true"></span><span class="screen-reader-text">Show the subpages of “Team”</span></a>', $cell, 'Without JavaScript the toggle reloads the view opened at the page.' );
+		$this->assertStringContainsString( '<a class="kiln-hierarchy-guard-toggle" href="' . esc_url( Tree_View::place_url( 'page', $this->ids['team'] ) ) . '"><span class="dashicons dashicons-arrow-right-alt2" aria-hidden="true"></span><span class="screen-reader-text">Show the subpages of “Team”</span></a>', $cell, 'Without JavaScript the toggle reloads the view opened at the page.' );
 		$this->assertStringContainsString( 'aria-label="View the 1 subpage of “Team”">1 subpage</a>', $cell );
-		$this->assertStringContainsString( 'class="hierarchy-guard-cell" data-children="1" data-capped="0" data-urls-change="0" data-policy="reparent" data-title="Team" data-level="2" data-parent="' . $this->ids['about'] . '" data-page="1" data-position="2" data-setsize="2"', $cell );
+		$this->assertStringContainsString( 'class="kiln-hierarchy-guard-cell" data-children="1" data-capped="0" data-urls-change="0" data-policy="reparent" data-title="Team" data-level="2" data-parent="' . $this->ids['about'] . '" data-page="1" data-position="2" data-setsize="2"', $cell );
 	}
 
 	public function test_an_opened_tree_row_closes_to_its_parent_and_says_what_it_shows(): void {
@@ -790,7 +790,7 @@ final class ListTableTest extends WP_UnitTestCase {
 		}
 		$this->tree_table( [ $this->ids['company'] ], $this->ids['about'] );
 
-		$this->assertStringContainsString( '<a class="hierarchy-guard-more" href="' . esc_url( Tree_View::place_url( 'page', $this->ids['about'], 2 ) ) . '" data-page="2" aria-label="Show more subpages of “About”">Show more</a>', $this->cell( $this->ids['about'] ), 'Named for its page, as the script’s button is.' );
+		$this->assertStringContainsString( '<a class="kiln-hierarchy-guard-more" href="' . esc_url( Tree_View::place_url( 'page', $this->ids['about'], 2 ) ) . '" data-page="2" aria-label="Show more subpages of “About”">Show more</a>', $this->cell( $this->ids['about'] ), 'Named for its page, as the script’s button is.' );
 	}
 
 	public function test_the_tree_s_own_labels_name_a_page_as_the_server_names_it(): void {
@@ -820,12 +820,12 @@ final class ListTableTest extends WP_UnitTestCase {
 	}
 
 	public function test_past_the_cap_an_opened_tree_row_says_only_the_oldest_are_shown(): void {
-		add_filter( 'hierarchy_guard_count_cap', static fn(): int => 1 );
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 1 );
 		$this->tree_table( [ $this->ids['company'] ], $this->ids['about'] );
 
 		$cell = $this->cell( $this->ids['about'] );
 
-		$this->assertStringContainsString( '<span class="hierarchy-guard-capped">Only the 1 oldest subpage is shown.</span>', $cell );
+		$this->assertStringContainsString( '<span class="kiln-hierarchy-guard-capped">Only the 1 oldest subpage is shown.</span>', $cell );
 		$this->assertStringContainsString( 'data-children="1" data-capped="1"', $cell, 'The script reads past the cap from its own attribute.' );
 	}
 
@@ -843,7 +843,7 @@ final class ListTableTest extends WP_UnitTestCase {
 
 		$cell = $this->cell( $this->ids['about'] );
 
-		$this->assertStringNotContainsString( 'hierarchy-guard-toggle', $cell, 'The route needs edit rights on the page it opens.' );
+		$this->assertStringNotContainsString( 'kiln-hierarchy-guard-toggle', $cell, 'The route needs edit rights on the page it opens.' );
 		$this->assertStringContainsString( '2 subpages</a>', $cell, 'Its count still links to what sits under it.' );
 	}
 
@@ -868,9 +868,9 @@ final class ListTableTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<span class="screen-reader-text">Hide the subpages of “Team”</span>', $cell, 'Open, with its toggle.' );
 		$this->assertStringContainsString( 'data-children="52"', $cell, 'The live count, so Trash still asks what happens to them.' );
 		$this->assertStringContainsString( '52 subpages</a>', $cell );
-		$this->assertStringContainsString( '<span class="hierarchy-guard-hidden">You can’t view these subpages.</span>', $cell );
-		$this->assertStringContainsString( 'hierarchy_guard_children_page=2', $cell, 'Show more leads to the readable one.' );
-		$this->assertArrayHasKey( 'hierarchy_guard_subpages', $this->table->row_actions( [], get_post( $this->ids['team'] ) ) );
+		$this->assertStringContainsString( '<span class="kiln-hierarchy-guard-hidden">You can’t view these subpages.</span>', $cell );
+		$this->assertStringContainsString( 'kiln_hierarchy_guard_children_page=2', $cell, 'Show more leads to the readable one.' );
+		$this->assertArrayHasKey( 'kiln_hierarchy_guard_subpages', $this->table->row_actions( [], get_post( $this->ids['team'] ) ) );
 		$this->assertNotContains( $readable, wp_list_pluck( $GLOBALS['wp_query']->posts, 'ID' ) );
 	}
 
@@ -922,7 +922,7 @@ final class ListTableTest extends WP_UnitTestCase {
 	public function test_an_opened_top_level_row_closes_to_the_tree_with_nothing_opened(): void {
 		$this->tree_table( [ $this->ids['company'] ], $this->ids['company'] );
 
-		$this->assertStringContainsString( '<a class="hierarchy-guard-toggle" href="' . esc_url( Tree_View::place_url( 'page' ) ) . '"><span class="dashicons dashicons-arrow-down-alt2" aria-hidden="true"></span>', $this->cell( $this->ids['company'] ), 'No hierarchy_guard_open and no children page.' );
+		$this->assertStringContainsString( '<a class="kiln-hierarchy-guard-toggle" href="' . esc_url( Tree_View::place_url( 'page' ) ) . '"><span class="dashicons dashicons-arrow-down-alt2" aria-hidden="true"></span>', $this->cell( $this->ids['company'] ), 'No kiln_hierarchy_guard_open and no children page.' );
 	}
 
 	public function test_a_tree_search_names_a_parent_in_the_trash_without_a_link(): void {
