@@ -2,21 +2,21 @@
 /**
  * The trash policy the Pages list dialog sends.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Admin\Trash_Choice;
-use HierarchyGuard\Post_Types;
-use HierarchyGuard\Settings;
-use HierarchyGuard\Trash\Trash_Handler;
+use KilnHierarchyGuard\Admin\Trash_Choice;
+use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Settings;
+use KilnHierarchyGuard\Trash\Trash_Handler;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Admin\Trash_Choice
+ * @covers \KilnHierarchyGuard\Admin\Trash_Choice
  */
 final class TrashChoiceTest extends WP_UnitTestCase {
 
@@ -244,7 +244,7 @@ final class TrashChoiceTest extends WP_UnitTestCase {
 	}
 
 	public function test_an_explicit_choice_wins_over_other_filters(): void {
-		add_filter( 'hierarchy_guard_trash_policy', static fn(): string => Settings::POLICY_REPARENT );
+		add_filter( 'kiln_hierarchy_guard_trash_policy', static fn(): string => Settings::POLICY_REPARENT );
 		$this->row_request( $this->ids['about'], Settings::POLICY_KEEP );
 
 		$this->assertSame( Settings::POLICY_KEEP, Trash_Handler::policy_for( get_post( $this->ids['about'] ) ) );

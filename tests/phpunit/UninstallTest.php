@@ -2,25 +2,25 @@
 /**
  * Deleting the plugin removes what it stores.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Admin\Notices;
-use HierarchyGuard\Batch\Queue;
-use HierarchyGuard\Compat\Yoast;
-use HierarchyGuard\Ledger;
-use HierarchyGuard\Meta_Guard;
-use HierarchyGuard\Plugin;
-use HierarchyGuard\Recent_Records;
-use HierarchyGuard\Root_List;
-use HierarchyGuard\Settings;
-use HierarchyGuard\Trash\Change_Log;
-use HierarchyGuard\Trash\Markers;
-use HierarchyGuard\Trash\Operations;
+use KilnHierarchyGuard\Admin\Notices;
+use KilnHierarchyGuard\Batch\Queue;
+use KilnHierarchyGuard\Compat\Yoast;
+use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Meta_Guard;
+use KilnHierarchyGuard\Plugin;
+use KilnHierarchyGuard\Recent_Records;
+use KilnHierarchyGuard\Root_List;
+use KilnHierarchyGuard\Settings;
+use KilnHierarchyGuard\Trash\Change_Log;
+use KilnHierarchyGuard\Trash\Markers;
+use KilnHierarchyGuard\Trash\Operations;
 use WP_UnitTestCase;
 
 /**
@@ -107,7 +107,7 @@ final class UninstallTest extends WP_UnitTestCase {
 		$user  = self::factory()->user->create();
 
 		update_option( Settings::OPTION, [ Settings::KEY_TRASH_POLICY => Settings::POLICY_KEEP ] );
-		update_option( Plugin::VERSION_OPTION, HIERARCHY_GUARD_VERSION );
+		update_option( Plugin::VERSION_OPTION, KILN_HIERARCHY_GUARD_VERSION );
 		update_option( Plugin::NETWORK_OPTION, 1 );
 		update_option( Recent_Records::OPTION, [ 'page' => [ 1 ] ] );
 		update_option( Recent_Records::STATE, 'building' );
@@ -172,7 +172,7 @@ final class UninstallTest extends WP_UnitTestCase {
 	 */
 	private function uninstall(): void {
 		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Core's constant, as uninstall_plugin() defines it.
-		define( 'WP_UNINSTALL_PLUGIN', plugin_basename( HIERARCHY_GUARD_FILE ) );
+		define( 'WP_UNINSTALL_PLUGIN', plugin_basename( KILN_HIERARCHY_GUARD_FILE ) );
 		require dirname( __DIR__, 2 ) . '/uninstall.php';
 	}
 
@@ -189,7 +189,7 @@ final class UninstallTest extends WP_UnitTestCase {
 		}
 		$this->assertFalse( get_transient( Change_Log::key( $seeded['user'] ) ) );
 		$this->assertFalse( get_transient( Change_Log::job_key( $seeded['user'], $seeded['root'] ) ) );
-		$this->assertSame( [], $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", '%' . $wpdb->esc_like( 'hierarchy_guard' ) . '%' ) ), 'No option row of the plugin is left.' );
+		$this->assertSame( [], $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", '%' . $wpdb->esc_like( 'kiln_hierarchy_guard' ) . '%' ) ), 'No option row of the plugin is left.' );
 		$this->assertSame( '0', $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key LIKE %s", $wpdb->esc_like( Meta_Guard::PREFIX ) . '%' ) ), 'No post meta row of the plugin is left.' );
 		$this->assertSame( [], $this->own_keys( $seeded['child'] ), 'The post meta cache is cleared.' );
 		$this->assertSame( [], $this->own_keys( $seeded['root'] ) );

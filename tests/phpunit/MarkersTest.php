@@ -2,19 +2,19 @@
 /**
  * Subpage markers.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Ledger;
-use HierarchyGuard\Trash\Markers;
+use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Trash\Markers;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Trash\Markers
+ * @covers \KilnHierarchyGuard\Trash\Markers
  */
 final class MarkersTest extends WP_UnitTestCase {
 

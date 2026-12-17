@@ -2,15 +2,15 @@
 /**
  * Yoast SEO's indexables after the trash flow moves subpages.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Batch\Processor;
-use HierarchyGuard\Compat\Yoast;
+use KilnHierarchyGuard\Batch\Processor;
+use KilnHierarchyGuard\Compat\Yoast;
 use WP_UnitTestCase;
 use Yoast\WP\SEO\Integrations\Watchers\Indexable_Post_Watcher;
 
@@ -18,7 +18,7 @@ use Yoast\WP\SEO\Integrations\Watchers\Indexable_Post_Watcher;
  * Each test runs in a process of its own, so the stub Yoast SEO it loads
  * never reaches another test class.
  *
- * @covers \HierarchyGuard\Compat\Yoast
+ * @covers \KilnHierarchyGuard\Compat\Yoast
  * @runTestsInSeparateProcesses
  * @preserveGlobalState disabled
  */
@@ -103,7 +103,7 @@ final class YoastCompatTest extends WP_UnitTestCase {
 
 		$this->assertSame( [ $careers ], $this->watcher()->built );
 		if ( null !== $reports ) {
-			$this->assertSame( [ "HierarchyGuard\\Compat\\Yoast::build(): Yoast SEO could not update its SEO data for post {$this->ids['history']}: A content filter failed." ], $reports );
+			$this->assertSame( [ "KilnHierarchyGuard\\Compat\\Yoast::build(): Yoast SEO could not update its SEO data for post {$this->ids['history']}: A content filter failed." ], $reports );
 		}
 	}
 
@@ -123,8 +123,8 @@ final class YoastCompatTest extends WP_UnitTestCase {
 		if ( null !== $reports ) {
 			$this->assertSame(
 				[
-					"HierarchyGuard\\Compat\\Yoast::build(): Yoast SEO could not update its SEO data for post {$this->ids['history']}: Changed internals.",
-					"HierarchyGuard\\Compat\\Yoast::build(): Yoast SEO could not update its SEO data for post {$this->ids['team']}: Changed internals.",
+					"KilnHierarchyGuard\\Compat\\Yoast::build(): Yoast SEO could not update its SEO data for post {$this->ids['history']}: Changed internals.",
+					"KilnHierarchyGuard\\Compat\\Yoast::build(): Yoast SEO could not update its SEO data for post {$this->ids['team']}: Changed internals.",
 				],
 				$reports
 			);
@@ -148,8 +148,8 @@ final class YoastCompatTest extends WP_UnitTestCase {
 		if ( null !== $reports ) {
 			$this->assertSame(
 				[
-					'HierarchyGuard\\Compat\\Yoast::watcher(): Yoast SEO is active, but its post watcher could not be reached: The container is not ready.',
-					'HierarchyGuard\\Compat\\Yoast::watcher(): Yoast SEO is active, but its post watcher could not be reached: The container is not ready.',
+					'KilnHierarchyGuard\\Compat\\Yoast::watcher(): Yoast SEO is active, but its post watcher could not be reached: The container is not ready.',
+					'KilnHierarchyGuard\\Compat\\Yoast::watcher(): Yoast SEO is active, but its post watcher could not be reached: The container is not ready.',
 				],
 				$reports,
 				'Once for the step, once for the run.'
@@ -174,8 +174,8 @@ final class YoastCompatTest extends WP_UnitTestCase {
 		if ( null !== $reports ) {
 			$this->assertSame(
 				[
-					'HierarchyGuard\\Compat\\Yoast::watcher(): Yoast SEO is active, but its post watcher could not be reached.',
-					'HierarchyGuard\\Compat\\Yoast::watcher(): Yoast SEO is active, but its post watcher could not be reached.',
+					'KilnHierarchyGuard\\Compat\\Yoast::watcher(): Yoast SEO is active, but its post watcher could not be reached.',
+					'KilnHierarchyGuard\\Compat\\Yoast::watcher(): Yoast SEO is active, but its post watcher could not be reached.',
 				],
 				$reports,
 				'Once for the step, once for the run.'
@@ -314,7 +314,7 @@ final class YoastCompatTest extends WP_UnitTestCase {
 		wp_trash_post( $this->ids['about'] );
 		$this->assertNotFalse( wp_next_scheduled( Yoast::HOOK ), 'Precondition: a page waits.' );
 
-		do_action( 'deactivate_' . plugin_basename( HIERARCHY_GUARD_FILE ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's deactivation hook for this plugin.
+		do_action( 'deactivate_' . plugin_basename( KILN_HIERARCHY_GUARD_FILE ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's deactivation hook for this plugin.
 
 		$this->assertFalse( wp_next_scheduled( Yoast::HOOK ) );
 	}
@@ -332,7 +332,7 @@ final class YoastCompatTest extends WP_UnitTestCase {
 		$yoast = new Yoast();
 
 		$this->assertTrue( $yoast->skip_on_export( false, Yoast::PENDING ) );
-		$this->assertFalse( $yoast->skip_on_export( false, '_hierarchy_guard_yoast' ) );
+		$this->assertFalse( $yoast->skip_on_export( false, '_kiln_hierarchy_guard_yoast' ) );
 		$this->assertTrue( $yoast->skip_on_export( true, 'other' ) );
 	}
 

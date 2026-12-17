@@ -3,23 +3,23 @@
  * The names the server prints and the scripts read: one PHP owner, one JSON
  * mirror the scripts import.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Admin\Assets;
-use HierarchyGuard\Admin\Contract;
-use HierarchyGuard\Redirects\Providers;
+use KilnHierarchyGuard\Admin\Assets;
+use KilnHierarchyGuard\Admin\Contract;
+use KilnHierarchyGuard\Redirects\Providers;
 use DOMDocument;
 use DOMXPath;
 use ReflectionClass;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Admin\Contract
+ * @covers \KilnHierarchyGuard\Admin\Contract
  */
 final class ContractTest extends WP_UnitTestCase {
 

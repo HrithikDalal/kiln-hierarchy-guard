@@ -34,7 +34,7 @@ function render( rows ) {
 			${ rows
 				.map(
 					( row ) =>
-						`<tr id="post-${ row.id }"><th><input type="checkbox" name="post[]" value="${ row.id }"${ row.checked ? ' checked' : '' }></th><td><span class="hierarchy-guard-cell" data-children="${ row.children }" data-capped="0" data-urls-change="${ 'publish' === row.status ? 1 : 0 }" data-parent="${ row.parent }"></span></td></tr>`
+						`<tr id="post-${ row.id }"><th><input type="checkbox" name="post[]" value="${ row.id }"${ row.checked ? ' checked' : '' }></th><td><span class="kiln-hierarchy-guard-cell" data-children="${ row.children }" data-capped="0" data-urls-change="${ 'publish' === row.status ? 1 : 0 }" data-parent="${ row.parent }"></span></td></tr>`
 				)
 				.join( '' ) }
 		</tbody></table>`;
@@ -50,7 +50,8 @@ function choose( value ) {
 	updateBulkWarning( window.document );
 }
 
-const box = () => window.document.getElementById( 'hierarchy-guard-bulk-edit' );
+const box = () =>
+	window.document.getElementById( 'kiln-hierarchy-guard-bulk-edit' );
 
 /**
  * Closes Bulk Edit, as core's revert() or a reload leaves it.
@@ -168,13 +169,13 @@ describe( 'the Bulk Edit warning', () => {
 			window.document
 				.querySelector( 'select[name="post_parent"]' )
 				.getAttribute( 'aria-describedby' )
-		).toBe( 'hierarchy-guard-bulk-edit' );
+		).toBe( 'kiln-hierarchy-guard-bulk-edit' );
 		expect( speak ).toHaveBeenCalledTimes( 1 );
 		expect(
 			box().parentNode.classList.contains( 'inline-edit-save' )
 		).toBe( true );
 		expect( box().className ).toBe(
-			'notice notice-warning notice-alt inline hierarchy-guard-bulk-edit'
+			'notice notice-warning notice-alt inline kiln-hierarchy-guard-bulk-edit'
 		);
 	} );
 
@@ -303,7 +304,7 @@ describe( 'the Bulk Edit warning', () => {
 		expect( box().hidden ).toBe( false );
 		expect( box().textContent ).toContain( 'under 2 of them' );
 		expect( field.getAttribute( 'aria-describedby' ) ).toBe(
-			'hierarchy-guard-bulk-edit'
+			'kiln-hierarchy-guard-bulk-edit'
 		);
 		expect( speak ).toHaveBeenCalledTimes( 1 );
 	} );

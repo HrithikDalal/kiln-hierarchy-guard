@@ -2,14 +2,14 @@
 /**
  * The 404 model on live lookups, for the tests' oracles.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Redirects\Rules;
+use KilnHierarchyGuard\Redirects\Rules;
 use WP_Post;
 use WP_Term;
 

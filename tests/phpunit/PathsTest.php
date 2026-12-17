@@ -2,20 +2,20 @@
 /**
  * Path normalization and slug-chain URIs.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Paths;
-use HierarchyGuard\Post_Types;
-use HierarchyGuard\Settings;
+use KilnHierarchyGuard\Paths;
+use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Settings;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Paths
+ * @covers \KilnHierarchyGuard\Paths
  */
 final class PathsTest extends WP_UnitTestCase {
 

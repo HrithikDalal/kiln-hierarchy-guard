@@ -77,7 +77,7 @@ describe( 'the Hierarchy panel’s subpages', () => {
 		await new Promise( ( resolve ) => window.setTimeout( resolve, 20 ) );
 
 		const items = Array.from(
-			box.querySelectorAll( '.hierarchy-guard-panel__list li' ),
+			box.querySelectorAll( '.kiln-hierarchy-guard-panel__list li' ),
 			( item ) => item.innerHTML
 		);
 		root.unmount();

@@ -2,29 +2,29 @@
 /**
  * What trashing does on a site with the Trash turned off.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Admin\Assets;
-use HierarchyGuard\Admin\Meta_Box;
-use HierarchyGuard\Admin\Settings_Page;
-use HierarchyGuard\Ledger;
-use HierarchyGuard\Overview;
-use HierarchyGuard\Post_Types;
-use HierarchyGuard\Redirects\Pairs;
-use HierarchyGuard\Redirects\Pairs_Blocks;
-use HierarchyGuard\Redirects\Providers;
-use HierarchyGuard\Redirects\Records;
-use HierarchyGuard\Redirects\Resolver;
-use HierarchyGuard\Settings;
-use HierarchyGuard\Trash\Change_Log;
-use HierarchyGuard\Trash\Mover;
-use HierarchyGuard\Trash\Operations;
-use HierarchyGuard\Trash\Trash_Handler;
+use KilnHierarchyGuard\Admin\Assets;
+use KilnHierarchyGuard\Admin\Meta_Box;
+use KilnHierarchyGuard\Admin\Settings_Page;
+use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Overview;
+use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Redirects\Pairs;
+use KilnHierarchyGuard\Redirects\Pairs_Blocks;
+use KilnHierarchyGuard\Redirects\Providers;
+use KilnHierarchyGuard\Redirects\Records;
+use KilnHierarchyGuard\Redirects\Resolver;
+use KilnHierarchyGuard\Settings;
+use KilnHierarchyGuard\Trash\Change_Log;
+use KilnHierarchyGuard\Trash\Mover;
+use KilnHierarchyGuard\Trash\Operations;
+use KilnHierarchyGuard\Trash\Trash_Handler;
 use WP_UnitTestCase;
 
 /**
@@ -41,13 +41,13 @@ final class TrashOffTest extends WP_UnitTestCase {
 
 	public static function set_up_before_class(): void {
 		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_putenv -- The environment of this class's own test processes.
-		putenv( 'HIERARCHY_GUARD_TESTS_EMPTY_TRASH_DAYS=0' );
+		putenv( 'KILN_HIERARCHY_GUARD_TESTS_EMPTY_TRASH_DAYS=0' );
 		parent::set_up_before_class();
 	}
 
 	public static function tear_down_after_class(): void {
 		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_putenv -- The environment of this class's own test processes.
-		putenv( 'HIERARCHY_GUARD_TESTS_EMPTY_TRASH_DAYS' );
+		putenv( 'KILN_HIERARCHY_GUARD_TESTS_EMPTY_TRASH_DAYS' );
 		parent::tear_down_after_class();
 	}
 

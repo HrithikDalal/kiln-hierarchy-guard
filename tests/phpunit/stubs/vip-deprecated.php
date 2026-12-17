@@ -3,7 +3,7 @@
  * WordPress VIP's edge cache purge under the name it deprecated only, as an
  * older VIP platform has it: records the URLs it was asked to purge.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
@@ -17,6 +17,6 @@ if ( ! function_exists( 'wpcom_vip_purge_edge_cache_for_url' ) ) {
 	 * @param string $url URL.
 	 */
 	function wpcom_vip_purge_edge_cache_for_url( $url ): void {
-		$GLOBALS['hierarchy_guard_purged_deprecated'][] = (string) $url;
+		$GLOBALS['kiln_hierarchy_guard_purged_deprecated'][] = (string) $url;
 	}
 }

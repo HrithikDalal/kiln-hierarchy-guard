@@ -36,11 +36,11 @@ const form = ( {
 } ) => {
 	const boxes = Array.from( { length: ticked }, ( _, i ) =>
 		element( {
-			'data-hierarchy-guard-confirm-one': `Delete the redirect from /row-${ i }/? This can’t be undone.`,
+			'data-kiln-hierarchy-guard-confirm-one': `Delete the redirect from /row-${ i }/? This can’t be undone.`,
 		} )
 	);
 	return {
-		...element( { 'data-hierarchy-guard-confirm': question } ),
+		...element( { 'data-kiln-hierarchy-guard-confirm': question } ),
 		querySelector: ( selector ) =>
 			( {
 				'select[name="action"]': { value: action },
@@ -52,7 +52,7 @@ const form = ( {
 
 describe( 'a Delete link', () => {
 	it( 'asks the question it carries', () => {
-		const link = element( { 'data-hierarchy-guard-confirm': ONE } );
+		const link = element( { 'data-kiln-hierarchy-guard-confirm': ONE } );
 		const target = { closest: () => link };
 		expect( linkQuestion( target ) ).toBe( ONE );
 	} );
@@ -119,7 +119,7 @@ describe( 'a bulk Delete', () => {
 		const ticked = form( { action: 'delete', ticked: 2 } );
 		expect(
 			bulkQuestion( ticked, {
-				id: 'hierarchy-guard-filter',
+				id: 'kiln-hierarchy-guard-filter',
 				name: 'filter_action',
 			} )
 		).toBe( null );
@@ -178,7 +178,7 @@ describe( 'the page', () => {
 		};
 	};
 	const link = {
-		closest: () => element( { 'data-hierarchy-guard-confirm': ONE } ),
+		closest: () => element( { 'data-kiln-hierarchy-guard-confirm': ONE } ),
 	};
 
 	it( 'asks before a middle-click opens a Delete link in a new tab, and stops it on Cancel', () => {

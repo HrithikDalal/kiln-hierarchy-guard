@@ -2,26 +2,26 @@
 /**
  * The facts a batch of old paths is resolved on.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Ledger;
-use HierarchyGuard\Read_Failed;
-use HierarchyGuard\Redirects\Batch_Resolver;
-use HierarchyGuard\Redirects\Prefetched_View;
-use HierarchyGuard\Redirects\Rules;
-use HierarchyGuard\Root_List;
+use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Read_Failed;
+use KilnHierarchyGuard\Redirects\Batch_Resolver;
+use KilnHierarchyGuard\Redirects\Prefetched_View;
+use KilnHierarchyGuard\Redirects\Rules;
+use KilnHierarchyGuard\Root_List;
 use InvalidArgumentException;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Redirects\Prefetched_View
- * @covers \HierarchyGuard\Redirects\Batch_Resolver
- * @covers \HierarchyGuard\Redirects\Rules
+ * @covers \KilnHierarchyGuard\Redirects\Prefetched_View
+ * @covers \KilnHierarchyGuard\Redirects\Batch_Resolver
+ * @covers \KilnHierarchyGuard\Redirects\Rules
  */
 final class BatchResolverTest extends WP_UnitTestCase {
 
@@ -187,7 +187,7 @@ final class BatchResolverTest extends WP_UnitTestCase {
 				'post_name' => 'company',
 			]
 		);
-		add_filter( 'hierarchy_guard_max_segments', static fn(): int => 3 );
+		add_filter( 'kiln_hierarchy_guard_max_segments', static fn(): int => 3 );
 		$facts = [];
 
 		$served = Batch_Resolver::served( [ 'company', 'old-about', 'nowhere', 'old-about/a/b/c', 'w/x/y/z' ], 'page', $facts );

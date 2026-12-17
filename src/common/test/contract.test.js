@@ -76,8 +76,8 @@ describe( 'the contract', () => {
 		const names = Object.values( contract ).filter(
 			( value ) => 'string' === typeof value && /[-_]/.test( value )
 		);
-		expect( names ).toContain( 'hierarchy_guard_policy' );
-		expect( names ).toContain( 'data-hierarchy-guard-confirm' );
+		expect( names ).toContain( 'kiln_hierarchy_guard_policy' );
+		expect( names ).toContain( 'data-kiln-hierarchy-guard-confirm' );
 		const escaped = names.map( ( name ) =>
 			name.replace( /[.*+?^${}()|[\]\\]/g, '\\$&' )
 		);

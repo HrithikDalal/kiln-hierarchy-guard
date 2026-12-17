@@ -5,29 +5,29 @@
  * a save or a trash lists the URLs it changed, and a list is gone once the page a save moved, or a trashed parent whose subpages
  * moved up, is deleted for good.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
 // phpcs:disable WordPress.WP.AlternativeFunctions.rand_mt_rand,WordPress.WP.AlternativeFunctions.rand_seeding_mt_srand -- A seeded history must replay from its seed.
 
-use HierarchyGuard\Batch\Queue;
-use HierarchyGuard\Ledger;
-use HierarchyGuard\Paths;
-use HierarchyGuard\Post_Types;
-use HierarchyGuard\Redirects\Live_View;
-use HierarchyGuard\Redirects\Pairs;
-use HierarchyGuard\Redirects\Records;
-use HierarchyGuard\Redirects\Resolver;
-use HierarchyGuard\Redirects\Rules;
-use HierarchyGuard\Redirects\Server;
-use HierarchyGuard\Root_List;
-use HierarchyGuard\Settings;
-use HierarchyGuard\Trash\Change_Log;
-use HierarchyGuard\Trash\Trash_Handler;
+use KilnHierarchyGuard\Batch\Queue;
+use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Paths;
+use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Redirects\Live_View;
+use KilnHierarchyGuard\Redirects\Pairs;
+use KilnHierarchyGuard\Redirects\Records;
+use KilnHierarchyGuard\Redirects\Resolver;
+use KilnHierarchyGuard\Redirects\Rules;
+use KilnHierarchyGuard\Redirects\Server;
+use KilnHierarchyGuard\Root_List;
+use KilnHierarchyGuard\Settings;
+use KilnHierarchyGuard\Trash\Change_Log;
+use KilnHierarchyGuard\Trash\Trash_Handler;
 use WP_Post;
 use WP_UnitTestCase;
 
@@ -96,9 +96,9 @@ use WP_UnitTestCase;
  *
  * Reproduce one history: --filter 'PairsFuzzTest.*seed 17"'.
  *
- * @covers \HierarchyGuard\Redirects\Pairs
- * @covers \HierarchyGuard\Redirects\Pairs_Blocks
- * @covers \HierarchyGuard\Redirects\Batch_Resolver
+ * @covers \KilnHierarchyGuard\Redirects\Pairs
+ * @covers \KilnHierarchyGuard\Redirects\Pairs_Blocks
+ * @covers \KilnHierarchyGuard\Redirects\Batch_Resolver
  */
 final class PairsFuzzTest extends WP_UnitTestCase {
 

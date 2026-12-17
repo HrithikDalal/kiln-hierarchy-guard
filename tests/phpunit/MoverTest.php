@@ -2,18 +2,18 @@
 /**
  * Raw re-parenting.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Trash\Mover;
+use KilnHierarchyGuard\Trash\Mover;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Trash\Mover
+ * @covers \KilnHierarchyGuard\Trash\Mover
  */
 final class MoverTest extends WP_UnitTestCase {
 
@@ -66,7 +66,7 @@ final class MoverTest extends WP_UnitTestCase {
 			$this->assertCount( 2, $reports, 'Once for the move, once for the reparent.' );
 			foreach ( $reports as $report ) {
 				// The rest of the error names the clause, in the database server's own words.
-				$this->assertStringStartsWith( "HierarchyGuard\\Trash\\Mover::report(): Post {$team} could not be moved: Unknown column 'no_such_column'", $report );
+				$this->assertStringStartsWith( "KilnHierarchyGuard\\Trash\\Mover::report(): Post {$team} could not be moved: Unknown column 'no_such_column'", $report );
 			}
 		}
 	}

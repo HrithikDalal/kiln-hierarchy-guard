@@ -25,7 +25,7 @@ const ROW = {
  * @return {string} Markup, with the separator after it.
  */
 function toggleLink( row ) {
-	return `<a class="hierarchy-guard-toggle" href="edit.php?post_type=page&hierarchy_guard_view=tree&hierarchy_guard_open=${ row.id }"><span class="dashicons dashicons-arrow-right-alt2" aria-hidden="true"></span><span class="screen-reader-text">Show the subpages of “${ row.title }”</span></a><span aria-hidden="true"> · </span>`;
+	return `<a class="kiln-hierarchy-guard-toggle" href="edit.php?post_type=page&kiln_hierarchy_guard_view=tree&kiln_hierarchy_guard_open=${ row.id }"><span class="dashicons dashicons-arrow-right-alt2" aria-hidden="true"></span><span class="screen-reader-text">Show the subpages of “${ row.title }”</span></a><span aria-hidden="true"> · </span>`;
 }
 
 /**
@@ -54,12 +54,12 @@ function titleCell( row ) {
 function hierarchyCell( row ) {
 	const toggle = undefined === row.toggle ? row.children > 0 : row.toggle;
 	const count = row.children
-		? `<a href="edit.php?post_type=page&hierarchy_guard_under=${ row.id }">${ row.children } subpages</a>`
+		? `<a href="edit.php?post_type=page&kiln_hierarchy_guard_under=${ row.id }">${ row.children } subpages</a>`
 		: '<span aria-hidden="true">—</span>';
 	const open = row.open ? ` data-open="${ row.open }"` : '';
 	// The title the server names the page by, Overview::title(), escaped for the attribute: the link's own unless a test gives it.
 	const name = undefined === row.name ? row.title : row.name;
-	return `<td class="hierarchy_guard column-hierarchy_guard" data-colname="Hierarchy"><span class="hierarchy-guard-cell" data-children="${ row.children }" data-capped="${ row.capped ? 1 : 0 }" data-urls-change="1" data-title="${ name }" data-level="${ row.level }" data-parent="${ row.parent }" data-page="1" data-position="${ row.position }" data-setsize="${ row.setsize }"${ open }>${ toggle ? toggleLink( row ) : '' }${ count }${ row.extra }</span></td>`;
+	return `<td class="kiln_hierarchy_guard column-kiln_hierarchy_guard" data-colname="Hierarchy"><span class="kiln-hierarchy-guard-cell" data-children="${ row.children }" data-capped="${ row.capped ? 1 : 0 }" data-urls-change="1" data-title="${ name }" data-level="${ row.level }" data-parent="${ row.parent }" data-page="1" data-position="${ row.position }" data-setsize="${ row.setsize }"${ open }>${ toggle ? toggleLink( row ) : '' }${ count }${ row.extra }</span></td>`;
 }
 
 /**
@@ -101,9 +101,9 @@ export function coreRow( fields ) {
  */
 export function mountScreen( rows ) {
 	document.body.innerHTML = `<div class="wrap">
-		<span class="hierarchy-guard-tree" hidden data-type="page" data-place="https://example.org/wp-admin/edit.php?post_type=page&hierarchy_guard_view=tree&paged=2"></span>
-		<div class="alignleft actions"><a class="hierarchy-guard-collapse" href="edit.php?post_type=page&hierarchy_guard_view=tree">Collapse all</a></div>
-		<table class="wp-list-table widefat fixed striped pages"><thead><tr><th id="title">Title</th><th id="hierarchy_guard">Hierarchy</th><th id="author">Author</th><th id="comments" class="hidden">Comments</th><th id="date">Date</th></tr></thead>
+		<span class="kiln-hierarchy-guard-tree" hidden data-type="page" data-place="https://example.org/wp-admin/edit.php?post_type=page&kiln_hierarchy_guard_view=tree&paged=2"></span>
+		<div class="alignleft actions"><a class="kiln-hierarchy-guard-collapse" href="edit.php?post_type=page&kiln_hierarchy_guard_view=tree">Collapse all</a></div>
+		<table class="wp-list-table widefat fixed striped pages"><thead><tr><th id="title">Title</th><th id="kiln_hierarchy_guard">Hierarchy</th><th id="author">Author</th><th id="comments" class="hidden">Comments</th><th id="date">Date</th></tr></thead>
 		<tbody id="the-list">${ rows }</tbody></table></div>`;
 }
 

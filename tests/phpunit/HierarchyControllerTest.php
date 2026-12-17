@@ -2,28 +2,28 @@
 /**
  * REST routes about one post's hierarchy.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Ledger;
-use HierarchyGuard\Overview;
-use HierarchyGuard\Post_Types;
-use HierarchyGuard\REST\Csv_Download;
-use HierarchyGuard\Root_List;
-use HierarchyGuard\Settings;
-use HierarchyGuard\Trash\Change_Log;
+use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Overview;
+use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\REST\Csv_Download;
+use KilnHierarchyGuard\Root_List;
+use KilnHierarchyGuard\Settings;
+use KilnHierarchyGuard\Trash\Change_Log;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\REST\Hierarchy_Controller
- * @covers \HierarchyGuard\REST\Csv_Download
- * @covers \HierarchyGuard\Overview
+ * @covers \KilnHierarchyGuard\REST\Hierarchy_Controller
+ * @covers \KilnHierarchyGuard\REST\Csv_Download
+ * @covers \KilnHierarchyGuard\Overview
  */
 final class HierarchyControllerTest extends WP_UnitTestCase {
 
@@ -63,7 +63,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	 * @return WP_REST_Response
 	 */
 	private function get( string $route, array $params = [] ): WP_REST_Response {
-		$request = new WP_REST_Request( 'GET', '/hierarchy-guard/v1' . $route );
+		$request = new WP_REST_Request( 'GET', '/kiln-hierarchy-guard/v1' . $route );
 		$request->set_query_params( $params );
 		return rest_do_request( $request );
 	}
@@ -75,7 +75,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	 * @return WP_REST_Response
 	 */
 	private function preview( array $body = [] ): WP_REST_Response {
-		$request = new WP_REST_Request( 'POST', '/hierarchy-guard/v1/trash-preview' );
+		$request = new WP_REST_Request( 'POST', '/kiln-hierarchy-guard/v1/trash-preview' );
 		$request->set_header( 'Content-Type', 'application/json' );
 		if ( [] !== $body ) {
 			$request->set_body( (string) wp_json_encode( $body ) );
@@ -146,7 +146,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'trash_policy', $data, 'The outcome is the one code; the note is its sentence.' );
 		$this->assertArrayNotHasKey( 'trash_fallback', $data );
 		$this->assertArrayNotHasKey( 'trash_to', $data );
-		$this->assertStringContainsString( 'hierarchy_guard_under=' . $this->ids['about'], $data['list_url'] );
+		$this->assertStringContainsString( 'kiln_hierarchy_guard_under=' . $this->ids['about'], $data['list_url'] );
 	}
 
 	public function test_the_latest_change_is_the_user_s_save_of_this_page(): void {
@@ -202,7 +202,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertCount( Overview::CHILDREN_PER_PAGE, $this->get( $route )->get_data()['children'], 'Without it, children still come 10 to a page.' );
 		$this->assertSame( 400, $this->get( $route, [ 'children_per_page' => 51 ] )->get_status(), 'At most 50.' );
 
-		add_filter( 'hierarchy_guard_count_cap', static fn(): int => 55 );
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 55 );
 		$capped = $this->get(
 			$route,
 			[
@@ -619,7 +619,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 2, $second['position'], 'History, then Team.' );
 		$this->assertSame( 2, $second['setsize'] );
 
-		add_filter( 'hierarchy_guard_count_cap', static fn(): int => 1 );
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 1 );
 		$capped = $this->get( $route )->get_data()['children'][0];
 		$this->assertNull( $capped['position'], 'Past the cap no place is known, as the server prints none.' );
 		$this->assertNull( $capped['setsize'] );
@@ -813,7 +813,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	}
 
 	public function test_each_child_s_subpages_are_counted_up_to_the_cap_with_whether_more_exist(): void {
-		add_filter( 'hierarchy_guard_count_cap', static fn(): int => 1 );
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 1 );
 		// Team, with one subpage, comes before History among About's subpages.
 		wp_update_post(
 			[
@@ -998,8 +998,8 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_trash_policy_shows_the_fallback_for_a_large_subtree(): void {
-		add_filter( 'hierarchy_guard_trash_policy', static fn(): string => Settings::POLICY_TRASH_CHILDREN );
-		add_filter( 'hierarchy_guard_count_cap', static fn(): int => 2 );
+		add_filter( 'kiln_hierarchy_guard_trash_policy', static fn(): string => Settings::POLICY_TRASH_CHILDREN );
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 2 );
 
 		$data = $this->get( '/posts/' . $this->ids['about'] . '/hierarchy' )->get_data();
 
@@ -1042,7 +1042,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 
 	public function test_each_child_holds_its_own_trash_policy_for_the_dialog(): void {
 		$team = $this->ids['team'];
-		add_filter( 'hierarchy_guard_trash_policy', static fn( string $policy, \WP_Post $post ): string => $team === (int) $post->ID ? Settings::POLICY_KEEP : $policy, 10, 2 );
+		add_filter( 'kiln_hierarchy_guard_trash_policy', static fn( string $policy, \WP_Post $post ): string => $team === (int) $post->ID ? Settings::POLICY_KEEP : $policy, 10, 2 );
 
 		$data = $this->get( '/posts/' . $this->ids['about'] . '/hierarchy' )->get_data();
 
@@ -1076,7 +1076,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertTrue( $this->get( $route, [ 'children_per_page' => 1 ] )->get_data()['show_all'], 'A second page of subpages.' );
 		$this->assertTrue( $this->get( '/posts/' . $this->ids['about'] . '/hierarchy' )->get_data()['show_all'], 'A grandchild is not listed.' );
 
-		add_filter( 'hierarchy_guard_count_cap', static fn(): int => 1 );
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 1 );
 		$this->assertTrue( $this->get( $route )->get_data()['show_all'], 'Past the cap, one listed of more than one.' );
 	}
 
@@ -1091,7 +1091,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_json_response_is_left_to_the_server(): void {
-		$request  = new WP_REST_Request( 'GET', '/hierarchy-guard/v1/posts/' . $this->ids['about'] . '/hierarchy' );
+		$request  = new WP_REST_Request( 'GET', '/kiln-hierarchy-guard/v1/posts/' . $this->ids['about'] . '/hierarchy' );
 		$response = rest_do_request( $request );
 
 		ob_start();
@@ -1425,7 +1425,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_trash_preview_shares_one_capped_budget(): void {
-		add_filter( 'hierarchy_guard_count_cap', static fn(): int => 2 );
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 2 );
 
 		$data = $this->preview( [ 'ids' => [ $this->ids['about'], $this->ids['team'] ] ] )->get_data();
 
@@ -1474,7 +1474,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 
 	public function test_the_trash_preview_carries_each_page_s_own_policy(): void {
 		$about = $this->ids['about'];
-		add_filter( 'hierarchy_guard_trash_policy', static fn( string $policy, \WP_Post $post ): string => $about === (int) $post->ID ? Settings::POLICY_KEEP : $policy, 10, 2 );
+		add_filter( 'kiln_hierarchy_guard_trash_policy', static fn( string $policy, \WP_Post $post ): string => $about === (int) $post->ID ? Settings::POLICY_KEEP : $policy, 10, 2 );
 
 		$data = $this->preview( [ 'ids' => [ $about, $this->ids['team'] ] ] )->get_data();
 
@@ -1523,14 +1523,14 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_trash_preview_is_asked_for_with_a_post_only(): void {
-		$request = new WP_REST_Request( 'GET', '/hierarchy-guard/v1/trash-preview' );
+		$request = new WP_REST_Request( 'GET', '/kiln-hierarchy-guard/v1/trash-preview' );
 		$request->set_query_params( [ 'ids' => [ $this->ids['about'] ] ] );
 
 		$this->assertSame( 404, rest_do_request( $request )->get_status(), 'No route answers a GET: the dialog posts.' );
 	}
 
 	public function test_a_page_counted_past_the_shared_budget_has_an_unknown_fallback(): void {
-		add_filter( 'hierarchy_guard_count_cap', static fn(): int => 3 );
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 3 );
 
 		$data = $this->preview( [ 'ids' => [ $this->ids['team'], $this->ids['about'] ] ] )->get_data();
 
@@ -1539,7 +1539,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_capability_checks_share_one_batch(): void {
-		add_filter( 'hierarchy_guard_batch_threshold', static fn(): int => 2 );
+		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 2 );
 		$locked = $this->ids['leadership'];
 		add_filter(
 			'map_meta_cap',

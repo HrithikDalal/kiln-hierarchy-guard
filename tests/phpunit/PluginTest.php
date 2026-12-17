@@ -2,40 +2,40 @@
 /**
  * Smoke test: the plugin loads inside the test suite.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Admin\Contract;
-use HierarchyGuard\Admin\Redirect_Edit;
-use HierarchyGuard\Admin\Settings_Page;
-use HierarchyGuard\Admin\Tree_View;
-use HierarchyGuard\Batch\Queue;
-use HierarchyGuard\Ledger;
-use HierarchyGuard\Meta_Guard;
-use HierarchyGuard\Plugin;
-use HierarchyGuard\Recent_Records;
-use HierarchyGuard\Redirects\Pairs;
-use HierarchyGuard\Redirects\Records;
-use HierarchyGuard\Redirects\Server;
-use HierarchyGuard\Root_List;
-use HierarchyGuard\Settings;
-use HierarchyGuard\Subtree;
-use HierarchyGuard\Trash\Change_Log;
-use HierarchyGuard\Trash\Operations;
+use KilnHierarchyGuard\Admin\Contract;
+use KilnHierarchyGuard\Admin\Redirect_Edit;
+use KilnHierarchyGuard\Admin\Settings_Page;
+use KilnHierarchyGuard\Admin\Tree_View;
+use KilnHierarchyGuard\Batch\Queue;
+use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Meta_Guard;
+use KilnHierarchyGuard\Plugin;
+use KilnHierarchyGuard\Recent_Records;
+use KilnHierarchyGuard\Redirects\Pairs;
+use KilnHierarchyGuard\Redirects\Records;
+use KilnHierarchyGuard\Redirects\Server;
+use KilnHierarchyGuard\Root_List;
+use KilnHierarchyGuard\Settings;
+use KilnHierarchyGuard\Subtree;
+use KilnHierarchyGuard\Trash\Change_Log;
+use KilnHierarchyGuard\Trash\Operations;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Plugin
+ * @covers \KilnHierarchyGuard\Plugin
  */
 final class PluginTest extends WP_UnitTestCase {
 
 	public function test_plugin_is_loaded(): void {
-		$this->assertTrue( defined( 'HIERARCHY_GUARD_VERSION' ) );
-		$this->assertSame( '1.0.0', HIERARCHY_GUARD_VERSION );
+		$this->assertTrue( defined( 'KILN_HIERARCHY_GUARD_VERSION' ) );
+		$this->assertSame( '1.0.0', KILN_HIERARCHY_GUARD_VERSION );
 		$this->assertInstanceOf( Plugin::class, Plugin::instance() );
 		$this->assertSame( Plugin::instance(), Plugin::instance() );
 	}
@@ -47,7 +47,7 @@ final class PluginTest extends WP_UnitTestCase {
 
 		Plugin::maybe_upgrade();
 
-		$this->assertSame( HIERARCHY_GUARD_VERSION, get_option( Plugin::VERSION_OPTION ) );
+		$this->assertSame( KILN_HIERARCHY_GUARD_VERSION, get_option( Plugin::VERSION_OPTION ) );
 		$this->assertFalse( wp_next_scheduled( Recent_Records::REBUILD_HOOK ), 'No entry, so no rebuild.' );
 		$this->assertFalse( wp_next_scheduled( Queue::WATCHDOG ), 'No job, so no watchdog.' );
 		$queries = get_num_queries();
@@ -62,10 +62,10 @@ final class PluginTest extends WP_UnitTestCase {
 		delete_option( Plugin::VERSION_OPTION );
 		wp_clear_scheduled_hook( Queue::WATCHDOG );
 
-		do_action( 'activate_' . plugin_basename( HIERARCHY_GUARD_FILE ), false ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's activation hook for this plugin.
+		do_action( 'activate_' . plugin_basename( KILN_HIERARCHY_GUARD_FILE ), false ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's activation hook for this plugin.
 
 		$this->assertNotFalse( wp_next_scheduled( Queue::WATCHDOG ), 'The job waiting from before is resumed.' );
-		$this->assertSame( HIERARCHY_GUARD_VERSION, get_option( Plugin::VERSION_OPTION ) );
+		$this->assertSame( KILN_HIERARCHY_GUARD_VERSION, get_option( Plugin::VERSION_OPTION ) );
 		$jobs->delete( $root );
 		wp_clear_scheduled_hook( Queue::WATCHDOG );
 	}
@@ -79,7 +79,7 @@ final class PluginTest extends WP_UnitTestCase {
 		Plugin::maybe_upgrade();
 
 		$this->assertNotFalse( wp_next_scheduled( Recent_Records::REBUILD_HOOK ) );
-		$this->assertSame( HIERARCHY_GUARD_VERSION, get_option( Plugin::VERSION_OPTION ) );
+		$this->assertSame( KILN_HIERARCHY_GUARD_VERSION, get_option( Plugin::VERSION_OPTION ) );
 	}
 
 	public function test_a_subsite_is_set_up_again_after_the_plugin_is_network_activated_again(): void {
@@ -95,7 +95,7 @@ final class PluginTest extends WP_UnitTestCase {
 		Plugin::maybe_upgrade();
 		$this->assertFalse( wp_next_scheduled( Queue::WATCHDOG ), 'Same version, same network activation: nothing to do.' );
 
-		$again = static fn(): array => [ plugin_basename( HIERARCHY_GUARD_FILE ) => 1700000000 ];
+		$again = static fn(): array => [ plugin_basename( KILN_HIERARCHY_GUARD_FILE ) => 1700000000 ];
 		add_filter( 'pre_site_option_active_sitewide_plugins', $again );
 		Plugin::maybe_upgrade();
 		remove_filter( 'pre_site_option_active_sitewide_plugins', $again );
@@ -118,9 +118,9 @@ final class PluginTest extends WP_UnitTestCase {
 	}
 
 	public function test_asking_for_a_class_the_plugin_has_no_object_of_says_so_in_development(): void {
-		$this->setExpectedIncorrectUsage( 'HierarchyGuard\\Plugin::get' );
+		$this->setExpectedIncorrectUsage( 'KilnHierarchyGuard\\Plugin::get' );
 
-		$this->assertNull( Plugin::instance()->get( 'HierarchyGuard\\Redirects\\Sever' ), 'Null, as the signature says, with a notice naming the class.' );
+		$this->assertNull( Plugin::instance()->get( 'KilnHierarchyGuard\\Redirects\\Sever' ), 'Null, as the signature says, with a notice naming the class.' );
 	}
 
 	public function test_every_public_hook_says_since_when(): void {
@@ -146,15 +146,15 @@ final class PluginTest extends WP_UnitTestCase {
 				$doc    = substr( $before, (int) strrpos( substr( $before, 0, $end ), '/**' ), $end );
 				$above  = 1 === preg_match( '#\A[ \t]*\n[^\n;{}]*\z#', substr( $before, $end + 2 ) );
 				if ( ! $declared && in_array( $hook, [ 'List_Table::SCRIPT', 'Tree_View::SCRIPT' ], true ) ) {
-					$this->assertTrue( $above && str_contains( $doc, 'This action is documented in includes/HierarchyGuard/Admin/' . strstr( $hook, '::', true ) . '.php' ), $class . ' points ' . $hook . ' at the docblock that declares it.' );
+					$this->assertTrue( $above && str_contains( $doc, 'This action is documented in includes/KilnHierarchyGuard/Admin/' . strstr( $hook, '::', true ) . '.php' ), $class . ' points ' . $hook . ' at the docblock that declares it.' );
 				}
-				if ( 1 !== preg_match( "#^'(hierarchy_guard_[a-z_]+)'$#", $hook, $name ) ) {
+				if ( 1 !== preg_match( "#^'(kiln_hierarchy_guard_[a-z_]+)'$#", $hook, $name ) ) {
 					continue;
 				}
 				$this->assertTrue( $above, $name[1] . ' has a docblock right above it.' );
 				if ( str_contains( $doc, 'is documented in' ) ) {
 					++$elsewhere;
-					$this->assertSame( 'hierarchy_guard_children_reparented', $name[1], 'Only the restore\'s second call refers to another docblock.' );
+					$this->assertSame( 'kiln_hierarchy_guard_children_reparented', $name[1], 'Only the restore\'s second call refers to another docblock.' );
 					continue;
 				}
 				$this->assertStringContainsString( '@since 1.0.0', $doc, $name[1] );
@@ -165,19 +165,19 @@ final class PluginTest extends WP_UnitTestCase {
 		sort( $public );
 		$this->assertSame(
 			[
-				'hierarchy_guard_batch_threshold',
-				'hierarchy_guard_children_reparented',
-				'hierarchy_guard_core_call_threshold',
-				'hierarchy_guard_count_cap',
-				'hierarchy_guard_default_trash_policy',
-				'hierarchy_guard_job_finished',
-				'hierarchy_guard_max_segments',
-				'hierarchy_guard_post_types',
-				'hierarchy_guard_redirect_providers',
-				'hierarchy_guard_redirect_status',
-				'hierarchy_guard_redirect_url',
-				'hierarchy_guard_should_record',
-				'hierarchy_guard_trash_policy',
+				'kiln_hierarchy_guard_batch_threshold',
+				'kiln_hierarchy_guard_children_reparented',
+				'kiln_hierarchy_guard_core_call_threshold',
+				'kiln_hierarchy_guard_count_cap',
+				'kiln_hierarchy_guard_default_trash_policy',
+				'kiln_hierarchy_guard_job_finished',
+				'kiln_hierarchy_guard_max_segments',
+				'kiln_hierarchy_guard_post_types',
+				'kiln_hierarchy_guard_redirect_providers',
+				'kiln_hierarchy_guard_redirect_status',
+				'kiln_hierarchy_guard_redirect_url',
+				'kiln_hierarchy_guard_should_record',
+				'kiln_hierarchy_guard_trash_policy',
 			],
 			$public,
 			'The 13 public hooks, each documented once.'
@@ -185,7 +185,7 @@ final class PluginTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $elsewhere );
 
 		// Every other call is a core hook or one of the two internal signals, each counted.
-		$others = array_count_values( array_diff( $seen, array_map( static fn( string $hook ): string => "'{$hook}'", $public ), [ "'hierarchy_guard_children_reparented'" ] ) );
+		$others = array_count_values( array_diff( $seen, array_map( static fn( string $hook ): string => "'{$hook}'", $public ), [ "'kiln_hierarchy_guard_children_reparented'" ] ) );
 		ksort( $others );
 		$this->assertSame(
 			[
@@ -200,7 +200,7 @@ final class PluginTest extends WP_UnitTestCase {
 			$others
 		);
 		foreach ( [ 'Admin/List_Table.php', 'Admin/Tree_View.php' ] as $declares ) {
-			$code = (string) file_get_contents( $root . '/HierarchyGuard/' . $declares ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local source file.
+			$code = (string) file_get_contents( $root . '/KilnHierarchyGuard/' . $declares ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local source file.
 			$this->assertSame( 1, preg_match( '#@internal\s*\*/\s*do_action\( self::SCRIPT \)#', $code ), $declares . ' marks its signal internal.' );
 		}
 	}
@@ -358,13 +358,13 @@ final class PluginTest extends WP_UnitTestCase {
 	public function test_the_root_list_its_overrides_and_the_newest_records_are_written_only_by_their_owners_through_the_option_writer(): void {
 		$this->assertSame(
 			[
-				"Recent_Records::OPTION uses 'hierarchy_guard_recent_records'"       => 1,
+				"Recent_Records::OPTION uses 'kiln_hierarchy_guard_recent_records'"       => 1,
 				'Recent_Records::names_any get_option Recent_Records::OPTION'        => 1,
 				'Recent_Records::newest get_option Recent_Records::OPTION'           => 1,
 				'Recent_Records::rebuild Option_Writer::apply Recent_Records::OPTION' => 1,
 				'Recent_Records::write Option_Writer::apply Recent_Records::OPTION'  => 1,
-				"Root_List::OPTION uses 'hierarchy_guard_root_paths'"                => 1,
-				"Root_List::TARGETS uses 'hierarchy_guard_root_targets'"             => 1,
+				"Root_List::OPTION uses 'kiln_hierarchy_guard_root_paths'"                => 1,
+				"Root_List::TARGETS uses 'kiln_hierarchy_guard_root_targets'"             => 1,
 				'Root_List::add Option_Writer::apply Root_List::OPTION'              => 1,
 				'Root_List::any Option_Writer::stored Root_List::OPTION'             => 1,
 				'Root_List::drop_targets Option_Writer::apply Root_List::TARGETS'    => 1,
@@ -540,20 +540,20 @@ final class PluginTest extends WP_UnitTestCase {
 	}
 
 	public function test_each_name_the_scripts_read_is_written_only_in_the_contract(): void {
-		$this->assertContains( 'data-hierarchy-guard-confirm', self::contract_names(), 'The guard reads the names Contract declares.' );
-		$this->assertContains( 'hierarchy_guard_under', self::contract_names(), 'And those it takes from another class.' );
+		$this->assertContains( 'data-kiln-hierarchy-guard-confirm', self::contract_names(), 'The guard reads the names Contract declares.' );
+		$this->assertContains( 'kiln_hierarchy_guard_under', self::contract_names(), 'And those it takes from another class.' );
 		$this->assertArrayHasKey( 'List_Table::QUERY_VAR', self::contract_owners(), 'Whose own declaration is the one literal.' );
 		$this->assertNotContains( 'inline-edit-save', self::contract_names(), 'Core’s own names are core’s.' );
 		$this->assertSame(
 			[
 				// Other names that share a value with the Hierarchy column's key: the object cache group, and the settings group, which is the settings-error slug too, and section.
-				"Ledger::CACHE_GROUP 'hierarchy_guard'"    => 1,
+				"Ledger::CACHE_GROUP 'kiln_hierarchy_guard'" => 1,
 				// The job type that trashes subpages, a closed set of its own, which shares its value with the policy.
-				"Operations::TYPE_TRASH 'trash_children'"  => 1,
+				"Operations::TYPE_TRASH 'trash_children'" => 1,
 				// The redirect status in use, a closed set of its own, which shares its value with the unresolved reason.
-				"Records::STATUS_IN_USE 'in_use'"          => 1,
-				"Settings::GROUP 'hierarchy_guard'"        => 1,
-				"Settings_Page::SECTION 'hierarchy_guard'" => 1,
+				"Records::STATUS_IN_USE 'in_use'"         => 1,
+				"Settings::GROUP 'kiln_hierarchy_guard'"  => 1,
+				"Settings_Page::SECTION 'kiln_hierarchy_guard'" => 1,
 			],
 			self::contract_names_outside_the_contract(),
 			'Each class, data attribute, argument and key the server prints for the scripts is written once, where it is declared, and printed through its constant; the other literals that spell one are counted here, by method.'
@@ -922,23 +922,23 @@ final class PluginTest extends WP_UnitTestCase {
 
 		$this->assertSame(
 			[
-				'HierarchyGuard/Compat/Yoast.php'     => 2,
-				'HierarchyGuard/Ledger.php'           => 5,
-				'HierarchyGuard/Trash/Operations.php' => 2,
+				'KilnHierarchyGuard/Compat/Yoast.php'     => 2,
+				'KilnHierarchyGuard/Ledger.php'           => 5,
+				'KilnHierarchyGuard/Trash/Operations.php' => 2,
 			],
 			$wrapped,
 			'Each of the plugin\'s meta writes, found inside Meta_Guard::writing().'
 		);
-		$this->assertSame( [ "HierarchyGuard/Trash/Operations.php:update_post_meta('_wp_desired_post_slug')" ], $unwrapped, 'Only core\'s own key is written outside writing(), exactly once.' );
-		$this->assertSame( [ "HierarchyGuard/Meta_Guard.php:'_hierarchy_guard_'" ], $literals, 'The prefix is written out once; every key is built from it.' );
+		$this->assertSame( [ "KilnHierarchyGuard/Trash/Operations.php:update_post_meta('_wp_desired_post_slug')" ], $unwrapped, 'Only core\'s own key is written outside writing(), exactly once.' );
+		$this->assertSame( [ "KilnHierarchyGuard/Meta_Guard.php:'_kiln_hierarchy_guard_'" ], $literals, 'The prefix is written out once; every key is built from it.' );
 		$this->assertSame(
 			[
-				'HierarchyGuard/Compat/Yoast.php:PENDING',
-				'HierarchyGuard/Ledger.php:KEY_PREFIX',
-				'HierarchyGuard/Ledger.php:TARGET_PREFIX',
-				'HierarchyGuard/Trash/Markers.php:ALIASES',
-				'HierarchyGuard/Trash/Markers.php:MOVED_PREFIX',
-				'HierarchyGuard/Trash/Markers.php:TRASHED_PREFIX',
+				'KilnHierarchyGuard/Compat/Yoast.php:PENDING',
+				'KilnHierarchyGuard/Ledger.php:KEY_PREFIX',
+				'KilnHierarchyGuard/Ledger.php:TARGET_PREFIX',
+				'KilnHierarchyGuard/Trash/Markers.php:ALIASES',
+				'KilnHierarchyGuard/Trash/Markers.php:MOVED_PREFIX',
+				'KilnHierarchyGuard/Trash/Markers.php:TRASHED_PREFIX',
 			],
 			$keys,
 			'The plugin\'s six meta keys and key prefixes, each starting from Meta_Guard::PREFIX.'
@@ -993,7 +993,7 @@ final class PluginTest extends WP_UnitTestCase {
 		$keys     = [];
 		$literals = [];
 		foreach ( $tokens as $i => $token ) {
-			if ( is_array( $token ) && T_CONSTANT_ENCAPSED_STRING === $token[0] && 1 === preg_match( '/^[\'"]_hierarchy_guard_/', $token[1] ) ) {
+			if ( is_array( $token ) && T_CONSTANT_ENCAPSED_STRING === $token[0] && 1 === preg_match( '/^[\'"]_kiln_hierarchy_guard_/', $token[1] ) ) {
 				$literals[] = $name . ':' . $token[1];
 			}
 			if ( is_array( $token ) && T_CONST === $token[0] && str_ends_with( self::text_at( $tokens, $i + 3 ), 'Meta_Guard' ) && '::' === self::text_at( $tokens, $i + 4 ) && 'PREFIX' === self::text_at( $tokens, $i + 5 ) ) {

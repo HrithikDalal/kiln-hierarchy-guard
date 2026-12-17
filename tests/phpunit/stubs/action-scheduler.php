@@ -2,12 +2,12 @@
 /**
  * Action Scheduler's functions, as the queue calls them.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-use HierarchyGuard\Tests\Action_Scheduler_Stub;
+use KilnHierarchyGuard\Tests\Action_Scheduler_Stub;
 
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound -- Action Scheduler's own names, stubbed for tests.
 

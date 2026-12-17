@@ -2,24 +2,24 @@
 /**
  * The newest-records list: its writes, its rebuild and the delete bracket.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Ledger;
-use HierarchyGuard\Meta_Guard;
-use HierarchyGuard\Plugin;
-use HierarchyGuard\Post_Types;
-use HierarchyGuard\Recent_Records;
-use HierarchyGuard\Root_List;
-use HierarchyGuard\Settings;
+use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Meta_Guard;
+use KilnHierarchyGuard\Plugin;
+use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Recent_Records;
+use KilnHierarchyGuard\Root_List;
+use KilnHierarchyGuard\Settings;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Recent_Records
+ * @covers \KilnHierarchyGuard\Recent_Records
  */
 final class RecentRecordsTest extends WP_UnitTestCase {
 
@@ -168,7 +168,7 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 		$this->assertCount( 1, self::rebuild_events() );
 		if ( null !== $reports ) {
 			$this->assertCount( 1, $reports );
-			$this->assertStringStartsWith( 'HierarchyGuard\\Recent_Records::write(): The list of the newest redirects on the Redirects tab could not be saved, so it will be rebuilt on the next cron run: hierarchy_guard_recent_records could not be written: ', $reports[0] );
+			$this->assertStringStartsWith( 'KilnHierarchyGuard\\Recent_Records::write(): The list of the newest redirects on the Redirects tab could not be saved, so it will be rebuilt on the next cron run: kiln_hierarchy_guard_recent_records could not be written: ', $reports[0] );
 			$this->assertStringContainsString( "'", $reports[0], 'The database error reads as text in the log, its quotes as they are.' );
 			$this->assertStringNotContainsString( '&#039;', $reports[0] );
 		}
@@ -232,11 +232,11 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 
 	public function test_the_newest_list_keeps_the_cap_and_says_older_entries_exist(): void {
 		$cap = static fn(): int => 2;
-		add_filter( 'hierarchy_guard_count_cap', $cap );
+		add_filter( 'kiln_hierarchy_guard_count_cap', $cap );
 		foreach ( [ 'one', 'two', 'three' ] as $path ) {
 			$this->ledger->record( $this->about, $path );
 		}
-		remove_filter( 'hierarchy_guard_count_cap', $cap );
+		remove_filter( 'kiln_hierarchy_guard_count_cap', $cap );
 
 		$this->assertSame(
 			[
@@ -307,7 +307,7 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 	 * Runs the rebuild's WP-Cron event, as WP-Cron does.
 	 */
 	public static function run_rebuild(): void {
-		do_action( Recent_Records::REBUILD_HOOK ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- The plugin's own hook, by its constant: hierarchy_guard_rebuild_recent.
+		do_action( Recent_Records::REBUILD_HOOK ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- The plugin's own hook, by its constant: kiln_hierarchy_guard_rebuild_recent.
 	}
 
 	/**
@@ -422,7 +422,7 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 		$this->assertLessThanOrEqual( time(), wp_next_scheduled( Recent_Records::REBUILD_HOOK ), 'The first build runs on the next cron run.' );
 		$this->assertFalse( wp_get_schedule( Recent_Records::REBUILD_HOOK ), 'A single event, which schedules the next one when it runs.' );
 
-		$this->assertSame( 'hierarchy_guard_rebuild_recent', Recent_Records::REBUILD_HOOK );
+		$this->assertSame( 'kiln_hierarchy_guard_rebuild_recent', Recent_Records::REBUILD_HOOK );
 		self::run_rebuild();
 
 		$this->assertSame( [ $second, $first ], Recent_Records::newest( [ 'page' ] )['ids'] );
@@ -586,9 +586,9 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 
 		delete_option( Recent_Records::OPTION );
 		$cap = static fn(): int => 2;
-		add_filter( 'hierarchy_guard_count_cap', $cap );
+		add_filter( 'kiln_hierarchy_guard_count_cap', $cap );
 		Recent_Records::rebuild();
-		remove_filter( 'hierarchy_guard_count_cap', $cap );
+		remove_filter( 'kiln_hierarchy_guard_count_cap', $cap );
 		$this->assertSame(
 			[
 				'ids'  => [ $meanwhile, $old[2] ],
@@ -762,16 +762,16 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 		$entry = (int) Meta_Guard::writing( static fn() => add_post_meta( $doc, Ledger::key( 'hg_docs', 'manual' ), 'manual', true ) );
 		$this->old_entry( $this->about, 'old' );
 		$only = static fn(): array => [ 'page' ];
-		add_filter( 'hierarchy_guard_post_types', $only );
+		add_filter( 'kiln_hierarchy_guard_post_types', $only );
 		Post_Types::reset();
 		Recent_Records::schedule_rebuild();
 		self::run_rebuild();
 		$this->assertFalse( Recent_Records::building() );
 		$this->assertSame( [], Recent_Records::newest( [ 'hg_docs' ] )['ids'], 'Precondition: the type was not supported then.' );
 
-		remove_filter( 'hierarchy_guard_post_types', $only );
+		remove_filter( 'kiln_hierarchy_guard_post_types', $only );
 		$both = static fn(): array => [ 'page', 'hg_docs' ];
-		add_filter( 'hierarchy_guard_post_types', $both );
+		add_filter( 'kiln_hierarchy_guard_post_types', $both );
 		Post_Types::reset();
 		$next = wp_next_scheduled( Recent_Records::REBUILD_HOOK );
 		Recent_Records::schedule_rebuild();
@@ -779,7 +779,7 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 		$this->assertFalse( Recent_Records::building(), 'A first build is done: no notice comes back for a type supported later.' );
 		$this->assertSame( $next, wp_next_scheduled( Recent_Records::REBUILD_HOOK ), 'The next daily run builds it.' );
 		self::run_rebuild();
-		remove_filter( 'hierarchy_guard_post_types', $both );
+		remove_filter( 'kiln_hierarchy_guard_post_types', $both );
 		Post_Types::reset();
 		$this->assertSame( [ $entry ], Recent_Records::newest( [ 'hg_docs' ] )['ids'] );
 	}
@@ -793,20 +793,20 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 		);
 		$entry = (int) Meta_Guard::writing( static fn() => add_post_meta( $doc, Ledger::key( 'hg_docs', 'manual' ), 'manual', true ) );
 		$only  = static fn(): array => [ 'page' ];
-		add_filter( 'hierarchy_guard_post_types', $only );
+		add_filter( 'kiln_hierarchy_guard_post_types', $only );
 		Post_Types::reset();
 		wp_clear_scheduled_hook( Recent_Records::REBUILD_HOOK );
 
 		self::run_rebuild();
-		remove_filter( 'hierarchy_guard_post_types', $only );
+		remove_filter( 'kiln_hierarchy_guard_post_types', $only );
 		Post_Types::reset();
 
 		$this->assertCount( 1, self::rebuild_events(), 'A record of any type exists, so the next daily run stays scheduled.' );
 		$both = static fn(): array => [ 'page', 'hg_docs' ];
-		add_filter( 'hierarchy_guard_post_types', $both );
+		add_filter( 'kiln_hierarchy_guard_post_types', $both );
 		Post_Types::reset();
 		self::run_rebuild();
-		remove_filter( 'hierarchy_guard_post_types', $both );
+		remove_filter( 'kiln_hierarchy_guard_post_types', $both );
 		Post_Types::reset();
 		$this->assertSame( [ $entry ], Recent_Records::newest( [ 'hg_docs' ] )['ids'], 'Ticked again, its records are listed.' );
 	}
@@ -827,19 +827,19 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 		Recent_Records::schedule_rebuild();
 		// WP-Cron supports only pages; wp-admin also a type registered there alone.
 		$cron = static fn(): array => [ 'page' ];
-		add_filter( 'hierarchy_guard_post_types', $cron );
+		add_filter( 'kiln_hierarchy_guard_post_types', $cron );
 		Post_Types::reset();
 		// WP-Cron takes a single event off before it runs it.
 		wp_clear_scheduled_hook( Recent_Records::REBUILD_HOOK );
 		self::run_rebuild();
-		remove_filter( 'hierarchy_guard_post_types', $cron );
+		remove_filter( 'kiln_hierarchy_guard_post_types', $cron );
 
 		$admin = static fn(): array => [ 'page', 'hg_admin_only' ];
-		add_filter( 'hierarchy_guard_post_types', $admin );
+		add_filter( 'kiln_hierarchy_guard_post_types', $admin );
 		Post_Types::reset();
 		Recent_Records::schedule_rebuild();
 		Recent_Records::schedule_rebuild();
-		remove_filter( 'hierarchy_guard_post_types', $admin );
+		remove_filter( 'kiln_hierarchy_guard_post_types', $admin );
 		Post_Types::reset();
 
 		$this->assertFalse( Recent_Records::building(), 'The notice asks only whether a first build completed.' );
@@ -848,7 +848,7 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 
 	public function test_a_full_list_that_loses_entries_is_filled_again_from_older_ones(): void {
 		$cap = static fn(): int => 2;
-		add_filter( 'hierarchy_guard_count_cap', $cap );
+		add_filter( 'kiln_hierarchy_guard_count_cap', $cap );
 		foreach ( [ 'one', 'two', 'three' ] as $path ) {
 			$this->ledger->record( $this->about, $path );
 		}
@@ -864,7 +864,7 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 		$this->assertCount( 1, self::rebuild_events(), 'Brought forward, not added.' );
 		$this->assertFalse( Recent_Records::building(), 'Quietly: the tab does not say the list is being built for a refill.' );
 		self::run_rebuild();
-		remove_filter( 'hierarchy_guard_count_cap', $cap );
+		remove_filter( 'kiln_hierarchy_guard_count_cap', $cap );
 		$this->assertSame(
 			[
 				'ids'  => [ $this->meta_id( $this->about, 'two' ), $this->meta_id( $this->about, 'one' ) ],
@@ -966,7 +966,7 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 
 	public function test_a_write_keeps_the_newest_entries_whatever_order_the_list_was_in(): void {
 		$cap = static fn(): int => 2;
-		add_filter( 'hierarchy_guard_count_cap', $cap );
+		add_filter( 'kiln_hierarchy_guard_count_cap', $cap );
 		foreach ( [ 'one', 'two', 'three' ] as $path ) {
 			$this->ledger->record( $this->about, $path );
 		}
@@ -985,7 +985,7 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 		);
 
 		$this->ledger->record( $this->about, 'four' );
-		remove_filter( 'hierarchy_guard_count_cap', $cap );
+		remove_filter( 'kiln_hierarchy_guard_count_cap', $cap );
 
 		$this->assertSame( [ $this->meta_id( $this->about, 'four' ), $three ], Recent_Records::newest( [ 'page' ] )['ids'], 'Newest first before the cap is applied, so the oldest goes.' );
 	}

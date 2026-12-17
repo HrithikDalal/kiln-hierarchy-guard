@@ -7,7 +7,7 @@ import { childRow, placeUrl, safeHref, statusRow } from '../rows';
 import { child, coreRow, mountScreen } from './fixture';
 
 const PLACE =
-	'https://example.org/wp-admin/edit.php?post_type=page&hierarchy_guard_view=tree&paged=2';
+	'https://example.org/wp-admin/edit.php?post_type=page&kiln_hierarchy_guard_view=tree&paged=2';
 const context = ( overrides = {} ) => ( {
 	level: 1,
 	parent: 4,
@@ -47,7 +47,7 @@ describe( 'a loaded subpage’s row', () => {
 		);
 
 		expect( row.className ).toBe(
-			'iedit author-self post-5 type-page status-private post-password-protected hentry level-1 hierarchy-guard-loaded wp-locked'
+			'iedit author-self post-5 type-page status-private post-password-protected hentry level-1 kiln-hierarchy-guard-loaded wp-locked'
 		);
 	} );
 
@@ -67,7 +67,11 @@ describe( 'a loaded subpage’s row', () => {
 				'title column-title has-row-actions column-primary page-title',
 				'Title',
 			],
-			[ 'TD', 'hierarchy_guard column-hierarchy_guard', 'Hierarchy' ],
+			[
+				'TD',
+				'kiln_hierarchy_guard column-kiln_hierarchy_guard',
+				'Hierarchy',
+			],
 			[ 'TD', 'author column-author', 'Author' ],
 			[ 'TD', 'comments column-comments hidden', 'Comments' ],
 			[ 'TD', 'date column-date', 'Date' ],
@@ -103,17 +107,17 @@ describe( 'a loaded subpage’s row', () => {
 			[ 'trash', 'Trash | ', 'Move “About” to the Trash' ],
 			[ 'view', 'View | ', 'View “About”' ],
 			[
-				'hierarchy_guard_subpages',
+				'kiln_hierarchy_guard_subpages',
 				'View subpages',
 				'View subpages of “About”',
 			],
 		] );
 		expect(
 			row
-				.querySelector( '.hierarchy_guard_subpages a' )
+				.querySelector( '.kiln_hierarchy_guard_subpages a' )
 				.getAttribute( 'href' )
 		).toBe(
-			'https://example.org/wp-admin/edit.php?post_type=page&hierarchy_guard_under=5'
+			'https://example.org/wp-admin/edit.php?post_type=page&kiln_hierarchy_guard_under=5'
 		);
 		expect( row.querySelector( '.trash a' ).className ).toBe(
 			'submitdelete'
@@ -132,10 +136,10 @@ describe( 'a loaded subpage’s row', () => {
 
 		expect(
 			row
-				.querySelector( '.hierarchy-guard-cell a' )
+				.querySelector( '.kiln-hierarchy-guard-cell a' )
 				.getAttribute( 'href' )
 		).toBe(
-			'https://example.org/wp-admin/edit.php?post_type=page&hierarchy_guard_under=5'
+			'https://example.org/wp-admin/edit.php?post_type=page&kiln_hierarchy_guard_under=5'
 		);
 	} );
 
@@ -213,7 +217,7 @@ describe( 'a loaded subpage’s row', () => {
 
 		expect(
 			row
-				.querySelector( '.hierarchy-guard-cell a' )
+				.querySelector( '.kiln-hierarchy-guard-cell a' )
 				.getAttribute( 'aria-label' )
 		).toBe( 'View the 2 subpages of “About & Co”' );
 		expect(
@@ -252,7 +256,8 @@ describe( 'a loaded subpage’s row', () => {
 		);
 		expect( href.searchParams.get( '_wpnonce' ) ).toBe( 'abc' );
 		expect( href.searchParams.get( '_wp_http_referer' ) ).toBe(
-			PLACE + '&hierarchy_guard_open=4&hierarchy_guard_children_page=2'
+			PLACE +
+				'&kiln_hierarchy_guard_open=4&kiln_hierarchy_guard_children_page=2'
 		);
 	} );
 
@@ -267,7 +272,7 @@ describe( 'a loaded subpage’s row', () => {
 			context( { position: null, setsize: null } )
 		);
 
-		const cell = row.querySelector( '.hierarchy-guard-cell' );
+		const cell = row.querySelector( '.kiln-hierarchy-guard-cell' );
 		expect( cell.textContent ).toBe( '1,000+ subpages' );
 		expect( cell.querySelector( 'a' ).getAttribute( 'aria-label' ) ).toBe(
 			'View the 1,000+ subpages of “About”'
@@ -464,7 +469,7 @@ describe( 'a loaded subpage’s row', () => {
 		delete place.setsize;
 		const row = childRow( template, child( 5, 'About' ), place );
 
-		const cell = row.querySelector( '.hierarchy-guard-cell' );
+		const cell = row.querySelector( '.kiln-hierarchy-guard-cell' );
 		expect( cell.hasAttribute( 'data-position' ) ).toBe( false );
 		expect( cell.hasAttribute( 'data-setsize' ) ).toBe( false );
 		expect(
@@ -472,7 +477,7 @@ describe( 'a loaded subpage’s row', () => {
 				template,
 				child( 6, 'History' ),
 				context()
-			).querySelector( '.hierarchy-guard-cell' ).dataset
+			).querySelector( '.kiln-hierarchy-guard-cell' ).dataset
 		).toMatchObject( { position: '2', setsize: '3' } );
 	} );
 
@@ -504,7 +509,7 @@ describe( 'a loaded subpage’s row', () => {
 	it( 'keeps the tree’s place when nothing is opened', () => {
 		expect( placeUrl( PLACE, 0 ) ).toBe( PLACE );
 		expect( placeUrl( PLACE, 9 ) ).toBe(
-			PLACE + '&hierarchy_guard_open=9'
+			PLACE + '&kiln_hierarchy_guard_open=9'
 		);
 	} );
 } );
@@ -518,7 +523,7 @@ describe( 'a status row under an opened page', () => {
 			1
 		);
 
-		expect( row.className ).toBe( 'level-1 hierarchy-guard-status' );
+		expect( row.className ).toBe( 'level-1 kiln-hierarchy-guard-status' );
 		expect( row.dataset.parent ).toBe( '4' );
 		expect( Array.from( row.children ) ).toEqual( [ cell ] );
 		expect( cell.tagName ).toBe( 'TD' );
