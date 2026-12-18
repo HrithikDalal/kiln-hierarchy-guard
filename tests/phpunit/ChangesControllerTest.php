@@ -2,26 +2,26 @@
 /**
  * REST routes about the current user's last change.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Ledger;
-use HierarchyGuard\Post_Types;
-use HierarchyGuard\REST\Csv_Download;
-use HierarchyGuard\Root_List;
-use HierarchyGuard\Settings;
-use HierarchyGuard\Trash\Change_Log;
+use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\REST\Csv_Download;
+use KilnHierarchyGuard\Root_List;
+use KilnHierarchyGuard\Settings;
+use KilnHierarchyGuard\Trash\Change_Log;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\REST\Changes_Controller
- * @covers \HierarchyGuard\REST\Csv_Download
+ * @covers \KilnHierarchyGuard\REST\Changes_Controller
+ * @covers \KilnHierarchyGuard\REST\Csv_Download
  */
 final class ChangesControllerTest extends WP_UnitTestCase {
 
@@ -65,7 +65,7 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 	 * @return WP_REST_Response
 	 */
 	private function get( string $route, array $params = [] ): WP_REST_Response {
-		$request = new WP_REST_Request( 'GET', '/hierarchy-guard/v1' . $route );
+		$request = new WP_REST_Request( 'GET', '/kiln-hierarchy-guard/v1' . $route );
 		$request->set_query_params( $params );
 		return rest_do_request( $request );
 	}
@@ -82,7 +82,7 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 				'status'   => 'warning',
 				'sentence' => '3 old URLs may now show “Page not found”.',
 				'view'     => 'View redirects (3)',
-				'setup'    => admin_url( 'options-general.php?page=hierarchy-guard#hierarchy-guard-redirects' ),
+				'setup'    => admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-redirects' ),
 			],
 			$data['notice'],
 			'The notice the list screen prints for this change, for the scripts to show.'
@@ -97,7 +97,7 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 		$failed = Harness::while_failing( $facts, fn(): WP_REST_Response => $this->get( '/changes/' . $this->change_id . '/pairs' ) );
 
 		$this->assertSame( 503, $failed->get_status(), 'Not a list of none.' );
-		$this->assertSame( 'hierarchy_guard_unreadable', $failed->get_data()['code'] );
+		$this->assertSame( 'kiln_hierarchy_guard_unreadable', $failed->get_data()['code'] );
 		$this->assertSame( '', $failed->get_data()['message'], 'The scripts say the redirects couldn’t be loaded, in their own words.' );
 		$this->assertSame( 3, $this->get( '/changes/' . $this->change_id . '/pairs' )->get_data()['total'], 'The next request builds the list again: the failure was not kept.' );
 	}
@@ -129,7 +129,7 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 
 		$failed = Harness::while_failing( $read, fn(): WP_REST_Response => $this->get( '/changes/' . $this->change_id . '/pairs' ) );
 
-		$this->assertSame( [ 503, 'hierarchy_guard_unreadable' ], [ $failed->get_status(), $failed->get_data()['code'] ?? null ], 'Not "A page they belong to was deleted for good", nor a list of none.' );
+		$this->assertSame( [ 503, 'kiln_hierarchy_guard_unreadable' ], [ $failed->get_status(), $failed->get_data()['code'] ?? null ], 'Not "A page they belong to was deleted for good", nor a list of none.' );
 		$this->assertSame( 3, $this->get( '/changes/' . $this->change_id . '/pairs' )->get_data()['total'], 'The next request builds the list again.' );
 	}
 
@@ -166,7 +166,7 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 			$response = $this->get( '/changes/' . $change_id . '/' . $route, [ 'format' => 'generic' ] );
 
 			$this->assertSame( 404, $response->get_status(), $route );
-			$this->assertSame( 'hierarchy_guard_change_gone', $response->get_data()['code'], $route );
+			$this->assertSame( 'kiln_hierarchy_guard_change_gone', $response->get_data()['code'], $route );
 			$this->assertSame( 'These redirects are no longer available. A page they belong to was deleted for good.', $response->get_data()['message'], $route );
 		}
 	}
@@ -227,7 +227,7 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 		$response = $this->get( '/changes/' . $this->change_id . '/pairs' );
 
 		$this->assertSame( 404, $response->get_status() );
-		$this->assertSame( 'hierarchy_guard_change_gone', $response->get_data()['code'] );
+		$this->assertSame( 'kiln_hierarchy_guard_change_gone', $response->get_data()['code'] );
 	}
 
 	public function test_an_older_change_is_gone(): void {
@@ -341,14 +341,14 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_csv_route_answers_with_a_flagged_csv_body(): void {
-		$request = new WP_REST_Request( 'GET', '/hierarchy-guard/v1/changes/' . $this->change_id . '/csv' );
+		$request = new WP_REST_Request( 'GET', '/kiln-hierarchy-guard/v1/changes/' . $this->change_id . '/csv' );
 		$request->set_query_params( [ 'format' => 'redirection' ] );
 
 		$response = rest_do_request( $request );
 		$headers  = $response->get_headers();
 
 		$this->assertSame( 'text/csv; charset=utf-8', $headers['Content-Type'] );
-		$this->assertStringContainsString( 'attachment; filename="hierarchy-guard-redirects-redirection-', $headers['Content-Disposition'] );
+		$this->assertStringContainsString( 'attachment; filename="kiln-hierarchy-guard-redirects-redirection-', $headers['Content-Disposition'] );
 		$this->assertStringStartsWith( "source,target,regex,code\r\n/company/about/history/,/company/history/,0,302\r\n", $response->get_data() );
 
 		ob_start();
@@ -360,7 +360,7 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_fields_parameter_on_the_csv_route_still_gives_the_csv(): void {
-		$request = new WP_REST_Request( 'GET', '/hierarchy-guard/v1/changes/' . $this->change_id . '/csv' );
+		$request = new WP_REST_Request( 'GET', '/kiln-hierarchy-guard/v1/changes/' . $this->change_id . '/csv' );
 		$request->set_query_params(
 			[
 				'format'  => 'redirection',
@@ -479,13 +479,13 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 	 */
 	public function test_the_largest_page_size_follows_a_filtered_count_cap_down_to_1000( int $cap, string $largest, string $too_many ): void {
 		$filter                    = static fn(): int => $cap;
-		add_filter( 'hierarchy_guard_count_cap', $filter );
+		add_filter( 'kiln_hierarchy_guard_count_cap', $filter );
 		$GLOBALS['wp_rest_server'] = null; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Core's REST server, dropped so the next request builds it again.
 		try {
 			$taken   = $this->get( '/changes/' . $this->change_id . '/pairs', [ 'per_page' => $largest ] );
 			$refused = $this->get( '/changes/' . $this->change_id . '/pairs', [ 'per_page' => $too_many ] );
 		} finally {
-			remove_filter( 'hierarchy_guard_count_cap', $filter );
+			remove_filter( 'kiln_hierarchy_guard_count_cap', $filter );
 			$GLOBALS['wp_rest_server'] = null; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- As above, back to the unfiltered routes.
 		}
 

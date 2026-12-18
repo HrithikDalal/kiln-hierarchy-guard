@@ -2,27 +2,27 @@
 /**
  * WP-CLI output lines.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Batch\CLI_Command;
-use HierarchyGuard\Batch\Processor;
-use HierarchyGuard\Batch\Queue;
-use HierarchyGuard\Ledger;
-use HierarchyGuard\Plugin;
-use HierarchyGuard\Settings;
-use HierarchyGuard\Trash\Change_Log;
-use HierarchyGuard\Trash\Mover;
-use HierarchyGuard\Trash\Operations;
+use KilnHierarchyGuard\Batch\CLI_Command;
+use KilnHierarchyGuard\Batch\Processor;
+use KilnHierarchyGuard\Batch\Queue;
+use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Plugin;
+use KilnHierarchyGuard\Settings;
+use KilnHierarchyGuard\Trash\Change_Log;
+use KilnHierarchyGuard\Trash\Mover;
+use KilnHierarchyGuard\Trash\Operations;
 use WP_CLI;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Batch\CLI_Command
+ * @covers \KilnHierarchyGuard\Batch\CLI_Command
  */
 final class CLICommandTest extends WP_UnitTestCase {
 
@@ -117,7 +117,7 @@ final class CLICommandTest extends WP_UnitTestCase {
 		$this->assertCount( 1, $names, 'One command is registered.' );
 		preg_match( '/@subcommand (\S+)/', (string) ( new \ReflectionMethod( CLI_Command::class, 'process_jobs' ) )->getDocComment(), $sub );
 		$this->assertSame( 'wp ' . $names[0] . ' ' . ( $sub[1] ?? '' ), CLI_Command::PROCESS_JOBS );
-		$this->assertSame( 'wp hierarchy-guard process-jobs', CLI_Command::PROCESS_JOBS );
+		$this->assertSame( 'wp kiln-hierarchy-guard process-jobs', CLI_Command::PROCESS_JOBS );
 	}
 
 	/**
@@ -130,7 +130,7 @@ final class CLICommandTest extends WP_UnitTestCase {
 	public function test_a_restore_under_wp_cli_says_which_subpages_another_plugin_kept_in_the_trash(): void {
 		require_once __DIR__ . '/stubs/wp-cli.php';
 		define( 'WP_CLI', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- WP-CLI's own constant, which the plugin checks.
-		add_filter( 'hierarchy_guard_trash_policy', static fn(): string => Settings::POLICY_TRASH_CHILDREN );
+		add_filter( 'kiln_hierarchy_guard_trash_policy', static fn(): string => Settings::POLICY_TRASH_CHILDREN );
 		$about = self::factory()->post->create( [ 'post_type' => 'page' ] );
 		self::factory()->post->create(
 			[
@@ -273,7 +273,7 @@ final class CLICommandTest extends WP_UnitTestCase {
 				$queue->delete( $roots[0] );
 			}
 		};
-		add_action( 'hierarchy_guard_children_reparented', $finish, 10, 2 );
+		add_action( 'kiln_hierarchy_guard_children_reparented', $finish, 10, 2 );
 		$command = new CLI_Command( $queue, new Processor( $queue, new Operations( new Ledger(), new Mover() ), new Change_Log() ) );
 
 		$command->process_jobs( [], [ 'sleep' => '0' ] );
@@ -291,7 +291,7 @@ final class CLICommandTest extends WP_UnitTestCase {
 		);
 
 		WP_CLI::$lines = [];
-		remove_action( 'hierarchy_guard_children_reparented', $finish, 10 );
+		remove_action( 'kiln_hierarchy_guard_children_reparented', $finish, 10 );
 		// Queued again, it is now the newest.
 		$queue->save( $job );
 		$command->process_jobs( [], [ 'sleep' => '0' ] );
@@ -345,7 +345,7 @@ final class CLICommandTest extends WP_UnitTestCase {
 		$small = $this->trashed_with_subpages( 1 );
 		$queue->save( Operations::new_job( Operations::TYPE_REPARENT, $root, 'page', 0, [ 'to' => 0 ] ) );
 		$queue->save( Operations::new_job( Operations::TYPE_REPARENT, $small, 'page', 0, [ 'to' => 0 ] ) );
-		add_filter( 'hierarchy_guard_batch_threshold', static fn(): int => 1 );
+		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 1 );
 		// Memory use stays past 80% of the limit, so each run stops after one step.
 		ini_set( 'memory_limit', (string) (int) ( memory_get_usage() / 0.8 * 0.9 ) ); // phpcs:ignore WordPress.PHP.IniSet.memory_limit_Disallowed -- The run's memory check, in a process of its own.
 		$command = new CLI_Command( $queue, new Processor( $queue, new Operations( new Ledger(), new Mover() ), new Change_Log() ) );
@@ -417,7 +417,7 @@ final class CLICommandTest extends WP_UnitTestCase {
 		$queue->save( Operations::new_job( Operations::TYPE_REPARENT, $root, 'page', 0, [ 'to' => 0 ] ) );
 		// An option write that fails throws its message escaped, as Option_Writer does.
 		$fail = static function (): void {
-			throw new \RuntimeException( esc_html( "hierarchy_guard_root_paths could not be written: Table 'wp.x' doesn't exist" ) );
+			throw new \RuntimeException( esc_html( "kiln_hierarchy_guard_root_paths could not be written: Table 'wp.x' doesn't exist" ) );
 		};
 		add_action( 'clean_post_cache', $fail );
 		$command = new CLI_Command( $queue, new Processor( $queue, new Operations( new Ledger(), new Mover() ), new Change_Log() ) );
@@ -426,7 +426,7 @@ final class CLICommandTest extends WP_UnitTestCase {
 		remove_action( 'clean_post_cache', $fail );
 		$this->assertTrue( $halted, implode( "\n", WP_CLI::$lines ) );
 
-		$this->assertSame( "Warning: Page {$root}: its job failed, so it is left for the next run: hierarchy_guard_root_paths could not be written: Table 'wp.x' doesn't exist", WP_CLI::$lines[0] );
+		$this->assertSame( "Warning: Page {$root}: its job failed, so it is left for the next run: kiln_hierarchy_guard_root_paths could not be written: Table 'wp.x' doesn't exist", WP_CLI::$lines[0] );
 	}
 
 	/**

@@ -1,7 +1,7 @@
 // Layout only: colours, radii and type come from the admin theme.
-.hierarchy-guard-modal {
+.kiln-hierarchy-guard-modal {
 
-	.hierarchy-guard-pairs {
+	.kiln-hierarchy-guard-pairs {
 		margin: 12px 0;
 	}
 
@@ -21,18 +21,18 @@
 
 // A path breaks only after a slash; a slug longer than the line breaks inside.
 // The code is an inline-block so the parts' 100% fits inside its padding.
-.hierarchy-guard-url {
+.kiln-hierarchy-guard-url {
 	display: inline-block;
 	max-width: 100%;
 	box-sizing: border-box;
 }
 
-.hierarchy-guard-url__part {
+.kiln-hierarchy-guard-url__part {
 	display: inline-block;
 	max-width: 100%;
 	overflow-wrap: anywhere;
 }
 
-.hierarchy-guard-url__end {
+.kiln-hierarchy-guard-url__end {
 	white-space: nowrap;
 }

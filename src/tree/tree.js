@@ -128,7 +128,7 @@ function keyRow( event, body ) {
 	const on =
 		event.target === row ||
 		event.target.classList.contains( contract.CLASS_TOGGLE ) ||
-		!! event.target.closest( '.hierarchy-guard-status' );
+		!! event.target.closest( '.kiln-hierarchy-guard-status' );
 	return on ? row : null;
 }
 
@@ -404,7 +404,7 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 		const here = atStatus || row.contains( doc.activeElement );
 		status.row.removeAttribute( 'aria-busy' );
 		status.row.classList.remove( contract.CLASS_MORE );
-		status.row.classList.add( 'hierarchy-guard-failed' );
+		status.row.classList.add( 'kiln-hierarchy-guard-failed' );
 		status.cell.textContent = __(
 			'The subpages couldn’t be loaded.',
 			'kiln-hierarchy-guard'

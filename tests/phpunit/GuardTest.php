@@ -2,19 +2,19 @@
 /**
  * Re-entrancy guard.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Trash\Guard;
+use KilnHierarchyGuard\Trash\Guard;
 use RuntimeException;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Trash\Guard
+ * @covers \KilnHierarchyGuard\Trash\Guard
  */
 final class GuardTest extends WP_UnitTestCase {
 

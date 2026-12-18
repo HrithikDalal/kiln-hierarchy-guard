@@ -2,30 +2,30 @@
 /**
  * The recorded redirects the Redirects tab lists and edits.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Ledger;
-use HierarchyGuard\Meta_Guard;
-use HierarchyGuard\Paths;
-use HierarchyGuard\Post_Types;
-use HierarchyGuard\Recent_Records;
-use HierarchyGuard\Redirects\Overrides;
-use HierarchyGuard\Redirects\Records;
-use HierarchyGuard\Redirects\Resolver;
-use HierarchyGuard\Redirects\Server;
-use HierarchyGuard\Root_List;
-use HierarchyGuard\Settings;
-use HierarchyGuard\Trash\Markers;
+use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Meta_Guard;
+use KilnHierarchyGuard\Paths;
+use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Recent_Records;
+use KilnHierarchyGuard\Redirects\Overrides;
+use KilnHierarchyGuard\Redirects\Records;
+use KilnHierarchyGuard\Redirects\Resolver;
+use KilnHierarchyGuard\Redirects\Server;
+use KilnHierarchyGuard\Root_List;
+use KilnHierarchyGuard\Settings;
+use KilnHierarchyGuard\Trash\Markers;
 use WP_Error;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Redirects\Records
+ * @covers \KilnHierarchyGuard\Redirects\Records
  */
 final class RecordsTest extends WP_UnitTestCase {
 
@@ -51,7 +51,7 @@ final class RecordsTest extends WP_UnitTestCase {
 		Post_Types::reset();
 		$this->set_permalink_structure( '/%postname%/' );
 		// Trashing a holder in these tests leaves its subpages alone.
-		add_filter( 'hierarchy_guard_trash_policy', static fn(): string => Settings::POLICY_KEEP );
+		add_filter( 'kiln_hierarchy_guard_trash_policy', static fn(): string => Settings::POLICY_KEEP );
 		$this->ledger  = new Ledger();
 		$this->records = new Records( $this->ledger );
 		$this->ids     = $this->make_tree();
@@ -215,13 +215,13 @@ final class RecordsTest extends WP_UnitTestCase {
 		}
 		$this->ledger->record_root( 'page', 'archive' );
 		$cap = static fn(): int => 3;
-		add_filter( 'hierarchy_guard_count_cap', $cap );
+		add_filter( 'kiln_hierarchy_guard_count_cap', $cap );
 
 		$page = $this->records->page( '', '', 1 );
 		$this->assertSame( [ '/archive/', '/old-3/', '/old-4/', '/old-5/' ], array_values( self::olds( $page ) ), 'The newest three, and the root list.' );
 		$this->assertTrue( $page['capped'] );
 		$this->assertSame( [ '/old-1/' ], array_values( self::olds( $this->records->page( '', home_url( '/old-1/' ), 1 ) ) ), 'Searching its full URL finds an older entry.' );
-		remove_filter( 'hierarchy_guard_count_cap', $cap );
+		remove_filter( 'kiln_hierarchy_guard_count_cap', $cap );
 	}
 
 	public function test_a_type_s_filter_lists_that_type_s_newest_entries_whatever_the_other_types_hold(): void {
@@ -233,7 +233,7 @@ final class RecordsTest extends WP_UnitTestCase {
 			]
 		);
 		$cap   = static fn(): int => 2;
-		add_filter( 'hierarchy_guard_count_cap', $cap );
+		add_filter( 'kiln_hierarchy_guard_count_cap', $cap );
 		foreach ( [ 'p-1', 'p-2', 'p-3' ] as $path ) {
 			$this->ledger->record( $this->ids['about'], $path );
 		}
@@ -242,7 +242,7 @@ final class RecordsTest extends WP_UnitTestCase {
 
 		$all  = $this->records->page( '', '', 1 );
 		$docs = $this->records->page( 'hg_docs', '', 1 );
-		remove_filter( 'hierarchy_guard_count_cap', $cap );
+		remove_filter( 'kiln_hierarchy_guard_count_cap', $cap );
 
 		$this->assertSame( [ '/docs/manual/', '/p-4/' ], array_values( self::olds( $all ) ), 'The newest two of every type.' );
 		$this->assertTrue( $all['capped'] );
@@ -347,22 +347,22 @@ final class RecordsTest extends WP_UnitTestCase {
 
 		$this->assertSame( [ '/docs/old-guide/' ], array_values( self::olds( $this->records->page( 'hg_docs', '', 1 ) ) ) );
 		$cap = static fn(): int => 0;
-		add_filter( 'hierarchy_guard_count_cap', $cap );
+		add_filter( 'kiln_hierarchy_guard_count_cap', $cap );
 		$this->assertSame( [ '/docs/old-guide/' ], array_values( self::olds( $this->records->page( 'hg_docs', '/docs/old-guide/', 1 ) ) ), 'Past the cap, the exact search reads it the same way.' );
-		remove_filter( 'hierarchy_guard_count_cap', $cap );
+		remove_filter( 'kiln_hierarchy_guard_count_cap', $cap );
 	}
 
 	public function test_a_page_target_the_ledger_does_not_record_is_refused_and_the_record_stays(): void {
 		$this->ledger->record( $this->ids['about'], 'old-about' );
 		$record = $this->records->find( Records::id( $this->ids['about'], 'page', 'old-about' ) );
 		$never  = static fn(): bool => false;
-		add_filter( 'hierarchy_guard_should_record', $never );
+		add_filter( 'kiln_hierarchy_guard_should_record', $never );
 
 		$result = $this->records->save( $record['id'], get_permalink( $this->ids['team'] ), 302 );
-		remove_filter( 'hierarchy_guard_should_record', $never );
+		remove_filter( 'kiln_hierarchy_guard_should_record', $never );
 
 		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'hierarchy_guard_not_saved', $result->get_error_code() );
+		$this->assertSame( 'kiln_hierarchy_guard_not_saved', $result->get_error_code() );
 		$this->assertSame( 'The redirect could not be saved.', $result->get_error_message() );
 		$this->assertSame( [ 'old-about' ], $this->ledger->paths_for( $this->ids['about'] ), 'The record stays on its holder.' );
 		$this->assertSame( [], $this->ledger->paths_for( $this->ids['team'] ) );
@@ -375,10 +375,10 @@ final class RecordsTest extends WP_UnitTestCase {
 		$this->assertSame( [ 'invalid' => true ], $this->records->save( $record['id'], 'ftp://example.org/', 0 )->get_error_data() );
 		$this->assertSame( [ 'invalid' => true ], $this->records->save( $record['id'], '/old-about/', 0 )->get_error_data() );
 
-		add_filter( 'hierarchy_guard_should_record', '__return_false' );
+		add_filter( 'kiln_hierarchy_guard_should_record', '__return_false' );
 		$result = $this->records->save( $record['id'], get_permalink( $this->ids['team'] ), 0 );
-		remove_filter( 'hierarchy_guard_should_record', '__return_false' );
-		$this->assertSame( 'hierarchy_guard_not_saved', $result->get_error_code() );
+		remove_filter( 'kiln_hierarchy_guard_should_record', '__return_false' );
+		$this->assertSame( 'kiln_hierarchy_guard_not_saved', $result->get_error_code() );
 		$this->assertSame( [ 'invalid' => false ], $result->get_error_data(), 'A save that fails to store is no fault in what was typed.' );
 	}
 
@@ -783,18 +783,18 @@ final class RecordsTest extends WP_UnitTestCase {
 					'code' => 302,
 				],
 			],
-			'its own old URL'                           => [ 'page', '/old-about/', 0, 'hierarchy_guard_own_url', 'about', $kept ],
-			'its own old URL in capitals'               => [ 'page', '/OLD-ABOUT/', 0, 'hierarchy_guard_own_url', 'about', $kept ],
-			'javascript'                                => [ 'page', 'javascript:alert(1)', 301, 'hierarchy_guard_not_http', 'about', $kept ],
-			'data'                                      => [ 'page', 'data:text/html,x', 301, 'hierarchy_guard_not_http', 'about', $kept ],
-			'ftp'                                       => [ 'page', 'ftp://example.org/', 301, 'hierarchy_guard_not_http', 'about', $kept ],
-			'mailto'                                    => [ 'page', 'mailto:a@example.org', 301, 'hierarchy_guard_not_http', 'about', $kept ],
-			'a path without its slash'                  => [ 'page', 'company/about', 301, 'hierarchy_guard_not_http', 'about', $kept ],
-			'two slashes, another host'                 => [ 'page', '//evil.example/x', 301, 'hierarchy_guard_not_http', 'about', $kept ],
-			'http with no host'                         => [ 'page', 'http:/path', 301, 'hierarchy_guard_not_http', 'about', $kept ],
-			'https: and a path'                         => [ 'page', 'https:path', 301, 'hierarchy_guard_not_http', 'about', $kept ],
-			'three slashes'                             => [ 'page', 'http:///path', 301, 'hierarchy_guard_not_http', 'about', $kept ],
-			'angle brackets'                            => [ 'page', '<>', 301, 'hierarchy_guard_not_http', 'about', $kept ],
+			'its own old URL'                           => [ 'page', '/old-about/', 0, 'kiln_hierarchy_guard_own_url', 'about', $kept ],
+			'its own old URL in capitals'               => [ 'page', '/OLD-ABOUT/', 0, 'kiln_hierarchy_guard_own_url', 'about', $kept ],
+			'javascript'                                => [ 'page', 'javascript:alert(1)', 301, 'kiln_hierarchy_guard_not_http', 'about', $kept ],
+			'data'                                      => [ 'page', 'data:text/html,x', 301, 'kiln_hierarchy_guard_not_http', 'about', $kept ],
+			'ftp'                                       => [ 'page', 'ftp://example.org/', 301, 'kiln_hierarchy_guard_not_http', 'about', $kept ],
+			'mailto'                                    => [ 'page', 'mailto:a@example.org', 301, 'kiln_hierarchy_guard_not_http', 'about', $kept ],
+			'a path without its slash'                  => [ 'page', 'company/about', 301, 'kiln_hierarchy_guard_not_http', 'about', $kept ],
+			'two slashes, another host'                 => [ 'page', '//evil.example/x', 301, 'kiln_hierarchy_guard_not_http', 'about', $kept ],
+			'http with no host'                         => [ 'page', 'http:/path', 301, 'kiln_hierarchy_guard_not_http', 'about', $kept ],
+			'https: and a path'                         => [ 'page', 'https:path', 301, 'kiln_hierarchy_guard_not_http', 'about', $kept ],
+			'three slashes'                             => [ 'page', 'http:///path', 301, 'kiln_hierarchy_guard_not_http', 'about', $kept ],
+			'angle brackets'                            => [ 'page', '<>', 301, 'kiln_hierarchy_guard_not_http', 'about', $kept ],
 			'empty keeps a top-level entry top level'   => [
 				'root',
 				'',
@@ -806,10 +806,10 @@ final class RecordsTest extends WP_UnitTestCase {
 					'code' => 302,
 				],
 			],
-			'javascript on a top-level entry'           => [ 'root', 'javascript:alert(1)', 0, 'hierarchy_guard_not_http', 'root', null ],
-			'vbscript on a top-level entry'             => [ 'root', 'vbscript:x', 0, 'hierarchy_guard_not_http', 'root', null ],
-			'data on a top-level entry'                 => [ 'root', 'data:text/html,x', 302, 'hierarchy_guard_not_http', 'root', null ],
-			'angle brackets on a top-level entry'       => [ 'root', '<>', 302, 'hierarchy_guard_not_http', 'root', null ],
+			'javascript on a top-level entry'           => [ 'root', 'javascript:alert(1)', 0, 'kiln_hierarchy_guard_not_http', 'root', null ],
+			'vbscript on a top-level entry'             => [ 'root', 'vbscript:x', 0, 'kiln_hierarchy_guard_not_http', 'root', null ],
+			'data on a top-level entry'                 => [ 'root', 'data:text/html,x', 302, 'kiln_hierarchy_guard_not_http', 'root', null ],
+			'angle brackets on a top-level entry'       => [ 'root', '<>', 302, 'kiln_hierarchy_guard_not_http', 'root', null ],
 		];
 	}
 
@@ -880,7 +880,7 @@ final class RecordsTest extends WP_UnitTestCase {
 		$this->assertTrue( $this->records->save( $record()['id'], '/careers/?team=web', 0 ) );
 		$this->assertSame( home_url( '/careers/?team=web' ), $this->ledger->target( 'page', 'old-about', $this->ids['history'] )['url'], 'Any other path is a URL on this site.' );
 
-		$this->assertSame( 'hierarchy_guard_not_http', $this->records->save( $record()['id'], '//evil.example/x', 0 )->get_error_code(), 'Two slashes start another host, not a path.' );
+		$this->assertSame( 'kiln_hierarchy_guard_not_http', $this->records->save( $record()['id'], '//evil.example/x', 0 )->get_error_code(), 'Two slashes start another host, not a path.' );
 	}
 
 	public function test_a_url_target_at_its_own_old_url_is_refused_and_nothing_is_written(): void {
@@ -891,7 +891,7 @@ final class RecordsTest extends WP_UnitTestCase {
 		foreach ( [ home_url( '/old-about/' ), home_url( '/old-about' ), '/old-about/', home_url( '/old-about/?from=edit#top' ) ] as $value ) {
 			$result = $this->records->save( $record['id'], $value, 302 );
 			$this->assertInstanceOf( WP_Error::class, $result, $value );
-			$this->assertSame( 'hierarchy_guard_own_url', $result->get_error_code(), $value );
+			$this->assertSame( 'kiln_hierarchy_guard_own_url', $result->get_error_code(), $value );
 			$this->assertSame( 'That URL is the old URL itself.', $result->get_error_message(), $value );
 		}
 
@@ -905,7 +905,7 @@ final class RecordsTest extends WP_UnitTestCase {
 		foreach ( [ home_url( '/café/' ), home_url( '/caf%C3%A9/' ), home_url( '/caf%c3%a9' ), '/café/', '/CAF%C3%A9/' ] as $value ) {
 			$result = $this->records->save( $cafe['id'], $value, 0 );
 			$this->assertInstanceOf( WP_Error::class, $result, $value . ' is the old URL as typed or as a browser pastes it.' );
-			$this->assertSame( 'hierarchy_guard_own_url', $result->get_error_code(), $value );
+			$this->assertSame( 'kiln_hierarchy_guard_own_url', $result->get_error_code(), $value );
 		}
 		$this->assertNull( $this->ledger->target( 'page', 'caf%c3%a9', $this->ids['team'] ) );
 	}
@@ -921,7 +921,7 @@ final class RecordsTest extends WP_UnitTestCase {
 		foreach ( [ set_url_scheme( home_url( '/old-about/' ), 'https' ), 'http://' . $host . ':' . ( $port ?? 80 ) . '/old-about/' ] as $value ) {
 			$result = $this->records->save( $record['id'], $value, 0 );
 			$this->assertInstanceOf( WP_Error::class, $result, $value . ' is this site.' );
-			$this->assertSame( 'hierarchy_guard_own_url', $result->get_error_code(), $value );
+			$this->assertSame( 'kiln_hierarchy_guard_own_url', $result->get_error_code(), $value );
 		}
 
 		$other = 'http://' . $host . ':' . ( 8080 === $port ? 8081 : 8080 ) . '/old-about/';
@@ -974,7 +974,7 @@ final class RecordsTest extends WP_UnitTestCase {
 		foreach ( $links as $label => $link ) {
 			$result = $this->records->save( $record['id'], $link, 0 );
 			$this->assertInstanceOf( WP_Error::class, $result, $label );
-			$this->assertSame( 'hierarchy_guard_unpublished', $result->get_error_code(), $label );
+			$this->assertSame( 'kiln_hierarchy_guard_unpublished', $result->get_error_code(), $label );
 			$this->assertSame( 'That page isn’t published.', $result->get_error_message(), $label );
 		}
 		$this->assertSame( [ 'old-about' ], $this->ledger->paths_for( $this->ids['about'] ), 'The record stays on its holder.' );
@@ -984,7 +984,7 @@ final class RecordsTest extends WP_UnitTestCase {
 
 		// An older holder's row moved into the Trash would take the newer holder's redirect with it.
 		$older = $this->records->find( Records::id( $this->ids['history'], 'page', 'shared-old' ) );
-		$this->assertSame( 'hierarchy_guard_unpublished', $this->records->save( $older['id'], home_url( '/?page_id=' . $trashed ), 0 )->get_error_code() );
+		$this->assertSame( 'kiln_hierarchy_guard_unpublished', $this->records->save( $older['id'], home_url( '/?page_id=' . $trashed ), 0 )->get_error_code() );
 		$this->assertSame( home_url( '/company/about/team/' ), $this->served_at( '/shared-old/' )['url'] ?? null );
 	}
 
@@ -999,12 +999,12 @@ final class RecordsTest extends WP_UnitTestCase {
 		foreach ( [ '/old-b/', home_url( '/old-b/?from=menu' ), set_url_scheme( home_url( '/old-b' ), 'https' ) ] as $value ) {
 			$result = $this->records->save( $record['id'], $value, 0 );
 			$this->assertInstanceOf( WP_Error::class, $result, $value );
-			$this->assertSame( 'hierarchy_guard_redirected', $result->get_error_code(), $value );
+			$this->assertSame( 'kiln_hierarchy_guard_redirected', $result->get_error_code(), $value );
 			$this->assertSame( 'That URL is another old URL this plugin recorded.', $result->get_error_message(), $value );
 		}
 		$this->assertNull( $this->ledger->target( 'page', 'old-a', $this->ids['about'] ), 'Nothing written.' );
 		$this->assertSame( $before, wp_cache_get_last_changed( Ledger::CACHE_GROUP ) );
-		$this->assertSame( 'hierarchy_guard_own_url', $this->records->save( $record['id'], '/old-a/', 0 )->get_error_code(), 'Its own old URL keeps its own message.' );
+		$this->assertSame( 'kiln_hierarchy_guard_own_url', $this->records->save( $record['id'], '/old-a/', 0 )->get_error_code(), 'Its own old URL keeps its own message.' );
 		$this->assertTrue( $this->records->save( $record['id'], '/elsewhere/', 0 ), 'A URL on this site nothing redirects.' );
 	}
 
@@ -1117,7 +1117,7 @@ final class RecordsTest extends WP_UnitTestCase {
 		$this->assertFalse( Server::is_here( $origin . '/blogger/' ) );
 		$this->assertTrue( $this->records->save( Records::id( $holder, 'page', 'old-x' ), $outside, 0 ), 'Not this site’s /blog/about/.' );
 		$this->assertSame( Records::STATUS_ACTIVE, $this->statuses_by_old()['/old-x/'] ?? null );
-		$this->assertSame( 'hierarchy_guard_redirected', $this->records->save( Records::id( $holder, 'page', 'old-x' ), $origin . '/blog/about/', 0 )->get_error_code(), 'This site’s own old URL still is.' );
+		$this->assertSame( 'kiln_hierarchy_guard_redirected', $this->records->save( Records::id( $holder, 'page', 'old-x' ), $origin . '/blog/about/', 0 )->get_error_code(), 'This site’s own old URL still is.' );
 		remove_filter( 'pre_option_home', $home );
 	}
 
@@ -1170,8 +1170,8 @@ final class RecordsTest extends WP_UnitTestCase {
 		$ledger->record( $b, 'old-b' );
 		$ledger->record( $c, 'old-c' );
 
-		$this->assertSame( 'hierarchy_guard_own_url', $records->save( $find( $a, 'old-a' )['id'], $upper . '/old-a/', 0 )->get_error_code(), $upper . '/old-a/ is the old URL itself.' );
-		$this->assertSame( 'hierarchy_guard_redirected', $records->save( $find( $b, 'old-b' )['id'], $other . '/old-c/', 0 )->get_error_code(), $other . '/old-c/ is another recorded old URL.' );
+		$this->assertSame( 'kiln_hierarchy_guard_own_url', $records->save( $find( $a, 'old-a' )['id'], $upper . '/old-a/', 0 )->get_error_code(), $upper . '/old-a/ is the old URL itself.' );
+		$this->assertSame( 'kiln_hierarchy_guard_redirected', $records->save( $find( $b, 'old-b' )['id'], $other . '/old-c/', 0 )->get_error_code(), $other . '/old-c/ is another recorded old URL.' );
 
 		// Written straight into the ledger, past the Edit view's checks.
 		$ledger->set_target( 'page', 'old-a', $a, $upper . '/old-a/', 0 );
@@ -1203,7 +1203,7 @@ final class RecordsTest extends WP_UnitTestCase {
 		$this->set_permalink_structure( '/%postname%/' );
 
 		$this->assertTrue( Server::is_here( $origin . '/BLOG/about/' ) );
-		$this->assertSame( '/about/', \HierarchyGuard\Paths::relative( $origin . '/Blog/about/' ) );
+		$this->assertSame( '/about/', \KilnHierarchyGuard\Paths::relative( $origin . '/Blog/about/' ) );
 		$this->assert_the_home_path_is_read_in_any_case( $this->ledger, $this->records, $origin . '/BLOG', $origin . '/Blog' );
 		remove_filter( 'pre_option_home', $home );
 	}
@@ -1289,7 +1289,7 @@ final class RecordsTest extends WP_UnitTestCase {
 
 		$result = $this->records->save( $record['id'], get_permalink( $draft ), 0 );
 
-		$this->assertSame( 'hierarchy_guard_same_path', $result->get_error_code() );
+		$this->assertSame( 'kiln_hierarchy_guard_same_path', $result->get_error_code() );
 		$this->assertSame( 'That page is at /old-about/, so it needs no redirect.', $result->get_error_message() );
 		$this->assertSame( [ 'old-about' ], $this->ledger->paths_for( $this->ids['about'] ) );
 	}
@@ -1418,7 +1418,7 @@ final class RecordsTest extends WP_UnitTestCase {
 		update_option( Settings::OPTION, [ 'serve_redirects' => true ] );
 		$this->ledger->record( $this->ids['team'], 'a/b/c' );
 		$this->ledger->record( $this->ids['history'], 'a/b' );
-		add_filter( 'hierarchy_guard_max_segments', static fn(): int => 2 );
+		add_filter( 'kiln_hierarchy_guard_max_segments', static fn(): int => 2 );
 
 		$this->assertNull( $this->served_at( '/a/b/c/' ), 'Precondition: the server refuses it.' );
 		$this->assertSame(
@@ -1456,7 +1456,7 @@ final class RecordsTest extends WP_UnitTestCase {
 		$this->ledger->record( $this->ids['team'], 'old-crew' );
 		$this->ledger->set_target( 'page', 'old-crew', $this->ids['team'], home_url( '/old-crew/' ), 0 );
 		$this->ledger->record( $this->ids['history'], 'story' );
-		add_filter( 'hierarchy_guard_max_segments', static fn(): int => 2 );
+		add_filter( 'kiln_hierarchy_guard_max_segments', static fn(): int => 2 );
 		$this->set_permalink_structure( '' );
 
 		$this->assertSame(
@@ -1502,7 +1502,7 @@ final class RecordsTest extends WP_UnitTestCase {
 			Records::STATUS_PLAIN       => 'Not active: permalinks are set to Plain',
 		];
 		foreach ( $words as $status => $label ) {
-			$this->assertSame( $label, \HierarchyGuard\Admin\Redirects_Table::status_label( $status ) );
+			$this->assertSame( $label, \KilnHierarchyGuard\Admin\Redirects_Table::status_label( $status ) );
 		}
 		$this->assertSame( array_keys( $words ), Records::STATUSES, 'Every status, in the order rows are checked for them.' );
 	}
@@ -1516,13 +1516,13 @@ final class RecordsTest extends WP_UnitTestCase {
 		}
 		$this->assertSame( $declared, Records::STATUSES, 'A new STATUS_ constant joins the list.' );
 		foreach ( Records::STATUSES as $status ) {
-			$this->assertNotSame( '', \HierarchyGuard\Admin\Redirects_Table::status_label( $status ), $status );
+			$this->assertNotSame( '', \KilnHierarchyGuard\Admin\Redirects_Table::status_label( $status ), $status );
 		}
 	}
 
 	public function test_a_status_the_table_has_no_words_for_fails_loudly_rather_than_showing_a_blank_cell(): void {
 		$this->expectException( \UnhandledMatchError::class );
-		\HierarchyGuard\Admin\Redirects_Table::status_label( 'shadowed' );
+		\KilnHierarchyGuard\Admin\Redirects_Table::status_label( 'shadowed' );
 	}
 
 
@@ -1571,9 +1571,9 @@ final class RecordsTest extends WP_UnitTestCase {
 			$this->ledger->record( $this->ids['team'], 'other-' . $i );
 		}
 		$cap = static fn(): int => 1;
-		add_filter( 'hierarchy_guard_count_cap', $cap );
+		add_filter( 'kiln_hierarchy_guard_count_cap', $cap );
 		$this->assertContains( '/café/équipe/', array_values( self::olds( $this->records->page( '', home_url( '/café/équipe/' ), 1 ) ) ), 'Past the cap too.' );
-		remove_filter( 'hierarchy_guard_count_cap', $cap );
+		remove_filter( 'kiln_hierarchy_guard_count_cap', $cap );
 	}
 
 	public function test_a_percent_encoded_path_searches_as_the_same_text_as_a_full_url_does(): void {
@@ -1608,7 +1608,7 @@ final class RecordsTest extends WP_UnitTestCase {
 		$this->ledger->record( $guide, 'a/b/c' );
 		$this->ledger->record_root( 'hg_docs', 'x' );
 		$this->ledger->record_root( 'hg_docs', 'x/y' );
-		add_filter( 'hierarchy_guard_max_segments', static fn(): int => 3 );
+		add_filter( 'kiln_hierarchy_guard_max_segments', static fn(): int => 3 );
 		wp_cache_flush();
 
 		$this->assertSame( home_url( '/docs/guide/' ), $this->served_at( '/docs/a/b/' )['url'] ?? null, 'Precondition: docs/a/b is three segments, at the cap.' );
@@ -1637,7 +1637,7 @@ final class RecordsTest extends WP_UnitTestCase {
 		);
 		$this->ledger->record( $guide, 'a/b' );
 		$this->ledger->record( $guide, 'a/b/c' );
-		add_filter( 'hierarchy_guard_max_segments', static fn(): int => 3 );
+		add_filter( 'kiln_hierarchy_guard_max_segments', static fn(): int => 3 );
 		$this->set_permalink_structure( '' );
 
 		$this->assertSame(
@@ -1655,7 +1655,7 @@ final class RecordsTest extends WP_UnitTestCase {
 		$this->page( 'solo' );
 		$this->ledger->record_root( 'page', 'old/parent' );
 		$this->ledger->record_root( 'page', 'shallow' );
-		add_filter( 'hierarchy_guard_max_segments', static fn(): int => 2 );
+		add_filter( 'kiln_hierarchy_guard_max_segments', static fn(): int => 2 );
 
 		$this->assertNull( $this->served_at( '/old/parent/solo/' ), 'Precondition: the URLs under it have three segments, past the cap.' );
 		$this->assertSame( home_url( '/solo/' ), $this->served_at( '/shallow/solo/' )['url'] ?? null );

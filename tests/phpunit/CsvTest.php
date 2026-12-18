@@ -2,18 +2,18 @@
 /**
  * CSV files in redirect plugins' import layouts.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Export\Csv;
+use KilnHierarchyGuard\Export\Csv;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Export\Csv
+ * @covers \KilnHierarchyGuard\Export\Csv
  */
 final class CsvTest extends WP_UnitTestCase {
 
@@ -174,6 +174,6 @@ final class CsvTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_file_name_names_the_layout_and_the_day(): void {
-		$this->assertSame( 'hierarchy-guard-redirects-redirection-' . gmdate( 'Y-m-d' ) . '.csv', Csv::filename( 'redirection' ) );
+		$this->assertSame( 'kiln-hierarchy-guard-redirects-redirection-' . gmdate( 'Y-m-d' ) . '.csv', Csv::filename( 'redirection' ) );
 	}
 }

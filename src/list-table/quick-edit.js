@@ -209,9 +209,9 @@ export default function bindQuickEdit( win, view ) {
 		watched.set( postId, { ...before, latest: undefined } );
 
 		const box = doc.createElement( 'div' );
-		box.id = `hierarchy-guard-quick-edit-${ postId }`;
+		box.id = `kiln-hierarchy-guard-quick-edit-${ postId }`;
 		box.className =
-			'notice notice-warning notice-alt inline hierarchy-guard-quick-edit';
+			'notice notice-warning notice-alt inline kiln-hierarchy-guard-quick-edit';
 		box.hidden = true;
 		box.appendChild( doc.createElement( 'p' ) );
 		bar.insertBefore( box, bar.firstChild );

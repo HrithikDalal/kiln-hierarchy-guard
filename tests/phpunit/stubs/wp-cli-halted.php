@@ -2,7 +2,7 @@
 /**
  * What the WP-CLI stub throws where WP-CLI would exit with an error.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );

@@ -46,9 +46,9 @@
 	<rule ref="WordPress.NamingConventions.PrefixAllGlobals">
 		<properties>
 			<property name="prefixes" type="array">
-				<element value="hierarchy_guard"/>
-				<element value="HierarchyGuard"/>
-				<element value="HIERARCHY_GUARD"/>
+				<element value="kiln_hierarchy_guard"/>
+				<element value="KilnHierarchyGuard"/>
+				<element value="KILN_HIERARCHY_GUARD"/>
 			</property>
 		</properties>
 	</rule>

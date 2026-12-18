@@ -4,7 +4,7 @@
  * deprecated, as the ledger calls them: each records the URLs it was asked
  * to purge.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
@@ -18,7 +18,7 @@ if ( ! function_exists( 'wpvip_purge_edge_cache_for_url' ) ) {
 	 * @param string $url URL.
 	 */
 	function wpvip_purge_edge_cache_for_url( $url ): void {
-		$GLOBALS['hierarchy_guard_purged'][] = (string) $url;
+		$GLOBALS['kiln_hierarchy_guard_purged'][] = (string) $url;
 	}
 
 	/**
@@ -27,6 +27,6 @@ if ( ! function_exists( 'wpvip_purge_edge_cache_for_url' ) ) {
 	 * @param string $url URL.
 	 */
 	function wpcom_vip_purge_edge_cache_for_url( $url ): void {
-		$GLOBALS['hierarchy_guard_purged_deprecated'][] = (string) $url;
+		$GLOBALS['kiln_hierarchy_guard_purged_deprecated'][] = (string) $url;
 	}
 }

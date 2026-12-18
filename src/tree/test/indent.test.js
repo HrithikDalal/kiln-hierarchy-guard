@@ -15,7 +15,7 @@ import { compile } from 'sass';
  */
 const indent = ( level, status = false ) => {
 	document.getElementById( 'the-list' ).innerHTML = status
-		? `<tr class="level-${ level } hierarchy-guard-status"><td class="colspanchange">Show more</td></tr>`
+		? `<tr class="level-${ level } kiln-hierarchy-guard-status"><td class="colspanchange">Show more</td></tr>`
 		: `<tr class="iedit author-self level-${ level } post-9 type-page status-publish hentry"><td class="title column-title">Page</td></tr>`;
 	return window
 		.getComputedStyle( document.querySelector( '#the-list td' ) )
@@ -79,7 +79,7 @@ describe( 'the indent per level', () => {
 			resolve( __dirname, '../../list-table/list-table.scss' )
 		).css;
 		document.head.appendChild( style );
-		document.body.className = 'hierarchy-guard-tree-view';
+		document.body.className = 'kiln-hierarchy-guard-tree-view';
 		document.body.innerHTML =
 			'<table><tbody id="the-list"></tbody></table>';
 	} );

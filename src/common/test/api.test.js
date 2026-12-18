@@ -15,35 +15,35 @@ const { default: config } = await import( '../config' );
 describe( 'routes', () => {
 	beforeEach( () => {
 		// As the server prints them.
-		config.namespace = 'hierarchy-guard/v1';
+		config.namespace = 'kiln-hierarchy-guard/v1';
 		config.restNonce = 'abc';
 	} );
 
 	it( 'asks for a page of children, 50 at a time for the tree', () => {
 		expect( hierarchyPath( 42 ) ).toBe(
-			'/hierarchy-guard/v1/posts/42/hierarchy?children_page=1'
+			'/kiln-hierarchy-guard/v1/posts/42/hierarchy?children_page=1'
 		);
 		expect( hierarchyPath( 42, 2, 50 ) ).toBe(
-			'/hierarchy-guard/v1/posts/42/hierarchy?children_page=2&children_per_page=50'
+			'/kiln-hierarchy-guard/v1/posts/42/hierarchy?children_page=2&children_per_page=50'
 		);
 		expect( hierarchyPath( 42, 2, 50, true ) ).toBe(
-			'/hierarchy-guard/v1/posts/42/hierarchy?children_page=2&children_per_page=50&tree=1'
+			'/kiln-hierarchy-guard/v1/posts/42/hierarchy?children_page=2&children_per_page=50&tree=1'
 		);
 	} );
 
 	it( 'names the change routes', () => {
 		expect( sourceRoute( { change: 'x-1' }, 'pairs' ) ).toBe(
-			'hierarchy-guard/v1/changes/x-1/pairs'
+			'kiln-hierarchy-guard/v1/changes/x-1/pairs'
 		);
 		expect( sourceRoute( { change: 'x-1' }, 'csv' ) ).toBe(
-			'hierarchy-guard/v1/changes/x-1/csv'
+			'kiln-hierarchy-guard/v1/changes/x-1/csv'
 		);
 	} );
 
 	it( 'signs a download URL with pretty permalinks', () => {
 		config.restUrl = 'https://example.org/wp-json/';
 		expect( csvUrl( { change: 'x-1' }, 'redirection' ) ).toBe(
-			'https://example.org/wp-json/hierarchy-guard/v1/changes/x-1/csv?format=redirection&_wpnonce=abc'
+			'https://example.org/wp-json/kiln-hierarchy-guard/v1/changes/x-1/csv?format=redirection&_wpnonce=abc'
 		);
 	} );
 
@@ -52,7 +52,7 @@ describe( 'routes', () => {
 		globalThis.wp = { apiFetch: { nonceMiddleware: { nonce: 'fresh' } } };
 		try {
 			expect( csvUrl( { change: 'x-1' }, 'generic' ) ).toBe(
-				'https://example.org/wp-json/hierarchy-guard/v1/changes/x-1/csv?format=generic&_wpnonce=fresh'
+				'https://example.org/wp-json/kiln-hierarchy-guard/v1/changes/x-1/csv?format=generic&_wpnonce=fresh'
 			);
 		} finally {
 			delete globalThis.wp;
@@ -62,14 +62,14 @@ describe( 'routes', () => {
 	it( 'signs a download URL with plain permalinks', () => {
 		config.restUrl = 'https://example.org/index.php?rest_route=/';
 		expect( csvUrl( { change: 'x-1' }, 'generic' ) ).toBe(
-			'https://example.org/index.php?rest_route=%2Fhierarchy-guard%2Fv1%2Fchanges%2Fx-1%2Fcsv&format=generic&_wpnonce=abc'
+			'https://example.org/index.php?rest_route=%2Fkiln-hierarchy-guard%2Fv1%2Fchanges%2Fx-1%2Fcsv&format=generic&_wpnonce=abc'
 		);
 	} );
 } );
 
 describe( 'the trash preview', () => {
 	it( 'sends every page it asks about in the body of a POST, as many as a screen holds', () => {
-		config.namespace = 'hierarchy-guard/v1';
+		config.namespace = 'kiln-hierarchy-guard/v1';
 		const ids = Array.from(
 			{ length: 999 },
 			( _, index ) => 100000 + index
@@ -78,7 +78,7 @@ describe( 'the trash preview', () => {
 		trashPreview( ids );
 
 		expect( apiFetch ).toHaveBeenCalledWith( {
-			path: '/hierarchy-guard/v1/trash-preview',
+			path: '/kiln-hierarchy-guard/v1/trash-preview',
 			method: 'POST',
 			data: { ids },
 		} );

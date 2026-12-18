@@ -2,17 +2,17 @@
 /**
  * Shared fixtures for the trash-flow tests.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Ledger;
-use HierarchyGuard\Trash\Change_Log;
-use HierarchyGuard\Trash\Markers;
-use HierarchyGuard\Trash\Request;
+use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Trash\Change_Log;
+use KilnHierarchyGuard\Trash\Markers;
+use KilnHierarchyGuard\Trash\Request;
 
 /**
  * Builds a small page tree and moves posts in and out of the trash without

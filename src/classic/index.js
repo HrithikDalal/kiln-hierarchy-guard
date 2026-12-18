@@ -47,7 +47,7 @@ domReady( () => {
 	// submit button, so it still runs after this one and sees its cancel.
 	$( () =>
 		$( `#${ contract.CORE_EDIT_FORM }` ).on(
-			'submit.hierarchy-guard',
+			'submit.kiln-hierarchy-guard',
 			( event ) => {
 				if ( event.isDefaultPrevented() ) {
 					return;

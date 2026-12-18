@@ -2,27 +2,27 @@
 /**
  * Background runs and the watchdog.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Admin\Notices;
-use HierarchyGuard\Redirects\Pairs;
-use HierarchyGuard\Redirects\Providers;
-use HierarchyGuard\Batch\Processor;
-use HierarchyGuard\Batch\Queue;
-use HierarchyGuard\Ledger;
-use HierarchyGuard\Subtree;
-use HierarchyGuard\Trash\Change_Log;
-use HierarchyGuard\Trash\Mover;
-use HierarchyGuard\Trash\Operations;
+use KilnHierarchyGuard\Admin\Notices;
+use KilnHierarchyGuard\Redirects\Pairs;
+use KilnHierarchyGuard\Redirects\Providers;
+use KilnHierarchyGuard\Batch\Processor;
+use KilnHierarchyGuard\Batch\Queue;
+use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Subtree;
+use KilnHierarchyGuard\Trash\Change_Log;
+use KilnHierarchyGuard\Trash\Mover;
+use KilnHierarchyGuard\Trash\Operations;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Batch\Processor
+ * @covers \KilnHierarchyGuard\Batch\Processor
  */
 final class ProcessorTest extends WP_UnitTestCase {
 
@@ -60,7 +60,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 		parent::set_up();
 		$this->request_time = isset( $_SERVER['REQUEST_TIME_FLOAT'] ) ? (float) $_SERVER['REQUEST_TIME_FLOAT'] : null;
 		Harness::new_request();
-		add_filter( 'hierarchy_guard_batch_threshold', static fn(): int => 2 );
+		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 2 );
 		$this->queue     = new Queue();
 		$this->log       = new Change_Log();
 		$this->processor = new Processor( $this->queue, new Operations( new Ledger(), new Mover() ), $this->log );
@@ -124,7 +124,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 		$this->queue->save( Operations::new_job( Operations::TYPE_REPARENT, $other, 'page', 0, [ 'to' => 0 ] ) );
 		$order = [];
 		add_action(
-			'hierarchy_guard_children_reparented',
+			'kiln_hierarchy_guard_children_reparented',
 			static function ( array $ids, int $from ) use ( &$order ): void {
 				$order[] = $from;
 			},
@@ -168,12 +168,12 @@ final class ProcessorTest extends WP_UnitTestCase {
 		$scheduled = null;
 		$queue     = $this->queue;
 		add_action(
-			'hierarchy_guard_children_reparented',
+			'kiln_hierarchy_guard_children_reparented',
 			static function ( array $ids, int $from ) use ( $about, $queue, &$scheduled ): void {
 				if ( $about === $from ) {
 					$scheduled = $queue->is_scheduled();
 					// A failed option write, whose message Option_Writer escapes where it throws it.
-					throw new \RuntimeException( esc_html( "hierarchy_guard_root_paths could not be written: Table 'wp.x' doesn't exist" ) );
+					throw new \RuntimeException( esc_html( "kiln_hierarchy_guard_root_paths could not be written: Table 'wp.x' doesn't exist" ) );
 				}
 			},
 			10,
@@ -188,7 +188,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 		$this->assertFalse( $this->queue->is_scheduled(), 'The failed root waits for the watchdog, not the next page load.' );
 		$this->assertNotFalse( wp_next_scheduled( Queue::WATCHDOG ) );
 		if ( null !== $reports ) {
-			$this->assertSame( [ "HierarchyGuard\\Batch\\Processor::step_root(): The background job for post {$about} failed: hierarchy_guard_root_paths could not be written: Table 'wp.x' doesn't exist" ], $reports, 'The log reads the message as text.' );
+			$this->assertSame( [ "KilnHierarchyGuard\\Batch\\Processor::step_root(): The background job for post {$about} failed: kiln_hierarchy_guard_root_paths could not be written: Table 'wp.x' doesn't exist" ], $reports, 'The log reads the message as text.' );
 		}
 	}
 
@@ -199,7 +199,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 		$this->queue->save( $job );
 		$finished = 0;
 		add_action(
-			'hierarchy_guard_job_finished',
+			'kiln_hierarchy_guard_job_finished',
 			static function () use ( &$finished ): void {
 				++$finished;
 			}
@@ -210,7 +210,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 		$this->assertSame( 0, $finished, 'Not reported as finished.' );
 		$this->assertSame( [ $this->ids['about'] ], $this->queue->roots(), 'Left for the watchdog, as any failing step.' );
 		if ( null !== $reports ) {
-			$this->assertSame( [ "HierarchyGuard\\Batch\\Processor::step_root(): The background job for post {$this->ids['about']} failed: Unhandled match case 'trash_childrn'" ], $reports );
+			$this->assertSame( [ "KilnHierarchyGuard\\Batch\\Processor::step_root(): The background job for post {$this->ids['about']} failed: Unhandled match case 'trash_childrn'" ], $reports );
 		}
 	}
 
@@ -243,7 +243,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 			return $now;
 		};
 		add_action(
-			'hierarchy_guard_children_reparented',
+			'kiln_hierarchy_guard_children_reparented',
 			static function () use ( &$now ): void {
 				$now += 25;
 			}
@@ -265,7 +265,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 	private function in_request( int $max, int &$stepped, float $now = 1000.0 ): Processor {
 		$_SERVER['REQUEST_TIME_FLOAT'] = 1000.0;
 		add_action(
-			'hierarchy_guard_children_reparented',
+			'kiln_hierarchy_guard_children_reparented',
 			static function () use ( &$now, &$stepped ): void {
 				$now += 25;
 				++$stepped;
@@ -399,7 +399,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 		Action_Scheduler_Stub::$queued = [];
 		$during                        = null;
 		add_action(
-			'hierarchy_guard_children_reparented',
+			'kiln_hierarchy_guard_children_reparented',
 			static function () use ( &$during ): void {
 				$during = Action_Scheduler_Stub::$queued;
 			}
@@ -416,7 +416,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 		$marked = [];
 		$queue  = $this->queue;
 		add_action(
-			'hierarchy_guard_children_reparented',
+			'kiln_hierarchy_guard_children_reparented',
 			static function () use ( $queue, &$marked ): void {
 				$marked[] = $queue->noted()['root'];
 			}
@@ -538,7 +538,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 		$processor                 = $this->slow_steps();
 		$cleared                   = false;
 		add_action(
-			'hierarchy_guard_children_reparented',
+			'kiln_hierarchy_guard_children_reparented',
 			static function () use ( &$cleared ): void {
 				if ( ! $cleared ) {
 					// Another run ends meanwhile and clears the site's run.
@@ -584,8 +584,8 @@ final class ProcessorTest extends WP_UnitTestCase {
 				$queue->unlock( $other, $token );
 			}
 		};
-		add_action( 'hierarchy_guard_children_reparented', $unlock, 10, 2 );
-		add_filter( 'hierarchy_guard_batch_threshold', static fn(): int => 10 );
+		add_action( 'kiln_hierarchy_guard_children_reparented', $unlock, 10, 2 );
+		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 10 );
 		$this->queue->delete( $about );
 		$this->queue->save( Operations::new_job( Operations::TYPE_REPARENT, $about, 'page', 0, [ 'to' => $this->ids['company'] ] ) );
 
@@ -614,7 +614,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 		$wpdb->update( $wpdb->options, [ 'option_value' => (string) ( $token + 120 ) ], [ 'option_name' => Queue::lock_option( $late ) ] );
 		$about = $this->ids['about'];
 		add_action(
-			'hierarchy_guard_children_reparented',
+			'kiln_hierarchy_guard_children_reparented',
 			static function ( array $ids, int $from ) use ( $meanwhile, $about, $other, $token, $late ): void {
 				if ( $about === $from ) {
 					$meanwhile( $other, $token, $late );
@@ -623,7 +623,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 			10,
 			2
 		);
-		add_filter( 'hierarchy_guard_batch_threshold', static fn(): int => 10 );
+		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 10 );
 		$this->queue->delete( $about );
 		$this->queue->save( Operations::new_job( Operations::TYPE_REPARENT, $about, 'page', 0, [ 'to' => $this->ids['company'] ] ) );
 		return [ $token, $token + 120 ];
@@ -681,7 +681,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 	public function test_a_run_finishes_the_job_and_removes_it(): void {
 		$finished = [];
 		add_action(
-			'hierarchy_guard_job_finished',
+			'kiln_hierarchy_guard_job_finished',
 			static function ( array $job ) use ( &$finished ): void {
 				$finished[] = $job;
 			}
@@ -818,7 +818,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 		$notices = new Notices( $this->log, $this->queue, new Pairs(), new Providers() );
 		$during  = null;
 		add_action(
-			'hierarchy_guard_children_reparented',
+			'kiln_hierarchy_guard_children_reparented',
 			function () use ( &$during, $admin, $notices ): void {
 				$during = $during ?? [
 					'failed'   => $this->log->latest( $admin )['roots'][ $this->ids['about'] ]['failed'] ?? false,
@@ -830,7 +830,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 		$this->processor->run( $this->ids['about'], 0, 0, 1 );
 
 		$this->assertTrue( $during['failed'], 'Recorded before the step, as the run that died never recorded anything.' );
-		$this->assertSame( [ 'Moving the subpages of “About” stopped because of an error: run <code>wp hierarchy-guard process-jobs</code> to try again, or restore the page.' ], $during['progress'] );
+		$this->assertSame( [ 'Moving the subpages of “About” stopped because of an error: run <code>wp kiln-hierarchy-guard process-jobs</code> to try again, or restore the page.' ], $during['progress'] );
 		$this->assertFalse( $this->log->latest( $admin )['roots'][ $this->ids['about'] ]['failed'] ?? true, 'The step went through, so it no longer says the work stopped.' );
 	}
 
@@ -839,7 +839,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 		$fail  = static function (): void {
 			throw new \RuntimeException( 'Another plugin failed.' );
 		};
-		add_action( 'hierarchy_guard_children_reparented', $fail );
+		add_action( 'kiln_hierarchy_guard_children_reparented', $fail );
 
 		$this->reports( fn() => $this->processor->handle() );
 
@@ -849,7 +849,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 		$this->assertTrue( $root['job'], 'The job still waits, for the watchdog or the WP-CLI command.' );
 		$this->assertSame( [ $this->ids['about'] ], $this->queue->roots() );
 
-		remove_action( 'hierarchy_guard_children_reparented', $fail );
+		remove_action( 'kiln_hierarchy_guard_children_reparented', $fail );
 		$this->processor->run( $this->ids['about'] );
 
 		$root = $this->log->latest( $admin )['roots'][ $this->ids['about'] ];
@@ -923,7 +923,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 	public function test_a_run_whose_lock_was_taken_over_stops_without_writing(): void {
 		$root = $this->ids['about'];
 		add_action(
-			'hierarchy_guard_children_reparented',
+			'kiln_hierarchy_guard_children_reparented',
 			static function () use ( $root ): void {
 				global $wpdb;
 				// Another process holds the lock now, as if this run had held it too long.
@@ -938,7 +938,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 		$this->assertFalse( $this->queue->is_scheduled() );
 
 		// The new holder runs the job from the slot.
-		remove_all_actions( 'hierarchy_guard_children_reparented' );
+		remove_all_actions( 'kiln_hierarchy_guard_children_reparented' );
 		delete_option( Queue::lock_option( $root ) );
 		$this->assertSame( 5, $this->processor->run( $root )['job']['counts']['moved'], 'It counts the two moves the run that lost the lock made.' );
 	}
@@ -955,7 +955,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 		};
 		$told     = [];
 		add_action(
-			'hierarchy_guard_children_reparented',
+			'kiln_hierarchy_guard_children_reparented',
 			static function ( array $ids ) use ( &$told ): void {
 				$told = array_merge( $told, $ids );
 			}

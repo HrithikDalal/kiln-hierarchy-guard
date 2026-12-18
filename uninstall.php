@@ -7,16 +7,16 @@
  * Under an external object cache, change transients live only in the cache,
  * where they can't be listed; they expire within 35 minutes.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard;
+namespace KilnHierarchyGuard;
 
-use HierarchyGuard\Admin\Notices;
-use HierarchyGuard\Batch\Queue;
-use HierarchyGuard\Compat\Yoast;
+use KilnHierarchyGuard\Admin\Notices;
+use KilnHierarchyGuard\Batch\Queue;
+use KilnHierarchyGuard\Compat\Yoast;
 
 defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 
@@ -27,7 +27,7 @@ spl_autoload_register(
 		if ( 0 !== strpos( $class_name, $prefix ) ) {
 			return;
 		}
-		$file = __DIR__ . '/includes/HierarchyGuard/' . str_replace( '\\', '/', substr( $class_name, strlen( $prefix ) ) ) . '.php';
+		$file = __DIR__ . '/includes/KilnHierarchyGuard/' . str_replace( '\\', '/', substr( $class_name, strlen( $prefix ) ) ) . '.php';
 		if ( is_readable( $file ) ) {
 			require $file;
 		}
@@ -40,7 +40,7 @@ spl_autoload_register(
 	$options = static function () use ( $wpdb ): void {
 		$named = [ Settings::OPTION, Plugin::VERSION_OPTION, Plugin::NETWORK_OPTION, Recent_Records::OPTION, Recent_Records::STATE, Root_List::OPTION, Root_List::TARGETS, Queue::STEPPING ];
 		// Job slots with their offers, locks, and the transients named by Change_Log::key() and job_key().
-		foreach ( [ Queue::JOB_PREFIX, Queue::LOCK_PREFIX, '_transient_hierarchy_guard_change_', '_transient_timeout_hierarchy_guard_change_' ] as $prefix ) {
+		foreach ( [ Queue::JOB_PREFIX, Queue::LOCK_PREFIX, '_transient_kiln_hierarchy_guard_change_', '_transient_timeout_kiln_hierarchy_guard_change_' ] as $prefix ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Rows by prefix, read once at uninstall.
 			$named = array_merge( $named, $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( $prefix ) . '%' ) ) );
 		}

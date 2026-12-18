@@ -120,7 +120,7 @@ describe( 'the loads of a page’s hierarchy', () => {
 
 describe( 'the notice when a save’s redirects can’t be loaded', () => {
 	const setup =
-		'http://localhost/wp-admin/options-general.php?page=hierarchy-guard';
+		'http://localhost/wp-admin/options-general.php?page=kiln-hierarchy-guard';
 
 	afterEach( () => {
 		config.setupUrl = '';

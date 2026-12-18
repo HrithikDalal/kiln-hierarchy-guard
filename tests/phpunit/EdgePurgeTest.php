@@ -2,21 +2,21 @@
 /**
  * Purging old URLs from WordPress VIP's edge cache.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Edge_Purge;
+use KilnHierarchyGuard\Edge_Purge;
 use WP_UnitTestCase;
 
 /**
  * Each test runs in a process of its own, so VIP's functions exist for it
  * alone.
  *
- * @covers \HierarchyGuard\Edge_Purge
+ * @covers \KilnHierarchyGuard\Edge_Purge
  */
 final class EdgePurgeTest extends WP_UnitTestCase {
 
@@ -42,7 +42,7 @@ final class EdgePurgeTest extends WP_UnitTestCase {
 		Edge_Purge::old_url( 'page', 'old-about' );
 		Edge_Purge::old_url( 'page', 'old-about' );
 
-		$this->assertSame( [ home_url( '/old-about/' ) ], $GLOBALS['hierarchy_guard_purged'] );
+		$this->assertSame( [ home_url( '/old-about/' ) ], $GLOBALS['kiln_hierarchy_guard_purged'] );
 	}
 
 	/**
@@ -56,7 +56,7 @@ final class EdgePurgeTest extends WP_UnitTestCase {
 		Edge_Purge::old_url( 'page', 'old-about' );
 
 		$this->assertFalse( function_exists( 'wpvip_purge_edge_cache_for_url' ), 'Precondition: an older VIP platform.' );
-		$this->assertSame( [ home_url( '/old-about/' ) ], $GLOBALS['hierarchy_guard_purged_deprecated'] );
+		$this->assertSame( [ home_url( '/old-about/' ) ], $GLOBALS['kiln_hierarchy_guard_purged_deprecated'] );
 	}
 
 	/**
@@ -71,8 +71,8 @@ final class EdgePurgeTest extends WP_UnitTestCase {
 			Edge_Purge::old_url( 'page', "old-{$i}" );
 		}
 
-		$this->assertCount( 50, $GLOBALS['hierarchy_guard_purged'] );
-		$this->assertSame( home_url( '/old-50/' ), end( $GLOBALS['hierarchy_guard_purged'] ) );
+		$this->assertCount( 50, $GLOBALS['kiln_hierarchy_guard_purged'] );
+		$this->assertSame( home_url( '/old-50/' ), end( $GLOBALS['kiln_hierarchy_guard_purged'] ) );
 	}
 
 	/**
@@ -85,7 +85,7 @@ final class EdgePurgeTest extends WP_UnitTestCase {
 
 		Edge_Purge::old_url( 'page', '' );
 
-		$this->assertSame( [], $GLOBALS['hierarchy_guard_purged'], 'The home page is no old URL.' );
+		$this->assertSame( [], $GLOBALS['kiln_hierarchy_guard_purged'], 'The home page is no old URL.' );
 	}
 
 	/**
@@ -128,16 +128,16 @@ final class EdgePurgeTest extends WP_UnitTestCase {
 
 		Edge_Purge::old_url( null !== $type ? 'hg_docs' : 'page', 'old-about' );
 
-		$this->assertSame( array_map( 'home_url', $urls ), $GLOBALS['hierarchy_guard_purged'] );
+		$this->assertSame( array_map( 'home_url', $urls ), $GLOBALS['kiln_hierarchy_guard_purged'] );
 	}
 
 	/**
 	 * Clears what the VIP stubs recorded and what this request purged.
 	 */
 	private function forget_purges(): void {
-		$GLOBALS['hierarchy_guard_purged']            = [];
-		$GLOBALS['hierarchy_guard_purged_deprecated'] = [];
-		$purged                                       = new \ReflectionProperty( Edge_Purge::class, 'purged' );
+		$GLOBALS['kiln_hierarchy_guard_purged']            = [];
+		$GLOBALS['kiln_hierarchy_guard_purged_deprecated'] = [];
+		$purged = new \ReflectionProperty( Edge_Purge::class, 'purged' );
 		$purged->setAccessible( true );
 		$purged->setValue( null, [] );
 	}

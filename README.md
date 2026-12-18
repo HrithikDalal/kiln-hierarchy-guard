@@ -65,13 +65,13 @@ The Redirects tab in Settings › Hierarchy Guard lists every redirect the plugi
 Large changes finish in the background. Where WP-Cron is disabled or only runs on traffic, run queued jobs with:
 
 ```bash
-wp hierarchy-guard process-jobs
+wp kiln-hierarchy-guard process-jobs
 ```
 
 The Redirects tab's list of the newest records is rebuilt daily by WP-Cron. Rebuild it with:
 
 ```bash
-wp cron event run hierarchy_guard_rebuild_recent
+wp cron event run kiln_hierarchy_guard_rebuild_recent
 ```
 
 ### Plain permalinks
@@ -80,7 +80,7 @@ Hierarchy Guard records no URL changes, shows no URL warnings and serves no redi
 
 ### ElasticPress
 
-Moved subpages are updated directly in the database, so ElasticPress keeps their old URLs until its next sync. Re-sync them from the `hierarchy_guard_children_reparented` action.
+Moved subpages are updated directly in the database, so ElasticPress keeps their old URLs until its next sync. Re-sync them from the `kiln_hierarchy_guard_children_reparented` action.
 
 ## Hooks
 
@@ -88,30 +88,30 @@ Filters:
 
 | Hook | Arguments | Use |
 | --- | --- | --- |
-| `hierarchy_guard_post_types` | `string[] $types` | Change the supported post types. |
-| `hierarchy_guard_default_trash_policy` | `string $policy` | Override the trash option from Settings for the whole site: `reparent`, `trash_children` or `keep`. |
-| `hierarchy_guard_trash_policy` | `string $policy, WP_Post $post` | Choose the trash option for one page. |
-| `hierarchy_guard_batch_threshold` | `int $threshold` | Subpages one request moves directly. Default 200. |
-| `hierarchy_guard_core_call_threshold` | `int $threshold` | Subpages one request trashes or restores through core. Default 25. |
-| `hierarchy_guard_count_cap` | `int $cap` | Where counts and subtree lists stop. Default 1,000. |
-| `hierarchy_guard_redirect_providers` | `array $providers` | Add or remove detected redirect plugins. |
-| `hierarchy_guard_redirect_url` | `string $url, ?WP_Post $post, string $path` | Change a built-in redirect's target. `$post` is null for a URL target. |
-| `hierarchy_guard_redirect_status` | `int $status, ?WP_Post $post, string $path` | Change a redirect's status code. The redirect lists and CSV files use it too. |
-| `hierarchy_guard_should_record` | `bool $record, WP_Post $post, string $old_path` | Skip recording an old URL. |
-| `hierarchy_guard_max_segments` | `int $segments` | The deepest URL path the built-in redirects resolve. Default 20. |
+| `kiln_hierarchy_guard_post_types` | `string[] $types` | Change the supported post types. |
+| `kiln_hierarchy_guard_default_trash_policy` | `string $policy` | Override the trash option from Settings for the whole site: `reparent`, `trash_children` or `keep`. |
+| `kiln_hierarchy_guard_trash_policy` | `string $policy, WP_Post $post` | Choose the trash option for one page. |
+| `kiln_hierarchy_guard_batch_threshold` | `int $threshold` | Subpages one request moves directly. Default 200. |
+| `kiln_hierarchy_guard_core_call_threshold` | `int $threshold` | Subpages one request trashes or restores through core. Default 25. |
+| `kiln_hierarchy_guard_count_cap` | `int $cap` | Where counts and subtree lists stop. Default 1,000. |
+| `kiln_hierarchy_guard_redirect_providers` | `array $providers` | Add or remove detected redirect plugins. |
+| `kiln_hierarchy_guard_redirect_url` | `string $url, ?WP_Post $post, string $path` | Change a built-in redirect's target. `$post` is null for a URL target. |
+| `kiln_hierarchy_guard_redirect_status` | `int $status, ?WP_Post $post, string $path` | Change a redirect's status code. The redirect lists and CSV files use it too. |
+| `kiln_hierarchy_guard_should_record` | `bool $record, WP_Post $post, string $old_path` | Skip recording an old URL. |
+| `kiln_hierarchy_guard_max_segments` | `int $segments` | The deepest URL path the built-in redirects resolve. Default 20. |
 
 Actions:
 
 | Hook | Arguments | Use |
 | --- | --- | --- |
-| `hierarchy_guard_children_reparented` | `int[] $ids, int $from, int $to` | Subpages moved directly in the database, on a trash and again on a restore. |
-| `hierarchy_guard_job_finished` | `array $job` | A background job finished. |
+| `kiln_hierarchy_guard_children_reparented` | `int[] $ids, int $from, int $to` | Subpages moved directly in the database, on a trash and again on a restore. |
+| `kiln_hierarchy_guard_job_finished` | `array $job` | A background job finished. |
 
-`HierarchyGuard\Plugin::instance()->get( $class_name )` returns the plugin's object of a class as it was hooked in, so an integration can unhook one part, such as the built-in redirects:
+`KilnHierarchyGuard\Plugin::instance()->get( $class_name )` returns the plugin's object of a class as it was hooked in, so an integration can unhook one part, such as the built-in redirects:
 
 ```php
-use HierarchyGuard\Plugin;
-use HierarchyGuard\Redirects\Server;
+use KilnHierarchyGuard\Plugin;
+use KilnHierarchyGuard\Redirects\Server;
 
 remove_action( 'template_redirect', [ Plugin::instance()->get( Server::class ), 'maybe_redirect' ], Server::PRIORITY );
 ```

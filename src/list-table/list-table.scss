@@ -1,5 +1,5 @@
 // Layout only: colours, radii and type come from the admin theme.
-.hierarchy-guard-dialog {
+.kiln-hierarchy-guard-dialog {
 
 	&__options {
 		margin: 12px 0 0;
@@ -35,15 +35,15 @@
 
 // Core's save bar wraps; the Quick Edit and Bulk Edit warnings take a line
 // of their own above the buttons.
-.inline-edit-save .hierarchy-guard-quick-edit,
-.inline-edit-save .hierarchy-guard-bulk-edit {
+.inline-edit-save .kiln-hierarchy-guard-quick-edit,
+.inline-edit-save .kiln-hierarchy-guard-bulk-edit {
 	flex-basis: 100%;
 	box-sizing: border-box;
 	margin: 0 0 8px;
 }
 
 // Core gives Author and Date fixed widths and leaves the rest to Title.
-.fixed .column-hierarchy_guard {
+.fixed .column-kiln_hierarchy_guard {
 	width: 20%;
 }
 
@@ -76,7 +76,7 @@ $deep: '[class*="level-"]';
 	$deep: $deep + ":not(.level-#{$level})";
 }
 
-.hierarchy-guard-tree-view #the-list {
+.kiln-hierarchy-guard-tree-view #the-list {
 
 	.column-title {
 		padding-inline-start: 34px;
@@ -84,17 +84,17 @@ $deep: '[class*="level-"]';
 
 	@for $level from 1 through 20 {
 		.level-#{$level} .column-title,
-		.level-#{$level}.hierarchy-guard-status > .colspanchange {
+		.level-#{$level}.kiln-hierarchy-guard-status > .colspanchange {
 			padding-inline-start: indent($level);
 		}
 	}
 
 	#{$deep} .column-title,
-	#{$deep}.hierarchy-guard-status > .colspanchange {
+	#{$deep}.kiln-hierarchy-guard-status > .colspanchange {
 		padding-inline-start: indent(20);
 	}
 
-	.column-title .hierarchy-guard-toggle {
+	.column-title .kiln-hierarchy-guard-toggle {
 		display: inline-block;
 		width: 24px;
 		margin-inline-start: -24px;
@@ -107,17 +107,17 @@ $deep: '[class*="level-"]';
 // still steps up to half the row at level 20, so a deep title keeps its room.
 @media screen and (max-width: 782px) {
 
-	.hierarchy-guard-tree-view #the-list {
+	.kiln-hierarchy-guard-tree-view #the-list {
 
 		@for $level from 1 through 20 {
 			.level-#{$level} .column-title,
-			.level-#{$level}.hierarchy-guard-status > .colspanchange {
+			.level-#{$level}.kiln-hierarchy-guard-status > .colspanchange {
 				padding-inline-start: phone-indent($level);
 			}
 		}
 
 		#{$deep} .column-title,
-		#{$deep}.hierarchy-guard-status > .colspanchange {
+		#{$deep}.kiln-hierarchy-guard-status > .colspanchange {
 			padding-inline-start: phone-indent(20);
 		}
 	}

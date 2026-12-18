@@ -9,30 +9,32 @@ import { retireUrlsNotices, urlsNotice } from '../urls-notices';
  * The setup link the notices below offer.
  */
 const settings =
-	'/wp-admin/options-general.php?page=hierarchy-guard#hierarchy-guard-redirects';
+	'/wp-admin/options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-redirects';
 
 describe( 'the URLs notices a later change replaced', () => {
 	it( 'lose the links to their redirects and keep the rest, so each reads as the server’s notice with no such link', () => {
 		// The server's notice, its CSV link not yet a button, and one built here.
-		window.document.body.innerHTML = `<div class="notice hierarchy-guard-urls"><p>3 old URLs may now show “Page not found”. <a href="/csv" class="hierarchy-guard-view-redirects" download>Download redirects (CSV)</a><span class="hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="${ settings }">Set up redirects</a></p></div>
-			<div class="notice hierarchy-guard-urls"><p>1 old URL may now show “Page not found”. <button type="button" class="button-link hierarchy-guard-view-redirects">View redirects</button><span class="hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="${ settings }">Set up redirects</a></p></div>`;
+		window.document.body.innerHTML = `<div class="notice kiln-hierarchy-guard-urls"><p>3 old URLs may now show “Page not found”. <a href="/csv" class="kiln-hierarchy-guard-view-redirects" download>Download redirects (CSV)</a><span class="kiln-hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="${ settings }">Set up redirects</a></p></div>
+			<div class="notice kiln-hierarchy-guard-urls"><p>1 old URL may now show “Page not found”. <button type="button" class="button-link kiln-hierarchy-guard-view-redirects">View redirects</button><span class="kiln-hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="${ settings }">Set up redirects</a></p></div>`;
 
 		retireUrlsNotices( window.document );
 
 		expect(
 			Array.from(
-				window.document.querySelectorAll( '.hierarchy-guard-urls p' ),
+				window.document.querySelectorAll(
+					'.kiln-hierarchy-guard-urls p'
+				),
 				( text ) => text.innerHTML
 			)
 		).toEqual( [
-			`3 old URLs may now show “Page not found”. <span class="hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="${ settings }">Set up redirects</a>`,
-			`1 old URL may now show “Page not found”. <span class="hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="${ settings }">Set up redirects</a>`,
+			`3 old URLs may now show “Page not found”. <span class="kiln-hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="${ settings }">Set up redirects</a>`,
+			`1 old URL may now show “Page not found”. <span class="kiln-hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="${ settings }">Set up redirects</a>`,
 		] );
 	} );
 
 	it( 'keep the divider of a notice that offers no redirects, and touch nothing outside the notices', () => {
-		window.document.body.innerHTML = `<div class="notice hierarchy-guard-urls"><p>This save changed URLs, but their redirects couldn’t be loaded.<span class="hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="${ settings }">Set up redirects</a></p></div>
-			<p><button type="button" class="hierarchy-guard-view-redirects">View redirects</button><span class="hierarchy-guard-divider" aria-hidden="true"> ·</span></p>`;
+		window.document.body.innerHTML = `<div class="notice kiln-hierarchy-guard-urls"><p>This save changed URLs, but their redirects couldn’t be loaded.<span class="kiln-hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="${ settings }">Set up redirects</a></p></div>
+			<p><button type="button" class="kiln-hierarchy-guard-view-redirects">View redirects</button><span class="kiln-hierarchy-guard-divider" aria-hidden="true"> ·</span></p>`;
 		const before = window.document.body.innerHTML;
 
 		retireUrlsNotices( window.document );
@@ -43,7 +45,7 @@ describe( 'the URLs notices a later change replaced', () => {
 
 describe( 'a URLs notice built from the server’s model', () => {
 	const setup =
-		'/wp-admin/options-general.php?page=hierarchy-guard#hierarchy-guard-redirects';
+		'/wp-admin/options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-redirects';
 
 	it( 'says the server’s sentence and offers what it offers, in its order', () => {
 		const onView = vi.fn();
@@ -59,10 +61,10 @@ describe( 'a URLs notice built from the server’s model', () => {
 		);
 
 		expect( box.className ).toBe(
-			'notice notice-warning is-dismissible hierarchy-guard-urls'
+			'notice notice-warning is-dismissible kiln-hierarchy-guard-urls'
 		);
 		expect( box.innerHTML ).toBe(
-			'<p>3 old URLs may now show “Page not found”. <button type="button" class="button-link hierarchy-guard-view-redirects" aria-haspopup="dialog">View redirects (3)</button><span class="hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="' +
+			'<p>3 old URLs may now show “Page not found”. <button type="button" class="button-link kiln-hierarchy-guard-view-redirects" aria-haspopup="dialog">View redirects (3)</button><span class="kiln-hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="' +
 				setup +
 				'">Set up redirects</a></p>'
 		);
@@ -114,7 +116,7 @@ describe( 'a URLs notice built from the server’s model', () => {
 			null
 		);
 		expect( box.innerHTML ).toBe(
-			'<p>This save changed URLs, but their redirects couldn’t be loaded.<span class="hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="' +
+			'<p>This save changed URLs, but their redirects couldn’t be loaded.<span class="kiln-hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="' +
 				setup +
 				'">Set up redirects</a></p>'
 		);

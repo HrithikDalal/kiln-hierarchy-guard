@@ -124,7 +124,7 @@ export function exampleOf( policy, page ) {
  * @return {{id: string, label: string, description: string, describedBy: (string|undefined), unavailable: boolean}} Option.
  */
 export function optionView( value, single, cap ) {
-	const id = `hierarchy-guard-policy-${ value }`;
+	const id = `kiln-hierarchy-guard-policy-${ value }`;
 	const description = optionDescription( value, single, cap );
 	return {
 		id,

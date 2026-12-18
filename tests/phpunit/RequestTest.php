@@ -2,19 +2,19 @@
 /**
  * Reading core's bulk selection.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Trash\Request;
+use KilnHierarchyGuard\Trash\Request;
 use WP_Post;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Trash\Request
+ * @covers \KilnHierarchyGuard\Trash\Request
  */
 final class RequestTest extends WP_UnitTestCase {
 

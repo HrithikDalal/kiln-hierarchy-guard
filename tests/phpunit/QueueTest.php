@@ -2,19 +2,19 @@
 /**
  * Job slots, offers, locks and scheduling.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Batch\Queue;
-use HierarchyGuard\Trash\Operations;
+use KilnHierarchyGuard\Batch\Queue;
+use KilnHierarchyGuard\Trash\Operations;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Batch\Queue
+ * @covers \KilnHierarchyGuard\Batch\Queue
  */
 final class QueueTest extends WP_UnitTestCase {
 

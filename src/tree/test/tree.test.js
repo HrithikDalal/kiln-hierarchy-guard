@@ -56,7 +56,7 @@ describe( 'the tree grid', () => {
 	beforeEach( () => {
 		// As the server prints them by default.
 		config.cap = 1000;
-		config.namespace = 'hierarchy-guard/v1';
+		config.namespace = 'kiln-hierarchy-guard/v1';
 	} );
 
 	beforeEach( () => {
@@ -124,17 +124,19 @@ describe( 'the tree grid', () => {
 			'.column-title strong'
 		).firstElementChild;
 		expect( button.tagName ).toBe( 'BUTTON' );
-		expect( button.className ).toBe( 'button-link hierarchy-guard-toggle' );
+		expect( button.className ).toBe(
+			'button-link kiln-hierarchy-guard-toggle'
+		);
 		expect( button.getAttribute( 'aria-label' ) ).toBe(
 			'Show the subpages of “Company”'
 		);
 		expect(
-			row( 4 ).querySelector( '.hierarchy-guard-cell' ).textContent
+			row( 4 ).querySelector( '.kiln-hierarchy-guard-cell' ).textContent
 		).toBe( '3 subpages' );
 		expect(
-			document.querySelector( 'button.hierarchy-guard-collapse' )
+			document.querySelector( 'button.kiln-hierarchy-guard-collapse' )
 				.className
-		).toBe( 'button-link hierarchy-guard-collapse' );
+		).toBe( 'button-link kiln-hierarchy-guard-collapse' );
 	} );
 
 	it( 'opens a row with its subpages one level down, 50 at a time', async () => {
@@ -154,7 +156,7 @@ describe( 'the tree grid', () => {
 		expect( row( 4 ).getAttribute( 'aria-expanded' ) ).toBe( 'true' );
 		expect(
 			row( 4 )
-				.querySelector( '.hierarchy-guard-toggle' )
+				.querySelector( '.kiln-hierarchy-guard-toggle' )
 				.getAttribute( 'aria-label' )
 		).toBe( 'Hide the subpages of “Company”' );
 		expect(
@@ -169,19 +171,19 @@ describe( 'the tree grid', () => {
 				'2',
 				'1',
 				'3',
-				'iedit author-other post-5 type-page status-publish hentry level-1 hierarchy-guard-loaded',
+				'iedit author-other post-5 type-page status-publish hentry level-1 kiln-hierarchy-guard-loaded',
 			],
 			[
 				'2',
 				'2',
 				'3',
-				'iedit author-other post-6 type-page status-publish hentry level-1 hierarchy-guard-loaded',
+				'iedit author-other post-6 type-page status-publish hentry level-1 kiln-hierarchy-guard-loaded',
 			],
 			[
 				'2',
 				'3',
 				'3',
-				'iedit author-other post-7 type-page status-draft hentry level-1 hierarchy-guard-loaded',
+				'iedit author-other post-7 type-page status-draft hentry level-1 kiln-hierarchy-guard-loaded',
 			],
 		] );
 		expect( row( 5 ).getAttribute( 'aria-expanded' ) ).toBe( 'false' );
@@ -207,7 +209,7 @@ describe( 'the tree grid', () => {
 		const tree = bindTree( document, fetchChildren );
 		await tree.toggle( row( 9 ) );
 
-		const more = document.querySelector( '.hierarchy-guard-more' );
+		const more = document.querySelector( '.kiln-hierarchy-guard-more' );
 		expect( more.textContent ).toBe(
 			'Show more · 50 of 128 subpages shown'
 		);
@@ -232,7 +234,7 @@ describe( 'the tree grid', () => {
 		expect( row( 1050 ).getAttribute( 'aria-posinset' ) ).toBe( '51' );
 		expect( document.activeElement ).toBe( row( 1050 ) );
 		expect(
-			document.querySelector( '.hierarchy-guard-more' ).textContent
+			document.querySelector( '.kiln-hierarchy-guard-more' ).textContent
 		).toBe( 'Show more · 100 of 128 subpages shown' );
 		expect( rows().pop().id ).toBe( '' );
 	} );
@@ -250,16 +252,16 @@ describe( 'the tree grid', () => {
 		expect( row( 30 ).hasAttribute( 'aria-setsize' ) ).toBe( false );
 		expect( row( 30 ).hasAttribute( 'aria-posinset' ) ).toBe( false );
 		expect(
-			document.querySelector( '.hierarchy-guard-capped' ).textContent
+			document.querySelector( '.kiln-hierarchy-guard-capped' ).textContent
 		).toBe( 'Only the 1,000 oldest subpages are shown.' );
 		expect( {
-			...row( 9 ).querySelector( '.hierarchy-guard-cell' ).dataset,
+			...row( 9 ).querySelector( '.kiln-hierarchy-guard-cell' ).dataset,
 		} ).toMatchObject( { children: '1000', capped: '1' } );
 	} );
 
 	it( 'counts a row again from a load, no longer past the cap', async () => {
 		// As the server printed it while it had more than the cap.
-		const cell = row( 9 ).querySelector( '.hierarchy-guard-cell' );
+		const cell = row( 9 ).querySelector( '.kiln-hierarchy-guard-cell' );
 		cell.dataset.children = '1000';
 		cell.dataset.capped = '1';
 		const tree = bindTree( document, () =>
@@ -282,7 +284,9 @@ describe( 'the tree grid', () => {
 		await tree.toggle( row( 9 ) );
 		fetchChildren.mockClear();
 
-		document.querySelector( 'button.hierarchy-guard-collapse' ).click();
+		document
+			.querySelector( 'button.kiln-hierarchy-guard-collapse' )
+			.click();
 
 		expect( rows().map( ( item ) => item.id ) ).toEqual( [
 			'post-4',
@@ -358,7 +362,7 @@ describe( 'the tree grid', () => {
 			.mockResolvedValue( page( [ child( 5, 'About' ) ], 1 ) );
 		const tree = bindTree( document, load );
 		const toggleButton = row( 4 ).querySelector(
-			'.hierarchy-guard-toggle'
+			'.kiln-hierarchy-guard-toggle'
 		);
 		toggleButton.focus();
 
@@ -395,7 +399,9 @@ describe( 'the tree grid', () => {
 					fail = reject;
 				} )
 		);
-		const more = document.querySelector( '.hierarchy-guard-more button' );
+		const more = document.querySelector(
+			'.kiln-hierarchy-guard-more button'
+		);
 		more.focus();
 
 		more.click();
@@ -404,7 +410,7 @@ describe( 'the tree grid', () => {
 		expect( more.getAttribute( 'aria-disabled' ) ).toBe( 'true' );
 		expect(
 			document
-				.querySelector( '.hierarchy-guard-more' )
+				.querySelector( '.kiln-hierarchy-guard-more' )
 				.getAttribute( 'aria-busy' )
 		).toBe( 'true' );
 
@@ -414,7 +420,9 @@ describe( 'the tree grid', () => {
 		expect(
 			rows().filter( ( item ) => item.id.startsWith( 'post-10' ) )
 		).toHaveLength( 50 );
-		const failure = document.querySelector( '.hierarchy-guard-failed' );
+		const failure = document.querySelector(
+			'.kiln-hierarchy-guard-failed'
+		);
 		// Where the failure is, 50 rows below the toggle: the keyboard stays by it.
 		expect( document.activeElement ).toBe(
 			failure.querySelector( 'button' )
@@ -425,7 +433,7 @@ describe( 'the tree grid', () => {
 		await settle();
 		expect( fetchChildren ).toHaveBeenLastCalledWith( 9, 2 );
 		expect( row( 1050 ) ).not.toBe( null );
-		expect( document.querySelector( '.hierarchy-guard-failed' ) ).toBe(
+		expect( document.querySelector( '.kiln-hierarchy-guard-failed' ) ).toBe(
 			null
 		);
 	} );
@@ -435,14 +443,14 @@ describe( 'the tree grid', () => {
 
 		await tree.toggle( row( 9 ) );
 
-		const more = document.querySelector( '.hierarchy-guard-more' );
+		const more = document.querySelector( '.kiln-hierarchy-guard-more' );
 		expect( more.hasAttribute( 'aria-level' ) ).toBe( false );
 		expect( more.hasAttribute( 'aria-posinset' ) ).toBe( false );
 		expect( more.hasAttribute( 'aria-setsize' ) ).toBe( false );
 		expect( more.classList.contains( 'level-1' ) ).toBe( true );
 		// It still sits under its row: closing the row takes it away.
 		tree.toggle( row( 9 ) );
-		expect( document.querySelector( '.hierarchy-guard-more' ) ).toBe(
+		expect( document.querySelector( '.kiln-hierarchy-guard-more' ) ).toBe(
 			null
 		);
 	} );
@@ -465,7 +473,7 @@ describe( 'the tree grid', () => {
 		);
 
 		const button = row( 9 ).querySelector(
-			'button.hierarchy-guard-toggle'
+			'button.kiln-hierarchy-guard-toggle'
 		);
 		expect( button.getAttribute( 'aria-label' ) ).toBe(
 			'Show the subpages of “(no title)”'
@@ -476,7 +484,7 @@ describe( 'the tree grid', () => {
 		);
 		expect(
 			document
-				.querySelector( '.hierarchy-guard-more button' )
+				.querySelector( '.kiln-hierarchy-guard-more button' )
 				.getAttribute( 'aria-label' )
 		).toBe( 'Show more subpages of “(no title)”' );
 	} );
@@ -491,9 +499,9 @@ describe( 'the tree grid', () => {
 					fail = reject;
 				} )
 		);
-		document.querySelector( '.hierarchy-guard-more button' ).click();
+		document.querySelector( '.kiln-hierarchy-guard-more button' ).click();
 		const toggleButton = row( 9 ).querySelector(
-			'.hierarchy-guard-toggle'
+			'.kiln-hierarchy-guard-toggle'
 		);
 		// Back up to the opened row while the next page loads.
 		toggleButton.focus();
@@ -503,7 +511,7 @@ describe( 'the tree grid', () => {
 
 		expect( document.activeElement ).toBe( toggleButton );
 		expect(
-			document.querySelector( '.hierarchy-guard-failed' ).tabIndex
+			document.querySelector( '.kiln-hierarchy-guard-failed' ).tabIndex
 		).toBe( 0 );
 		expect( row( 9 ).tabIndex ).toBe( -1 );
 	} );
@@ -518,7 +526,9 @@ describe( 'the tree grid', () => {
 					fail = reject;
 				} )
 		);
-		const more = document.querySelector( '.hierarchy-guard-more button' );
+		const more = document.querySelector(
+			'.kiln-hierarchy-guard-more button'
+		);
 		more.focus();
 		more.click();
 		// A click on the page's heading, which takes focus nowhere.
@@ -530,7 +540,7 @@ describe( 'the tree grid', () => {
 
 		expect( document.activeElement ).toBe( document.body );
 		expect(
-			document.querySelector( '.hierarchy-guard-failed' ).tabIndex
+			document.querySelector( '.kiln-hierarchy-guard-failed' ).tabIndex
 		).toBe( 0 );
 	} );
 
@@ -546,13 +556,13 @@ describe( 'the tree grid', () => {
 		);
 		// A browser that doesn't focus a button it clicks, as Safari does.
 		document.activeElement.blur();
-		document.querySelector( '.hierarchy-guard-more button' ).click();
+		document.querySelector( '.kiln-hierarchy-guard-more button' ).click();
 
 		fail( new Error() );
 		await settle();
 
 		expect( document.activeElement ).toBe(
-			document.querySelector( '.hierarchy-guard-failed button' )
+			document.querySelector( '.kiln-hierarchy-guard-failed button' )
 		);
 	} );
 
@@ -561,11 +571,12 @@ describe( 'the tree grid', () => {
 
 		await tree.toggle( row( 9 ) );
 
-		const more = document.querySelector( '.hierarchy-guard-more' );
+		const more = document.querySelector( '.kiln-hierarchy-guard-more' );
 		expect( more.dataset.level ).toBe( '1' );
 		expect( more.classList.contains( 'level-1' ) ).toBe( true );
 		expect(
-			row( 1000 ).querySelector( '.hierarchy-guard-cell' ).dataset.level
+			row( 1000 ).querySelector( '.kiln-hierarchy-guard-cell' ).dataset
+				.level
 		).toBe( '1' );
 		// Left from its button still goes to the opened row.
 		more.querySelector( 'button' ).focus();
@@ -631,15 +642,17 @@ describe( 'the tree grid', () => {
 	it( 'moves between rows from the Show more button', async () => {
 		const tree = bindTree( document, fetchChildren );
 		await tree.toggle( row( 9 ) );
-		const more = document.querySelector( '.hierarchy-guard-more button' );
+		const more = document.querySelector(
+			'.kiln-hierarchy-guard-more button'
+		);
 		more.focus();
 
 		press( more, 'ArrowUp' );
 		expect( document.activeElement ).toBe( row( 1049 ) );
 
-		document.querySelector( '.hierarchy-guard-more button' ).focus();
+		document.querySelector( '.kiln-hierarchy-guard-more button' ).focus();
 		press(
-			document.querySelector( '.hierarchy-guard-more button' ),
+			document.querySelector( '.kiln-hierarchy-guard-more button' ),
 			'ArrowLeft'
 		);
 		expect( document.activeElement ).toBe( row( 9 ) );
@@ -652,7 +665,9 @@ describe( 'the tree grid', () => {
 		);
 		const tree = bindTree( document, fetchChildren );
 		await tree.toggle( row( 9 ) );
-		const more = document.querySelector( '.hierarchy-guard-more button' );
+		const more = document.querySelector(
+			'.kiln-hierarchy-guard-more button'
+		);
 		more.focus();
 
 		press( more, 'ArrowDown' );
@@ -695,7 +710,7 @@ describe( 'the tree grid', () => {
 					release = () => resolve( answer( id, number ) );
 				} )
 		);
-		document.querySelector( '.hierarchy-guard-more button' ).click();
+		document.querySelector( '.kiln-hierarchy-guard-more button' ).click();
 
 		tree.toggle( row( 9 ) );
 		const reopening = tree.toggle( row( 9 ) );
@@ -707,7 +722,7 @@ describe( 'the tree grid', () => {
 		expect( row( 1000 ).getAttribute( 'aria-posinset' ) ).toBe( '1' );
 		expect( row( 1050 ) ).toBe( null );
 		expect(
-			document.querySelector( '.hierarchy-guard-more' ).textContent
+			document.querySelector( '.kiln-hierarchy-guard-more' ).textContent
 		).toBe( 'Show more · 50 of 128 subpages shown' );
 		expect( rows() ).toHaveLength( 54 );
 	} );
@@ -731,7 +746,7 @@ describe( 'the tree grid', () => {
 		expect( load ).toHaveBeenCalledTimes( 1 );
 		expect( row( 4 ).getAttribute( 'aria-expanded' ) ).toBe( 'true' );
 		expect(
-			rows()[ 1 ].classList.contains( 'hierarchy-guard-failed' )
+			rows()[ 1 ].classList.contains( 'kiln-hierarchy-guard-failed' )
 		).toBe( true );
 		expect( rows()[ 1 ].textContent ).toBe(
 			'The subpages couldn’t be loaded. Try again'
@@ -795,7 +810,7 @@ describe( 'the tree grid', () => {
 
 		expect( row( 6 ).getAttribute( 'aria-posinset' ) ).toBe( '2' );
 		expect( row( 6 ).getAttribute( 'aria-setsize' ) ).toBe( '2' );
-		const cell = row( 6 ).querySelector( '.hierarchy-guard-cell' );
+		const cell = row( 6 ).querySelector( '.kiln-hierarchy-guard-cell' );
 		expect( [ cell.dataset.position, cell.dataset.setsize ] ).toEqual( [
 			'2',
 			'2',
@@ -834,12 +849,13 @@ describe( 'the tree grid', () => {
 		expect( row( 5 ).querySelector( 'b' ) ).toBe( null );
 		expect(
 			row( 4 )
-				.querySelector( 'button.hierarchy-guard-toggle' )
+				.querySelector( 'button.kiln-hierarchy-guard-toggle' )
 				.getAttribute( 'aria-label' ),
 			'Labelled by the title the server names the page by.'
 		).toBe( 'Hide the subpages of “Bold & Co”' );
 		const name = ( id ) =>
-			row( id ).querySelector( '.hierarchy-guard-cell' ).dataset.title;
+			row( id ).querySelector( '.kiln-hierarchy-guard-cell' ).dataset
+				.title;
 		expect( name( 5 ) ).toBe( 'Bold & Co' );
 		expect( name( 5 ) ).toBe( name( 4 ) );
 	} );
@@ -847,13 +863,14 @@ describe( 'the tree grid', () => {
 	it( 'shows a row whose subpages have all gone as having none', async () => {
 		// Core's row actions, "Trash | View subpages", as the list prints them.
 		row( 4 ).querySelector( '.row-actions' ).innerHTML =
-			'<span class="trash"><a href="post.php?post=4&amp;action=trash" class="submitdelete">Trash</a> | </span><span class="hierarchy_guard_subpages"><a href="edit.php?post_type=page&amp;hierarchy_guard_under=4">View subpages</a></span>';
+			'<span class="trash"><a href="post.php?post=4&amp;action=trash" class="submitdelete">Trash</a> | </span><span class="kiln_hierarchy_guard_subpages"><a href="edit.php?post_type=page&amp;kiln_hierarchy_guard_under=4">View subpages</a></span>';
 		// As the server printed it while it had more than the cap.
-		row( 4 ).querySelector( '.hierarchy-guard-cell' ).dataset.capped = '1';
+		row( 4 ).querySelector( '.kiln-hierarchy-guard-cell' ).dataset.capped =
+			'1';
 		const tree = bindTree( document, () =>
 			Promise.resolve( page( [], 0 ) )
 		);
-		row( 4 ).querySelector( '.hierarchy-guard-toggle' ).focus();
+		row( 4 ).querySelector( '.kiln-hierarchy-guard-toggle' ).focus();
 
 		await tree.toggle( row( 4 ) );
 
@@ -863,10 +880,10 @@ describe( 'the tree grid', () => {
 			'post-9',
 		] );
 		expect( row( 4 ).hasAttribute( 'aria-expanded' ) ).toBe( false );
-		expect( row( 4 ).querySelector( '.hierarchy-guard-toggle' ) ).toBe(
+		expect( row( 4 ).querySelector( '.kiln-hierarchy-guard-toggle' ) ).toBe(
 			null
 		);
-		const cell = row( 4 ).querySelector( '.hierarchy-guard-cell' );
+		const cell = row( 4 ).querySelector( '.kiln-hierarchy-guard-cell' );
 		expect( cell.innerHTML ).toBe(
 			'<span aria-hidden="true">—</span><span class="screen-reader-text">No subpages</span>'
 		);
@@ -899,8 +916,9 @@ describe( 'the tree grid', () => {
 			bindTree( document, fetchChildren );
 
 			expect(
-				row( 4 ).querySelector( '.hierarchy-guard-toggle .dashicons' )
-					.className
+				row( 4 ).querySelector(
+					'.kiln-hierarchy-guard-toggle .dashicons'
+				).className
 			).toBe( 'dashicons dashicons-arrow-left-alt2' );
 		} finally {
 			setLocaleData( { 'text direction\u0004ltr': [ 'ltr' ] } );
@@ -980,23 +998,25 @@ describe( 'the tree grid', () => {
 		await tree.toggle( row( 4 ) );
 
 		expect( row( 5 ).hasAttribute( 'aria-expanded' ) ).toBe( false );
-		expect( row( 5 ).querySelector( '.hierarchy-guard-toggle' ) ).toBe(
+		expect( row( 5 ).querySelector( '.kiln-hierarchy-guard-toggle' ) ).toBe(
 			null
 		);
 		expect(
-			row( 5 ).querySelector( '.hierarchy-guard-cell' ).textContent
+			row( 5 ).querySelector( '.kiln-hierarchy-guard-cell' ).textContent
 		).toBe( '4 subpages' );
 	} );
 
 	it( 'still finds the toggles when the Hierarchy column is hidden', () => {
 		document
-			.querySelectorAll( '.column-hierarchy_guard' )
+			.querySelectorAll( '.column-kiln_hierarchy_guard' )
 			.forEach( ( cell ) => cell.classList.add( 'hidden' ) );
 
 		bindTree( document, fetchChildren );
 
 		expect(
-			row( 4 ).querySelector( '.column-title .hierarchy-guard-toggle' )
+			row( 4 ).querySelector(
+				'.column-title .kiln-hierarchy-guard-toggle'
+			)
 		).not.toBe( null );
 		expect( row( 4 ).getAttribute( 'aria-expanded' ) ).toBe( 'false' );
 	} );
@@ -1006,22 +1026,22 @@ describe( 'the tree grid', () => {
 			Promise.resolve( page( [], 3 ) )
 		);
 		const toggleButton = row( 4 ).querySelector(
-			'.hierarchy-guard-toggle'
+			'.kiln-hierarchy-guard-toggle'
 		);
 		toggleButton.focus();
 
 		await tree.toggle( row( 4 ) );
 
 		expect( row( 4 ).getAttribute( 'aria-expanded' ) ).toBe( 'true' );
-		expect( row( 4 ).querySelector( '.hierarchy-guard-toggle' ) ).toBe(
+		expect( row( 4 ).querySelector( '.kiln-hierarchy-guard-toggle' ) ).toBe(
 			toggleButton
 		);
-		const cell = row( 4 ).querySelector( '.hierarchy-guard-cell' );
+		const cell = row( 4 ).querySelector( '.kiln-hierarchy-guard-cell' );
 		expect( cell.dataset.children ).toBe( '3' );
 		expect( cell.textContent ).toBe( '3 subpages' );
 		const notice = rows()[ 1 ];
 		expect( notice.className ).toBe(
-			'level-1 hierarchy-guard-status hierarchy-guard-hidden'
+			'level-1 kiln-hierarchy-guard-status kiln-hierarchy-guard-hidden'
 		);
 		expect( notice.textContent ).toBe( 'You can’t view these subpages.' );
 		expect( document.activeElement ).toBe( toggleButton );
@@ -1042,14 +1062,14 @@ describe( 'the tree grid', () => {
 		expect( rows()[ 3 ].textContent ).toBe(
 			'You can’t view these subpages.'
 		);
-		const more = document.querySelector( '.hierarchy-guard-more' );
+		const more = document.querySelector( '.kiln-hierarchy-guard-more' );
 		expect( more.textContent ).toBe( 'Show more · 0 of 52 subpages shown' );
 		more.querySelector( 'button' ).click();
 		await settle();
 		expect( load ).toHaveBeenLastCalledWith( 9, 2 );
 		expect( row( 60 ).getAttribute( 'aria-posinset' ) ).toBe( '51' );
 		expect(
-			document.querySelectorAll( '.hierarchy-guard-hidden' )
+			document.querySelectorAll( '.kiln-hierarchy-guard-hidden' )
 		).toHaveLength( 0 );
 	} );
 
@@ -1081,7 +1101,7 @@ describe( 'the tree grid', () => {
 			Promise.resolve( after( 1060, 50, 118, 50 ) )
 		);
 
-		document.querySelector( '.hierarchy-guard-more button' ).click();
+		document.querySelector( '.kiln-hierarchy-guard-more button' ).click();
 		await settle();
 
 		expect( fetchChildren ).toHaveBeenLastCalledWith( 9, 2 );
@@ -1090,10 +1110,10 @@ describe( 'the tree grid', () => {
 		expect( ids[ 50 ] ).toBe( 'post-1060' );
 		expect( new Set( ids ).size ).toBe( ids.length );
 		expect(
-			row( 9 ).querySelector( '.hierarchy-guard-cell' ).textContent
+			row( 9 ).querySelector( '.kiln-hierarchy-guard-cell' ).textContent
 		).toBe( '118 subpages' );
 		expect(
-			document.querySelector( '.hierarchy-guard-more' ).textContent
+			document.querySelector( '.kiln-hierarchy-guard-more' ).textContent
 		).toBe( 'Show more · 100 of 118 subpages shown' );
 	} );
 
@@ -1105,7 +1125,7 @@ describe( 'the tree grid', () => {
 			Promise.resolve( after( 1049, 50, 129, 50 ) )
 		);
 
-		document.querySelector( '.hierarchy-guard-more button' ).click();
+		document.querySelector( '.kiln-hierarchy-guard-more button' ).click();
 		await settle();
 
 		const ids = rows()
@@ -1115,7 +1135,8 @@ describe( 'the tree grid', () => {
 		expect( descendantIds( 9 ).filter( Boolean ) ).toHaveLength( 99 );
 		expect( row( 1049 ).getAttribute( 'aria-posinset' ) ).toBe( '50' );
 		expect(
-			row( 9 ).querySelector( '.hierarchy-guard-cell' ).dataset.children
+			row( 9 ).querySelector( '.kiln-hierarchy-guard-cell' ).dataset
+				.children
 		).toBe( '129' );
 	} );
 
@@ -1125,22 +1146,24 @@ describe( 'the tree grid', () => {
 		fetchChildren.mockImplementationOnce( () =>
 			Promise.resolve( page( [], 45 ) )
 		);
-		const more = document.querySelector( '.hierarchy-guard-more button' );
+		const more = document.querySelector(
+			'.kiln-hierarchy-guard-more button'
+		);
 		more.focus();
 
 		more.click();
 		await settle();
 
 		expect( fetchChildren ).toHaveBeenCalledTimes( 2 );
-		expect( document.querySelector( '.hierarchy-guard-more' ) ).toBe(
+		expect( document.querySelector( '.kiln-hierarchy-guard-more' ) ).toBe(
 			null
 		);
-		expect( document.querySelector( '.hierarchy-guard-hidden' ) ).toBe(
+		expect( document.querySelector( '.kiln-hierarchy-guard-hidden' ) ).toBe(
 			null
 		);
 		expect( descendantIds( 9 ) ).toHaveLength( 50 );
 		expect( row( 9 ).getAttribute( 'aria-expanded' ) ).toBe( 'true' );
-		const cell = row( 9 ).querySelector( '.hierarchy-guard-cell' );
+		const cell = row( 9 ).querySelector( '.kiln-hierarchy-guard-cell' );
 		expect( cell.textContent ).toBe( '45 subpages' );
 		expect( cell.querySelector( 'a' ).getAttribute( 'aria-label' ) ).toBe(
 			'View the 45 subpages of “Locations”'
@@ -1156,17 +1179,17 @@ describe( 'the tree grid', () => {
 			Promise.resolve( page( [], 50 ) )
 		);
 
-		document.querySelector( '.hierarchy-guard-more button' ).click();
+		document.querySelector( '.kiln-hierarchy-guard-more button' ).click();
 		await settle();
 
-		expect( document.querySelector( '.hierarchy-guard-hidden' ) ).toBe(
+		expect( document.querySelector( '.kiln-hierarchy-guard-hidden' ) ).toBe(
 			null
 		);
-		expect( document.querySelector( '.hierarchy-guard-more' ) ).toBe(
+		expect( document.querySelector( '.kiln-hierarchy-guard-more' ) ).toBe(
 			null
 		);
 		expect(
-			row( 9 ).querySelector( '.hierarchy-guard-cell' ).textContent
+			row( 9 ).querySelector( '.kiln-hierarchy-guard-cell' ).textContent
 		).toBe( '50 subpages' );
 	} );
 
@@ -1179,7 +1202,7 @@ describe( 'the tree grid', () => {
 
 		await tree.toggle( row( 4 ) );
 
-		const cell = row( 4 ).querySelector( '.hierarchy-guard-cell' );
+		const cell = row( 4 ).querySelector( '.kiln-hierarchy-guard-cell' );
 		expect( cell.dataset.children ).toBe( '2' );
 		expect( cell.textContent ).toBe( '2 subpages' );
 	} );
@@ -1199,11 +1222,11 @@ describe( 'the tree grid', () => {
 		const tree = bindTree( document, load );
 		await tree.toggle( row( 4 ) );
 
-		document.querySelector( '.hierarchy-guard-failed button' ).click();
+		document.querySelector( '.kiln-hierarchy-guard-failed button' ).click();
 		await settle();
 
 		expect(
-			row( 4 ).querySelector( '.hierarchy-guard-cell' ).textContent
+			row( 4 ).querySelector( '.kiln-hierarchy-guard-cell' ).textContent
 		).toBe( '5 subpages' );
 	} );
 
@@ -1214,12 +1237,12 @@ describe( 'the tree grid', () => {
 		const tree = bindTree( document, load );
 
 		await tree.toggle( row( 9 ) );
-		document.querySelector( '.hierarchy-guard-more button' ).click();
+		document.querySelector( '.kiln-hierarchy-guard-more button' ).click();
 		await settle();
 
 		expect( load ).toHaveBeenLastCalledWith( 9, 2 );
 		expect(
-			document.querySelectorAll( '.hierarchy-guard-hidden' )
+			document.querySelectorAll( '.kiln-hierarchy-guard-hidden' )
 		).toHaveLength( 1 );
 	} );
 
@@ -1242,16 +1265,19 @@ describe( 'the tree grid', () => {
 		await tree.toggle( row( 9 ) );
 		await tree.toggle( row( 1000 ) );
 		expect(
-			document.querySelector( '.hierarchy-guard-hidden' ).dataset.parent
+			document.querySelector( '.kiln-hierarchy-guard-hidden' ).dataset
+				.parent
 		).toBe( '1000' );
 
-		const more = document.querySelector( '.hierarchy-guard-more button' );
+		const more = document.querySelector(
+			'.kiln-hierarchy-guard-more button'
+		);
 		more.focus();
 		more.click();
 		await settle();
 
 		const notices = Array.from(
-			document.querySelectorAll( '.hierarchy-guard-hidden' )
+			document.querySelectorAll( '.kiln-hierarchy-guard-hidden' )
 		);
 		expect( notices.map( ( item ) => item.dataset.parent ) ).toEqual( [
 			'1000',
@@ -1267,7 +1293,7 @@ describe( 'the tree grid', () => {
 				title: 'Locations',
 				children: 128,
 				open: 1,
-				extra: '<span aria-hidden="true"> · </span><span class="hierarchy-guard-hidden">You can’t view these subpages.</span><span aria-hidden="true"> · </span><a class="hierarchy-guard-more" href="edit.php?hierarchy_guard_children_page=2" data-page="2">Show more</a>',
+				extra: '<span aria-hidden="true"> · </span><span class="kiln-hierarchy-guard-hidden">You can’t view these subpages.</span><span aria-hidden="true"> · </span><a class="kiln-hierarchy-guard-more" href="edit.php?kiln_hierarchy_guard_children_page=2" data-page="2">Show more</a>',
 			} ) + coreRow( { id: 8, title: 'Contact', position: 2 } )
 		);
 
@@ -1275,7 +1301,7 @@ describe( 'the tree grid', () => {
 
 		expect( row( 9 ).getAttribute( 'aria-expanded' ) ).toBe( 'true' );
 		expect(
-			row( 9 ).querySelector( '.hierarchy-guard-cell' ).textContent
+			row( 9 ).querySelector( '.kiln-hierarchy-guard-cell' ).textContent
 		).toBe( '128 subpages' );
 		expect( rows().map( ( item ) => item.textContent ) ).toEqual( [
 			expect.any( String ),
@@ -1294,7 +1320,7 @@ describe( 'the tree grid', () => {
 				children: 2,
 				capped: true,
 				open: 1,
-				extra: '<span aria-hidden="true"> · </span><span class="hierarchy-guard-capped">Only the 2 oldest subpages are shown.</span>',
+				extra: '<span aria-hidden="true"> · </span><span class="kiln-hierarchy-guard-capped">Only the 2 oldest subpages are shown.</span>',
 			} ) + coreRow( { id: 8, title: 'Contact', position: 2 } )
 		);
 
@@ -1315,7 +1341,7 @@ describe( 'the tree grid', () => {
 				title: 'Locations',
 				children: 128,
 				open: 1,
-				extra: '<span aria-hidden="true"> · </span><a class="hierarchy-guard-more" href="edit.php?hierarchy_guard_children_page=2" data-page="2">Show more</a>',
+				extra: '<span aria-hidden="true"> · </span><a class="kiln-hierarchy-guard-more" href="edit.php?kiln_hierarchy_guard_children_page=2" data-page="2">Show more</a>',
 			} ) +
 				coreRow( {
 					id: 11,
@@ -1333,7 +1359,7 @@ describe( 'the tree grid', () => {
 		expect( row( 9 ).getAttribute( 'aria-expanded' ) ).toBe( 'true' );
 		expect( row( 11 ).getAttribute( 'aria-level' ) ).toBe( '2' );
 		expect(
-			row( 9 ).querySelector( '.hierarchy-guard-cell' ).textContent
+			row( 9 ).querySelector( '.kiln-hierarchy-guard-cell' ).textContent
 		).toBe( '128 subpages' );
 		const more = rows()[ 2 ];
 		expect( more.textContent ).toBe(
@@ -1345,14 +1371,14 @@ describe( 'the tree grid', () => {
 
 	it( 'puts “Back to the tree” beside a search’s heading', () => {
 		document.body.innerHTML =
-			'<div class="wrap"><h1>Pages</h1><span class="subtitle">Search results for: <strong>team</strong></span><span class="hierarchy-guard-back"><a href="tree">Back to the tree</a></span></div>';
+			'<div class="wrap"><h1>Pages</h1><span class="subtitle">Search results for: <strong>team</strong></span><span class="kiln-hierarchy-guard-back"><a href="tree">Back to the tree</a></span></div>';
 
 		expect( bindTree( document, fetchChildren ) ).toBe( null );
 
 		expect( document.querySelector( '.subtitle' ).textContent ).toBe(
 			'Search results for: team · Back to the tree'
 		);
-		expect( document.querySelector( '.hierarchy-guard-back' ) ).toBe(
+		expect( document.querySelector( '.kiln-hierarchy-guard-back' ) ).toBe(
 			null
 		);
 	} );
@@ -1364,7 +1390,7 @@ describe( 'the tree grid', () => {
 		await tree.toggle( row( 4 ) );
 
 		expect( apiFetch ).toHaveBeenCalledWith( {
-			path: '/hierarchy-guard/v1/posts/4/hierarchy?children_page=1&children_per_page=50&tree=1',
+			path: '/kiln-hierarchy-guard/v1/posts/4/hierarchy?children_page=1&children_per_page=50&tree=1',
 		} );
 		expect( row( 5 ) ).not.toBe( null );
 	} );

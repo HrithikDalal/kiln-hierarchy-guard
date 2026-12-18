@@ -2,7 +2,7 @@
 /**
  * WP-CLI's output calls, as the command makes them: each line is recorded.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
