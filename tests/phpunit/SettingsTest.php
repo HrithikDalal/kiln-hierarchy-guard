@@ -2,19 +2,19 @@
 /**
  * Settings option access and sanitization.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Post_Types;
-use HierarchyGuard\Settings;
+use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Settings;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Settings
+ * @covers \KilnHierarchyGuard\Settings
  */
 final class SettingsTest extends WP_UnitTestCase {
 
@@ -62,13 +62,13 @@ final class SettingsTest extends WP_UnitTestCase {
 			]
 		);
 		$filter = static fn(): string => 'trash_children';
-		add_filter( 'hierarchy_guard_default_trash_policy', $filter );
+		add_filter( 'kiln_hierarchy_guard_default_trash_policy', $filter );
 
 		$this->assertSame( [ 'page' ], Settings::post_types() );
 		$this->assertSame( 'keep', Settings::saved_trash_policy(), 'As saved, before the filter.' );
 		$this->assertSame( 'trash_children', Settings::trash_policy(), 'After the filter.' );
 		$this->assertTrue( Settings::serve_redirects() );
-		remove_filter( 'hierarchy_guard_default_trash_policy', $filter );
+		remove_filter( 'kiln_hierarchy_guard_default_trash_policy', $filter );
 		$this->assertSame( [ 'post_types', 'trash_policy', 'serve_redirects' ], [ Settings::KEY_POST_TYPES, Settings::KEY_TRASH_POLICY, Settings::KEY_SERVE_REDIRECTS ], 'The stored keys.' );
 	}
 
@@ -397,20 +397,20 @@ final class SettingsTest extends WP_UnitTestCase {
 		$policy = static fn(): string => 'trash_children';
 		$order  = static fn( array $types ): array => array_reverse( $types );
 		$types  = static fn( array $types ): array => array_merge( $types, [ 'hg_later' ] );
-		add_filter( 'hierarchy_guard_default_trash_policy', $same );
-		add_filter( 'hierarchy_guard_post_types', $order );
+		add_filter( 'kiln_hierarchy_guard_default_trash_policy', $same );
+		add_filter( 'kiln_hierarchy_guard_post_types', $order );
 		Post_Types::reset();
 		$this->assertFalse( Settings::overridden( Settings::KEY_TRASH_POLICY ), 'A filter that answers as saved.' );
 		$this->assertFalse( Settings::overridden( Settings::KEY_POST_TYPES ), 'The same types in another order.' );
-		add_filter( 'hierarchy_guard_default_trash_policy', $policy, 20 );
-		add_filter( 'hierarchy_guard_post_types', $types, 20 );
+		add_filter( 'kiln_hierarchy_guard_default_trash_policy', $policy, 20 );
+		add_filter( 'kiln_hierarchy_guard_post_types', $types, 20 );
 		Post_Types::reset();
 		$this->assertTrue( Settings::overridden( Settings::KEY_TRASH_POLICY ) );
 		$this->assertTrue( Settings::overridden( Settings::KEY_POST_TYPES ) );
-		remove_filter( 'hierarchy_guard_default_trash_policy', $same );
-		remove_filter( 'hierarchy_guard_default_trash_policy', $policy, 20 );
-		remove_filter( 'hierarchy_guard_post_types', $order );
-		remove_filter( 'hierarchy_guard_post_types', $types, 20 );
+		remove_filter( 'kiln_hierarchy_guard_default_trash_policy', $same );
+		remove_filter( 'kiln_hierarchy_guard_default_trash_policy', $policy, 20 );
+		remove_filter( 'kiln_hierarchy_guard_post_types', $order );
+		remove_filter( 'kiln_hierarchy_guard_post_types', $types, 20 );
 	}
 
 	public function test_asking_whether_an_unknown_setting_is_overridden_fails_loudly(): void {
@@ -456,15 +456,15 @@ final class SettingsTest extends WP_UnitTestCase {
 
 	public function test_default_trash_policy_filter(): void {
 		$filter = static fn(): string => Settings::POLICY_KEEP;
-		add_filter( 'hierarchy_guard_default_trash_policy', $filter );
+		add_filter( 'kiln_hierarchy_guard_default_trash_policy', $filter );
 		$this->assertSame( Settings::POLICY_KEEP, Settings::trash_policy() );
-		remove_filter( 'hierarchy_guard_default_trash_policy', $filter );
+		remove_filter( 'kiln_hierarchy_guard_default_trash_policy', $filter );
 	}
 
 	public function test_invalid_filtered_policy_falls_back_to_default(): void {
 		$filter = static fn(): string => 'explode';
-		add_filter( 'hierarchy_guard_default_trash_policy', $filter );
+		add_filter( 'kiln_hierarchy_guard_default_trash_policy', $filter );
 		$this->assertSame( Settings::POLICY_REPARENT, Settings::trash_policy() );
-		remove_filter( 'hierarchy_guard_default_trash_policy', $filter );
+		remove_filter( 'kiln_hierarchy_guard_default_trash_policy', $filter );
 	}
 }

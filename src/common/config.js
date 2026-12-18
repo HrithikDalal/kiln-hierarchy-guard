@@ -15,4 +15,4 @@ const empty = {
 	restNonce: '',
 };
 
-export default { ...empty, ...( globalThis.hierarchyGuard || {} ) };
+export default { ...empty, ...( globalThis.kilnHierarchyGuard || {} ) };

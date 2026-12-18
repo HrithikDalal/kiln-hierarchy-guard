@@ -2,12 +2,12 @@
 /**
  * What the Action Scheduler stubs were asked, and whether they answer.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
 /**
  * Off, the stubs answer as an Action Scheduler that hasn't initialized yet,

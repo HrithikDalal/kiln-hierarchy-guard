@@ -2,19 +2,19 @@
 /**
  * Redirect plugin detection.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Export\Csv;
-use HierarchyGuard\Redirects\Providers;
+use KilnHierarchyGuard\Export\Csv;
+use KilnHierarchyGuard\Redirects\Providers;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Redirects\Providers
+ * @covers \KilnHierarchyGuard\Redirects\Providers
  */
 final class ProvidersTest extends WP_UnitTestCase {
 
@@ -134,14 +134,14 @@ final class ProvidersTest extends WP_UnitTestCase {
 	 */
 	public function test_a_detected_provider_is_read_once_and_a_field_it_cannot_use_is_told( array $provider, array $cleaned, bool $told ): void {
 		if ( $told ) {
-			$this->setExpectedIncorrectUsage( 'HierarchyGuard\\Redirects\\Providers::detect' );
+			$this->setExpectedIncorrectUsage( 'KilnHierarchyGuard\\Redirects\\Providers::detect' );
 		}
 		$filter = static function ( array $providers ) use ( $provider ): array {
 			return [ 'custom' => $provider ] + $providers;
 		};
-		add_filter( 'hierarchy_guard_redirect_providers', $filter );
+		add_filter( 'kiln_hierarchy_guard_redirect_providers', $filter );
 		$detected = ( new Providers() )->detect();
-		remove_filter( 'hierarchy_guard_redirect_providers', $filter );
+		remove_filter( 'kiln_hierarchy_guard_redirect_providers', $filter );
 
 		$this->assertSame( $cleaned, $detected );
 	}
@@ -151,9 +151,9 @@ final class ProvidersTest extends WP_UnitTestCase {
 			$providers['redirection']['active'] = true;
 			return $providers;
 		};
-		add_filter( 'hierarchy_guard_redirect_providers', $active );
+		add_filter( 'kiln_hierarchy_guard_redirect_providers', $active );
 		$this->assertSame( 'redirection', ( new Providers() )->detect()['slug'] ?? null, 'Once a provider is active, it is detected.' );
-		remove_filter( 'hierarchy_guard_redirect_providers', $active );
+		remove_filter( 'kiln_hierarchy_guard_redirect_providers', $active );
 
 		$this->assertNull( ( new Providers() )->detect() );
 	}
@@ -168,13 +168,13 @@ final class ProvidersTest extends WP_UnitTestCase {
 			];
 			return $providers;
 		};
-		add_filter( 'hierarchy_guard_redirect_providers', $filter );
+		add_filter( 'kiln_hierarchy_guard_redirect_providers', $filter );
 
 		$detected = ( new Providers() )->detect();
 		$this->assertSame( 'custom', $detected['slug'] );
 		$this->assertSame( 'Custom Redirects', $detected['name'] );
 
-		remove_filter( 'hierarchy_guard_redirect_providers', $filter );
+		remove_filter( 'kiln_hierarchy_guard_redirect_providers', $filter );
 	}
 
 	public function test_detect_ignores_entries_without_an_active_flag(): void {
@@ -185,21 +185,21 @@ final class ProvidersTest extends WP_UnitTestCase {
 			];
 			return $providers;
 		};
-		add_filter( 'hierarchy_guard_redirect_providers', $flagged );
+		add_filter( 'kiln_hierarchy_guard_redirect_providers', $flagged );
 		$this->assertSame( 'broken', ( new Providers() )->detect()['slug'] ?? null, 'With the flag, the same entry is detected.' );
-		remove_filter( 'hierarchy_guard_redirect_providers', $flagged );
+		remove_filter( 'kiln_hierarchy_guard_redirect_providers', $flagged );
 
 		$filter = static function ( array $providers ): array {
 			$providers['broken'] = [ 'name' => 'Broken' ];
 			return $providers;
 		};
-		add_filter( 'hierarchy_guard_redirect_providers', $filter );
+		add_filter( 'kiln_hierarchy_guard_redirect_providers', $filter );
 		$this->assertNull( ( new Providers() )->detect() );
-		remove_filter( 'hierarchy_guard_redirect_providers', $filter );
+		remove_filter( 'kiln_hierarchy_guard_redirect_providers', $filter );
 	}
 
 	public function test_a_bad_filter_is_told_once_a_request_however_often_the_provider_is_asked_for(): void {
-		$this->setExpectedIncorrectUsage( 'HierarchyGuard\\Redirects\\Providers::detect' );
+		$this->setExpectedIncorrectUsage( 'KilnHierarchyGuard\\Redirects\\Providers::detect' );
 		$told   = 0;
 		$said   = [];
 		$count  = static function ( string $function_name, string $message ) use ( &$told, &$said ): void {
@@ -214,17 +214,17 @@ final class ProvidersTest extends WP_UnitTestCase {
 			return $providers;
 		};
 		add_action( 'doing_it_wrong_run', $count, 10, 2 );
-		add_filter( 'hierarchy_guard_redirect_providers', $filter );
+		add_filter( 'kiln_hierarchy_guard_redirect_providers', $filter );
 
 		$first  = ( new Providers() )->detect();
 		$second = ( new Providers() )->detect();
 		$names  = [ $first['name'] ?? null, $second['name'] ?? null ];
-		remove_filter( 'hierarchy_guard_redirect_providers', $filter );
+		remove_filter( 'kiln_hierarchy_guard_redirect_providers', $filter );
 		$after = ( new Providers() )->detect();
 		remove_action( 'doing_it_wrong_run', $count );
 
 		$this->assertSame( 1, $told, 'Read once while the filter is the same.' );
-		$this->assertSame( [ 'The hierarchy_guard_redirect_providers filter gives the redirect plugin “custom” a “name” value Hierarchy Guard can’t use.' ], $said );
+		$this->assertSame( [ 'The kiln_hierarchy_guard_redirect_providers filter gives the redirect plugin “custom” a “name” value Hierarchy Guard can’t use.' ], $said );
 		$this->assertSame( [ '', '' ], $names );
 		$this->assertNull( $after, 'A change to the filter is read again.' );
 		$this->assertSame( 10, has_action( 'switch_blog', [ Providers::class, 'reset' ] ), 'And another site, whose active plugins may differ.' );

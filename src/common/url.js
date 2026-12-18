@@ -13,13 +13,13 @@ import urlParts from './url-parts';
  */
 export default function Url( { value } ) {
 	return (
-		<code className="hierarchy-guard-url">
+		<code className="kiln-hierarchy-guard-url">
 			{ urlParts( value ).map( ( { head, end }, index ) => (
 				<Fragment key={ index }>
 					{ index > 0 && <wbr /> }
-					<span className="hierarchy-guard-url__part">
+					<span className="kiln-hierarchy-guard-url__part">
 						{ head }
-						<span className="hierarchy-guard-url__end">
+						<span className="kiln-hierarchy-guard-url__end">
 							{ end }
 						</span>
 					</span>

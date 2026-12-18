@@ -2,24 +2,24 @@
 /**
  * The reparent step.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Ledger;
-use HierarchyGuard\Post_Types;
-use HierarchyGuard\Root_List;
-use HierarchyGuard\Settings;
-use HierarchyGuard\Trash\Markers;
-use HierarchyGuard\Trash\Mover;
-use HierarchyGuard\Trash\Operations;
+use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Root_List;
+use KilnHierarchyGuard\Settings;
+use KilnHierarchyGuard\Trash\Markers;
+use KilnHierarchyGuard\Trash\Mover;
+use KilnHierarchyGuard\Trash\Operations;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Trash\Operations
+ * @covers \KilnHierarchyGuard\Trash\Operations
  */
 final class OperationsReparentTest extends WP_UnitTestCase {
 
@@ -272,7 +272,7 @@ final class OperationsReparentTest extends WP_UnitTestCase {
 		};
 		$seen    = [];
 		add_action(
-			'hierarchy_guard_children_reparented',
+			'kiln_hierarchy_guard_children_reparented',
 			static function ( array $ids, int $from, int $to ) use ( &$seen ): void {
 				$seen[] = [ $ids, $from, $to ];
 			},
@@ -306,7 +306,7 @@ final class OperationsReparentTest extends WP_UnitTestCase {
 		$suppressed = $wpdb->suppress_errors();
 		$told       = [];
 		add_action(
-			'hierarchy_guard_children_reparented',
+			'kiln_hierarchy_guard_children_reparented',
 			static function ( array $ids ) use ( &$told ): void {
 				$told = array_merge( $told, $ids );
 			}
@@ -336,7 +336,7 @@ final class OperationsReparentTest extends WP_UnitTestCase {
 		};
 		$told = [];
 		add_action(
-			'hierarchy_guard_children_reparented',
+			'kiln_hierarchy_guard_children_reparented',
 			static function ( array $ids ) use ( &$told ): void {
 				$told[] = $ids;
 			}
@@ -361,7 +361,7 @@ final class OperationsReparentTest extends WP_UnitTestCase {
 	public function test_moves_are_told_while_object_cache_invalidation_is_suspended(): void {
 		$told = [];
 		add_action(
-			'hierarchy_guard_children_reparented',
+			'kiln_hierarchy_guard_children_reparented',
 			static function ( array $ids ) use ( &$told ): void {
 				$told = array_merge( $told, $ids );
 			}
@@ -383,7 +383,7 @@ final class OperationsReparentTest extends WP_UnitTestCase {
 	public function test_reports_the_moved_children(): void {
 		$seen = [];
 		add_action(
-			'hierarchy_guard_children_reparented',
+			'kiln_hierarchy_guard_children_reparented',
 			static function ( array $ids, int $from, int $to ) use ( &$seen ): void {
 				$seen[] = [ $ids, $from, $to ];
 			},
@@ -399,8 +399,8 @@ final class OperationsReparentTest extends WP_UnitTestCase {
 	public function test_the_budgets_are_filterable_with_a_floor_of_one(): void {
 		$this->assertSame( 200, Operations::threshold() );
 		$this->assertSame( 25, Operations::core_threshold() );
-		add_filter( 'hierarchy_guard_batch_threshold', static fn(): int => 0 );
-		add_filter( 'hierarchy_guard_core_call_threshold', static fn(): int => -5 );
+		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 0 );
+		add_filter( 'kiln_hierarchy_guard_core_call_threshold', static fn(): int => -5 );
 		$this->assertSame( 1, Operations::threshold() );
 		$this->assertSame( 1, Operations::core_threshold() );
 	}

@@ -211,7 +211,7 @@ function PairsTable( { data, loading } ) {
 	}
 	return (
 		<table
-			className="widefat striped hierarchy-guard-pairs"
+			className="widefat striped kiln-hierarchy-guard-pairs"
 			aria-busy={ loading }
 		>
 			<caption className="screen-reader-text">
@@ -280,7 +280,7 @@ function Pager( { data, page, loading, setPage } ) {
 	};
 
 	return (
-		<div className="hierarchy-guard-modal__pager">
+		<div className="kiln-hierarchy-guard-modal__pager">
 			<span>{ rangeLabel( data ) }</span>
 			<Button
 				ref={ previous }
@@ -344,7 +344,7 @@ function OpenPlugin( { provider } ) {
 function Actions( { source, data, served, provider, copy, copyAll } ) {
 	const opens = ! served && !! provider && !! provider.url;
 	return (
-		<div className="hierarchy-guard-modal__actions">
+		<div className="kiln-hierarchy-guard-modal__actions">
 			{ opens && <OpenPlugin provider={ provider } /> }
 			{ data.total > 0 && (
 				<>
@@ -487,7 +487,7 @@ export default function RedirectsModal( {
 					: __( 'Redirects needed', 'kiln-hierarchy-guard' )
 			}
 			onRequestClose={ onClose }
-			className="hierarchy-guard-modal"
+			className="kiln-hierarchy-guard-modal"
 			size="medium"
 		>
 			{ error && (

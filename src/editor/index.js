@@ -6,4 +6,4 @@ import HierarchyPanel from './panel';
 import '../common/modal.scss';
 import './editor.scss';
 
-registerPlugin( 'hierarchy-guard', { render: HierarchyPanel } );
+registerPlugin( 'kiln-hierarchy-guard', { render: HierarchyPanel } );

@@ -2,12 +2,12 @@
 /**
  * The container YoastSEO() hands out in tests.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
 use RuntimeException;
 use Yoast\WP\SEO\Integrations\Watchers\Indexable_Post_Watcher;

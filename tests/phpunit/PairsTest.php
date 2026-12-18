@@ -2,37 +2,37 @@
 /**
  * Old and new URL pairs.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Admin\Notices;
-use HierarchyGuard\Batch\Queue;
-use HierarchyGuard\Export\Csv;
-use HierarchyGuard\Ledger;
-use HierarchyGuard\Paths;
-use HierarchyGuard\Post_Types;
-use HierarchyGuard\Read_Failed;
-use HierarchyGuard\Redirects\Batch_Resolver;
-use HierarchyGuard\Redirects\Pairs;
-use HierarchyGuard\Redirects\Pairs_Blocks;
-use HierarchyGuard\Redirects\Providers;
-use HierarchyGuard\Redirects\Records;
-use HierarchyGuard\Redirects\Resolver;
-use HierarchyGuard\Redirects\Server;
-use HierarchyGuard\Root_List;
-use HierarchyGuard\Settings;
-use HierarchyGuard\Trash\Change_Log;
-use HierarchyGuard\Trash\Markers;
-use HierarchyGuard\Trash\Trash_Handler;
+use KilnHierarchyGuard\Admin\Notices;
+use KilnHierarchyGuard\Batch\Queue;
+use KilnHierarchyGuard\Export\Csv;
+use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Paths;
+use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Read_Failed;
+use KilnHierarchyGuard\Redirects\Batch_Resolver;
+use KilnHierarchyGuard\Redirects\Pairs;
+use KilnHierarchyGuard\Redirects\Pairs_Blocks;
+use KilnHierarchyGuard\Redirects\Providers;
+use KilnHierarchyGuard\Redirects\Records;
+use KilnHierarchyGuard\Redirects\Resolver;
+use KilnHierarchyGuard\Redirects\Server;
+use KilnHierarchyGuard\Root_List;
+use KilnHierarchyGuard\Settings;
+use KilnHierarchyGuard\Trash\Change_Log;
+use KilnHierarchyGuard\Trash\Markers;
+use KilnHierarchyGuard\Trash\Trash_Handler;
 use WP_Post;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Redirects\Pairs
+ * @covers \KilnHierarchyGuard\Redirects\Pairs
  */
 final class PairsTest extends WP_UnitTestCase {
 
@@ -858,7 +858,7 @@ final class PairsTest extends WP_UnitTestCase {
 		wp_untrash_post( $this->ids['about'] );
 
 		Harness::new_request();
-		add_filter( 'hierarchy_guard_trash_policy', static fn(): string => Settings::POLICY_KEEP );
+		add_filter( 'kiln_hierarchy_guard_trash_policy', static fn(): string => Settings::POLICY_KEEP );
 		wp_trash_post( $this->ids['about'] );
 		$change = $this->log->latest( $this->admin );
 		$this->assertSame( 'trash', $change['action'], 'Precondition: the same page trashed again, leaving its subpages where they are.' );
@@ -1167,13 +1167,13 @@ final class PairsTest extends WP_UnitTestCase {
 		$ids    = array_reverse( $chain );
 		$keep   = array_slice( $ids, 1 );
 		$policy = static fn( string $policy, \WP_Post $post ): string => in_array( $post->ID, $keep, true ) ? Settings::POLICY_KEEP : $policy;
-		add_filter( 'hierarchy_guard_trash_policy', $policy, 10, 2 );
+		add_filter( 'kiln_hierarchy_guard_trash_policy', $policy, 10, 2 );
 		$this->start_core_bulk( 'trash', $ids );
 		foreach ( $ids as $id ) {
 			wp_trash_post( $id );
 		}
 		$this->end_core_bulk();
-		remove_filter( 'hierarchy_guard_trash_policy', $policy, 10 );
+		remove_filter( 'kiln_hierarchy_guard_trash_policy', $policy, 10 );
 		$change = $this->log->latest( $this->admin );
 		$this->assertCount( $length, $change['roots'], 'Precondition: every page of the chain is a root.' );
 		foreach ( $keep as $id ) {
@@ -1520,7 +1520,7 @@ final class PairsTest extends WP_UnitTestCase {
 
 	public function test_a_save_s_walk_stops_at_the_count_cap(): void {
 		$change = $this->rename( $this->ids['about'], 'about-us' );
-		add_filter( 'hierarchy_guard_count_cap', static fn(): int => 2 );
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 2 );
 
 		$this->assertSame(
 			[
@@ -1538,7 +1538,7 @@ final class PairsTest extends WP_UnitTestCase {
 		Harness::new_request();
 		$this->bulk_edit( [ $b, $w ], 0 );
 		$change = $this->log->latest( $this->admin );
-		add_filter( 'hierarchy_guard_count_cap', static fn(): int => 2 );
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 2 );
 
 		$collected = $this->pairs->collect_change( $change );
 		$this->assertSame(
@@ -1567,7 +1567,7 @@ final class PairsTest extends WP_UnitTestCase {
 		Harness::new_request();
 		$this->bulk_edit( [ $this->ids['about'], $x ], 0 );
 		$change = $this->log->latest( $this->admin );
-		add_filter( 'hierarchy_guard_count_cap', static fn(): int => 2 );
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 2 );
 
 		$collected = $this->pairs->collect_change( $change );
 		$this->assertSame(
@@ -1644,7 +1644,7 @@ final class PairsTest extends WP_UnitTestCase {
 		$change = $this->log->latest( $this->admin );
 		$this->trash_raw( $kids['d'] );
 		$four = static fn(): int => 4;
-		add_filter( 'hierarchy_guard_count_cap', $four );
+		add_filter( 'kiln_hierarchy_guard_count_cap', $four );
 
 		$this->assertSame(
 			[
@@ -1655,8 +1655,8 @@ final class PairsTest extends WP_UnitTestCase {
 			'Four moved subpages are read whole under a cap of four.'
 		);
 
-		remove_filter( 'hierarchy_guard_count_cap', $four );
-		add_filter( 'hierarchy_guard_count_cap', static fn(): int => 3 );
+		remove_filter( 'kiln_hierarchy_guard_count_cap', $four );
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 3 );
 		// The cached list does not know of the cap.
 		wp_cache_flush();
 
@@ -1992,7 +1992,7 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_page_now_at_an_old_url_deeper_than_the_server_s_segment_cap_reads_in_use(): void {
-		add_filter( 'hierarchy_guard_max_segments', static fn(): int => 3 );
+		add_filter( 'kiln_hierarchy_guard_max_segments', static fn(): int => 3 );
 		$change = $this->rename( $this->ids['leadership'], 'leaders' );
 		$this->page( 'leadership', $this->ids['team'] );
 
@@ -2013,7 +2013,7 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	public function test_an_old_url_deeper_than_the_server_s_segment_cap_is_not_listed(): void {
-		add_filter( 'hierarchy_guard_max_segments', static fn(): int => 3 );
+		add_filter( 'kiln_hierarchy_guard_max_segments', static fn(): int => 3 );
 
 		$lines = $this->lines( $this->pairs->collect_change( $this->rename( $this->ids['company'], 'company-new' ) ) );
 
@@ -2023,7 +2023,7 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_saved_page_s_own_old_url_deeper_than_the_server_s_segment_cap_is_not_listed(): void {
-		add_filter( 'hierarchy_guard_max_segments', static fn(): int => 3 );
+		add_filter( 'kiln_hierarchy_guard_max_segments', static fn(): int => 3 );
 
 		$collected = $this->pairs->collect_change( $this->rename( $this->ids['leadership'], 'leaders' ) );
 
@@ -2073,7 +2073,7 @@ final class PairsTest extends WP_UnitTestCase {
 			]
 		);
 		$change = $this->rename( $guide, 'handbook' );
-		add_filter( 'hierarchy_guard_max_segments', static fn(): int => 3 );
+		add_filter( 'kiln_hierarchy_guard_max_segments', static fn(): int => 3 );
 
 		$this->assertSame(
 			[
@@ -2490,7 +2490,7 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_save_s_walk_stops_where_the_server_s_segment_cap_does(): void {
-		add_filter( 'hierarchy_guard_max_segments', static fn(): int => 4 );
+		add_filter( 'kiln_hierarchy_guard_max_segments', static fn(): int => 4 );
 		$shallow = $this->queries_to_collect_deep( 'shallow', 0 );
 		$deep    = $this->queries_to_collect_deep( 'deep', 8 );
 
@@ -2633,7 +2633,7 @@ final class PairsTest extends WP_UnitTestCase {
 	public function test_the_status_filter_decides_whether_a_pair_is_listed_as_temporary_as_it_decides_what_is_served(): void {
 		$change = $this->rename( $this->ids['about'], 'about-us' );
 		$filter = static fn( int $status, ?\WP_Post $post, string $path ): int => ( null !== $post && 'team' === $post->post_name ) || 'company/about/history' === $path ? 302 : $status;
-		add_filter( 'hierarchy_guard_redirect_status', $filter, 10, 3 );
+		add_filter( 'kiln_hierarchy_guard_redirect_status', $filter, 10, 3 );
 
 		$this->assertSame(
 			[
@@ -2673,7 +2673,7 @@ final class PairsTest extends WP_UnitTestCase {
 			]
 		);
 		$change = $this->rename( $guide, 'handbook' );
-		add_filter( 'hierarchy_guard_redirect_status', static fn( int $status, ?\WP_Post $post, string $path ): int => 'docs/guide/install' === $path ? 302 : $status, 10, 3 );
+		add_filter( 'kiln_hierarchy_guard_redirect_status', static fn( int $status, ?\WP_Post $post, string $path ): int => 'docs/guide/install' === $path ? 302 : $status, 10, 3 );
 
 		$this->assertSame(
 			[
@@ -2686,7 +2686,7 @@ final class PairsTest extends WP_UnitTestCase {
 
 	public function test_a_filtered_307_is_listed_as_temporary_and_a_308_as_permanent(): void {
 		$change = $this->rename( $this->ids['about'], 'about-us' );
-		add_filter( 'hierarchy_guard_redirect_status', static fn( int $status, ?\WP_Post $post ): int => null !== $post && 'team' === $post->post_name ? 307 : 308, 10, 2 );
+		add_filter( 'kiln_hierarchy_guard_redirect_status', static fn( int $status, ?\WP_Post $post ): int => null !== $post && 'team' === $post->post_name ? 307 : 308, 10, 2 );
 
 		$listed = array_column( $this->pairs->all( $this->pairs->collect_change( $change ) ), 'temporary', 'old' );
 

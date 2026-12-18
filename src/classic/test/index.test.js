@@ -41,7 +41,7 @@ async function screen(
 	} )
 		.map( ( [ name, value ] ) => `${ name }="${ value }"` )
 		.join( ' ' );
-	window.document.body.innerHTML = `<form id="post"><input name="post_name" type="text" id="post_name" value="about"><select name="parent_id" id="parent_id"><option value="">(no parent)</option><option class="level-0" value="7">Company</option></select><input type="hidden" name="wp-preview" id="wp-preview" value=""><div class="hierarchy-guard-box" ${ attributes }></div></form>`;
+	window.document.body.innerHTML = `<form id="post"><input name="post_name" type="text" id="post_name" value="about"><select name="parent_id" id="parent_id"><option value="">(no parent)</option><option class="level-0" value="7">Company</option></select><input type="hidden" name="wp-preview" id="wp-preview" value=""><div class="kiln-hierarchy-guard-box" ${ attributes }></div></form>`;
 	window.document.getElementById( 'post_name' ).value = loaded;
 	window.document.getElementById( 'parent_id' ).value = parent;
 	window.document.getElementById( 'wp-preview' ).value = preview;

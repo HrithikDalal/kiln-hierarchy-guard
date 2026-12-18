@@ -91,11 +91,11 @@ Hierarchy Guard records no URL changes, shows no URL warnings and serves no redi
 
 = What if WP-Cron is disabled on my host? =
 
-Large changes finish in the background. Run them with `wp hierarchy-guard process-jobs`. The Redirects tab's list of the newest records is rebuilt daily by WP-Cron. Rebuild it with `wp cron event run hierarchy_guard_rebuild_recent`.
+Large changes finish in the background. Run them with `wp kiln-hierarchy-guard process-jobs`. The Redirects tab's list of the newest records is rebuilt daily by WP-Cron. Rebuild it with `wp cron event run kiln_hierarchy_guard_rebuild_recent`.
 
 = Does it work with ElasticPress? =
 
-Moved subpages are updated directly in the database, so ElasticPress keeps their old URLs until its next sync. Developers can re-sync them from the `hierarchy_guard_children_reparented` action.
+Moved subpages are updated directly in the database, so ElasticPress keeps their old URLs until its next sync. Developers can re-sync them from the `kiln_hierarchy_guard_children_reparented` action.
 
 = Can developers change how it works? =
 

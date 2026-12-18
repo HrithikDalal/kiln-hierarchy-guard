@@ -2,18 +2,18 @@
 /**
  * The newest-records list's one merge, without the database.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Recent_Records;
+use KilnHierarchyGuard\Recent_Records;
 use PHPUnit\Framework\TestCase;
 
 /**
- * @covers \HierarchyGuard\Recent_Records::merge
+ * @covers \KilnHierarchyGuard\Recent_Records::merge
  */
 final class RecentRecordsMergeTest extends TestCase {
 

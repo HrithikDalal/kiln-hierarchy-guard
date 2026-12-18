@@ -52,11 +52,14 @@ describe( 'the policy the dialog sends', () => {
 		const href =
 			'https://example.org/wp-admin/post.php?post=7&action=trash&_wpnonce=abc';
 		expect( linkWithChoice( href, 'keep' ) ).toBe(
-			href + '&hierarchy_guard_policy=keep'
+			href + '&kiln_hierarchy_guard_policy=keep'
 		);
 		expect(
-			linkWithChoice( href + '&hierarchy_guard_policy=keep', 'reparent' )
-		).toBe( href + '&hierarchy_guard_policy=reparent' );
+			linkWithChoice(
+				href + '&kiln_hierarchy_guard_policy=keep',
+				'reparent'
+			)
+		).toBe( href + '&kiln_hierarchy_guard_policy=reparent' );
 	} );
 } );
 
@@ -68,7 +71,7 @@ describe( 'what the dialog reads from a row', () => {
 	 * @return {Document} Document.
 	 */
 	const list = ( attributes ) => {
-		document.body.innerHTML = `<table><tbody id="the-list"><tr id="post-7"><td><span class="hierarchy-guard-cell" ${ attributes }></span></td></tr></tbody></table>`;
+		document.body.innerHTML = `<table><tbody id="the-list"><tr id="post-7"><td><span class="kiln-hierarchy-guard-cell" ${ attributes }></span></td></tr></tbody></table>`;
 		return document;
 	};
 
@@ -150,11 +153,12 @@ describe( 'an option in the dialog', () => {
 
 	it( 'is described only when it has words, and points to them only then', () => {
 		expect( optionView( 'trash_children', studio, 1000 ) ).toEqual( {
-			id: 'hierarchy-guard-policy-trash_children',
+			id: 'kiln-hierarchy-guard-policy-trash_children',
 			label: 'Trash all 5 subpages too',
 			description:
 				'Restoring “Studio” restores them with their original status.',
-			describedBy: 'hierarchy-guard-policy-trash_children-description',
+			describedBy:
+				'kiln-hierarchy-guard-policy-trash_children-description',
 			unavailable: false,
 		} );
 		try {
@@ -166,7 +170,7 @@ describe( 'an option in the dialog', () => {
 				},
 			};
 			expect( optionView( 'keep', studio, 1000 ) ).toEqual( {
-				id: 'hierarchy-guard-policy-keep',
+				id: 'kiln-hierarchy-guard-policy-keep',
 				label: 'Leave subpages where they are',
 				description: '',
 				describedBy: undefined,
@@ -358,7 +362,7 @@ describe( 'a row title', () => {
 	 * @return {Document} The document.
 	 */
 	const screen = ( title ) => {
-		window.document.body.innerHTML = `<table><tbody id="the-list"><tr id="post-7"><td class="column-title"><strong><a class="row-title" href="#">— Mom's Page</a></strong></td><td><span class="hierarchy-guard-cell" data-children="2" data-capped="0" data-urls-change="1" data-policy="reparent" data-title="${ title }"></span></td></tr></tbody></table>`;
+		window.document.body.innerHTML = `<table><tbody id="the-list"><tr id="post-7"><td class="column-title"><strong><a class="row-title" href="#">— Mom's Page</a></strong></td><td><span class="kiln-hierarchy-guard-cell" data-children="2" data-capped="0" data-urls-change="1" data-policy="reparent" data-title="${ title }"></span></td></tr></tbody></table>`;
 		return window.document;
 	};
 

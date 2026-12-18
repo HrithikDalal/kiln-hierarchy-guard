@@ -7,7 +7,7 @@ import config from '../common/config';
 import contract from '../common/contract.json';
 import { bulkEditWarning } from '../common/copy';
 
-const BOX = 'hierarchy-guard-bulk-edit';
+const BOX = 'kiln-hierarchy-guard-bulk-edit';
 
 /**
  * How many selected rows are pages with subpages whose URLs a move changes

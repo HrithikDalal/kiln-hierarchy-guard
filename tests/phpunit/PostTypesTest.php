@@ -2,19 +2,19 @@
 /**
  * Supported post types.
  *
- * @package HierarchyGuard
+ * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace HierarchyGuard\Tests;
+namespace KilnHierarchyGuard\Tests;
 
-use HierarchyGuard\Post_Types;
-use HierarchyGuard\Settings;
+use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Settings;
 use WP_UnitTestCase;
 
 /**
- * @covers \HierarchyGuard\Post_Types
+ * @covers \KilnHierarchyGuard\Post_Types
  */
 final class PostTypesTest extends WP_UnitTestCase {
 
@@ -84,11 +84,11 @@ final class PostTypesTest extends WP_UnitTestCase {
 		register_post_type( 'hg_hidden', [ 'hierarchical' => true ] );
 		update_option( Settings::OPTION, [ 'post_types' => [ 'hg_docs' ] ] );
 		$filter = static fn(): array => [ 'page' ];
-		add_filter( 'hierarchy_guard_post_types', $filter );
+		add_filter( 'kiln_hierarchy_guard_post_types', $filter );
 
 		$candidates = Post_Types::candidates();
 		$chosen     = Post_Types::chosen();
-		remove_filter( 'hierarchy_guard_post_types', $filter );
+		remove_filter( 'kiln_hierarchy_guard_post_types', $filter );
 		unregister_post_type( 'hg_hidden' );
 
 		$this->assertSame( [ 'page', 'hg_docs' ], $candidates, 'Not a flat type, not a type that isn’t public; not narrowed by the choice or the filter.' );
@@ -145,20 +145,20 @@ final class PostTypesTest extends WP_UnitTestCase {
 		$this->assertContains( 'page', Post_Types::supported() );
 
 		$filter = static fn(): array => [ 'hg_switched' ];
-		add_filter( 'hierarchy_guard_post_types', $filter );
+		add_filter( 'kiln_hierarchy_guard_post_types', $filter );
 		$this->assertContains( 'page', Post_Types::supported(), 'Precondition: the memo still holds the earlier list.' );
 
 		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Fires core's own hook to simulate switch_to_blog().
 		do_action( 'switch_blog', get_current_blog_id(), get_current_blog_id(), 'switch' );
 		$this->assertSame( [ 'hg_switched' ], Post_Types::supported() );
-		remove_filter( 'hierarchy_guard_post_types', $filter );
+		remove_filter( 'kiln_hierarchy_guard_post_types', $filter );
 	}
 
 	public function test_filter_has_the_final_say(): void {
 		$filter = static fn(): array => [ 'page', 'hg_docs' ];
-		add_filter( 'hierarchy_guard_post_types', $filter );
+		add_filter( 'kiln_hierarchy_guard_post_types', $filter );
 		Post_Types::reset();
 		$this->assertSame( [ 'page', 'hg_docs' ], Post_Types::supported() );
-		remove_filter( 'hierarchy_guard_post_types', $filter );
+		remove_filter( 'kiln_hierarchy_guard_post_types', $filter );
 	}
 }
