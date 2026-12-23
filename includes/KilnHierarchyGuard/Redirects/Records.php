@@ -346,11 +346,29 @@ final class Records {
 		if ( '' === Overrides::entered( $url ) && ! $emptied ) {
 			return $this->ledger->set_target( $record['post_type'], $record['path'], $record['holder'], null !== $record['target'] ? $record['target']['url'] : '', $code ) ? true : self::not_saved();
 		}
-		$clean = Overrides::url( $url );
+		$clean = Overrides::url( self::without_home_path( $url ) );
 		if ( '' === $clean ) {
 			return self::refused( self::ERROR_NOT_HTTP, __( 'Enter a URL that starts with http:// or https://, or a path on this site that starts with /.', 'kiln-hierarchy-guard' ) );
 		}
 		return $this->retarget( $record, $clean, $code );
+	}
+
+	/**
+	 * Removes the home URL's path from the start of an entered path, such as `/blog`
+	 * from `/blog/about/`. The path stays as it is when it leads to a page below the
+	 * home URL.
+	 *
+	 * @param string $url URL or path.
+	 * @return string
+	 */
+	private static function without_home_path( string $url ): string {
+		$url   = Overrides::entered( $url );
+		$home  = untrailingslashit( (string) wp_parse_url( home_url(), PHP_URL_PATH ) );
+		$start = '#^' . preg_quote( $home, '#' ) . '(?:/+|(?=[?\#])|$)#i';
+		if ( '' === $home || 1 !== preg_match( $start, $url ) || 0 !== url_to_postid( Overrides::url( $url ) ) ) {
+			return $url;
+		}
+		return (string) preg_replace( $start, '/', $url );
 	}
 
 	/**
