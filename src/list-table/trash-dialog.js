@@ -12,7 +12,12 @@ import { __ } from '@wordpress/i18n';
 import { chevronDown, chevronUp } from '@wordpress/icons';
 import { trashPreview } from '../common/api';
 import config from '../common/config';
-import { deniedSentence, dialogTitle, previewError } from '../common/copy';
+import {
+	bulkFallbackSentence,
+	deniedSentence,
+	dialogTitle,
+	previewError,
+} from '../common/copy';
 import Url from '../common/url';
 import {
 	confirmButton,
@@ -303,9 +308,17 @@ export default function TrashDialog( {
 					onChoose={ ( chosen ) => {
 						setPolicy( chosen );
 						// Screen readers already read the option's label and description.
-						const note = deniedOf( preview, chosen );
-						if ( note ) {
-							speak( note, 'polite' );
+						const notes = [
+							! singlePage( preview, selected ) &&
+								bulkFallbackSentence(
+									preview,
+									chosen,
+									config.cap
+								),
+							deniedOf( preview, chosen ),
+						].filter( Boolean );
+						if ( notes.length ) {
+							speak( notes.join( ' ' ), 'polite' );
 						}
 					} }
 				/>
