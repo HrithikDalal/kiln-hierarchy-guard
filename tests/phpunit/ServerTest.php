@@ -670,6 +670,8 @@ final class ServerTest extends WP_UnitTestCase {
 
 	/**
 	 * Returns the plugin's registered Server instance.
+	 *
+	 * @return Server
 	 */
 	private function server_from_plugin(): Server {
 		global $wp_filter;
@@ -836,6 +838,7 @@ final class ServerTest extends WP_UnitTestCase {
 	 * Returns a function that checks whether a query reads an option.
 	 *
 	 * @param string $option Option name.
+	 * @return callable
 	 */
 	private static function reads_option( string $option ): callable {
 		return static fn( string $query ): bool => str_contains( $query, "option_name = '" . $option . "'" );

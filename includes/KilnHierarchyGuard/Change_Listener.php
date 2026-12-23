@@ -122,7 +122,7 @@ final class Change_Listener {
 		if ( $after->post_name === $before->post_name && (int) $after->post_parent === (int) $before->post_parent ) {
 			return;
 		}
-		// Must run on the first changed page, before any check that returns early.
+		// Must run for the first changed page, even one that the checks below skip.
 		$bulk_path = $this->bulk_path( $post_id, $before );
 		if ( 'trash' === $before->post_status || 'trash' === $after->post_status ) {
 			return;
@@ -347,6 +347,7 @@ final class Change_Listener {
 	 *
 	 * @param int    $post_id   Post ID.
 	 * @param string $post_type Post type name.
+	 * @return bool
 	 */
 	private function has_children( int $post_id, string $post_type ): bool {
 		return [] !== Subtree::children_in_any_status( $post_id, $post_type, 1 );

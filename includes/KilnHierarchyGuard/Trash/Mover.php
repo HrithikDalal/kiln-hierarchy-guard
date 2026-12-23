@@ -188,7 +188,7 @@ final class Mover {
 	private static function update( int $post_id, array $values, array $expected ): ?bool {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- wp_update_post() would run all save hooks for each subpage; wp_delete_post() moves subpages the same way.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- wp_update_post() would run all save hooks for each subpage.
 		$updated = $wpdb->update( $wpdb->posts, $values, $expected + [ 'ID' => $post_id ] );
 		if ( false === $updated ) {
 			self::report( $post_id );
@@ -203,7 +203,7 @@ final class Mover {
 	}
 
 	/**
-	 * Checks the parent and slug of a post in the database.
+	 * Checks whether a post has the given parent and slug in the database.
 	 *
 	 * @param int                      $post_id Post ID.
 	 * @param array<string,int|string> $values  Expected values keyed by column.

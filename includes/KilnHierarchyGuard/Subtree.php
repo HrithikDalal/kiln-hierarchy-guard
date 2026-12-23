@@ -256,7 +256,7 @@ final class Subtree {
 	 * @param int[]  $excluded  IDs of posts that aren't counted. Their descendants are.
 	 * @param string $post_type Post type name.
 	 * @param int    $cap       Stop counting past this number.
-	 * @param int[]  $left_out  IDs of posts that aren't counted, like their descendants.
+	 * @param int[]  $left_out  IDs of posts that aren't counted, and neither are their descendants.
 	 * @return int The count, or $cap + 1 when there are more.
 	 * @throws Read_Failed When a query failed.
 	 */

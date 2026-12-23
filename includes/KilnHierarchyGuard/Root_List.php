@@ -1,6 +1,6 @@
 <?php
 /**
- * Old paths of subpages moved to the top level.
+ * Old parent paths of subpages moved to the top level.
  *
  * @package KilnHierarchyGuard
  */

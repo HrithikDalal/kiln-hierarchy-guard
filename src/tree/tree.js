@@ -180,7 +180,7 @@ function sideways( key, expanded, childBelow ) {
  * @param {HTMLElement}                                   args.data          Element with the view's post type and URL in data attributes.
  * @param {number}                                        args.cap           Count cap.
  * @param {(id: number, page: number) => Promise<Object>} args.fetchChildren Loads one page of a page's subpages.
- * @return {Object} Functions of the tree, or null when the table has no pages.
+ * @return {Object|null} Functions of the tree, or null when the table has no pages.
  */
 export function createTree( { body, data, cap, fetchChildren } ) {
 	const doc = body.ownerDocument;

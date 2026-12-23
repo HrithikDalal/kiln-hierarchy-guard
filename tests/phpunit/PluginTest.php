@@ -463,6 +463,7 @@ final class PluginTest extends WP_UnitTestCase {
 	 * @param int                  $i       Index of the token.
 	 * @param string               $owner   Class name.
 	 * @param array<string,string> $options Constants, keyed by option name.
+	 * @return string|null
 	 */
 	private static function option_named_at( array $tokens, int $i, string $owner, array $options ): ?string {
 		$token = $tokens[ $i ];
@@ -489,6 +490,7 @@ final class PluginTest extends WP_UnitTestCase {
 	 *
 	 * @param array<int,mixed> $tokens Tokens of the file.
 	 * @param int              $start  Index of the first token of the argument.
+	 * @return string
 	 */
 	private static function called_with( array $tokens, int $start ): string {
 		if ( '(' !== self::text_at( $tokens, $start - 1 ) ) {
@@ -751,6 +753,7 @@ final class PluginTest extends WP_UnitTestCase {
 	 * @param string             $owner    Class name.
 	 * @param array<string,bool> $values   Values, with whether each is an array key.
 	 * @param array<string,true> $declared Constants that declare the values.
+	 * @return bool
 	 */
 	private static function spells_set_value( array $tokens, int $i, string $owner, array $values, array $declared ): bool {
 		$token = $tokens[ $i ];
@@ -776,6 +779,7 @@ final class PluginTest extends WP_UnitTestCase {
 	 *
 	 * @param string             $value  String to check.
 	 * @param array<string,bool> $values Values, with whether each is an array key.
+	 * @return string
 	 */
 	private static function key_in_field_name( string $value, array $values ): string {
 		foreach ( array_keys( array_filter( $values ) ) as $name ) {
@@ -890,6 +894,7 @@ final class PluginTest extends WP_UnitTestCase {
 	 *
 	 * @param array<int,mixed> $tokens Tokens.
 	 * @param int              $at     Index of the token.
+	 * @return string
 	 */
 	private static function text_at( array $tokens, int $at ): string {
 		if ( ! isset( $tokens[ $at ] ) ) {

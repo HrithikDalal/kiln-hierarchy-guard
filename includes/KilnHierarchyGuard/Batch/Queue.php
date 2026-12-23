@@ -19,10 +19,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * Stores one job per page, so that a trash and a restore of the same page can't
- * run together. Only the process that holds the page's lock may write its job;
- * other processes leave an offer. All rows are read and written with direct
- * queries, because get_option() can return values that another process has
- * changed.
+ * run together. Only the process that holds the page's lock may write its job.
+ * Other processes store their job as an offer, which the holder takes over. All
+ * rows are read and written with direct queries, because get_option() can return
+ * values that another process has changed.
  */
 final class Queue {
 
@@ -427,7 +427,7 @@ final class Queue {
 		$now   = time();
 		$token = $now + self::LOCK_TTL;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- add_option() can overwrite a row that another request has just added; WP_Upgrader::create_lock() uses INSERT IGNORE too.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- add_option() can overwrite a row that another request has just added.
 		$inserted                     = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'off' )", $name, (string) $token ) );
 		$this->taken_over[ $root_id ] = false;
 		if ( 1 === $inserted ) {
@@ -532,8 +532,8 @@ final class Queue {
 		if ( self::has_action_scheduler() && $this->schedule_in_as( $delay, $due ) ) {
 			return true;
 		}
-		// Action Scheduler returns 0 before it is initialized.
 
+		// Use WP-Cron without Action Scheduler, or before it is initialized.
 		$next = wp_next_scheduled( self::HOOK );
 		if ( false !== $next && $next <= $due ) {
 			return true;

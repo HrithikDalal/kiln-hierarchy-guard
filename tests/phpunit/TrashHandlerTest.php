@@ -80,6 +80,8 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 
 	/**
 	 * Returns the plugin's registered handler.
+	 *
+	 * @return Trash_Handler
 	 */
 	private function handler(): Trash_Handler {
 		$handler = Harness::handler();
@@ -91,6 +93,8 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 
 	/**
 	 * Creates a Notices instance.
+	 *
+	 * @return Notices
 	 */
 	private function notices(): Notices {
 		return new Notices( $this->log, $this->queue, new Pairs(), new Providers() );
@@ -98,6 +102,8 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 
 	/**
 	 * Creates a Processor instance.
+	 *
+	 * @return Processor
 	 */
 	private function processor(): Processor {
 		return new Processor( $this->queue, new Operations( $this->ledger, new Mover() ), $this->log );

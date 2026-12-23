@@ -409,7 +409,7 @@ final class Ledger {
 		if ( ! $this->delete_entry( $post_id, (string) $post->post_type, $path ) ) {
 			return 0;
 		}
-		// The edge may have cached a redirect for this URL.
+		// The edge cache may hold a redirect for this URL.
 		Edge_Purge::old_url( (string) $post->post_type, $path, $post_id );
 		self::bump();
 

@@ -54,8 +54,8 @@ final class Option_Writer {
 	}
 
 	/**
-	 * Returns an array option from the cache or the database. Unlike get_option(),
-	 * a failed read is reported and not cached.
+	 * Returns an array option from the cache or the database. Unlike with
+	 * get_option(), a failed read returns null and isn't cached.
 	 *
 	 * @param string $option Option name.
 	 * @return array<mixed>|null [] when there is no row; null when the read failed.
@@ -141,8 +141,8 @@ final class Option_Writer {
 	}
 
 	/**
-	 * Returns an error's message as plain text. Messages thrown by stop_on_error()
-	 * are HTML-escaped.
+	 * Returns an error's message as plain text. The messages of the exceptions
+	 * thrown in this class are HTML-escaped.
 	 *
 	 * @param Throwable $error The error.
 	 * @return string

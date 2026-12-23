@@ -53,6 +53,7 @@ final class SettingsPageTest extends WP_UnitTestCase {
 	 * @param string   $hook     Hook name.
 	 * @param callable $matches  Checks a callback: fn( mixed $callback ): bool.
 	 * @param int|null $priority Priority, or null for any.
+	 * @return bool
 	 */
 	private function hooked( string $hook, callable $matches, ?int $priority = 10 ): bool {
 		global $wp_filter;
@@ -72,6 +73,7 @@ final class SettingsPageTest extends WP_UnitTestCase {
 	 *
 	 * @param string $hook   Hook name.
 	 * @param string $method Method name.
+	 * @return bool
 	 */
 	private function page_on( string $hook, string $method ): bool {
 		return $this->hooked( $hook, static fn( $callback ): bool => is_array( $callback ) && $callback[0] instanceof Settings_Page && $method === $callback[1] );

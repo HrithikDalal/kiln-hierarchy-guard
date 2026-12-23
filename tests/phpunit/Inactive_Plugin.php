@@ -51,6 +51,7 @@ trait Inactive_Plugin {
 	 * closure.
 	 *
 	 * @param mixed $callback Callback.
+	 * @return string
 	 */
 	private static function callback_class( $callback ): string {
 		if ( is_array( $callback ) ) {

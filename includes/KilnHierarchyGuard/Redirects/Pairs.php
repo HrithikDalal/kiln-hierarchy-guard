@@ -49,7 +49,7 @@ final class Pairs {
 	 * one of its pages was permanently deleted.
 	 *
 	 * @param array<string,mixed> $change Change from Change_Log.
-	 * @return array{post_type:string,pairs:array<int,array{old:string,id:int,temporary:bool,url:string}>,unresolved:array<int,array{old:string,reason:string}>,capped:bool,gone:bool}
+	 * @return array{post_type:string,pairs:array<int,array{old:string,id:int,temporary:bool,url:string}>,unresolved:array<int,array{old:string,reason:string}>,capped:bool,gone:bool,roots:array<string,int>}
 	 * @throws Read_Failed When a query failed. The result isn't cached.
 	 */
 	public function collect_change( array $change ): array {
@@ -238,7 +238,7 @@ final class Pairs {
 	 * @param array<string,mixed>                        $listing    Result of listing().
 	 * @param array<int,string>                          $unsent     Result of unsent_reasons().
 	 * @param string                                     $post_type  Post type name.
-	 * @param array<string,array{live:int,held:bool,newest:bool,trashed:int[]}> $facts      Ledger facts by path.
+	 * @param array<string,array{live:int,held:bool,newest:bool,trashed:int[],target?:array{url:string,code:int}|null}> $facts      Ledger facts by path.
 	 * @param array<int,array{old:string,reason:string}> $unresolved Old paths without a redirect; updated.
 	 * @return array<int,array{old:string,id:int,temporary:bool,url:string}>
 	 */

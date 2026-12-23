@@ -176,7 +176,7 @@ final class Plugin {
 		add_action( 'deleted_post_meta', [ Recent_Records::class, 'on_deleted_meta' ], 10, 3 );
 		add_action( 'before_delete_post', [ Recent_Records::class, 'begin_delete' ], PHP_INT_MIN, 2 );
 		add_action( 'delete_post', [ Recent_Records::class, 'end_delete' ], PHP_INT_MAX );
-		// Write what is still held when another plugin stopped a delete before delete_post.
+		// Finish a deletion that another plugin stopped before delete_post.
 		add_action( 'shutdown', [ Recent_Records::class, 'close_stale' ] );
 		// Daily rebuild of the newest-records list.
 		add_action( Recent_Records::REBUILD_HOOK, [ Recent_Records::class, 'rebuild' ] );

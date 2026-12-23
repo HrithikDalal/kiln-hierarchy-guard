@@ -600,7 +600,7 @@ final class Records {
 			ARRAY_A
 		);
 
-		// The same path can have another language in front.
+		// Leave out records whose old URL has another language in front.
 		return array_filter( self::rows( (array) $rows, $types ), static fn( array $row ): bool => Paths::normalize( Server::front( $row['holder'] ) . '/' . Server::old_prefix( $row['post_type'] ) . '/' . $row['path'] ) === $path );
 	}
 

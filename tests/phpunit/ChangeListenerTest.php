@@ -84,6 +84,10 @@ final class ChangeListenerTest extends WP_UnitTestCase {
 	/**
 	 * Checks whether a Change_Listener method is hooked at priority 10. Core adds
 	 * its own callbacks to the same hooks.
+	 *
+	 * @param string $hook   Hook name.
+	 * @param string $method Method name.
+	 * @return bool
 	 */
 	private function plugin_listener_on( string $hook, string $method ): bool {
 		global $wp_filter;
