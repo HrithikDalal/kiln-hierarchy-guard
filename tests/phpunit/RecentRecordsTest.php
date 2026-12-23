@@ -546,7 +546,7 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 		$this->ledger->record( $this->about, 'meanwhile' );
 		$meanwhile = $this->meta_id( $this->about, 'meanwhile' );
 		Recent_Records::schedule_rebuild();
-		// Another request records an entry and deletes one of the listed rows.
+		// Another request records an entry and deletes an older one.
 		$new = (int) Meta_Guard::writing( fn() => add_post_meta( $this->about, Ledger::key( 'page', 'new' ), 'new', true ) );
 
 		self::rebuild_with_a_write_between(
