@@ -112,6 +112,14 @@ final class RequestTest extends WP_UnitTestCase {
 		$this->assertSame( array_map( static fn( string $slug ): int => $ids[ $slug ], $expected ), Request::core_ids() );
 	}
 
+	public function test_a_list_inside_the_selection_names_no_page(): void {
+		$this->start_core_bulk( 'trash', [] );
+		$_REQUEST['post'] = [ [ (string) $this->ids['about'] ], (string) $this->ids['history'] ];
+		Request::read();
+
+		$this->assertSame( [], Request::core_ids(), 'Core reads the inner list as post 1, which does not exist, and stops there.' );
+	}
+
 	/**
 	 * Nonces that core refuses.
 	 *
