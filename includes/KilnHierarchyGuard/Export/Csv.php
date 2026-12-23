@@ -78,6 +78,12 @@ final class Csv {
 	private const FULL_TARGETS = [ 'srm' ];
 
 	/**
+	 * Formats of plugins whose import removes percent-encoded characters. Their
+	 * URLs are decoded.
+	 */
+	private const DECODED = [ 'simple-301' ];
+
+	/**
 	 * Returns the header and one row per redirect. Protocol-relative targets get
 	 * the home URL's scheme, because Yoast SEO Premium and Simple 301 Redirects
 	 * treat them as paths.
@@ -100,6 +106,10 @@ final class Csv {
 				$new = $scheme . ':' . $new;
 			} elseif ( str_starts_with( $new, '/' ) ) {
 				$new = $full ? Paths::home_absolute( $new ) : $base . $new;
+			}
+			if ( in_array( $layout, self::DECODED, true ) ) {
+				$old = Paths::decoded( $old );
+				$new = Paths::decoded( $new );
 			}
 			$rows[] = array_map( [ self::class, 'cell' ], self::row( $layout, $old, $new, ! empty( $pair['temporary'] ) ) );
 		}
