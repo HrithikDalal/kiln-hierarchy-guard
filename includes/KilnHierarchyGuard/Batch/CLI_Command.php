@@ -119,7 +119,7 @@ final class CLI_Command {
 	/**
 	 * Validates the --sleep option and exits with an error when it is invalid.
 	 *
-	 * @param mixed $sleep Option value: a string, WP-CLI's default as an integer, or true when no value was given.
+	 * @param mixed $sleep Option value: a string, or false for --no-sleep. WP-CLI passes the default when --sleep has no value.
 	 * @return int
 	 */
 	private static function pause( $sleep ): int {

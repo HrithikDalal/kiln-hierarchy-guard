@@ -307,8 +307,8 @@ final class Trash_Handler {
 
 	/**
 	 * Checks whether trashing a page changed the URLs of all its subpages. They
-	 * contain the page's slug, which core changes. Only published subpages have
-	 * such a URL.
+	 * contain the page's slug, which core changes. Returns false when a subpage is
+	 * the front page, whose URL has no slug, or when one isn't published.
 	 *
 	 * @param int    $post_id   ID of the trashed page.
 	 * @param string $post_type Post type name.
@@ -318,6 +318,9 @@ final class Trash_Handler {
 	private static function changes_urls( int $post_id, string $post_type, string $before ): bool {
 		$post = get_post( $post_id );
 		if ( ! $post instanceof WP_Post || Paths::url( $post_type, $before ) === Paths::url( $post_type, Paths::uri( $post ) ) ) {
+			return false;
+		}
+		if ( 'page' === get_option( 'show_on_front' ) && wp_get_post_parent_id( (int) get_option( 'page_on_front' ) ) === $post_id ) {
 			return false;
 		}
 		try {
