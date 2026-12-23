@@ -116,7 +116,6 @@ final class ServerTest extends WP_UnitTestCase {
 	public function test_a_url_target_on_another_site_is_sent_and_its_host_is_allowed_for_that_redirect_only(): void {
 		$ledger = new Ledger();
 		$ledger->record( $this->about, 'old-about' );
-		$before = has_filter( 'allowed_redirect_hosts' );
 
 		foreach ( [
 			'https://jobs.example.org/about/'     => 'https://jobs.example.org/about/',
@@ -129,7 +128,7 @@ final class ServerTest extends WP_UnitTestCase {
 			$ledger->set_target( 'page', 'old-about', $this->about, $url, 0 );
 			$this->go_to( '/old-about/' );
 			$this->assertSame( $location, $this->sent(), $url );
-			$this->assertSame( $before, has_filter( 'allowed_redirect_hosts' ), 'No host stays allowed.' );
+			$this->assertSame( str_starts_with( $url, home_url() ) ? $location : '', wp_validate_redirect( $location, '' ), 'Its host is not allowed afterwards.' );
 		}
 	}
 
@@ -144,7 +143,7 @@ final class ServerTest extends WP_UnitTestCase {
 		add_filter( 'kiln_hierarchy_guard_redirect_url', $other );
 		$this->assertNull( $this->sent(), 'Only the host an administrator saved is allowed.' );
 		$this->assertTrue( is_404() );
-		$this->assertFalse( has_filter( 'allowed_redirect_hosts' ), 'No host stays allowed.' );
+		$this->assertSame( '', wp_validate_redirect( 'https://jobs.example.org/', '' ), 'Nor is the saved host allowed afterwards.' );
 
 		$allow = static fn( array $hosts ): array => array_merge( $hosts, [ 'evil.example' ] );
 		add_filter( 'allowed_redirect_hosts', $allow );
