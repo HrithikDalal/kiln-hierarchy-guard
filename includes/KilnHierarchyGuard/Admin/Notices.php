@@ -425,7 +425,7 @@ final class Notices {
 		}
 		foreach ( $progress as $sentence ) {
 			wp_admin_notice(
-				$sentence,
+				wp_kses_post( $sentence ),
 				[
 					'type'               => 'info',
 					'additional_classes' => [ 'kiln-hierarchy-guard-progress' ],
@@ -536,7 +536,7 @@ final class Notices {
 	 */
 	private static function print_urls( array $notice ): void {
 		wp_admin_notice(
-			$notice['message'],
+			wp_kses_post( $notice['message'] ),
 			[
 				'type'               => $notice['type'],
 				'dismissible'        => true,
@@ -662,9 +662,9 @@ final class Notices {
 		return match ( $action ) {
 			Change_Log::ACTION_RESTORE => $total > 0
 				/* translators: 1: page title, 2: subpages done, 3: subpages in all. */
-				? sprintf( esc_html__( 'Still restoring the subpages of “%1$s” in the background: %2$s of %3$s done.', 'kiln-hierarchy-guard' ), $title, number_format_i18n( $done ), number_format_i18n( $total ) )
+				? sprintf( esc_html__( 'Still restoring the subpages of “%1$s” in the background: %2$s of %3$s done.', 'kiln-hierarchy-guard' ), $title, esc_html( number_format_i18n( $done ) ), esc_html( number_format_i18n( $total ) ) )
 				/* translators: 1: page title, 2: subpages done. */
-				: sprintf( esc_html__( 'Still restoring the subpages of “%1$s” in the background: %2$s done so far.', 'kiln-hierarchy-guard' ), $title, number_format_i18n( $done ) ),
+				: sprintf( esc_html__( 'Still restoring the subpages of “%1$s” in the background: %2$s done so far.', 'kiln-hierarchy-guard' ), $title, esc_html( number_format_i18n( $done ) ) ),
 			Change_Log::ACTION_TRASH   => self::trash_progress_sentence( $policy, $title, $done, $total ),
 		};
 	}
@@ -682,15 +682,15 @@ final class Notices {
 		if ( Settings::POLICY_TRASH_CHILDREN === $policy ) {
 			return $total > 0
 				/* translators: 1: page title, 2: subpages done, 3: subpages in all. */
-				? sprintf( esc_html__( 'Still moving the subpages of “%1$s” to the Trash in the background: %2$s of %3$s done.', 'kiln-hierarchy-guard' ), $title, number_format_i18n( $done ), number_format_i18n( $total ) )
+				? sprintf( esc_html__( 'Still moving the subpages of “%1$s” to the Trash in the background: %2$s of %3$s done.', 'kiln-hierarchy-guard' ), $title, esc_html( number_format_i18n( $done ) ), esc_html( number_format_i18n( $total ) ) )
 				/* translators: 1: page title, 2: subpages done. */
-				: sprintf( esc_html__( 'Still moving the subpages of “%1$s” to the Trash in the background: %2$s done so far.', 'kiln-hierarchy-guard' ), $title, number_format_i18n( $done ) );
+				: sprintf( esc_html__( 'Still moving the subpages of “%1$s” to the Trash in the background: %2$s done so far.', 'kiln-hierarchy-guard' ), $title, esc_html( number_format_i18n( $done ) ) );
 		}
 		return $total > 0
 			/* translators: 1: page title, 2: subpages done, 3: subpages in all. */
-			? sprintf( esc_html__( 'Still moving the subpages of “%1$s” in the background: %2$s of %3$s done.', 'kiln-hierarchy-guard' ), $title, number_format_i18n( $done ), number_format_i18n( $total ) )
+			? sprintf( esc_html__( 'Still moving the subpages of “%1$s” in the background: %2$s of %3$s done.', 'kiln-hierarchy-guard' ), $title, esc_html( number_format_i18n( $done ) ), esc_html( number_format_i18n( $total ) ) )
 			/* translators: 1: page title, 2: subpages done. */
-			: sprintf( esc_html__( 'Still moving the subpages of “%1$s” in the background: %2$s done so far.', 'kiln-hierarchy-guard' ), $title, number_format_i18n( $done ) );
+			: sprintf( esc_html__( 'Still moving the subpages of “%1$s” in the background: %2$s done so far.', 'kiln-hierarchy-guard' ), $title, esc_html( number_format_i18n( $done ) ) );
 	}
 
 	/**
@@ -828,7 +828,7 @@ final class Notices {
 		}
 		if ( $to > 0 && Overview::readable( $to ) ) {
 			/* translators: 1: number of subpages, 2: title of the page they now sit under. */
-			return sprintf( esc_html( _n( '%1$s subpage moved up under “%2$s”.', '%1$s subpages moved up under “%2$s”.', $moved, 'kiln-hierarchy-guard' ) ), number_format_i18n( $moved ), Overview::title_html( $to ) );
+			return sprintf( esc_html( _n( '%1$s subpage moved up under “%2$s”.', '%1$s subpages moved up under “%2$s”.', $moved, 'kiln-hierarchy-guard' ) ), esc_html( number_format_i18n( $moved ) ), Overview::title_html( $to ) );
 		}
 		/* translators: %s: number of subpages. */
 		return esc_html( sprintf( _n( '%s subpage moved up one level.', '%s subpages moved up one level.', $moved, 'kiln-hierarchy-guard' ), number_format_i18n( $moved ) ) );
@@ -848,7 +848,7 @@ final class Notices {
 		if ( $counts['moved'] > 0 ) {
 			if ( null !== $single ) {
 				/* translators: 1: number of subpages, 2: title of the restored page. */
-				$out[] = sprintf( esc_html( _n( '%1$s subpage moved back under “%2$s”.', '%1$s subpages moved back under “%2$s”.', $counts['moved'], 'kiln-hierarchy-guard' ) ), number_format_i18n( $counts['moved'] ), Overview::title_html( (int) $single['root'] ) );
+				$out[] = sprintf( esc_html( _n( '%1$s subpage moved back under “%2$s”.', '%1$s subpages moved back under “%2$s”.', $counts['moved'], 'kiln-hierarchy-guard' ) ), esc_html( number_format_i18n( $counts['moved'] ) ), Overview::title_html( (int) $single['root'] ) );
 			} else {
 				/* translators: %s: number of subpages. */
 				$out[] = esc_html( sprintf( _n( '%s subpage moved back under its parent.', '%s subpages moved back under their parents.', $counts['moved'], 'kiln-hierarchy-guard' ), number_format_i18n( $counts['moved'] ) ) );
