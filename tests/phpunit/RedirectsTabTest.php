@@ -1019,6 +1019,14 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'No redirects have been recorded yet.', $this->rendered() );
 	}
 
+	public function test_without_a_selected_post_type_the_empty_table_says_so(): void {
+		$this->recorded( $this->ids['about'], 'old-about' );
+		update_option( Settings::OPTION, [ 'post_types' => [] ] );
+		Post_Types::reset();
+
+		$this->assertStringContainsString( '>No post types are selected in Settings, so there are no redirects to show.</td>', $this->rendered() );
+	}
+
 	public function test_a_search_that_sanitizing_empties_is_no_search(): void {
 		$this->recorded( $this->ids['about'], 'old-about' );
 

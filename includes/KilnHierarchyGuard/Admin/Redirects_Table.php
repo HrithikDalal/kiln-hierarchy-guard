@@ -273,6 +273,10 @@ final class Redirects_Table extends WP_List_Table {
 	 * Prints the message for an empty list.
 	 */
 	public function no_items(): void {
+		if ( [] === Post_Types::supported() ) {
+			esc_html_e( 'No post types are selected in Settings, so there are no redirects to show.', 'kiln-hierarchy-guard' );
+			return;
+		}
 		$listing = self::listing();
 		if ( '' !== $listing['type'] ) {
 			esc_html_e( 'No redirects found.', 'kiln-hierarchy-guard' );
