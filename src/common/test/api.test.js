@@ -8,7 +8,7 @@ vi.mock( '@wordpress/api-fetch', () => ( {
 } ) );
 
 const { default: apiFetch } = await import( '@wordpress/api-fetch' );
-const { csvUrl, hierarchyPath, sourceRoute, trashPreview } =
+const { csvUrl, dismissNudge, hierarchyPath, sourceRoute, trashPreview } =
 	await import( '../api' );
 const { default: config } = await import( '../config' );
 
@@ -82,5 +82,28 @@ describe( 'the trash preview', () => {
 			method: 'POST',
 			data: { ids },
 		} );
+	} );
+} );
+
+describe( 'dismissing the nudge', () => {
+	it( 'posts the plugin’s own action with the nonce the nudge carries', async () => {
+		const fetch = vi.fn( () => Promise.resolve( {} ) );
+		vi.stubGlobal( 'window', {
+			fetch,
+			ajaxurl: '/wp-admin/admin-ajax.php',
+			URLSearchParams,
+		} );
+		try {
+			await dismissNudge( 'n0nce' );
+		} finally {
+			vi.unstubAllGlobals();
+		}
+
+		const [ url, request ] = fetch.mock.calls[ 0 ];
+		expect( url ).toBe( '/wp-admin/admin-ajax.php' );
+		expect( request.method ).toBe( 'POST' );
+		expect( String( request.body ) ).toBe(
+			'action=kiln_hierarchy_guard_dismiss_nudge&_ajax_nonce=n0nce'
+		);
 	} );
 } );

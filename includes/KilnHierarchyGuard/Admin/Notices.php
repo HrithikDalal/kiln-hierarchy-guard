@@ -44,8 +44,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 final class Notices {
 
-	public const NUDGE_POINTER = 'kiln_hierarchy_guard_nudge';
-	public const MAX_PROGRESS  = 3;
+	public const MAX_PROGRESS = 3;
+
+	/**
+	 * Dismissing the nudge: its admin-ajax action, which its nonce is made
+	 * for too, and the user meta that remembers it.
+	 */
+	public const NUDGE_ACTION = 'kiln_hierarchy_guard_dismiss_nudge';
+	public const NUDGE_META   = 'kiln_hierarchy_guard_nudge_dismissed';
 
 	/**
 	 * Change log.
@@ -103,6 +109,7 @@ final class Notices {
 	public function register(): void {
 		add_filter( 'bulk_post_updated_messages', [ $this, 'append' ], 10, 2 );
 		add_action( 'admin_notices', [ $this, 'render' ] );
+		add_action( 'wp_ajax_kiln_hierarchy_guard_dismiss_nudge', [ self::class, 'dismiss_nudge' ] );
 	}
 
 	/**
@@ -457,8 +464,22 @@ final class Notices {
 				'type'               => 'info',
 				'dismissible'        => true,
 				'additional_classes' => [ Contract::CLASS_NUDGE ],
+				'attributes'         => [ Contract::DATA_NONCE => wp_create_nonce( self::NUDGE_ACTION ) ],
 			]
 		);
+	}
+
+	/**
+	 * Remembers that the current user dismissed the nudge, for one of the
+	 * users setup_url() lets see it.
+	 */
+	public static function dismiss_nudge(): void {
+		check_ajax_referer( self::NUDGE_ACTION );
+		if ( ! current_user_can( Settings_Page::CAPABILITY ) ) {
+			wp_send_json_error( null, 403 );
+		}
+		update_user_meta( get_current_user_id(), self::NUDGE_META, '1' );
+		wp_send_json_success();
 	}
 
 	/**
@@ -691,8 +712,7 @@ final class Notices {
 		if ( '' === self::setup_url( $this->providers->detect() ) ) {
 			return false;
 		}
-		$dismissed = explode( ',', (string) get_user_meta( get_current_user_id(), 'dismissed_wp_pointers', true ) );
-		return ! in_array( self::NUDGE_POINTER, $dismissed, true ) && Ledger::has_any_record();
+		return '' === get_user_meta( get_current_user_id(), self::NUDGE_META, true ) && Ledger::has_any_record();
 	}
 
 	/**

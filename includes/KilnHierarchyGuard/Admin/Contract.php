@@ -41,14 +41,14 @@ final class Contract {
 
 	/**
 	 * Keys and values: the Hierarchy column, the "View subpages" row action,
-	 * the Redirects tab's bulk Delete, the nudge's pointer, the generic CSV
+	 * the Redirects tab's bulk Delete, dismissing the nudge, the generic CSV
 	 * layout, why an old URL has no new one, and how many subpages the Tree
 	 * view loads at a time.
 	 */
 	public const COLUMN_HIERARCHY   = List_Table::COLUMN;
 	public const ACTION_SUBPAGES    = 'kiln_hierarchy_guard_subpages';
 	public const ACTION_DELETE      = Redirect_Edit::ACTION_BULK_DELETE;
-	public const POINTER_NUDGE      = Notices::NUDGE_POINTER;
+	public const ACTION_NUDGE       = Notices::NUDGE_ACTION;
 	public const CSV_GENERIC        = Csv::GENERIC;
 	public const REASON_IN_USE      = Pairs::REASON_IN_USE;
 	public const REASON_UNPUBLISHED = Pairs::REASON_UNPUBLISHED;
@@ -91,7 +91,8 @@ final class Contract {
 	 * Data attributes: a row's facts on its Hierarchy cell, its own trash
 	 * policy and its title among them, the Tree view's settings, the classic editor box's
 	 * counts and the page's saved slug and parent, the URLs notice's
-	 * change, and the questions a Delete on the Redirects tab asks.
+	 * change, the questions a Delete on the Redirects tab asks, and the
+	 * nonce that dismisses the nudge.
 	 */
 	public const DATA_CHILDREN    = 'data-children';
 	public const DATA_URLS_CHANGE = 'data-urls-change';
@@ -113,6 +114,7 @@ final class Contract {
 	public const DATA_LABEL       = 'data-label';
 	public const DATA_CONFIRM     = 'data-kiln-hierarchy-guard-confirm';
 	public const DATA_CONFIRM_ONE = 'data-kiln-hierarchy-guard-confirm-one';
+	public const DATA_NONCE       = 'data-kiln-hierarchy-guard-nonce';
 
 	/**
 	 * The keys of the settings printed before each bundle, Assets::config().

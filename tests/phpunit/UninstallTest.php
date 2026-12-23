@@ -51,7 +51,8 @@ final class UninstallTest extends WP_UnitTestCase {
 	public function test_deleting_the_plugin_removes_what_it_stores(): void {
 		$seeded = $this->seed();
 		$other  = self::factory()->user->create();
-		update_user_meta( $seeded['user'], 'dismissed_wp_pointers', 'wp496_privacy,' . Notices::NUDGE_POINTER );
+		update_user_meta( $seeded['user'], Notices::NUDGE_META, '1' );
+		update_user_meta( $other, Notices::NUDGE_META, '1' );
 		update_user_meta( $other, 'dismissed_wp_pointers', 'wp496_privacy' );
 		require_once __DIR__ . '/stubs/action-scheduler.php';
 		Action_Scheduler_Stub::reset();
@@ -63,8 +64,9 @@ final class UninstallTest extends WP_UnitTestCase {
 		$this->assert_removed( $seeded );
 		$this->assertSame( [], Action_Scheduler_Stub::$queued, 'Action Scheduler actions are cancelled.' );
 		$this->assertSame( [ [ '', [], Queue::GROUP ] ], Action_Scheduler_Stub::$unscheduled, 'Every hook of the plugin\'s group, cancelled once.' );
-		$this->assertSame( 'wp496_privacy', get_user_meta( $seeded['user'], 'dismissed_wp_pointers', true ), 'Only the nudge leaves the dismissed pointers.' );
-		$this->assertSame( 'wp496_privacy', get_user_meta( $other, 'dismissed_wp_pointers', true ) );
+		$this->assertFalse( metadata_exists( 'user', $seeded['user'], Notices::NUDGE_META ) );
+		$this->assertFalse( metadata_exists( 'user', $other, Notices::NUDGE_META ), 'For every user.' );
+		$this->assertSame( 'wp496_privacy', get_user_meta( $other, 'dismissed_wp_pointers', true ), 'Core’s own user meta stays.' );
 		Action_Scheduler_Stub::reset();
 	}
 

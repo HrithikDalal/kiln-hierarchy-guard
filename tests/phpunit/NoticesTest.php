@@ -1257,9 +1257,9 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->record_an_old_url();
 		$this->assertTrue( $this->notice->wants_nudge() );
 
-		update_user_meta( $this->admin, 'dismissed_wp_pointers', 'wp496_privacy,' . Notices::NUDGE_POINTER );
-		$this->assertFalse( $this->notice->wants_nudge(), 'Dismissed, through core’s pointer store.' );
-		delete_user_meta( $this->admin, 'dismissed_wp_pointers' );
+		update_user_meta( $this->admin, 'kiln_hierarchy_guard_nudge_dismissed', '1' );
+		$this->assertFalse( $this->notice->wants_nudge(), 'Dismissed.' );
+		delete_user_meta( $this->admin, 'kiln_hierarchy_guard_nudge_dismissed' );
 
 		update_option( Settings::OPTION, [ 'serve_redirects' => true ] );
 		$this->assertFalse( $this->notice->wants_nudge(), 'Built-in redirects are on.' );
@@ -1285,6 +1285,7 @@ final class NoticesTest extends WP_UnitTestCase {
 		$html = $this->rendered();
 		$this->assertStringContainsString( 'kiln-hierarchy-guard-nudge', $html );
 		$this->assertStringContainsString( 'is-dismissible', $html );
+		$this->assertStringContainsString( ' data-kiln-hierarchy-guard-nonce="' . wp_create_nonce( 'kiln_hierarchy_guard_dismiss_nudge' ) . '"', $html, 'What the script sends to dismiss it.' );
 		$this->assertStringContainsString( '<a href="' . esc_url( admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-redirects' ) ) . '">Set up redirects</a>', $html );
 
 		set_current_screen( 'dashboard' );

@@ -102,17 +102,18 @@ export function trashPreview( ids ) {
 }
 
 /**
- * Hides the redirects nudge for the current user, in core's dismissed-pointers list.
+ * Hides the redirects nudge for the current user (Notices::dismiss_nudge()).
  *
+ * @param {string} nonce The nonce the nudge carries.
  * @return {Promise<Response>} The Ajax response.
  */
-export function dismissNudge() {
+export function dismissNudge( nonce ) {
 	return window.fetch( window.ajaxurl, {
 		method: 'POST',
 		credentials: 'same-origin',
 		body: new window.URLSearchParams( {
-			action: 'dismiss-wp-pointer',
-			pointer: contract.POINTER_NUDGE,
+			action: contract.ACTION_NUDGE,
+			_ajax_nonce: nonce,
 		} ),
 	} );
 }
