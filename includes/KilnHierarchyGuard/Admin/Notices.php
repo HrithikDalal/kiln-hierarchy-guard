@@ -148,27 +148,26 @@ final class Notices {
 	}
 
 	/**
-	 * Adds the change recorded in this request to core's redirect after a trash or
-	 * restore, so that the list screen can match it to core's message.
+	 * Adds the change recorded in this request to core's redirect to the list screen
+	 * after a trash or restore, so that the list screen can match it to core's
+	 * message. The change ID is empty when there is no change to add.
 	 *
 	 * @param mixed $location URL of the redirect.
 	 * @return mixed
 	 */
 	public function link( $location ) {
-		if ( ! is_string( $location ) ) {
+		if ( ! is_string( $location ) || wp_parse_url( $location, PHP_URL_PATH ) !== wp_parse_url( admin_url( 'edit.php' ), PHP_URL_PATH ) ) {
 			return $location;
 		}
 		parse_str( (string) wp_parse_url( $location, PHP_URL_QUERY ), $args );
 		if ( empty( $args['trashed'] ) && empty( $args['untrashed'] ) ) {
 			return $location;
 		}
-		$action   = empty( $args['trashed'] ) ? Change_Log::ACTION_RESTORE : Change_Log::ACTION_TRASH;
-		$change   = $this->log->recorded( get_current_user_id(), $action );
-		$drafts   = Change_Log::ACTION_RESTORE === $action ? $this->restored_drafts() : 0;
-		$location = remove_query_arg( [ self::ARG_CHANGE, self::ARG_DRAFTS, self::ARG_NONCE ], $location );
-		if ( '' === $change && 0 === $drafts ) {
-			return $location;
-		}
+		$trashed = ! empty( $args['trashed'] );
+		$change  = $trashed
+			? $this->change_of( Change_Log::ACTION_TRASH, wp_parse_id_list( $args['ids'] ?? '' ) )
+			: $this->change_of( Change_Log::ACTION_RESTORE, count( $this->restored ) > (int) $args['untrashed'] ? [] : $this->restored );
+		$drafts  = $trashed ? 0 : $this->restored_drafts();
 		return add_query_arg(
 			[
 				self::ARG_CHANGE => $change,
@@ -177,6 +176,22 @@ final class Notices {
 			],
 			$location
 		);
+	}
+
+	/**
+	 * Returns the ID of the change recorded in this request if it only concerns the
+	 * given pages. Another plugin can trash or restore more pages in the same
+	 * request.
+	 *
+	 * @param string $action   Change_Log::ACTION_TRASH or Change_Log::ACTION_RESTORE.
+	 * @param int[]  $page_ids IDs of the pages in core's message.
+	 * @return string An empty string when there is none.
+	 */
+	private function change_of( string $action, array $page_ids ): string {
+		$user   = get_current_user_id();
+		$change = $this->log->recorded( $user, $action );
+		$roots  = '' === $change ? [] : array_column( $this->log->latest( $user )['roots'] ?? [], 'root' );
+		return [] === array_diff( $roots, $page_ids ) ? $change : '';
 	}
 
 	/**

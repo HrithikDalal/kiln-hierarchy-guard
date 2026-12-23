@@ -95,12 +95,13 @@ final class NoticesTest extends WP_UnitTestCase {
 	 * Redirects to the list screen as core does after a trash or restore, starts
 	 * the next request there and returns core's message.
 	 *
-	 * @param string $slot  Core's message key: trashed or untrashed.
-	 * @param int    $count Number of pages.
+	 * @param string $slot   Core's message key: trashed or untrashed.
+	 * @param int    ...$ids IDs of the pages.
 	 * @return string
 	 */
-	private function landed( string $slot, int $count ): string {
-		$url = apply_filters( 'wp_redirect', admin_url( "edit.php?post_type=page&{$slot}={$count}&ids=1" ), 302 ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filter.
+	private function landed( string $slot, int ...$ids ): string {
+		$count = count( $ids );
+		$url   = apply_filters( 'wp_redirect', admin_url( "edit.php?post_type=page&{$slot}={$count}&ids=" . implode( ',', $ids ) ), 302 ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filter.
 		Harness::new_request();
 		$this->land_on( $url );
 		return sprintf( $this->notice->append( $this->core_messages(), [ $slot => $count ] )['page'][ $slot ], (string) $count );
@@ -355,15 +356,59 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->assertSame( [], array_diff( [ Notices::ARG_CHANGE, Notices::ARG_DRAFTS, Notices::ARG_NONCE ], wp_removable_query_args() ) );
 	}
 
-	public function test_only_a_redirect_after_a_trash_or_restore_is_linked(): void {
-		$old = admin_url( 'edit.php?trashed=1&' . Notices::ARG_CHANGE . '=a&' . Notices::ARG_DRAFTS . '=0&' . Notices::ARG_NONCE . '=b' );
-		$this->assertSame( admin_url( 'edit.php?trashed=1' ), $this->notice->link( $old ), 'Nothing was trashed in this request.' );
+	public function test_only_a_redirect_to_the_list_screen_after_a_trash_or_restore_is_linked(): void {
+		$about = $this->ids['about'];
+		$list  = admin_url( 'edit.php?trashed=1&ids=' . $about );
+		$this->assertStringContainsString( Notices::ARG_CHANGE . '&', $this->notice->link( $list . '&' . Notices::ARG_CHANGE . '=a' ), 'Nothing was trashed in this request.' );
 
 		$this->change( 'trash', [ $this->about( [ 'counts' => [ 'moved' => 2 ] ] ) ] );
-		foreach ( [ admin_url( 'edit.php?post_type=page' ), admin_url( 'edit.php?untrashed=1' ), false ] as $url ) {
+		$others = [
+			admin_url( 'edit.php?post_type=page' ),
+			home_url( '/my-pages/?trashed=1&a.b=2&ids=' . $about ),
+			home_url( '/my-pages/edit.php?trashed=1&ids=' . $about ),
+			admin_url( 'admin.php?page=pages&trashed=1&a.b=2&ids=' . $about ),
+			false,
+		];
+		foreach ( $others as $url ) {
 			$this->assertSame( $url, $this->notice->link( $url ) );
 		}
-		$this->assertStringContainsString( Notices::ARG_CHANGE . '=' . $this->log->latest( $this->admin )['id'], $this->notice->link( admin_url( 'edit.php?trashed=1' ) ) );
+		$this->assertStringContainsString( Notices::ARG_CHANGE . '=' . $this->log->latest( $this->admin )['id'], $this->notice->link( $list ) );
+	}
+
+	public function test_a_page_without_subpages_never_takes_the_notice_of_a_page_trashed_in_another_tab(): void {
+		$leaf = $this->page( 'contact' );
+		wp_trash_post( $leaf );
+		$first = apply_filters( 'wp_redirect', admin_url( 'edit.php?post_type=page&trashed=1&ids=' . $leaf ), 302 ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filter.
+		Harness::new_request();
+		wp_trash_post( $this->ids['about'] );
+		$second = apply_filters( 'wp_redirect', admin_url( 'edit.php?post_type=page&trashed=1&ids=' . $this->ids['about'] ), 302 ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filter.
+		Harness::new_request();
+
+		$this->land_on( $first );
+		$this->assertSame( $this->core_messages(), $this->notice->append( $this->core_messages(), [ 'trashed' => 1 ] ) );
+		$this->assertStringNotContainsString( 'About', $this->rendered() );
+		$this->land_on( $second );
+		$this->assertStringStartsWith( '“About” moved to the Trash.', $this->notice->append( $this->core_messages(), [ 'trashed' => 1 ] )['page']['trashed'] );
+	}
+
+	public function test_a_page_that_another_plugin_trashes_or_restores_too_is_not_told_as_the_user_s(): void {
+		$leaf   = $this->page( 'contact' );
+		$about  = $this->ids['about'];
+		$follow = static function ( $post_id ) use ( $leaf, $about ): void {
+			if ( $leaf === (int) $post_id ) {
+				doing_action( 'trashed_post' ) ? wp_trash_post( $about ) : wp_untrash_post( $about );
+			}
+		};
+		add_action( 'trashed_post', $follow );
+		add_action( 'untrashed_post', $follow );
+
+		wp_trash_post( $leaf );
+		$this->assertSame( 'trash', get_post_status( $about ), 'Precondition: both pages are in the Trash.' );
+		$this->assertSame( '1 page moved to the Trash.', $this->landed( 'trashed', $leaf ) );
+
+		wp_untrash_post( $leaf );
+		$this->assertSame( 'draft', get_post_status( $about ), 'Precondition: both pages are restored.' );
+		$this->assertSame( '1 page restored from the Trash.', $this->landed( 'untrashed', $leaf ) );
 	}
 
 	public function test_a_change_of_more_pages_than_core_counts_is_left_alone(): void {
@@ -786,7 +831,7 @@ final class NoticesTest extends WP_UnitTestCase {
 			wp_untrash_post( $id );
 		}
 
-		$this->assertSame( '2 pages restored from the Trash. 2 subpages moved back under “About”. They’re drafts now, so visitors can’t see them until you publish them.', str_replace( '2 page restored', '2 pages restored', $this->landed( 'untrashed', 2 ) ) );
+		$this->assertSame( '2 page restored from the Trash. 2 subpages moved back under “About”. They’re drafts now, so visitors can’t see them until you publish them.', $this->landed( 'untrashed', $this->ids['about'], $leaf ) );
 	}
 
 	public function test_pages_restored_together_say_nothing_of_drafts_when_one_is_published(): void {
@@ -802,7 +847,7 @@ final class NoticesTest extends WP_UnitTestCase {
 			]
 		);
 
-		$this->assertSame( '2 page restored from the Trash.', $this->landed( 'untrashed', 2 ) );
+		$this->assertSame( '2 page restored from the Trash.', $this->landed( 'untrashed', $this->ids['history'], $leaf ) );
 	}
 
 	public function test_one_page_restored_above_subpages_that_stayed_says_that_it_is_a_draft(): void {
@@ -812,11 +857,11 @@ final class NoticesTest extends WP_UnitTestCase {
 		}
 		Harness::new_request();
 		wp_untrash_post( $this->ids['about'] );
-		$this->assertSame( '1 page restored from the Trash. It’s a draft now, so visitors can’t see it until you publish it.', $this->landed( 'untrashed', 1 ) );
+		$this->assertSame( '1 page restored from the Trash. It’s a draft now, so visitors can’t see it until you publish it.', $this->landed( 'untrashed', $this->ids['about'] ) );
 
 		Harness::new_request();
 		wp_untrash_post( $this->ids['history'] );
-		$this->assertSame( '1 page restored from the Trash.', $this->landed( 'untrashed', 1 ), 'A page without subpages.' );
+		$this->assertSame( '1 page restored from the Trash.', $this->landed( 'untrashed', $this->ids['history'] ), 'A page without subpages.' );
 	}
 
 	public function test_an_undo_says_nothing_of_drafts(): void {
@@ -826,7 +871,7 @@ final class NoticesTest extends WP_UnitTestCase {
 		add_filter( 'wp_untrash_post_status', 'wp_untrash_post_set_previous_status', 10, 3 );
 		wp_untrash_post( $this->ids['about'] );
 
-		$this->assertSame( '1 page restored from the Trash.', $this->landed( 'untrashed', 1 ) );
+		$this->assertSame( '1 page restored from the Trash.', $this->landed( 'untrashed', $this->ids['about'] ) );
 	}
 
 	/**
@@ -870,10 +915,10 @@ final class NoticesTest extends WP_UnitTestCase {
 		Harness::new_request();
 
 		wp_trash_post( $parent );
-		$this->assertStringEndsWith( $changed ? ' Its 1 subpage stayed where it is, but its URL changed.' : ' Its 1 subpage stayed where it is.', $this->landed( 'trashed', 1 ) );
+		$this->assertStringEndsWith( $changed ? ' Its 1 subpage stayed where it is, but its URL changed.' : ' Its 1 subpage stayed where it is.', $this->landed( 'trashed', $parent ) );
 
 		wp_trash_post( $this->ids['about'] );
-		$this->assertStringEndsWith( $changed ? ' Its 2 subpages stayed where they are, but their URLs changed.' : ' Its 2 subpages stayed where they are.', $this->landed( 'trashed', 1 ) );
+		$this->assertStringEndsWith( $changed ? ' Its 2 subpages stayed where they are, but their URLs changed.' : ' Its 2 subpages stayed where they are.', $this->landed( 'trashed', $this->ids['about'] ) );
 	}
 
 	public function test_a_front_page_left_in_place_is_told_without_a_changed_url(): void {
@@ -887,7 +932,7 @@ final class NoticesTest extends WP_UnitTestCase {
 			update_option( 'show_on_front', $front );
 			Harness::new_request();
 			wp_trash_post( $parent );
-			$this->assertStringEndsWith( 'page' === $front ? ' Its 1 subpage stayed where it is.' : ' Its 1 subpage stayed where it is, but its URL changed.', $this->landed( 'trashed', 1 ), $front );
+			$this->assertStringEndsWith( 'page' === $front ? ' Its 1 subpage stayed where it is.' : ' Its 1 subpage stayed where it is, but its URL changed.', $this->landed( 'trashed', $parent ), $front );
 			wp_untrash_post( $parent );
 			wp_publish_post( $parent );
 		}
