@@ -1110,7 +1110,8 @@ final class RedirectEditTest extends WP_UnitTestCase {
 			$this->assertNull( $back, 'Refused, not kept as an empty field would be.' );
 			$this->assertSame( [ Records::ERROR_NOT_HTTP ], array_column( get_settings_errors( Settings::GROUP ), 'code' ) );
 			$this->assertNull( $this->ledger->target( 'page', 'old-about', $this->ids['about'] ), 'Nothing is saved.' );
-			$this->assertSame( $typed, $this->field() );
+			// HTML has no NUL characters: a browser shows a replacement character.
+			$this->assertSame( str_replace( "\0", "\u{FFFD}", $typed ), str_replace( "\0", "\u{FFFD}", $this->field() ) );
 			return;
 		}
 		$this->assertSame( 'Redirect updated.', $this->said() );
