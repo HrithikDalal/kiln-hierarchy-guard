@@ -374,7 +374,7 @@ final class Redirects_Table extends WP_List_Table {
 		$link  = get_edit_post_link( $post );
 		$name  = null !== $link ? sprintf( '<a href="%1$s">%2$s</a>', esc_url( $link ), esc_html( $title ) ) : esc_html( $title );
 		$now   = get_permalink( $post );
-		return $name . _post_states( $post, false ) . ( is_string( $now ) ? '<br><span dir="ltr">' . esc_html( rawurldecode( Paths::relative( $now ) ) ) . '</span>' : '' );
+		return $name . _post_states( $post, false ) . ( is_string( $now ) ? '<br><span dir="ltr">' . esc_html( Paths::decoded( Paths::relative( $now ) ) ) . '</span>' : '' );
 	}
 
 	/**

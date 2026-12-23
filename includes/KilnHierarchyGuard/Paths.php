@@ -258,4 +258,25 @@ final class Paths {
 
 		return $path . ( '' !== $query ? '?' . $query : '' );
 	}
+
+	/**
+	 * Decodes a URL for display. An encoded slash stays encoded, because it doesn't
+	 * separate two pages. So does a segment that isn't valid UTF-8, because
+	 * esc_html() would return an empty string for it.
+	 *
+	 * @param string $url URL or path.
+	 * @return string
+	 */
+	public static function decoded( string $url ): string {
+		return implode(
+			'/',
+			array_map(
+				static function ( string $segment ): string {
+					$decoded = rawurldecode( (string) preg_replace( '/%(?=2f)/i', '%25', $segment ) );
+					return '' !== wp_check_invalid_utf8( $decoded ) ? $decoded : $segment;
+				},
+				explode( '/', $url )
+			)
+		);
+	}
 }

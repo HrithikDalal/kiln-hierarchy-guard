@@ -197,6 +197,62 @@ final class RedirectEditTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<code>https://example.org/?to=a%26b%E9</code>', $this->view() );
 	}
 
+	/**
+	 * Slugs with percent-encoding that core keeps.
+	 *
+	 * @return array<string,array{string}>
+	 */
+	public static function encoded_slugs(): array {
+		return [
+			'not valid UTF-8'  => [ 'caf%e9' ],
+			'an encoded slash' => [ 'a%2fb' ],
+		];
+	}
+
+	/**
+	 * @dataProvider encoded_slugs
+	 *
+	 * @param string $slug Slug of the page.
+	 */
+	public function test_a_slug_that_cannot_be_decoded_is_shown_encoded( string $slug ): void {
+		$this->ledger->record( $this->ids['about'], $slug );
+		wp_update_post(
+			[
+				'ID'        => $this->ids['about'],
+				'post_name' => $slug,
+			]
+		);
+		$this->assertSame( $slug, get_post( $this->ids['about'] )->post_name, 'Precondition: core keeps the slug.' );
+		$this->open();
+
+		$this->assertStringContainsString( '<code>' . home_url( "/company/{$slug}/" ) . '</code>', $this->view() );
+		$list = $this->records->page( 'page', '', 1 )['rows'];
+		$this->assertStringContainsString( "<span dir=\"ltr\">/company/{$slug}/</span>", $this->column( 'target', $list[0] ) );
+	}
+
+	public function test_an_old_url_that_is_not_valid_utf_8_is_shown_and_found(): void {
+		$this->ledger->record( $this->ids['about'], 'caf%e9/caf%c3%a9' );
+
+		foreach ( [ 'caf%e9', 'café', home_url( '/caf%E9/' ) ] as $search ) {
+			$rows = $this->records->page( 'page', $search, 1 )['rows'];
+			$this->assertCount( 1, $rows, $search );
+			$this->assertStringContainsString( '/caf%e9/café/', $this->column( 'old', $rows[0] ), $search );
+		}
+	}
+
+	/**
+	 * Returns a cell of the Redirects table.
+	 *
+	 * @param string              $column Column name.
+	 * @param array<string,mixed> $row    Redirect record.
+	 * @return string HTML.
+	 */
+	private function column( string $column, array $row ): string {
+		$method = new \ReflectionMethod( Redirects_Table::class, "column_{$column}" );
+		Harness::open( $method );
+		return $method->invoke( new Redirects_Table( $this->records ), $row );
+	}
+
 	public function test_the_view_of_a_page_target_that_is_not_served_names_the_page_and_why(): void {
 		wp_update_post(
 			[

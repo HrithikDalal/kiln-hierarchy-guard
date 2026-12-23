@@ -1,12 +1,13 @@
 /**
- * Decodes a path segment. Invalid percent-encoding is returned unchanged.
+ * Decodes a path segment. An encoded slash stays encoded, because it doesn't
+ * separate two pages. Invalid percent-encoding is returned unchanged.
  *
  * @param {string} segment Path segment.
  * @return {string} Decoded segment.
  */
 function decodeSegment( segment ) {
 	try {
-		return decodeURIComponent( segment );
+		return decodeURIComponent( segment.replace( /%(?=2f)/gi, '%25' ) );
 	} catch {
 		return segment;
 	}
