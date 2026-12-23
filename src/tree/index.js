@@ -1,7 +1,5 @@
 /**
- * The Tree view's script: the tree grid on core's table, "Collapse all", and
- * "Back to the tree" beside a search's heading. A trash from a loaded row goes
- * through the list screen's own trash dialog.
+ * Tree view of the list screen.
  */
 import { fetchHierarchy } from '../common/api';
 import config from '../common/config';
@@ -9,27 +7,27 @@ import contract from '../common/contract.json';
 import { createTree } from './tree';
 
 /**
- * One page of a page's subpages, 50 at a time, without the editor panel's fields.
+ * Loads one page of a page's subpages.
  *
- * @param {number} id   Page ID.
- * @param {number} page Page of its subpages, from 1.
- * @return {Promise<Object>} The page's subpages.
+ * @param {number} id   Post ID.
+ * @param {number} page Page number.
+ * @return {Promise<Object>} Subpages.
  */
 const fetchChildren = ( id, page ) =>
 	fetchHierarchy( id, page, contract.TREE_PER_PAGE, true );
 
 /**
- * Sets up the Tree view, if the screen is one.
+ * Sets up the Tree view if the screen displays it.
  *
  * @param {Document}                                      doc     The document.
  * @param {(id: number, page: number) => Promise<Object>} loadKin Loads one page of a page's subpages.
- * @return {Object|null} The tree's actions, or null.
+ * @return {Object|null} Functions of the tree, or null when there is none.
  */
 export default function bindTree(
 	doc = window.document,
 	loadKin = fetchChildren
 ) {
-	// A search in the Tree view: "Back to the tree" goes beside core's "Search results for".
+	// In search results, move "Back to the tree" next to the heading.
 	const back = doc.querySelector( `.${ contract.CLASS_BACK }` );
 	const subtitle = doc.querySelector(
 		`.${ contract.CORE_WRAP } .${ contract.CORE_SUBTITLE }`

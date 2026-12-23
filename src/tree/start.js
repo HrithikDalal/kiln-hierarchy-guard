@@ -1,5 +1,5 @@
 /**
- * The Tree view's bundle, loaded after the list screen's, only in that view.
+ * Entry point of the Tree view's script.
  */
 import domReady from '@wordpress/dom-ready';
 import bindTree from '.';
