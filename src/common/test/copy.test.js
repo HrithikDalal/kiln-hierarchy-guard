@@ -204,6 +204,17 @@ describe( 'the trash dialog', () => {
 		expect( trashSentence( none, 'trash_children', 1000, true ) ).toBe(
 			'“Team” has 2 subpages directly under it, 3 in all.'
 		);
+		expect( optionDescription( 'trash_children', none, 1000 ) ).toBe( '' );
+	} );
+
+	it( 'counts only the subpages that go to the Trash as one or several', () => {
+		const one = { ...team, staying: 2 };
+		expect( trashSentence( one, 'trash_children', 1000, true ) ).toBe(
+			'“Team” has 2 subpages directly under it, 3 in all. It goes to the Trash too. Restoring “Team” restores it with its original status.'
+		);
+		expect( optionDescription( 'trash_children', one, 1000 ) ).toBe(
+			'Restoring “Team” restores it with its original status.'
+		);
 	} );
 
 	it( 'shows a capped direct count with a plus', () => {

@@ -1459,6 +1459,27 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertFalse( $about['denied_trash'] );
 	}
 
+	public function test_the_preview_of_a_posts_page_that_is_selected_or_below_too_many_subpages(): void {
+		$root = $this->page( 'root' );
+		$news = $this->page( 'news', $root );
+		foreach ( [ 'a', 'b', 'c', 'd', 'e' ] as $slug ) {
+			$this->page( $slug, $news );
+		}
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_for_posts', $news );
+		$previewed = fn( array $ids ): array => array_column( $this->preview( [ 'ids' => $ids ] )->get_data()['pages'], null, 'id' )[ $root ];
+
+		$this->assertSame( [ 6, true ], [ $previewed( [ $root ] )['staying'], $previewed( [ $root ] )['denied_trash'] ] );
+		$both = $previewed( [ $root, $news ] );
+		$this->assertSame( [ 0, false ], [ $both['staying'], $both['denied_trash'] ], 'The posts page is trashed because it is selected.' );
+
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 3 );
+		$capped = $previewed( [ $root ] );
+		$this->assertSame( [ 3, 3 ], [ $capped['descendants']['count'], $capped['staying'] ], 'Not more pages stay than are counted.' );
+		$this->assertTrue( $capped['fallback'] );
+		$this->assertFalse( $capped['denied_trash'], 'All of them move up.' );
+	}
+
 	public function test_the_kept_example_follows_core_s_trashed_slug(): void {
 		$long = $this->page( str_repeat( 'b', 200 ), $this->ids['company'] );
 		$this->page( 'kid', $long );
