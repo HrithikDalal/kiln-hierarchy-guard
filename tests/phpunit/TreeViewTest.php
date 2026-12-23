@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace KilnHierarchyGuard\Tests;
 
 use KilnHierarchyGuard\Admin\List_Table;
+use KilnHierarchyGuard\Admin\Notices;
 use KilnHierarchyGuard\Admin\Tree_View;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Settings;
@@ -991,9 +992,20 @@ final class TreeViewTest extends WP_UnitTestCase {
 		$core = admin_url( 'edit.php?post_type=page&kiln_hierarchy_guard_view=tree&kiln_hierarchy_guard_open=' . $this->ids['about'] . '&paged=1&untrashed=1' );
 
 		$this->tree->keep_page_on_undo();
-		$location = apply_filters( 'wp_redirect', $core, 302 ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filter.
+		$location = self::redirected( $core );
 
 		$this->assertSame( str_replace( 'paged=1', 'paged=3', $core ), $location, 'Core sets the page from the Undo link, which has none.' );
+	}
+
+	/**
+	 * Returns the URL that core redirects to, without the arguments that Notices
+	 * adds.
+	 *
+	 * @param string $url Core's URL.
+	 * @return string
+	 */
+	private static function redirected( string $url ): string {
+		return remove_query_arg( [ Notices::ARG_CHANGE, Notices::ARG_DRAFTS, Notices::ARG_NONCE ], apply_filters( 'wp_redirect', $url, 302 ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filter.
 	}
 
 	/**
@@ -1026,7 +1038,7 @@ final class TreeViewTest extends WP_UnitTestCase {
 
 		$this->tree->keep_page_on_undo();
 
-		$this->assertSame( $core, apply_filters( 'wp_redirect', $core, 302 ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filter.
+		$this->assertSame( $core, self::redirected( $core ) );
 	}
 
 	public function test_undo_elsewhere_is_left_to_core(): void {
@@ -1035,7 +1047,7 @@ final class TreeViewTest extends WP_UnitTestCase {
 
 		$this->tree->keep_page_on_undo();
 
-		$this->assertSame( $core, apply_filters( 'wp_redirect', $core, 302 ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filter.
+		$this->assertSame( $core, self::redirected( $core ) );
 	}
 
 	/**
@@ -1086,7 +1098,7 @@ final class TreeViewTest extends WP_UnitTestCase {
 
 		$this->load();
 
-		$this->assertSame( str_replace( 'paged=1', 'paged=2', $core ), apply_filters( 'wp_redirect', $core, 302 ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filter.
+		$this->assertSame( str_replace( 'paged=1', 'paged=2', $core ), self::redirected( $core ) );
 	}
 
 	public function test_undo_from_the_tree_s_first_page_drops_core_s_page_one(): void {
@@ -1094,7 +1106,7 @@ final class TreeViewTest extends WP_UnitTestCase {
 		$core = admin_url( 'edit.php?post_type=page&kiln_hierarchy_guard_view=tree&kiln_hierarchy_guard_open=' . $this->ids['about'] . '&paged=1&untrashed=1' );
 
 		$this->tree->keep_page_on_undo();
-		$location = apply_filters( 'wp_redirect', $core, 302 ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filter.
+		$location = self::redirected( $core );
 
 		$this->assertSame( admin_url( 'edit.php?post_type=page&kiln_hierarchy_guard_view=tree&kiln_hierarchy_guard_open=' . $this->ids['about'] . '&untrashed=1' ), $location, 'The first page has no paged, as place_url() builds it.' );
 	}
