@@ -473,4 +473,20 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 404, $response->get_status() );
 		$this->assertSame( 'These redirects are no longer available. Each change’s redirects are listed for 30 minutes. Find them on the Redirects tab.', $response->get_data()['message'], 'Nothing replaced them.' );
 	}
+
+	public function test_the_pairs_route_reads_the_change_once(): void {
+		Harness::new_request();
+		$reads = 0;
+		add_filter(
+			'pre_transient_kiln_hierarchy_guard_change_' . $this->admin,
+			static function ( $value ) use ( &$reads ) {
+				++$reads;
+				return $value;
+			}
+		);
+
+		$this->assertSame( 200, $this->get( '/changes/' . $this->change_id . '/pairs' )->get_status() );
+
+		$this->assertSame( 1, $reads );
+	}
 }

@@ -139,12 +139,13 @@ final class Changes_Controller {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function pairs( WP_REST_Request $request ) {
-		$collected = $this->collected( (string) $request['id'] );
+		$change    = $this->log->latest( get_current_user_id() );
+		$collected = $this->collect( (string) $request['id'], $change );
 		if ( $collected instanceof WP_Error ) {
 			return $collected;
 		}
 		$shown = [
-			'notice' => $this->notices->change_notice( (array) $this->log->latest( get_current_user_id() ) ),
+			'notice' => $this->notices->change_notice( (array) $change ),
 			'csv'    => $this->notices->csv_url( (string) $request['id'] ),
 		];
 		return new WP_REST_Response( $this->pairs->page( $collected, (int) $request['page'], (int) $request['per_page'] ) + $shown );
@@ -158,7 +159,17 @@ final class Changes_Controller {
 	 * @return array<string,mixed>|WP_Error
 	 */
 	public function collected( string $change_id ) {
-		$change = $this->log->latest( get_current_user_id() );
+		return $this->collect( $change_id, $this->log->latest( get_current_user_id() ) );
+	}
+
+	/**
+	 * Returns the redirects of a change if it is the requested one, or an error.
+	 *
+	 * @param string                   $change_id Requested change ID.
+	 * @param array<string,mixed>|null $change    The current user's latest change.
+	 * @return array<string,mixed>|WP_Error
+	 */
+	private function collect( string $change_id, ?array $change ) {
 		if ( null === $change || $change_id !== $change['id'] ) {
 			$minutes = (int) ( Change_Log::TTL / MINUTE_IN_SECONDS );
 			/* translators: "them" are the redirects the user asked for. */
