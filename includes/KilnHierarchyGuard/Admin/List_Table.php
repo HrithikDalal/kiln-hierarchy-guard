@@ -79,6 +79,13 @@ final class List_Table {
 	private ?Tree_View $tree;
 
 	/**
+	 * The page the list is filtered to, or 0.
+	 *
+	 * @var int
+	 */
+	private int $root = 0;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param Tree_View|null $tree The Tree view, if the plugin has one.
@@ -93,6 +100,7 @@ final class List_Table {
 	public function register(): void {
 		add_action( 'admin_init', [ $this, 'hook_types' ] );
 		add_filter( 'page_row_actions', [ $this, 'row_actions' ], 10, 2 );
+		add_filter( 'query_vars', [ $this, 'query_vars' ] );
 		add_filter( 'request', [ $this, 'filter_request' ] );
 		add_action( 'restrict_manage_posts', [ $this, 'filter_controls' ], 10, 2 );
 	}
@@ -126,13 +134,23 @@ final class List_Table {
 	}
 
 	/**
-	 * The page the list is filtered to, or 0.
+	 * Has core read the filter with its own list arguments, in wp-admin only.
 	 *
+	 * @param mixed $names Names of the query vars core reads.
+	 * @return mixed
+	 */
+	public function query_vars( $names ) {
+		return is_admin() && is_array( $names ) ? array_merge( $names, [ self::QUERY_VAR ] ) : $names;
+	}
+
+	/**
+	 * The page a list's query is filtered to, or 0.
+	 *
+	 * @param array<string,mixed> $vars Query vars.
 	 * @return int
 	 */
-	public static function under(): int {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A read-only list filter, like core's own list filters.
-		return isset( $_GET[ self::QUERY_VAR ] ) && is_string( $_GET[ self::QUERY_VAR ] ) ? absint( wp_unslash( $_GET[ self::QUERY_VAR ] ) ) : 0;
+	public static function under( array $vars ): int {
+		return isset( $vars[ self::QUERY_VAR ] ) && is_string( $vars[ self::QUERY_VAR ] ) ? absint( $vars[ self::QUERY_VAR ] ) : 0;
 	}
 
 	/**
@@ -178,7 +196,7 @@ final class List_Table {
 
 		$type  = (string) $post->post_type;
 		$count = $this->child_count( (int) $post->ID, $type );
-		$mode  = null !== $this->tree ? $this->tree->mode( $type ) : Tree_View::MODE_NONE;
+		$mode  = null !== $this->tree ? $this->tree->mode() : Tree_View::MODE_NONE;
 		$parts = array_merge( $this->parent_parts( $post, $mode ), $this->count_parts( $post, $count ) );
 		$data  = self::cell_data( $post, $count );
 		if ( 1 === $data[ Contract::DATA_URLS_CHANGE ] ) {
@@ -365,9 +383,9 @@ final class List_Table {
 		$row = null !== $this->tree ? $this->tree->row( (int) $post->ID ) : null;
 		if ( $count > 0 && current_user_can( 'edit_post', (int) $post->ID ) ) {
 			$this->request_list_script();
-			array_unshift( $parts, self::toggle_part( $post, $row ) );
+			array_unshift( $parts, $this->toggle_part( $post, $row ) );
 		}
-		self::print_cell( $data + self::tree_data( $post, $row ), array_merge( $parts, self::opened_parts( $post, $row ) ), __( 'No subpages', 'kiln-hierarchy-guard' ) );
+		self::print_cell( $data + self::tree_data( $post, $row ), array_merge( $parts, $this->opened_parts( $post, $row ) ), __( 'No subpages', 'kiln-hierarchy-guard' ) );
 	}
 
 	/**
@@ -378,11 +396,11 @@ final class List_Table {
 	 * @param array<string,mixed>|null $row  The row's facts in the tree, if any.
 	 * @return callable Prints it.
 	 */
-	private static function toggle_part( WP_Post $post, ?array $row ): callable {
+	private function toggle_part( WP_Post $post, ?array $row ): callable {
 		$type  = (string) $post->post_type;
 		$open  = null !== $row && $row['open'];
 		$title = Overview::title_html( (int) $post->ID );
-		$url   = $open ? Tree_View::place_url( $type, $row['parent'], $row['page'] ) : Tree_View::place_url( $type, (int) $post->ID );
+		$url   = $open ? $this->tree->place_url( $type, $row['parent'], $row['page'] ) : $this->tree->place_url( $type, (int) $post->ID );
 		return static function () use ( $open, $title, $url ): void {
 			printf(
 				'<a class="%1$s" href="%2$s"><span class="dashicons dashicons-arrow-%3$s-alt2" aria-hidden="true"></span><span class="screen-reader-text">%4$s</span></a>',
@@ -409,7 +427,7 @@ final class List_Table {
 	 * @param array<string,mixed>|null $row  The row's facts in the tree, if any.
 	 * @return callable[] Each prints one part.
 	 */
-	private static function opened_parts( WP_Post $post, ?array $row ): array {
+	private function opened_parts( WP_Post $post, ?array $row ): array {
 		if ( null === $row ) {
 			return [];
 		}
@@ -420,7 +438,7 @@ final class List_Table {
 			};
 		}
 		if ( $row['more'] ) {
-			$parts[] = self::more_part( $post, $row['shown'] + 1 );
+			$parts[] = $this->more_part( $post, $row['shown'] + 1 );
 		} elseif ( $row['capped'] ) {
 			$cap     = Subtree::count_cap();
 			$parts[] = static function () use ( $cap ): void {
@@ -444,8 +462,8 @@ final class List_Table {
 	 * @param int     $next The next page of its subpages.
 	 * @return callable Prints it.
 	 */
-	private static function more_part( WP_Post $post, int $next ): callable {
-		$url = Tree_View::place_url( (string) $post->post_type, (int) $post->ID, $next );
+	private function more_part( WP_Post $post, int $next ): callable {
+		$url = $this->tree->place_url( (string) $post->post_type, (int) $post->ID, $next );
 		/* translators: %s: page title. */
 		$label = sprintf( __( 'Show more subpages of “%s”', 'kiln-hierarchy-guard' ), Overview::title_html( (int) $post->ID ) );
 		return static function () use ( $url, $next, $label ): void {
@@ -549,9 +567,10 @@ final class List_Table {
 		if ( ! is_array( $vars ) || ! is_admin() || 'edit.php' !== ( $GLOBALS['pagenow'] ?? '' ) ) {
 			return $vars;
 		}
-		$root = self::under();
-		$type = isset( $vars['post_type'] ) && is_string( $vars['post_type'] ) ? $vars['post_type'] : '';
-		if ( ! self::is_root( $root, $type ) ) {
+		$root       = self::under( $vars );
+		$type       = isset( $vars['post_type'] ) && is_string( $vars['post_type'] ) ? $vars['post_type'] : '';
+		$this->root = self::is_root( $root, $type ) ? $root : 0;
+		if ( 0 === $this->root ) {
 			return $vars;
 		}
 
@@ -576,9 +595,9 @@ final class List_Table {
 	 * @param mixed $which     Which table navigation, top or bottom.
 	 */
 	public function filter_controls( $post_type, $which = 'top' ): void {
-		$root = self::under();
+		$root = $this->root;
 		$type = (string) $post_type;
-		if ( 'top' !== $which || ! self::is_root( $root, $type ) ) {
+		if ( 'top' !== $which || 0 === $root ) {
 			return;
 		}
 		$this->request_list_script();
@@ -688,7 +707,7 @@ final class List_Table {
 
 		$rows = array_values( (array) $wp_query->posts );
 		$ids  = self::screen_ids( $wp_query, $rows, $post_type );
-		$this->prime_parents( $rows, $ids, $post_type );
+		$this->prime_parents( $rows, $ids );
 
 		if ( 'trash' === (string) $wp_query->get( 'post_status' ) ) {
 			$this->restorable = Markers::counts( $ids, Subtree::count_cap() + 1 );
@@ -739,14 +758,13 @@ final class List_Table {
 	 * in the Tree view, which shows each row's whole parent path, every
 	 * ancestor, one query per level whatever the rows.
 	 *
-	 * @param array<int,object> $rows      The query's rows.
-	 * @param int[]             $ids       The rows on this screen.
-	 * @param string            $post_type Post type name.
+	 * @param array<int,object> $rows The query's rows.
+	 * @param int[]             $ids  The rows on this screen.
 	 */
-	private function prime_parents( array $rows, array $ids, string $post_type ): void {
+	private function prime_parents( array $rows, array $ids ): void {
 		$parents = array_values( array_unique( array_filter( array_intersect_key( self::parents_of( $rows ), array_flip( $ids ) ) ) ) );
 		_prime_post_caches( $parents, false, false );
-		if ( null === $this->tree || Tree_View::MODE_SEARCH !== $this->tree->mode( $post_type ) ) {
+		if ( null === $this->tree || Tree_View::MODE_SEARCH !== $this->tree->mode() ) {
 			return;
 		}
 		for ( $depth = 0; [] !== $parents && $depth < Subtree::WALK_DEPTH; ++$depth ) {

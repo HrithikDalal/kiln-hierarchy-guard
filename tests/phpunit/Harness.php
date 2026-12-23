@@ -36,6 +36,44 @@ final class Harness {
 	}
 
 	/**
+	 * The query vars core hands the request filter on the list screen for the
+	 * request in $_GET: what wp_edit_posts_query() asks for, then every query
+	 * var core reads from the request, text as text.
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function list_vars(): array {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized,WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- The request a test built, read as core reads it.
+		$sort = $_GET['orderby'] ?? '';
+		$vars = [
+			'post_type'      => 'page',
+			'post_status'    => in_array( $_GET['post_status'] ?? '', get_post_stati(), true ) ? $_GET['post_status'] : '',
+			'orderby'        => $sort,
+			'order'          => $_GET['order'] ?? '',
+			'posts_per_page' => 20,
+		];
+		if ( '' === $sort ) {
+			$vars = array_merge(
+				$vars,
+				[
+					'orderby'                => 'menu_order title',
+					'order'                  => 'asc',
+					'posts_per_page'         => -1,
+					'posts_per_archive_page' => -1,
+					'fields'                 => 'id=>parent',
+				]
+			);
+		}
+		foreach ( (array) apply_filters( 'query_vars', ( new \WP() )->public_query_vars ) as $name ) { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filter, run as core runs it.
+			if ( ! isset( $vars[ $name ] ) && isset( $_GET[ $name ] ) ) {
+				$vars[ $name ] = is_array( $_GET[ $name ] ) ? $_GET[ $name ] : (string) $_GET[ $name ];
+			}
+		}
+		// phpcs:enable
+		return $vars;
+	}
+
+	/**
 	 * The trash handler the plugin hooked, as a request has it.
 	 *
 	 * @return Trash_Handler|null Null when none is hooked.
