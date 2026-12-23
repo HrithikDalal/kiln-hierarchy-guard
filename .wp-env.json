@@ -1,7 +1,12 @@
 {
 	"core": null,
 	"phpVersion": "8.2",
-	"plugins": [ "." ],
+	"mappings": {
+		"wp-content/plugins/kiln-hierarchy-guard": "."
+	},
+	"lifecycleScripts": {
+		"afterStart": "npx wp-env run cli wp plugin activate kiln-hierarchy-guard"
+	},
 	"config": {
 		"WP_DEBUG": true,
 		"SCRIPT_DEBUG": true
