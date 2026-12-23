@@ -166,7 +166,8 @@ final class CLICommandTest extends WP_UnitTestCase {
 	 */
 	public static function sleep_values(): array {
 		return [
-			'the default'          => [ '250', 250 ],
+			'the default as text'  => [ '250', 250 ],
+			'the default'          => [ 250, 250 ],
 			'none'                 => [ '0', 0 ],
 			'the most'             => [ '60000', 60000 ],
 			'past the most'        => [ '60001', null ],
