@@ -418,8 +418,12 @@ final class NoticesTest extends WP_UnitTestCase {
 	 */
 	public static function restore_hooks(): array {
 		return [
-			'before the restore' => [ 'untrash_post' ],
-			'after the restore'  => [ 'untrashed_post' ],
+			'before the restore'      => [ 'untrash_post' ],
+			'when the status changes' => [ 'transition_post_status' ],
+			'on a save'               => [ 'save_post' ],
+			'on a save of a page'     => [ 'save_post_page' ],
+			'after the page is saved' => [ 'wp_after_insert_post' ],
+			'after the restore'       => [ 'untrashed_post' ],
 		];
 	}
 
@@ -431,13 +435,15 @@ final class NoticesTest extends WP_UnitTestCase {
 	public function test_a_restore_is_explained_when_another_plugin_restores_a_second_page( string $hook ): void {
 		$leaf   = $this->page( 'contact' );
 		$about  = $this->ids['about'];
-		$follow = static function ( $post_id ) use ( $leaf, $about ): void {
-			if ( $about === (int) $post_id ) {
+		$follow = static function ( ...$args ) use ( $leaf, $about ): void {
+			// transition_post_status passes the post after the two statuses.
+			$post = get_post( 3 === count( $args ) && $args[2] instanceof \WP_Post ? $args[2] : $args[0] );
+			if ( $about === $post->ID ) {
 				doing_action( 'trashed_post' ) ? wp_trash_post( $leaf ) : wp_untrash_post( $leaf );
 			}
 		};
 		add_action( 'trashed_post', $follow );
-		add_action( $hook, $follow );
+		add_action( $hook, $follow, 10, 3 );
 
 		wp_trash_post( $about );
 		$this->assertSame( '“About” moved to the Trash. 2 subpages moved up under “Company”.', $this->landed( 'trashed', $about ) );

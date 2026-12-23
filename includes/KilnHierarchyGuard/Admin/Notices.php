@@ -135,14 +135,15 @@ final class Notices {
 	}
 
 	/**
-	 * Stores the ID of a page that was restored. Subpages restored with it, and
-	 * pages that another plugin restores while a page is restored, aren't stored.
+	 * Stores the ID of a page that was restored. Core restores the pages in its
+	 * message outside of any hook. A page restored inside one, such as by another
+	 * plugin when a page is saved, isn't stored.
 	 *
 	 * @param mixed $post_id ID of the restored post.
 	 */
 	public function on_restored( $post_id ): void {
 		$id     = (int) $post_id;
-		$nested = doing_action( 'untrash_post' ) || ( array_count_values( $GLOBALS['wp_current_filter'] )['untrashed_post'] ?? 0 ) > 1;
+		$nested = count( $GLOBALS['wp_current_filter'] ) > 1;
 		if ( ! $nested && ! Guard::covers( $id ) && Post_Types::is_supported( (string) get_post_type( $id ) ) ) {
 			$this->restored[] = $id;
 		}
