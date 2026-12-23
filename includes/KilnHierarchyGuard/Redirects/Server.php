@@ -701,13 +701,49 @@ final class Server {
 		if ( null === $post ) {
 			return '';
 		}
-		// The sample permalink contains the path even when the post is in the Trash.
+		$link = self::sample_link( $post );
+		$path = self::path_of( $link );
+		$own  = '/' . Rules::request_path( (string) $post->post_type, Paths::uri( $post ) );
+		return self::is_here( $link ) && str_ends_with( $path, $own ) ? substr( $path, 0, -strlen( $own ) ) : '';
+	}
+
+	/**
+	 * Returns the permalink of a post, with its path even when the post is a draft or
+	 * in the Trash.
+	 *
+	 * @param WP_Post $post Post object.
+	 * @return string
+	 */
+	private static function sample_link( WP_Post $post ): string {
 		$sample         = clone $post;
 		$sample->filter = 'sample';
-		$link           = (string) get_permalink( $sample );
-		$path           = Paths::normalize( (string) preg_replace( '#^/index\.php/#', '', (string) wp_parse_url( Paths::relative( $link ), PHP_URL_PATH ) ) );
-		$own            = '/' . Rules::request_path( (string) $post->post_type, Paths::uri( $post ) );
-		return self::is_here( $link ) && str_ends_with( $path, $own ) ? substr( $path, 0, -strlen( $own ) ) : '';
+		return (string) get_permalink( $sample );
+	}
+
+	/**
+	 * Returns the normalized path of a URL on this site, without the home path and
+	 * index.php, but with suffixes such as `feed`.
+	 *
+	 * @param string $url URL on this site.
+	 * @return string
+	 */
+	private static function path_of( string $url ): string {
+		return Paths::normalize( (string) preg_replace( '#^/index\.php(?:/|$)#', '', (string) strtok( Paths::relative( $url ), '?' ) ) );
+	}
+
+	/**
+	 * Checks whether the path of a URL is the path of the post that url_to_postid()
+	 * returned for it. The home URL is accepted too, with or without what front()
+	 * returns, because the post's ID can be in the query string, as in `?page_id=2`.
+	 *
+	 * @param string  $url  URL on this site.
+	 * @param WP_Post $post The post.
+	 * @return bool
+	 */
+	public static function is_url_of( string $url, WP_Post $post ): bool {
+		$front = self::front( (int) $post->ID );
+		$own   = ltrim( $front . '/' . Rules::request_path( (string) $post->post_type, Paths::uri( $post ) ), '/' );
+		return in_array( self::path_of( $url ), [ self::path_of( self::sample_link( $post ) ), $own, $front, '' ], true );
 	}
 
 	/**

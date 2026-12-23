@@ -177,6 +177,26 @@ final class LanguagePathTest extends WP_UnitTestCase {
 		$this->assertSame( Records::ERROR_OWN_URL, $records->save( $id, home_url( '/de/company/about/' ), 301 )->get_error_code() );
 	}
 
+	public function test_a_page_entered_with_its_language_is_the_target(): void {
+		$this->put_in_front( 'de', $this->ids );
+		// Core doesn't know the language in front of the path.
+		add_filter( 'url_to_postid', static fn( string $url ): string => str_replace( home_url( '/de/' ), home_url( '/' ), $url ) );
+		$ledger  = new Ledger();
+		$records = new Records( $ledger );
+		$save    = function ( string $path ) use ( $ledger, $records ): int {
+			$ledger->record( $this->ids['about'], 'old-about' );
+			$this->assertTrue( $records->save( Records::id( $this->ids['about'], 'page', 'old-about' ), $path, 0 ), $path );
+			$holder = (int) $ledger->find( 'page', 'old-about' );
+			$ledger->forget( $holder, 'old-about' );
+			return $holder;
+		};
+
+		$this->assertSame( $this->ids['history'], $save( '/de/company/about/history/' ) );
+		$this->assertSame( $this->ids['history'], $save( '/de/?page_id=' . $this->ids['history'] ) );
+		$this->assertSame( $this->ids['history'], $save( '/?page_id=' . $this->ids['history'] ) );
+		$this->assertSame( $this->ids['about'], $save( '/de/company/about/history/feed/' ) );
+	}
+
 	/**
 	 * Permalink structures and the segments in front of the path.
 	 *

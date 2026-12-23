@@ -365,7 +365,7 @@ final class Records {
 		$url   = Overrides::entered( $url );
 		$home  = untrailingslashit( (string) wp_parse_url( home_url(), PHP_URL_PATH ) );
 		$start = '#^' . preg_quote( $home, '#' ) . '(?:/+|(?=[?\#])|$)#i';
-		if ( '' === $home || 1 !== preg_match( $start, $url ) || 0 !== url_to_postid( Overrides::url( $url ) ) ) {
+		if ( '' === $home || 1 !== preg_match( $start, $url ) || 0 !== url_to_postid( (string) strtok( Overrides::url( $url ), '?#' ) ) ) {
 			return $url;
 		}
 		return (string) preg_replace( $start, '/', $url );
@@ -391,16 +391,17 @@ final class Records {
 
 	/**
 	 * Returns the page at a URL if it has the given post type, regardless of its
-	 * status.
+	 * status. Returns null for a URL below the page, such as its feed.
 	 *
 	 * @param string $url       A URL.
 	 * @param string $post_type Post type name.
 	 * @return WP_Post|null
 	 */
 	private static function page_at( string $url, string $post_type ): ?WP_Post {
-		$id   = url_to_postid( Server::resolved( $url ) );
+		$url  = Server::resolved( $url );
+		$id   = url_to_postid( $url );
 		$page = $id > 0 ? get_post( $id ) : null;
-		return $page instanceof WP_Post && $page->post_type === $post_type ? $page : null;
+		return $page instanceof WP_Post && $page->post_type === $post_type && Server::is_url_of( $url, $page ) ? $page : null;
 	}
 
 	/**
