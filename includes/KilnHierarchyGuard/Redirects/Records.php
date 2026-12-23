@@ -373,7 +373,8 @@ final class Records {
 
 	/**
 	 * Changes the target of a record to a page of the same post type or to a custom
-	 * URL.
+	 * URL. A page with something else in front of its path, such as another
+	 * language, is saved as a custom URL, because the record's old URL would change.
 	 *
 	 * @param array{id:string,holder:int,post_type:string,path:string,old:string,target:array{url:string,code:int}|null} $record Record from find().
 	 * @param string $url  Valid http(s) URL.
@@ -383,7 +384,9 @@ final class Records {
 	private function retarget( array $record, string $url, int $code ) {
 		$page = self::page_at( $url, $record['post_type'] );
 		try {
-			return null !== $page ? $this->set_page( $record, $page, $code ) : $this->set_url( $record, $url, $code );
+			// set_page() refuses an unpublished page.
+			$move = null !== $page && ( ! self::reachable( $page, '' ) || Server::front( (int) $page->ID ) === Server::front( $record['holder'] ) );
+			return $move ? $this->set_page( $record, $page, $code ) : $this->set_url( $record, $url, $code );
 		} catch ( Read_Failed ) {
 			return self::not_saved();
 		}
@@ -575,12 +578,14 @@ final class Records {
 
 		$path = Paths::normalize( (string) wp_parse_url( Paths::relative( $search ), PHP_URL_PATH ) );
 		$keys = [];
-		foreach ( $types as $type ) {
-			$prefix = Server::old_prefix( $type );
-			if ( '' === $prefix ) {
-				$keys[] = Ledger::key( $type, $path );
-			} elseif ( str_starts_with( $path, $prefix . '/' ) ) {
-				$keys[] = Ledger::key( $type, substr( $path, strlen( $prefix ) + 1 ) );
+		foreach ( Server::splits( $path ) as $rest ) {
+			foreach ( $types as $type ) {
+				$prefix = Server::old_prefix( $type );
+				if ( '' === $prefix ) {
+					$keys[] = Ledger::key( $type, $rest );
+				} elseif ( str_starts_with( $rest, $prefix . '/' ) ) {
+					$keys[] = Ledger::key( $type, substr( $rest, strlen( $prefix ) + 1 ) );
+				}
 			}
 		}
 		if ( '' === $path || [] === $keys ) {
@@ -595,7 +600,8 @@ final class Records {
 			ARRAY_A
 		);
 
-		return self::rows( (array) $rows, $types );
+		// The same path can have another language in front.
+		return array_filter( self::rows( (array) $rows, $types ), static fn( array $row ): bool => Paths::normalize( Server::front( $row['holder'] ) . '/' . Server::old_prefix( $row['post_type'] ) . '/' . $row['path'] ) === $path );
 	}
 
 	/**

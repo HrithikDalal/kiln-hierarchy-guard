@@ -197,6 +197,81 @@ final class LanguagePathTest extends WP_UnitTestCase {
 		$this->assertSame( $this->ids['about'], $save( '/de/company/about/history/feed/' ) );
 	}
 
+	public function test_a_page_in_another_language_is_saved_as_a_url_and_the_old_url_stays(): void {
+		$german = $this->page( 'ueber' );
+		$this->put_in_front( 'de', [ $german ] );
+		// Core doesn't know the language in front of the path.
+		add_filter( 'url_to_postid', static fn( string $url ): string => str_replace( home_url( '/de/' ), home_url( '/' ), $url ) );
+		$ledger  = new Ledger();
+		$records = new Records( $ledger );
+		$ledger->record( $german, 'alt' );
+		$ledger->record( $this->ids['about'], 'old-about' );
+
+		$this->assertTrue( $records->save( Records::id( $german, 'page', 'alt' ), '/company/about/', 301 ) );
+		$this->assertTrue( $records->save( Records::id( $this->ids['about'], 'page', 'old-about' ), '/de/ueber/', 301 ) );
+
+		$this->assertEqualsCanonicalizing( [ '/de/alt/', '/old-about/' ], array_column( $records->page( '', '', 1 )['rows'], 'old' ) );
+		$this->assertSame( home_url( '/company/about/' ), $this->sent( '/de/alt/' ) );
+		$this->assertSame( home_url( '/de/ueber/' ), $this->sent( '/old-about/' ) );
+
+		$draft = $this->page( 'entwurf', 0, 'draft' );
+		$this->put_in_front( 'de', [ $draft ] );
+		$this->assertSame( Records::ERROR_UNPUBLISHED, $records->save( Records::id( $this->ids['about'], 'page', 'old-about' ), '/?page_id=' . $draft, 301 )->get_error_code() );
+	}
+
+	public function test_a_request_without_a_language_never_goes_to_a_page_with_one(): void {
+		$german = $this->page( 'ueber' );
+		$this->page( 'team', $german );
+		$this->put_in_front( 'de', [ $german, (int) url_to_postid( home_url( '/ueber/team/' ) ) ] );
+		$ledger = new Ledger();
+		$ledger->record( $german, 'alt' );
+		$ledger->record( $this->ids['about'], 'old-about' );
+
+		$this->assertNull( $this->sent( '/alt/' ) );
+		$this->assertNull( $this->sent( '/alt/team/' ) );
+		$this->assertSame( home_url( '/de/ueber/team/' ), $this->sent( '/de/alt/team/' ) );
+		$this->assertSame( home_url( '/company/about/' ), $this->sent( '/old-about/' ), 'A page without a language.' );
+
+		$ledger->set_target( 'page', 'alt', $german, 'https://example.org/', 301 );
+		$this->assertNull( $this->sent( '/alt/' ), 'A custom URL.' );
+	}
+
+	public function test_a_search_for_an_older_record_needs_its_language(): void {
+		$this->put_in_front( 'de', $this->ids );
+		$ledger = new Ledger();
+		foreach ( [ 'old-1', 'old-2', 'old-3' ] as $path ) {
+			$ledger->record( $this->ids['about'], $path );
+		}
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 1 );
+		$found = static fn( string $search ): array => array_column( ( new Records( new Ledger() ) )->page( '', $search, 1 )['rows'], 'old' );
+
+		$this->assertSame( [ '/de/old-3/' ], $found( '' ), 'Precondition: the others are older than those listed.' );
+		$this->assertSame( [ '/de/old-1/' ], $found( '/de/old-1/' ) );
+		$this->assertSame( [ '/de/old-1/' ], $found( home_url( '/de/old-1/' ) ) );
+		$this->assertSame( [], $found( '/old-1/' ), 'Never a URL.' );
+		$this->assertSame( [], $found( '/fr/old-1/' ) );
+	}
+
+	public function test_the_status_filter_gets_the_path_with_the_language_in_the_window_too(): void {
+		$this->put_in_front( 'de', $this->ids );
+		$paths = [];
+		add_filter(
+			'kiln_hierarchy_guard_redirect_status',
+			static function ( int $status, $post, string $path ) use ( &$paths ): int {
+				$paths[] = $path;
+				return $status;
+			},
+			10,
+			3
+		);
+		$this->rename( 'about', 'firm' );
+
+		( new Pairs() )->collect_change( ( new Change_Log() )->latest( $this->admin ) );
+
+		$this->assertContains( 'de/company/about/team', $paths );
+		$this->assertNotContains( 'company/about/team', $paths );
+	}
+
 	/**
 	 * Permalink structures and the segments in front of the path.
 	 *

@@ -670,20 +670,33 @@ final class Server {
 	}
 
 	/**
-	 * Returns the candidates of a request path, and then those of the path without
-	 * its first segments, which can be a language.
+	 * Returns a request path and, if another plugin can change permalinks, the path
+	 * without its first segments, which can be a language.
+	 *
+	 * @param string $path Normalized request path without suffixes.
+	 * @return array<string,string> Paths, keyed by the segments left out.
+	 */
+	public static function splits( string $path ): array {
+		$segments = explode( '/', $path );
+		$longest  = self::links_change() ? min( self::FRONT_SEGMENTS, count( $segments ) - 1 ) : 0;
+		$splits   = [];
+		for ( $length = 0; $length <= $longest; $length++ ) {
+			$splits[ implode( '/', array_slice( $segments, 0, $length ) ) ] = implode( '/', array_slice( $segments, $length ) );
+		}
+		return $splits;
+	}
+
+	/**
+	 * Returns the candidates of each path from splits().
 	 *
 	 * @param string $path Normalized request path without suffixes.
 	 * @return array<int,array{0:string,1:string,2:string}> Post type, path and the segments left out.
 	 */
 	public static function attempts( string $path ): array {
-		$segments = explode( '/', $path );
-		$longest  = self::links_change() ? min( self::FRONT_SEGMENTS, count( $segments ) - 1 ) : 0;
 		$attempts = [];
-		for ( $length = 0; $length <= $longest; $length++ ) {
-			$front = implode( '/', array_slice( $segments, 0, $length ) );
-			foreach ( self::candidates( implode( '/', array_slice( $segments, $length ) ) ) as [ $type, $candidate ] ) {
-				$attempts[] = [ $type, $candidate, $front ];
+		foreach ( self::splits( $path ) as $front => $rest ) {
+			foreach ( self::candidates( $rest ) as [ $type, $candidate ] ) {
+				$attempts[] = [ $type, $candidate, (string) $front ];
 			}
 		}
 		return $attempts;

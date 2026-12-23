@@ -255,7 +255,8 @@ final class Pairs {
 				$kept[ $i ]['id'] = $served[ $pair['old'] ];
 			}
 		}
-		_prime_post_caches( array_filter( array_column( $kept, 'id' ) ), false, false );
+		// Another plugin can read the terms of every post for its permalink.
+		_prime_post_caches( array_filter( array_column( $kept, 'id' ) ), Server::links_change(), false );
 		return array_values( array_map( static fn( array $pair ): array => $pair + self::served_as( $pair, $post_type, $chosen[ $pair['old'] ] ?? [], isset( $temporary[ $pair['old'] ] ) ), $kept ) );
 	}
 
@@ -316,7 +317,7 @@ final class Pairs {
 	private static function served_as( array $pair, string $post_type, array $chosen, bool $temporary ): array {
 		$url    = (string) ( $chosen['url'] ?? '' );
 		$post   = '' === $url ? get_post( $pair['id'] ) : null;
-		$status = Server::status_for( (int) ( $chosen['code'] ?? Overrides::CODE_AUTOMATIC ), $temporary, $post instanceof WP_Post ? $post : null, Server::request_path( Paths::url( $post_type, $pair['old'] ) ) );
+		$status = Server::status_for( (int) ( $chosen['code'] ?? Overrides::CODE_AUTOMATIC ), $temporary, $post instanceof WP_Post ? $post : null, Server::request_path( Paths::url( $post_type, $pair['old'], Server::front( $pair['id'] ) ) ) );
 		return [
 			'temporary' => Server::is_temporary( $status ),
 			'url'       => $url,
