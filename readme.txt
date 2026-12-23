@@ -12,15 +12,15 @@ Shows page hierarchy in wp-admin, warns before a change breaks subpage URLs, and
 
 == Description ==
 
-A page's URL is built from its parent pages. Rename a parent, move it under another page or trash it, and the URL of every subpage below it changes. WordPress keeps old slugs for posts, but not for pages or other hierarchical post types, so the old URLs show "Page not found".
+A page's URL is built from its parent pages. Rename a parent, move it under another page or trash it, and the URL of every subpage below it changes. WordPress keeps old slugs for posts, but not for pages or other hierarchical post types, so the old URLs show "Page not found" or lead to a page that WordPress guesses.
 
-Kiln Hierarchy Guard shows the structure of your pages in wp-admin, warns before a change moves subpages to new URLs, and records every old URL so it can still reach its page.
+Kiln Hierarchy Guard shows the structure of your pages in wp-admin, warns before a change moves subpages to new URLs, and records old URLs so they can still reach their pages.
 
 It is for editors and site owners who manage many nested pages, such as documentation, locations or company sections.
 
 = See the hierarchy =
 
-* A Hierarchy column on the Pages list shows each page's parent and its number of subpages. The number, and the "View subpages" row action, filter the list to that page's subtree.
+* A Hierarchy column on the Pages list shows each page's parent and how many subpages are directly under it. The number, and the "View subpages" row action, filter the list to all pages below it.
 * A Tree view, next to All and Published in the list's views, shows the top-level pages. Each page's subpages open below it on demand, 50 at a time. It works with the arrow keys and without JavaScript.
 * In the block editor, a Hierarchy panel shows the page's subpages, and its parent pages when it has more than one level above it, and says what trashing the page does to them. The classic editor gets the same as a box.
 
@@ -34,23 +34,25 @@ It is for editors and site owners who manage many nested pages, such as document
 On its own, WordPress trashes the page and leaves its subpages under it, at URLs that contain `__trashed`. Hierarchy Guard applies one of three options instead:
 
 * Move subpages up one level. This is the default.
-* Trash subpages too. Restoring their parent restores them with their original status.
-* Leave subpages where they are.
+* Trash subpages too. Restoring their parent restores them with their original status. The front page, posts page and privacy policy page stay out of the Trash. If a page has more than 1,000 subpages, they move up instead.
+* Leave subpages where they are. Their URLs contain `__trashed` until you move them or restore the page, and their old URLs aren't recorded.
 
 Where no dialog can ask, for example in the editor, the REST API or WP-CLI, the option chosen in Settings applies. Restoring the page, by Undo, Restore or a status change, moves its subpages back. Subpages the user can't change stay where they are, and the notice says so.
 
 = Old URLs and redirects =
 
-With pretty permalinks, every URL change is recorded: a page renamed or moved, and subpages moved by a trash. After each change, a notice says how many URLs changed, and "View redirects" lists each old URL with its new one. In the classic editor, the notice offers the list as a CSV download instead.
+With pretty permalinks, old URLs are recorded when a page is renamed or moved, and when trashing a page moves its subpages. After each change, a notice says how many URLs changed.
+
+If built-in redirects are off, "View redirects" in that notice lists each old URL with its new one, up to 1,000, with a CSV download. In the classic editor, the notice offers only the CSV. The list is kept for 30 minutes or until your next change.
 
 Hierarchy Guard is not a redirect plugin. Redirects are a small add-on for sites that need them:
 
-* If a redirect plugin is active, the notice asks you to add the redirects there and offers a CSV to import. Redirection, Safe Redirect Manager, Yoast SEO Premium, Rank Math and Simple 301 Redirects get their own import layout. All in One SEO, SEOPress PRO and others get a plain source, target and code file.
+* If a redirect plugin is active, the notice asks you to add the redirects there and offers a CSV to import. Redirection, Safe Redirect Manager, Yoast SEO Premium, Rank Math and Simple 301 Redirects get their own import layout. Safe Redirect Manager imports a CSV only with WP-CLI, and Rank Math only in its PRO version. All in One SEO, SEOPress PRO and others get a plain source, target and code file.
 * If there is none, turn on Built-in redirects in Settings › Hierarchy Guard. Old URLs then redirect to their pages' current URLs. A redirect runs only where WordPress would show "Page not found", so a live page at an old URL always wins.
 
 Redirects use 301, or 302 while restoring a page from the Trash could still undo the move. Built-in redirects are off by default.
 
-The Redirects tab in Settings › Hierarchy Guard lists every redirect the plugin recorded, with where it leads, its code and whether it is served. Administrators can point one at another page or URL, change its code or delete it. Redirects can't be added by hand there: that is a redirect plugin's job.
+The Redirects tab in Settings › Hierarchy Guard lists the newest 1,000 redirects the plugin recorded, with where each one leads, its code and whether it is served. To find an older one, search for its full old URL. Administrators can point one at another page or URL, change its code or delete it. Redirects can't be added by hand there: that is a redirect plugin's job.
 
 = Yoast SEO =
 
@@ -62,8 +64,8 @@ The Redirects tab in Settings › Hierarchy Guard lists every redirect the plugi
 
 * Data is stored in post meta and options. There are no custom tables.
 * Large subtrees are handled in batches, so no single request has to process a whole subtree. Counts stop at 1,000 and show "1,000+".
-* One request moves up to 200 subpages, or trashes or restores up to 25. The rest runs in background batches through WP-Cron, or Action Scheduler when it is installed, with a progress notice on the Pages list.
-* On WordPress VIP, when a recorded redirect changes, its exact old URL is purged from VIP's edge cache. URLs under it keep a cached redirect until it expires.
+* One request moves up to 200 subpages, or trashes or restores up to 25. The rest runs in background batches through WP-Cron, or Action Scheduler when it is installed, with a progress notice on the Pages list. Until it is done, the list of redirects is incomplete.
+* On WordPress VIP, when a recorded redirect changes, its exact old URL is purged from VIP's edge cache, up to 50 URLs per request. URLs under it keep a cached redirect until it expires.
 
 = Source code =
 
@@ -72,7 +74,7 @@ The source code is at https://github.com/HrithikDalal/kiln-hierarchy-guard. The 
 == Installation ==
 
 1. In Plugins › Add New Plugin, search for "Kiln Hierarchy Guard", then install and activate it.
-2. Go to Settings › Hierarchy Guard to choose the post types, the trash option and whether to use built-in redirects.
+2. Go to Settings › Hierarchy Guard to choose the post types and the trash option.
 3. If the site has no redirect plugin, turn on Built-in redirects.
 
 == Frequently Asked Questions ==
@@ -96,6 +98,10 @@ Large changes finish in the background. Run them with `wp kiln-hierarchy-guard p
 = Does it work with ElasticPress? =
 
 Moved subpages are updated directly in the database, so ElasticPress keeps their old URLs until its next sync. Developers can re-sync them from the `kiln_hierarchy_guard_children_reparented` action.
+
+= Does it work with translation plugins? =
+
+Yes, if the plugin puts the language in front of the path, such as `/de/about/`, or uses a domain per language. It is tested with Polylang. If pages in two languages had the same address apart from the language, only the newest of the old URLs redirects.
 
 = Can developers change how it works? =
 
