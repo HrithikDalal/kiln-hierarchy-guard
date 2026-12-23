@@ -1083,6 +1083,8 @@ final class NoticesTest extends WP_UnitTestCase {
 	private function waiting_job( string $change_id, int $total, array $counts ): array {
 		return [
 			'root'   => $this->ids['about'],
+			'type'   => 'reparent',
+			'user'   => $this->admin,
 			'change' => $change_id,
 			'total'  => $total,
 			'counts' => array_merge( Change_Log::empty_counts(), $counts ),
@@ -1300,6 +1302,8 @@ final class NoticesTest extends WP_UnitTestCase {
 		$queue->save(
 			[
 				'root'   => $this->ids['about'],
+				'type'   => 'reparent',
+				'user'   => $this->admin,
 				'change' => $id,
 				'total'  => 40,
 				'counts' => array_merge( Change_Log::empty_counts(), [ 'moved' => 25 ] ),
@@ -1337,6 +1341,8 @@ final class NoticesTest extends WP_UnitTestCase {
 			$queue->save(
 				[
 					'root'   => $root,
+					'type'   => 'reparent',
+					'user'   => $this->admin,
 					'change' => $id,
 					'total'  => 40,
 					'counts' => array_merge( Change_Log::empty_counts(), [ 'moved' => 25 ] ),
@@ -1372,6 +1378,8 @@ final class NoticesTest extends WP_UnitTestCase {
 		$queue->save(
 			[
 				'root'   => $this->ids['about'],
+				'type'   => 'reparent',
+				'user'   => $this->admin,
 				'change' => $id,
 				'total'  => 40,
 				'counts' => array_merge( Change_Log::empty_counts(), [ 'moved' => 25 ] ),
@@ -1424,6 +1432,8 @@ final class NoticesTest extends WP_UnitTestCase {
 		$queue->save(
 			[
 				'root'   => $this->ids['about'],
+				'type'   => 'reparent',
+				'user'   => $this->admin,
 				'change' => $id,
 				'total'  => 0,
 				'counts' => array_merge( Change_Log::empty_counts(), [ 'trashed' => 7 ] ),
@@ -1436,6 +1446,8 @@ final class NoticesTest extends WP_UnitTestCase {
 		$queue->save(
 			[
 				'root'   => $this->ids['about'],
+				'type'   => 'reparent',
+				'user'   => $this->admin,
 				'change' => $id,
 				'total'  => 9,
 				'counts' => array_merge( Change_Log::empty_counts(), [ 'restored' => 3 ] ),
@@ -1658,6 +1670,8 @@ final class NoticesTest extends WP_UnitTestCase {
 			$queue->save(
 				[
 					'root'   => $entry['root'],
+					'type'   => 'reparent',
+					'user'   => $this->admin,
 					'change' => $id,
 					'total'  => 10,
 					'counts' => array_merge( Change_Log::empty_counts(), [ 'moved' => 4 ] ),
@@ -1690,6 +1704,7 @@ final class NoticesTest extends WP_UnitTestCase {
 		foreach ( $entries as $i => $entry ) {
 			$job = [
 				'root'     => $entry['root'],
+				'type'     => 'reparent',
 				'change'   => $id,
 				'user'     => $this->admin,
 				'total'    => 10,
