@@ -25,7 +25,6 @@ use KilnHierarchyGuard\Settings;
 use KilnHierarchyGuard\Subtree;
 use KilnHierarchyGuard\Trash\Change_Log;
 use KilnHierarchyGuard\Trash\Operations;
-use KilnHierarchyGuard\Trash\Request;
 use WP_Post;
 use WP_Screen;
 
@@ -104,24 +103,6 @@ final class Notices {
 	public function register(): void {
 		add_filter( 'bulk_post_updated_messages', [ $this, 'append' ], 10, 2 );
 		add_action( 'admin_notices', [ $this, 'render' ] );
-		add_action( 'load-edit.php', [ $this, 'carry_restored_ids' ] );
-	}
-
-	/**
-	 * Core's trash, and its row Restore link, send the list the IDs they
-	 * acted on; its bulk untrash, which Undo uses too, does not. This puts
-	 * the IDs it restores on its redirect, so the notice tells of the change
-	 * those pages made, matched by ID like the others.
-	 */
-	public function carry_restored_ids(): void {
-		$ids = Request::restored_ids();
-		if ( [] === $ids ) {
-			return;
-		}
-		add_filter(
-			'wp_redirect',
-			static fn( $location ) => is_string( $location ) ? add_query_arg( 'ids', implode( ',', $ids ), $location ) : $location
-		);
 	}
 
 	/**
@@ -152,8 +133,11 @@ final class Notices {
 
 	/**
 	 * The change core's trashed or untrashed message tells of on this
-	 * screen: the user's latest, unshown, of the screen's supported type,
-	 * matching the IDs core passes, with a message of core's to add to.
+	 * screen: the user's latest, unshown, of the screen's supported type and
+	 * of what core's message says happened, with a message of core's to add
+	 * to. A trash or restore that changed no subpages retires the change
+	 * before it (Change_Log::retire()), and one that changed more pages than
+	 * core counts is another request's.
 	 *
 	 * @param mixed $messages Messages by post type, then by action.
 	 * @param mixed $counts   Counts by action.
@@ -169,7 +153,7 @@ final class Notices {
 			return null;
 		}
 		$slot = self::core_slot( (string) $change['action'] );
-		if ( null === $slot || empty( $counts[ $slot ] ) || ! $this->matches( $change ) ) {
+		if ( null === $slot || (int) ( $counts[ $slot ] ?? 0 ) < count( (array) $change['roots'] ) ) {
 			return null;
 		}
 		$key = isset( $messages[ $type ][ $slot ] ) ? $type : 'post';
@@ -876,17 +860,5 @@ final class Notices {
 		}
 
 		return $out;
-	}
-
-	/**
-	 * Whether the notice on screen belongs to this change.
-	 *
-	 * @param array<string,mixed> $change Change.
-	 * @return bool
-	 */
-	private function matches( array $change ): bool {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read only, to pick the notice text.
-		$ids = isset( $_REQUEST['ids'] ) && is_string( $_REQUEST['ids'] ) ? wp_parse_id_list( wp_unslash( $_REQUEST['ids'] ) ) : [];
-		return [] !== array_intersect( $ids, array_map( 'intval', array_keys( (array) $change['roots'] ) ) );
 	}
 }
