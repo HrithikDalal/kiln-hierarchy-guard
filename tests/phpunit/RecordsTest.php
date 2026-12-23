@@ -902,6 +902,8 @@ final class RecordsTest extends WP_UnitTestCase {
 		$this->assertSame( 'http://example.org/blog/blogs/', $saved( '/blogs/' ), 'Another path that starts with the same letters.' );
 		$this->assertSame( 'http://example.org/blog/', $saved( '/blog' ) );
 		$this->assertSame( '', $saved( '/blog/company/about/' ), 'The URL of the record’s own page.' );
+		$saved( '/careers/' );
+		$this->assertSame( '', $saved( '/blog/?page_id=' . $this->ids['about'] ), 'The ID of the record’s own page.' );
 
 		$this->page( 'dest', $this->page( 'blog' ) );
 		$about = $this->ids['about'];
@@ -1040,6 +1042,57 @@ final class RecordsTest extends WP_UnitTestCase {
 		foreach ( [ '/no-page/', '/docs/guide/', '/' ] as $path ) {
 			$this->assertTrue( $this->records->save( $id, home_url( $path ), 0 ), $path );
 			$this->assertSame( home_url( $path ), Records::target_url( $this->records->find( $id ) ) );
+		}
+	}
+
+	/**
+	 * Paths of a page, and what a target with that path is.
+	 *
+	 * @return array<string,array{0:string,1:bool}>
+	 */
+	public static function paths_of_a_page(): array {
+		return [
+			'its path'                    => [ '/company/about/history/', true ],
+			'in capitals'                 => [ '/Company/About/History', true ],
+			'after index.php'             => [ '/index.php/company/about/history/', true ],
+			'its ID'                      => [ '/?page_id={id}', true ],
+			'its ID as a post'            => [ '/?p={id}&utm=1#top', true ],
+			'its ID after index.php'      => [ '/index.php?page_id={id}', true ],
+			'its path and ID'             => [ '/company/about/history/?p={id}', true ],
+			'the front page'              => [ '/', true ],
+			'its feed'                    => [ '/company/about/history/feed/', false ],
+			'its feed in a format'        => [ '/company/about/history/feed/atom/', false ],
+			'its embed'                   => [ '/company/about/history/embed/', false ],
+			'its trackback'               => [ '/company/about/history/trackback/', false ],
+			'its second page'             => [ '/company/about/history/2/', false ],
+			'its second page of posts'    => [ '/company/about/history/page/2/', false ],
+			'its second page of comments' => [ '/company/about/history/comment-page-2/?a=1#top', false ],
+			'another path with its ID'    => [ '/careers/?p={id}', false ],
+		];
+	}
+
+	/**
+	 * @dataProvider paths_of_a_page
+	 *
+	 * @param string $path     Path, with {id} for the page's ID.
+	 * @param bool   $attached Whether the record moves to the page.
+	 */
+	public function test_only_the_path_of_a_page_makes_it_the_target( string $path, bool $attached ): void {
+		if ( '/' === $path ) {
+			update_option( 'show_on_front', 'page' );
+			update_option( 'page_on_front', $this->ids['history'] );
+		}
+		update_option( Settings::OPTION, [ 'serve_redirects' => true ] );
+		$path = str_replace( '{id}', (string) $this->ids['history'], $path );
+		$this->ledger->record( $this->ids['about'], 'old-about' );
+		$id = Records::id( $this->ids['about'], 'page', 'old-about' );
+
+		$this->assertTrue( $this->records->save( $id, $path, 0 ) );
+
+		$this->assertSame( $attached ? $this->ids['history'] : $this->ids['about'], $this->ledger->find( 'page', 'old-about' ) );
+		if ( ! $attached ) {
+			$this->assertSame( home_url( $path ), Records::target_url( $this->records->find( $id ) ), 'Saved as entered.' );
+			$this->assertSame( home_url( $path ), $this->served_at( '/old-about/' )['url'] ?? null );
 		}
 	}
 
