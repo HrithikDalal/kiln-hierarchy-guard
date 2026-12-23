@@ -549,17 +549,22 @@ final class Operations {
 	 * @return array{0:array<string,mixed>,1:array{stack:array<int,int[]>,seen:int,used:int}}
 	 */
 	private function trash_level( array $job, array $walk, int $limit ): array {
-		$type = (string) $job['post_type'];
-		$top  = count( $walk['stack'] ) - 1;
+		$type  = (string) $job['post_type'];
+		$top   = count( $walk['stack'] ) - 1;
+		$under = (int) $walk['stack'][ $top ][0];
+		if ( 'trash' !== Subtree::status( $under ) ) {
+			// Someone restored this page in the meantime, so its subpages stay.
+			array_pop( $walk['stack'] );
+			return [ $job, $walk ];
+		}
 		// Includes subpages trashed by an interrupted step, whose own subpages may not be trashed yet.
-		$kids = Subtree::children_to_trash( (int) $walk['stack'][ $top ][0], $type, $limit, (int) $walk['stack'][ $top ][1], Markers::trashed_key( (int) $job['root'] ) );
+		$kids = Subtree::children_to_trash( $under, $type, $limit, (int) $walk['stack'][ $top ][1], Markers::trashed_key( (int) $job['root'] ) );
 		if ( [] === $kids['live'] && [] === $kids['marked'] ) {
 			array_pop( $walk['stack'] );
 			return [ $job, $walk ];
 		}
 		update_postmeta_cache( $kids['live'] );
 
-		$under                    = (int) $walk['stack'][ $top ][0];
 		$with                     = self::trashed_together( (int) $job['root'], $under );
 		$core                     = Request::core_ids();
 		$special                  = array_values( array_filter( array_map( 'intval', [ get_option( 'page_on_front' ), get_option( 'page_for_posts' ), get_option( 'wp_page_for_privacy_policy' ) ] ) ) );
@@ -590,7 +595,7 @@ final class Operations {
 
 	/**
 	 * Returns the pages that the subpages of a page are trashed with: the job's
-	 * page, the page itself, and those that it was trashed with.
+	 * page, the page itself, and the trashed ones between them.
 	 *
 	 * @param int $root  ID of the job's page.
 	 * @param int $under ID of the page.
@@ -598,7 +603,8 @@ final class Operations {
 	 * @throws Read_Failed When a read failed.
 	 */
 	private static function trashed_together( int $root, int $under ): array {
-		return $root === $under ? [ $root ] : array_values( array_unique( [ $root, $under, ...array_keys( Markers::trashed_with( $under ) ) ] ) );
+		$post = $root === $under ? null : Subtree::post( $under );
+		return null === $post ? [ $root ] : [ $root, $under, ...Subtree::trashed_above( $post, $root ) ];
 	}
 
 	/**
@@ -614,6 +620,8 @@ final class Operations {
 	 * @return array{job:array<string,mixed>,calls:int,in_trash:bool}
 	 */
 	private function trash_child( array $job, int $kid, int $under, array $with, array $special ): array {
+		// A live page can have markers left by an interrupted step.
+		Markers::clear_trashed_rows( $kid );
 		// Trashing these pages would change the site's settings.
 		if ( in_array( $kid, $special, true ) ) {
 			return self::trashed( $this->keep( $job, $kid, false ), 0, false );
@@ -628,19 +636,23 @@ final class Operations {
 			return self::trashed( $this->keep( $job, $kid, true ), 0, false );
 		}
 
-		// Add the markers before trashing, so that an interrupted trash can still be restored. Markers left by an interrupted step are replaced.
-		Markers::clear_trashed_rows( $kid );
+		// Add the markers before trashing, so that an interrupted trash can still be restored.
 		if ( ! Markers::add_trashed( $kid, $with, Markers::encode_trashed( $post ) ) ) {
+			// Some of the markers may be saved.
+			Markers::clear_trashed_rows( $kid );
 			return self::trashed( $this->keep( $job, $kid, false ), 0, false );
 		}
-		Guard::run( [ $kid ], static fn() => wp_trash_post( $kid ) );
-		// A pre_trash_post filter can return true without trashing the post.
-		if ( 'trash' === Subtree::status( $kid ) ) {
-			return self::trashed( $job, 1, true );
+		try {
+			Guard::run( [ $kid ], static fn() => wp_trash_post( $kid ) );
+		} finally {
+			// Also runs when a hook throws an exception. A pre_trash_post filter can return true without trashing the post.
+			$in_trash = 'trash' === Subtree::status( $kid );
+			if ( ! $in_trash ) {
+				$this->mover->reset_slug( $kid, (string) $post->post_name );
+				Markers::clear_trashed_rows( $kid );
+			}
 		}
-		$this->mover->reset_slug( $post );
-		Markers::clear_trashed_rows( $kid );
-		return self::trashed( $this->keep( $job, $kid, false ), 1, false );
+		return self::trashed( $in_trash ? $job : $this->keep( $job, $kid, false ), 1, $in_trash );
 	}
 
 	/**
@@ -974,6 +986,10 @@ final class Operations {
 			}
 			if ( 'restored' === $count ) {
 				$restored[] = $row['post_id'];
+				$before     = Markers::decode_trashed( $row['value'] );
+				if ( null !== $before ) {
+					$this->mover->reset_slug( $row['post_id'], $before['slug'] );
+				}
 			}
 		}
 
@@ -1008,14 +1024,10 @@ final class Operations {
 			return 'restored';
 		}
 
-		$statuses = Subtree::ancestor_statuses( $post );
-		$above    = array_keys( $statuses, 'trash', true );
-		$place    = array_search( (int) $job['root'], array_keys( $statuses ), true );
-		// Pages above the restored page don't matter.
-		$path = [ $id, ...array_keys( false === $place ? $statuses : array_slice( $statuses, 0, $place, true ), 'trash', true ) ];
+		$path = [ $id, ...Subtree::trashed_above( $post, (int) $job['root'] ) ];
 		if ( [] !== array_intersect( $path, $core ) ) {
 			// Core is about to restore this page or one above it in the same bulk action.
-			self::mark_for( $id, $above );
+			self::mark_for_above( $post );
 			return '';
 		}
 		foreach ( array_reverse( $path ) as $page_id ) {
@@ -1024,7 +1036,7 @@ final class Operations {
 				return null;
 			}
 			if ( ! $back ) {
-				self::mark_for( $id, $above );
+				self::mark_for_above( $post );
 				return 'left';
 			}
 		}
@@ -1083,17 +1095,14 @@ final class Operations {
 	 * Marks a subpage that stays in the Trash for each trashed page above it, so that
 	 * restoring one of these pages brings it back.
 	 *
-	 * @param int   $id    Subpage ID.
-	 * @param int[] $above IDs of the trashed pages above it.
+	 * @param WP_Post $post The subpage.
 	 * @throws Read_Failed When a read failed.
 	 * @throws Write_Failed When a marker could not be saved.
 	 */
-	private static function mark_for( int $id, array $above ): void {
-		if ( [] === $above ) {
-			return;
-		}
-		$with = Markers::trashed_with( $id );
-		if ( ! Markers::add_trashed( $id, array_values( array_diff( $above, array_keys( $with ) ) ), (string) ( reset( $with )['value'] ?? '' ) ) ) {
+	private static function mark_for_above( WP_Post $post ): void {
+		$above = Subtree::trashed_above( $post );
+		$with  = Markers::trashed_with( (int) $post->ID );
+		if ( ! Markers::add_trashed( (int) $post->ID, array_values( array_diff( $above, array_keys( $with ) ) ), (string) ( reset( $with )['value'] ?? '' ) ) ) {
 			throw new Write_Failed( 'A marker could not be saved.' );
 		}
 	}

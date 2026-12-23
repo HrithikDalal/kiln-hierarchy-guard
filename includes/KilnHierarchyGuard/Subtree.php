@@ -332,6 +332,20 @@ final class Subtree {
 	}
 
 	/**
+	 * Returns a post's ancestors in the Trash, closest first.
+	 *
+	 * @param WP_Post $post Post object.
+	 * @param int     $root ID of an ancestor to stop at, or 0 for none.
+	 * @return int[]
+	 * @throws Read_Failed When a read failed.
+	 */
+	public static function trashed_above( WP_Post $post, int $root = 0 ): array {
+		$statuses = self::ancestor_statuses( $post );
+		$place    = array_search( $root, array_keys( $statuses ), true );
+		return array_keys( false === $place ? $statuses : array_slice( $statuses, 0, $place, true ), 'trash', true );
+	}
+
+	/**
 	 * Returns the statuses of a post's ancestors, closest first. Stops at a missing
 	 * post and at a loop in the parent data.
 	 *
@@ -339,7 +353,7 @@ final class Subtree {
 	 * @return array<int,string> Statuses from the database, or '' for a missing post, keyed by post ID.
 	 * @throws Read_Failed When a read failed.
 	 */
-	public static function ancestor_statuses( WP_Post $post ): array {
+	private static function ancestor_statuses( WP_Post $post ): array {
 		global $wpdb;
 
 		$statuses = [];
