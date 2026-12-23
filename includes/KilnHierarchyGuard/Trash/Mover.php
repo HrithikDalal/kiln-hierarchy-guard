@@ -9,7 +9,9 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard\Trash;
 
+use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Paths;
+use KilnHierarchyGuard\Read_Failed;
 use WP_Post;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -18,7 +20,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * Updates the parent directly in the database, as wp_delete_post() does, so
- * that save hooks don't run and the modified date is kept.
+ * that save hooks don't run and the modified date is kept. A post whose parent
+ * or slug was changed after it was read is left as it is.
  */
 final class Mover {
 
@@ -29,13 +32,14 @@ final class Mover {
 	 * @param int    $new_parent_id  ID of the new parent, 0 for the top level.
 	 * @param string $preferred_slug Slug to use instead of the current one, if it is free.
 	 * @param string $reserved_slug  Slug that must not be used under the new parent.
-	 * @return array{moved:bool,old_path:string,old_slug:string,slug:string,renamed:bool,recordable:bool}
+	 * @return array{moved:bool|null,old_parent:int,old_path:string,old_slug:string,slug:string,renamed:bool,recordable:bool} `moved` is the result of apply(), or false when the post doesn't exist.
 	 */
 	public function move( int $post_id, int $new_parent_id, string $preferred_slug = '', string $reserved_slug = '' ): array {
 		$plan = $this->plan( $post_id, $new_parent_id, $preferred_slug, $reserved_slug );
 		if ( null === $plan ) {
 			return [
 				'moved'      => false,
+				'old_parent' => 0,
 				'old_path'   => '',
 				'old_slug'   => '',
 				'slug'       => '',
@@ -43,18 +47,18 @@ final class Mover {
 				'recordable' => false,
 			];
 		}
-		return array_merge( [ 'moved' => $this->apply( $post_id, $new_parent_id, $plan['slug'] ) ], $plan );
+		return array_merge( [ 'moved' => $this->apply( $post_id, $new_parent_id, $plan ) ], $plan );
 	}
 
 	/**
-	 * Returns the old path and slug of a post and its slug under a new parent,
-	 * without changing anything.
+	 * Returns the old parent, path and slug of a post and its slug under a new
+	 * parent, without changing anything.
 	 *
 	 * @param int    $post_id        Post ID.
 	 * @param int    $new_parent_id  ID of the new parent, 0 for the top level.
 	 * @param string $preferred_slug Slug to use instead of the current one, if it is free.
 	 * @param string $reserved_slug  Slug that must not be used under the new parent.
-	 * @return array{old_path:string,old_slug:string,slug:string,renamed:bool,recordable:bool}|null Null when the post doesn't exist.
+	 * @return array{old_parent:int,old_path:string,old_slug:string,slug:string,renamed:bool,recordable:bool}|null Null when the post doesn't exist.
 	 */
 	public function plan( int $post_id, int $new_parent_id, string $preferred_slug = '', string $reserved_slug = '' ): ?array {
 		$post = get_post( $post_id );
@@ -79,6 +83,7 @@ final class Mover {
 		}
 
 		return [
+			'old_parent' => (int) $post->post_parent,
 			'old_path'   => Paths::untrashed_uri( $post ),
 			'old_slug'   => $old_slug,
 			'slug'       => $slug,
@@ -90,29 +95,24 @@ final class Mover {
 	/**
 	 * Moves a post to a new parent with the slug from plan().
 	 *
-	 * @param int    $post_id       Post ID.
-	 * @param int    $new_parent_id ID of the new parent, 0 for the top level.
-	 * @param string $slug          Slug under the new parent.
-	 * @return bool Whether the update succeeded.
+	 * @param int                                              $post_id       Post ID.
+	 * @param int                                              $new_parent_id ID of the new parent, 0 for the top level.
+	 * @param array{old_parent:int,old_slug:string,slug:string} $plan          Result of plan().
+	 * @return bool|null Whether the update succeeded, or null when the post's parent or slug was changed since plan() read it.
+	 * @throws Read_Failed When it can't be checked whether the post was moved.
 	 */
-	public function apply( int $post_id, int $new_parent_id, string $slug ): bool {
-		global $wpdb;
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- wp_update_post() would run all save hooks for each subpage; wp_delete_post() moves subpages the same way.
-		$updated = $wpdb->update(
-			$wpdb->posts,
+	public function apply( int $post_id, int $new_parent_id, array $plan ): ?bool {
+		return self::update(
+			$post_id,
 			[
 				'post_parent' => $new_parent_id,
-				'post_name'   => $slug,
+				'post_name'   => $plan['slug'],
 			],
-			[ 'ID' => $post_id ]
+			[
+				'post_parent' => $plan['old_parent'],
+				'post_name'   => $plan['old_slug'],
+			]
 		);
-		if ( false === $updated ) {
-			self::report( $post_id );
-		}
-		clean_post_cache( $post_id );
-
-		return false !== $updated;
 	}
 
 	/**
@@ -133,19 +133,56 @@ final class Mover {
 	 *
 	 * @param int $post_id       Post ID.
 	 * @param int $new_parent_id ID of the new parent.
-	 * @return bool Whether the update succeeded.
+	 * @return bool|null Whether the update succeeded, or null when the post's parent was changed since it was read.
+	 * @throws Read_Failed When it can't be checked whether the post was moved.
 	 */
-	public function reparent( int $post_id, int $new_parent_id ): bool {
+	public function reparent( int $post_id, int $new_parent_id ): ?bool {
+		$post = get_post( $post_id );
+		return $post instanceof WP_Post ? self::update( $post_id, [ 'post_parent' => $new_parent_id ], [ 'post_parent' => (int) $post->post_parent ] ) : false;
+	}
+
+	/**
+	 * Updates columns of a post if they still have the expected values.
+	 *
+	 * @param int                      $post_id  Post ID.
+	 * @param array<string,int|string> $values   New values keyed by column.
+	 * @param array<string,int|string> $expected Expected values keyed by column.
+	 * @return bool|null Whether the update succeeded, or null when the post has other values.
+	 * @throws Read_Failed When the values could not be read.
+	 */
+	private static function update( int $post_id, array $values, array $expected ): ?bool {
 		global $wpdb;
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- wp_update_post() would run all save hooks for each subpage; wp_delete_post() moves subpages the same way.
-		$updated = $wpdb->update( $wpdb->posts, [ 'post_parent' => $new_parent_id ], [ 'ID' => $post_id ] );
+		$updated = $wpdb->update( $wpdb->posts, $values, $expected + [ 'ID' => $post_id ] );
 		if ( false === $updated ) {
 			self::report( $post_id );
 		}
 		clean_post_cache( $post_id );
 
+		// An update that changes no value affects no rows, like one that matches no row.
+		if ( 0 === $updated && ! self::has_values( $post_id, $values ) ) {
+			return null;
+		}
 		return false !== $updated;
+	}
+
+	/**
+	 * Checks the parent and slug of a post in the database.
+	 *
+	 * @param int                      $post_id Post ID.
+	 * @param array<string,int|string> $values  Expected values keyed by column.
+	 * @return bool
+	 * @throws Read_Failed When the query failed.
+	 */
+	private static function has_values( int $post_id, array $values ): bool {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_post() can return a cached post from before a change.
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT post_parent, post_name FROM {$wpdb->posts} WHERE ID = %d", $post_id ) );
+		$rows     = Ledger::looked_up( $answered, static fn( array $rows ): array => $rows );
+
+		return [] !== $rows && array_map( 'strval', $values ) === array_intersect_key( $rows[0], $values );
 	}
 
 	/**

@@ -590,4 +590,29 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 
 		$this->assertSame( $this->ids['team'], $this->ledger->find( 'page', 'company/about/team' ), 'Recorded as the URL visitors had, not under company__trashed.' );
 	}
+
+	public function test_a_subpage_moved_after_the_restore_read_it_is_not_overwritten(): void {
+		global $wpdb;
+		$this->move_out();
+		$this->untrash_raw( $this->ids['about'] );
+		$elsewhere = $this->page( 'elsewhere' );
+		$history   = $this->ids['history'];
+		// The slug is chosen after the page was read and before it is moved.
+		$change = static function ( $slug, $post_id ) use ( $wpdb, $history, $elsewhere ) {
+			if ( $history === (int) $post_id ) {
+				$wpdb->update( $wpdb->posts, [ 'post_parent' => $elsewhere ], [ 'ID' => $history ] );
+			}
+			return $slug;
+		};
+		add_filter( 'wp_unique_post_slug', $change, 10, 2 );
+
+		$job = $this->restore();
+
+		remove_filter( 'wp_unique_post_slug', $change, 10 );
+		clean_post_cache( $history );
+		$this->assertSame( $elsewhere, (int) get_post( $history )->post_parent );
+		$this->assertSame( 1, $job['counts']['left'] );
+		$this->assertSame( 1, $job['counts']['moved'] );
+		$this->assertSame( [], $this->marked_ids( Markers::moved_key( $this->ids['about'] ) ) );
+	}
 }

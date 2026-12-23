@@ -542,11 +542,11 @@ final class PluginTest extends WP_UnitTestCase {
 				// Core's screen base of the Pages list.
 				"Notices::render 'edit'"                   => 1,
 				"Operations::restore_row 'trash'"          => 1,
-				"Operations::restore_trashed 'trash'"      => 2,
 				"Operations::step_reparent 'trash'"        => 1,
 				"Operations::step_restore 'trash'"         => 1,
 				"Operations::step_trash_children 'trash'"  => 1,
 				"Operations::trash_child 'trash'"          => 1,
+				"Operations::untrash_child 'trash'"        => 2,
 				// Core's post status.
 				"Overview::lock_holder 'trash'"            => 1,
 				"Overview::ref 'trash'"                    => 1,
