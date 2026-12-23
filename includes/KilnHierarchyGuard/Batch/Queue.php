@@ -494,7 +494,7 @@ final class Queue {
 	 *
 	 * @param int $root_id ID of the page.
 	 * @param int $token   Token from lock() or the last extend().
-	 * @return int The new token, or 0 when another process holds the lock.
+	 * @return int The new token, the current one when the query failed, or 0 when another process holds the lock.
 	 */
 	public function extend( int $root_id, int $token ): int {
 		global $wpdb;
@@ -504,6 +504,9 @@ final class Queue {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- update_option() can't update only this process's own lock.
 		$updated = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", (string) $renewed, self::lock_option( $root_id ), (string) $token ) );
 
+		if ( false === $updated ) {
+			return $token;
+		}
 		return 1 === $updated ? $renewed : 0;
 	}
 
