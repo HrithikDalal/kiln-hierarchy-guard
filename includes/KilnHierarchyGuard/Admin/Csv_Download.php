@@ -105,7 +105,7 @@ final class Csv_Download {
 		header( 'Content-Disposition: attachment; filename="' . Csv::filename( $layout ) . '"' );
 		$output = fopen( 'php://output', 'w' );
 		foreach ( Csv::rows( $layout, $this->pairs->all( $collected ) ) as $row ) {
-			fputcsv( $output, $row, ',', '"', '' ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_fputcsv -- Writes to the response, not to a file.
+			fputcsv( $output, $row, ',', '"', '' );
 		}
 		exit;
 	}

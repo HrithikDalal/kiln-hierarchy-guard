@@ -44,8 +44,6 @@ final class Ledger {
 	 */
 	public const PREFIXES_PER_READ = 50;
 
-	private const CACHE_TTL = 12 * HOUR_IN_SECONDS;
-
 	/**
 	 * Nesting depth of deferred() calls, each closed by its own finally.
 	 *
@@ -501,8 +499,7 @@ final class Ledger {
 			}
 			// A read that found nothing is not cached: each distinct missing URL would take an entry, unbounded under a crawl, to save one indexed seek.
 			if ( [] !== array_filter( $found, static fn( ?int $id ): bool => null !== $id ) ) {
-				// phpcs:ignore WordPressVIPMinimum.Performance.LowExpiryCacheTime.CacheTimeUndetermined -- CACHE_TTL is 12 hours, well above 300 seconds.
-				wp_cache_set( $cache_key, $found, self::CACHE_GROUP, self::CACHE_TTL );
+				wp_cache_set( $cache_key, $found, self::CACHE_GROUP, 12 * HOUR_IN_SECONDS );
 			}
 		}
 
@@ -649,8 +646,7 @@ final class Ledger {
 		$answered = $wpdb->query( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = %s LIMIT 1", $holder, self::target_key( $post_type, $path ) ) );
 		$rows     = self::looked_up( $answered, static fn( array $rows ): array => $rows );
 		$target   = isset( $rows[0]['meta_value'] ) ? maybe_unserialize( (string) $rows[0]['meta_value'] ) : null;
-		// phpcs:ignore WordPressVIPMinimum.Performance.LowExpiryCacheTime.CacheTimeUndetermined -- CACHE_TTL is 12 hours, well above 300 seconds.
-		wp_cache_set( $cache_key, [ 'target' => $target ], self::CACHE_GROUP, self::CACHE_TTL );
+		wp_cache_set( $cache_key, [ 'target' => $target ], self::CACHE_GROUP, 12 * HOUR_IN_SECONDS );
 
 		return Overrides::from_store( $target );
 	}

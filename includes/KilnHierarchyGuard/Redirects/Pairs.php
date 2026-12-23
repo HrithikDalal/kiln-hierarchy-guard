@@ -38,8 +38,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 final class Pairs {
 
-	public const PER_PAGE  = 20;
-	public const CACHE_TTL = 5 * MINUTE_IN_SECONDS;
+	public const PER_PAGE = 20;
 
 	/**
 	 * Why an old URL has no new one: something is shown there, the page it
@@ -474,8 +473,7 @@ final class Pairs {
 			return $hit;
 		}
 		$value = $build();
-		// phpcs:ignore WordPressVIPMinimum.Performance.LowExpiryCacheTime.CacheTimeUndetermined -- CACHE_TTL is 5 minutes.
-		wp_cache_set( $key, $value, Ledger::CACHE_GROUP, self::CACHE_TTL );
+		wp_cache_set( $key, $value, Ledger::CACHE_GROUP, 5 * MINUTE_IN_SECONDS );
 		return $value;
 	}
 
