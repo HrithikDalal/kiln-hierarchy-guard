@@ -123,12 +123,13 @@ final class Markers {
 	 * @param int    $post_id Subpage ID.
 	 * @param string $key     Marker key.
 	 * @param string $value   Marker value.
+	 * @return bool Whether the marker was saved.
 	 */
-	public static function add( int $post_id, string $key, string $value ): void {
+	public static function add( int $post_id, string $key, string $value ): bool {
 		global $wpdb;
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- add_post_meta() would clear the site's cached post queries once per subpage.
-		$wpdb->insert(
+		$inserted = $wpdb->insert(
 			$wpdb->postmeta,
 			[
 				'post_id'    => $post_id,
@@ -140,6 +141,7 @@ final class Markers {
 			[ '%d', '%s', '%s' ]
 		);
 		wp_cache_delete( $post_id, 'post_meta' );
+		return false !== $inserted;
 	}
 
 	/**
@@ -149,6 +151,7 @@ final class Markers {
 	 * @param int    $limit         Maximum number of rows.
 	 * @param int    $after_meta_id Meta ID to start after.
 	 * @return array<int,array{meta_id:int,post_id:int,value:string}>
+	 * @throws Read_Failed When the query failed.
 	 */
 	public static function rows( string $key, int $limit, int $after_meta_id = 0 ): array {
 		global $wpdb;
@@ -158,18 +161,17 @@ final class Markers {
 		}
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The metadata API can't search by key or page by meta ID.
-		$results = $wpdb->get_results(
+		$answered = $wpdb->query(
 			$wpdb->prepare(
 				"SELECT meta_id, post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_id > %d ORDER BY meta_id ASC LIMIT %d",
 				$key,
 				$after_meta_id,
 				$limit
-			),
-			ARRAY_A
+			)
 		);
 
 		$rows = [];
-		foreach ( (array) $results as $row ) {
+		foreach ( Ledger::looked_up( $answered, static fn( array $rows ): array => $rows ) as $row ) {
 			$rows[] = [
 				'meta_id' => (int) $row['meta_id'],
 				'post_id' => (int) $row['post_id'],
@@ -232,12 +234,15 @@ final class Markers {
 	 * @param string $key           Marker key.
 	 * @param int    $after_meta_id Meta ID to start after.
 	 * @return int
+	 * @throws Read_Failed When the query failed.
 	 */
 	public static function tally( string $key, int $after_meta_id = 0 ): int {
 		global $wpdb;
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The metadata API can't count rows by key.
-		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_id > %d", $key, $after_meta_id ) );
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT COUNT(*) AS markers FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_id > %d", $key, $after_meta_id ) );
+
+		return Ledger::looked_up( $answered, static fn( array $rows ): int => (int) ( $rows[0]['markers'] ?? 0 ) );
 	}
 
 	/**
@@ -246,12 +251,15 @@ final class Markers {
 	 *
 	 * @param string $key Marker key.
 	 * @return int
+	 * @throws Read_Failed When the query failed.
 	 */
 	public static function last_id( string $key ): int {
 		global $wpdb;
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The metadata API can't find the newest row with a key.
-		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT MAX(meta_id) FROM {$wpdb->postmeta} WHERE meta_key = %s", $key ) );
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT MAX(meta_id) AS newest FROM {$wpdb->postmeta} WHERE meta_key = %s", $key ) );
+
+		return Ledger::looked_up( $answered, static fn( array $rows ): int => (int) ( $rows[0]['newest'] ?? 0 ) );
 	}
 
 	/**
@@ -260,6 +268,7 @@ final class Markers {
 	 * @param int $root_id Root page ID.
 	 * @param int $cap     Maximum count.
 	 * @return int
+	 * @throws Read_Failed When the query failed.
 	 */
 	public static function count( int $root_id, int $cap ): int {
 		return self::counts( [ $root_id ], $cap )[ $root_id ] ?? 0;
@@ -272,6 +281,7 @@ final class Markers {
 	 * @param int[] $root_ids Root page IDs.
 	 * @param int   $cap      Maximum count per page.
 	 * @return array<int,int> Counts keyed by root page ID.
+	 * @throws Read_Failed When the query failed.
 	 */
 	public static function counts( array $root_ids, int $cap ): array {
 		global $wpdb;
@@ -288,14 +298,13 @@ final class Markers {
 		}
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The metadata API can't count rows by key.
-		$rows = $wpdb->get_results(
+		$answered = $wpdb->query(
 			$wpdb->prepare(
 				"SELECT meta_key, COUNT(*) AS markers FROM {$wpdb->postmeta} WHERE meta_key IN ( " . implode( ', ', array_fill( 0, count( $keys ), '%s' ) ) . ' ) GROUP BY meta_key',
 				array_keys( $keys )
-			),
-			ARRAY_A
+			)
 		);
-		foreach ( (array) $rows as $row ) {
+		foreach ( Ledger::looked_up( $answered, static fn( array $rows ): array => $rows ) as $row ) {
 			$root_id            = $keys[ (string) $row['meta_key'] ];
 			$counts[ $root_id ] = min( max( 1, $cap ), $counts[ $root_id ] + (int) $row['markers'] );
 		}

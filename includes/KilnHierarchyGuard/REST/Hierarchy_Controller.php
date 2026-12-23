@@ -12,6 +12,7 @@ namespace KilnHierarchyGuard\REST;
 use KilnHierarchyGuard\Overview;
 use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Read_Failed;
 use KilnHierarchyGuard\Settings;
 use KilnHierarchyGuard\Subtree;
 use KilnHierarchyGuard\Trash\Operations;
@@ -173,9 +174,9 @@ final class Hierarchy_Controller {
 	 * Returns what trashing the given pages would do to their subpages.
 	 *
 	 * @param WP_REST_Request $request Request.
-	 * @return WP_REST_Response
+	 * @return WP_REST_Response|WP_Error
 	 */
-	public function trash_preview( WP_REST_Request $request ): WP_REST_Response {
+	public function trash_preview( WP_REST_Request $request ) {
 		$cap    = Subtree::count_cap();
 		$ids    = array_values( array_unique( array_map( 'absint', (array) $request['ids'] ) ) );
 		$more   = max( 0, count( $ids ) - self::MAX_PREVIEW );
@@ -204,7 +205,12 @@ final class Hierarchy_Controller {
 			$total      += min( $descendants, $budget );
 			$capped      = $capped || $descendants > $budget;
 
-			$pages[] = $this->preview_page( $post, $children, $descendants, $budget, $checks );
+			try {
+				$pages[] = $this->preview_page( $post, $children, $descendants, $budget, $checks );
+			} catch ( Read_Failed ) {
+				// The script displays its own message for this error.
+				return new WP_Error( 'kiln_hierarchy_guard_unreadable', '', [ 'status' => 503 ] );
+			}
 		}
 
 		return new WP_REST_Response(
@@ -230,6 +236,7 @@ final class Hierarchy_Controller {
 	 * @param int     $budget      Maximum number of descendants counted.
 	 * @param int     $checks      Remaining number of subpages to check, by reference.
 	 * @return array<string,mixed>
+	 * @throws Read_Failed When the subpages or ancestors could not be read.
 	 */
 	private function preview_page( WP_Post $post, int $children, int $descendants, int $budget, int &$checks ): array {
 		$id   = (int) $post->ID;
@@ -300,6 +307,7 @@ final class Hierarchy_Controller {
 	 * @param int     $to      ID of the page that the subpages would move under, or 0.
 	 * @param int[]   $checked IDs of the subpages to look at first.
 	 * @return array{from:string,to:string,kept:string}|null
+	 * @throws Read_Failed When the subpages could not be read.
 	 */
 	private static function example( WP_Post $post, int $to, array $checked ): ?array {
 		$type = (string) $post->post_type;

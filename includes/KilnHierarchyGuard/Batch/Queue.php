@@ -9,6 +9,10 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard\Batch;
 
+use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Read_Failed;
+use KilnHierarchyGuard\Write_Failed;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -95,11 +99,13 @@ final class Queue {
 	 * Stores a page's job and schedules the watchdog.
 	 *
 	 * @param array<string,mixed> $job Job.
+	 * @return bool Whether the job was stored.
 	 */
-	public function save( array $job ): void {
+	public function save( array $job ): bool {
 		$job['touched'] = time();
-		$this->write( self::job_option( (int) $job['root'] ), $job );
+		$saved          = $this->write( self::job_option( (int) $job['root'] ), $job );
 		Processor::schedule_watchdog();
+		return $saved;
 	}
 
 	/**
@@ -107,9 +113,10 @@ final class Queue {
 	 *
 	 * @param int $root_id ID of the page.
 	 * @return array<string,mixed>|null
+	 * @throws Read_Failed When the read failed.
 	 */
 	public function load( int $root_id ): ?array {
-		return $this->decode( $this->read( self::job_option( $root_id ) ) );
+		return $this->decode( $this->lookup( self::job_option( $root_id ) ) );
 	}
 
 	/**
@@ -138,13 +145,43 @@ final class Queue {
 	 *
 	 * @param int $root_id ID of the page.
 	 * @return array<string,mixed>|null
+	 * @throws Read_Failed When the read failed.
 	 */
 	public function offered( int $root_id ): ?array {
-		return $this->decode( $this->read( self::offer_option( $root_id ) ) );
+		return $this->decode( $this->lookup( self::offer_option( $root_id ) ) );
 	}
 
 	/**
-	 * Returns a page's job or offer if it belongs to the given change.
+	 * Checks whether a page has an offer. Returns true when the read failed.
+	 *
+	 * @param int $root_id ID of the page.
+	 * @return bool
+	 */
+	public function has_offer( int $root_id ): bool {
+		try {
+			return null !== $this->offered( $root_id );
+		} catch ( Read_Failed ) {
+			return true;
+		}
+	}
+
+	/**
+	 * Checks whether a page has a job or an offer. Returns true when a read failed.
+	 *
+	 * @param int $root_id ID of the page.
+	 * @return bool
+	 */
+	public function has( int $root_id ): bool {
+		try {
+			return null !== $this->load( $root_id ) || null !== $this->offered( $root_id );
+		} catch ( Read_Failed ) {
+			return true;
+		}
+	}
+
+	/**
+	 * Returns a page's job or offer if it belongs to the given change, or null when
+	 * there is none or a read failed.
 	 *
 	 * @param int    $root_id   ID of the page.
 	 * @param string $change_id Change ID.
@@ -154,11 +191,15 @@ final class Queue {
 		if ( '' === $change_id ) {
 			return null;
 		}
-		foreach ( [ 'load', 'offered' ] as $read ) {
-			$job = $this->$read( $root_id );
-			if ( null !== $job && (string) ( $job['change'] ?? '' ) === $change_id ) {
-				return $job;
+		try {
+			foreach ( [ 'load', 'offered' ] as $read ) {
+				$job = $this->$read( $root_id );
+				if ( null !== $job && (string) ( $job['change'] ?? '' ) === $change_id ) {
+					return $job;
+				}
 			}
+		} catch ( Read_Failed ) {
+			return null;
 		}
 		return null;
 	}
@@ -169,20 +210,29 @@ final class Queue {
 	 *
 	 * @param int $root_id ID of the page.
 	 * @return array<string,mixed>|null
+	 * @throws Read_Failed When the read failed.
 	 */
 	public function take_offer( int $root_id ): ?array {
-		global $wpdb;
-
 		$name = self::offer_option( $root_id );
-		$raw  = $this->read( $name );
+		$raw  = $this->lookup( $name );
 		if ( null === $raw ) {
 			return null;
 		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- delete_option() can't delete only an unchanged row, so a newer offer could be lost.
-		$deleted = $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", $name, $raw ) );
+		return 1 === $this->erase_unchanged( $name, $raw ) ? $this->decode( $raw ) : null;
+	}
 
-		return 1 === $deleted ? $this->decode( $raw ) : null;
+	/**
+	 * Deletes an offer that was saved as the page's job. An offer that replaced it
+	 * in the meantime is kept.
+	 *
+	 * @param array<string,mixed> $offer Offer from offered().
+	 * @throws Write_Failed When the query failed.
+	 */
+	public function drop_offer( array $offer ): void {
+		if ( false === $this->erase_unchanged( self::offer_option( (int) $offer['root'] ), maybe_serialize( $offer ) ) ) {
+			throw new Write_Failed( 'The offer could not be deleted.' );
+		}
 	}
 
 	/**
@@ -200,13 +250,15 @@ final class Queue {
 	 *
 	 * @param int $limit Maximum number of pages.
 	 * @return int[]
+	 * @throws Read_Failed When the query failed.
 	 */
 	public function roots( int $limit = 100 ): array {
 		global $wpdb;
 
 		$limit = max( 1, $limit );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The options API can't search by name prefix.
-		$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id ASC LIMIT %d", $wpdb->esc_like( self::JOB_PREFIX ) . '%', 2 * $limit ) );
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id ASC LIMIT %d", $wpdb->esc_like( self::JOB_PREFIX ) . '%', 2 * $limit ) );
+		$names    = Ledger::looked_up( $answered, static fn( array $rows ): array => array_column( $rows, 'option_name' ) );
 
 		$roots = [];
 		foreach ( $names as $name ) {
@@ -215,6 +267,20 @@ final class Queue {
 			}
 		}
 		return array_slice( array_keys( $roots ), 0, $limit );
+	}
+
+	/**
+	 * Checks whether any page has a job or an offer. Returns true when the read
+	 * failed.
+	 *
+	 * @return bool
+	 */
+	public function has_any(): bool {
+		try {
+			return [] !== $this->roots( 1 );
+		} catch ( Read_Failed ) {
+			return true;
+		}
 	}
 
 	/**
@@ -545,38 +611,67 @@ final class Queue {
 	 * Clears the watchdog when no job or offer is left.
 	 */
 	private function settle(): void {
-		if ( [] === $this->roots( 1 ) ) {
+		if ( ! $this->has_any() ) {
 			wp_clear_scheduled_hook( self::WATCHDOG );
 		}
 	}
 
 	/**
-	 * Inserts or replaces an option row.
+	 * Stores a job in an option row, and reports a failed query.
 	 *
-	 * @param string              $name  Option name.
-	 * @param array<string,mixed> $value Value.
+	 * @param string              $name Option name.
+	 * @param array<string,mixed> $job  Job.
+	 * @return bool Whether the job was stored.
 	 */
-	private function write( string $name, array $value ): void {
+	private function write( string $name, array $job ): bool {
 		global $wpdb;
 
-		$data = maybe_serialize( $value );
+		$data = maybe_serialize( $job );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- update_option() compares with the cached value, which can be stale when another process changed the row.
-		$wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'off' ) ON DUPLICATE KEY UPDATE option_value = %s", $name, $data, $data ) );
+		$written = $wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'off' ) ON DUPLICATE KEY UPDATE option_value = %s", $name, $data, $data ) );
+		if ( false === $written ) {
+			wp_trigger_error(
+				__METHOD__,
+				sprintf(
+					/* translators: 1: post ID, 2: the error's message. */
+					__( 'The background job for post %1$d failed: %2$s', 'kiln-hierarchy-guard' ),
+					(int) $job['root'],
+					$wpdb->last_error
+				)
+			);
+		}
+		return false !== $written;
 	}
 
 	/**
 	 * Reads an option row.
 	 *
 	 * @param string $name Option name.
-	 * @return string|null Raw value, or null when there is no row.
+	 * @return string|null Raw value, or null when there is no row or the read failed.
 	 */
 	private function read( string $name ): ?string {
+		try {
+			return $this->lookup( $name );
+		} catch ( Read_Failed ) {
+			return null;
+		}
+	}
+
+	/**
+	 * Works like read(), but throws when the read fails.
+	 *
+	 * @param string $name Option name.
+	 * @return string|null Raw value, or null when there is no row.
+	 * @throws Read_Failed When the query failed.
+	 */
+	private function lookup( string $name ): ?string {
 		global $wpdb;
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_option() can return a stale cached value when another process changed the row.
-		$raw = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name ) );
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name ) );
+		$rows     = Ledger::looked_up( $answered, static fn( array $rows ): array => $rows );
 
-		return null === $raw ? null : (string) $raw;
+		return isset( $rows[0]['option_value'] ) ? (string) $rows[0]['option_value'] : null;
 	}
 
 	/**
@@ -589,6 +684,20 @@ final class Queue {
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- delete_option() would add an entry per page to the notoptions cache.
 		$wpdb->delete( $wpdb->options, [ 'option_name' => $name ], [ '%s' ] );
+	}
+
+	/**
+	 * Deletes an option row if it still has the given value.
+	 *
+	 * @param string $name Option name.
+	 * @param string $raw  Raw value.
+	 * @return int|false Number of deleted rows, or false when the query failed.
+	 */
+	private function erase_unchanged( string $name, string $raw ) {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- delete_option() can't delete only an unchanged row, so a newer value could be lost.
+		return $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", $name, $raw ) );
 	}
 
 	/**

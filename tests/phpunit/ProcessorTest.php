@@ -977,4 +977,48 @@ final class ProcessorTest extends WP_UnitTestCase {
 		$this->assertNotNull( $this->queue->load( $this->ids['about'] ), 'A run holds it, so the job is alive.' );
 		$this->queue->unlock( $this->ids['about'], $token );
 	}
+
+	public function test_a_run_whose_read_of_the_subpages_fails_keeps_the_job_for_a_later_run(): void {
+		// The failed step is reported with wp_trigger_error().
+		add_filter( 'wp_trigger_error_trigger_error', '__return_false' );
+		wp_cache_flush();
+
+		Harness::while_failing( static fn( string $query ): bool => str_starts_with( $query, 'SELECT ID FROM' ), fn() => $this->processor->handle() );
+
+		$this->assertSame( $this->ids['about'], (int) get_post( $this->ids['team'] )->post_parent, 'Precondition: nothing has moved.' );
+		$this->assertNotNull( $this->queue->load( $this->ids['about'] ) );
+		$this->assertNotFalse( wp_next_scheduled( Queue::WATCHDOG ), 'The watchdog starts the next run.' );
+
+		$this->processor->handle();
+
+		$this->assertSame( [], $this->queue->roots() );
+		$this->assertSame( $this->ids['company'], (int) get_post( $this->ids['team'] )->post_parent );
+		$this->assertSame( $this->ids['company'], (int) get_post( $this->ids['history'] )->post_parent );
+	}
+
+	public function test_a_run_whose_read_of_the_page_s_status_fails_keeps_the_job(): void {
+		// The failed step is reported with wp_trigger_error().
+		add_filter( 'wp_trigger_error_trigger_error', '__return_false' );
+		wp_cache_flush();
+
+		Harness::while_failing( static fn( string $query ): bool => str_starts_with( $query, 'SELECT post_status FROM' ), fn() => $this->processor->handle() );
+
+		$this->assertNotNull( $this->queue->load( $this->ids['about'] ) );
+	}
+
+	public function test_an_offer_is_kept_when_its_markers_cannot_be_read(): void {
+		// The failed step is reported with wp_trigger_error().
+		add_filter( 'wp_trigger_error_trigger_error', '__return_false' );
+		$this->queue->delete( $this->ids['about'] );
+		$this->queue->offer( $this->job );
+
+		Harness::while_failing( static fn( string $query ): bool => str_starts_with( $query, 'SELECT MAX(meta_id)' ), fn() => $this->processor->handle() );
+
+		$this->assertSame( [ $this->ids['about'] ], $this->queue->roots() );
+
+		$this->processor->handle();
+
+		$this->assertSame( [], $this->queue->roots() );
+		$this->assertSame( $this->ids['company'], (int) get_post( $this->ids['team'] )->post_parent );
+	}
 }

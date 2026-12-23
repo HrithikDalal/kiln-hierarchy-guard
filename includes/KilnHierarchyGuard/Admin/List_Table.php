@@ -12,6 +12,7 @@ namespace KilnHierarchyGuard\Admin;
 use KilnHierarchyGuard\Overview;
 use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Read_Failed;
 use KilnHierarchyGuard\Subtree;
 use KilnHierarchyGuard\Trash\Markers;
 use KilnHierarchyGuard\Trash\Trash_Handler;
@@ -657,7 +658,11 @@ final class List_Table {
 		$this->prime_parents( $rows, $ids );
 
 		if ( 'trash' === (string) $wp_query->get( 'post_status' ) ) {
-			$this->restorable = Markers::counts( $ids, Subtree::count_cap() + 1 );
+			try {
+				$this->restorable = Markers::counts( $ids, Subtree::count_cap() + 1 );
+			} catch ( Read_Failed ) {
+				$this->restorable = [];
+			}
 		}
 
 		return Subtree::child_counts( $ids, $post_type, Subtree::count_cap() + 1 );
