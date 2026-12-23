@@ -302,7 +302,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 	 */
 	public function test_under_a_time_limit_a_run_that_finds_the_request_budget_spent_queues_its_successor_seconds_ahead(): void {
 		require_once __DIR__ . '/stubs/action-scheduler.php';
-		Action_Scheduler_Stub::$on     = true;
+		Action_Scheduler_Stub::turn_on();
 		$stepped                       = 0;
 		$processor                     = $this->in_request( 40, $stepped, 1021.0 );
 		Action_Scheduler_Stub::$queued = [];
@@ -322,7 +322,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 	 */
 	public function test_under_a_time_limit_a_run_that_finds_the_request_budget_spent_and_no_root_left_clears_the_run(): void {
 		require_once __DIR__ . '/stubs/action-scheduler.php';
-		Action_Scheduler_Stub::$on = true;
+		Action_Scheduler_Stub::turn_on();
 		$this->queue->delete( $this->ids['about'] );
 		$stepped                       = 0;
 		$processor                     = $this->in_request( 40, $stepped, 1021.0 );
@@ -386,7 +386,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 	 */
 	public function test_each_run_of_a_long_lived_action_scheduler_process_queues_its_successor(): void {
 		require_once __DIR__ . '/stubs/action-scheduler.php';
-		Action_Scheduler_Stub::$on = true;
+		Action_Scheduler_Stub::turn_on();
 		$this->queue_behind( 'other', 1 );
 		$processor = $this->slow_steps();
 		$this->assertSame( Processor::TIME_LIMIT, Processor::time_limit(), 'Precondition: a 20-second run.' );
@@ -531,10 +531,10 @@ final class ProcessorTest extends WP_UnitTestCase {
 	 */
 	public function test_a_run_out_of_time_stops_and_keeps_its_successor_even_when_a_run_beside_it_cleared_it(): void {
 		require_once __DIR__ . '/stubs/action-scheduler.php';
-		Action_Scheduler_Stub::$on = true;
-		$other                     = $this->queue_behind( 'other', 2 );
-		$processor                 = $this->slow_steps();
-		$cleared                   = false;
+		Action_Scheduler_Stub::turn_on();
+		$other     = $this->queue_behind( 'other', 2 );
+		$processor = $this->slow_steps();
+		$cleared   = false;
 		add_action(
 			'kiln_hierarchy_guard_children_reparented',
 			static function () use ( &$cleared ): void {

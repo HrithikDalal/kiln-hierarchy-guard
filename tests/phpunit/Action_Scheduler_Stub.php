@@ -58,6 +58,14 @@ final class Action_Scheduler_Stub {
 	public static array $unscheduled = [];
 
 	/**
+	 * Turns the stubs on, with Action Scheduler's tables on the current site.
+	 */
+	public static function turn_on(): void {
+		self::$on = true;
+		update_option( 'schema-ActionScheduler_StoreSchema', '7.0.1' );
+	}
+
+	/**
 	 * Turns the stubs off and clears the recorded calls.
 	 */
 	public static function reset(): void {

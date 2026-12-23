@@ -41,8 +41,8 @@ final class QueueTest extends WP_UnitTestCase {
 	 */
 	public function test_a_bulk_trash_asks_action_scheduler_once_until_the_run_is_cleared(): void {
 		require_once __DIR__ . '/stubs/action-scheduler.php';
-		Action_Scheduler_Stub::$on = true;
-		$queue                     = new Queue();
+		Action_Scheduler_Stub::turn_on();
+		$queue = new Queue();
 
 		$this->assertTrue( $queue->schedule() );
 		$this->assertTrue( $queue->schedule() );
@@ -156,8 +156,8 @@ final class QueueTest extends WP_UnitTestCase {
 	 */
 	public function test_a_run_is_queued_on_each_site_that_the_request_switches_to(): void {
 		require_once __DIR__ . '/stubs/action-scheduler.php';
-		Action_Scheduler_Stub::$on = true;
-		$queue                     = Plugin::instance()->get( Queue::class );
+		Action_Scheduler_Stub::turn_on();
+		$queue = Plugin::instance()->get( Queue::class );
 		$queue->schedule();
 		// The next site has no actions yet.
 		Action_Scheduler_Stub::$queued = [];
@@ -287,8 +287,8 @@ final class QueueTest extends WP_UnitTestCase {
 	 */
 	public function test_the_earliest_run_asked_for_wins_in_action_scheduler(): void {
 		require_once __DIR__ . '/stubs/action-scheduler.php';
-		Action_Scheduler_Stub::$on = true;
-		$queue                     = new Queue();
+		Action_Scheduler_Stub::turn_on();
+		$queue = new Queue();
 		$queue->schedule( 300 );
 		$this->assertSame( [ Queue::HOOK ], Action_Scheduler_Stub::$queued, 'Precondition.' );
 
@@ -298,6 +298,24 @@ final class QueueTest extends WP_UnitTestCase {
 		$this->assertLessThanOrEqual( time(), max( Action_Scheduler_Stub::$due ), 'Due now.' );
 		$queue->schedule( 300 );
 		$this->assertLessThanOrEqual( time(), max( Action_Scheduler_Stub::$due ), 'A later one doesn’t push it back.' );
+	}
+
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_a_site_without_the_tables_of_action_scheduler_uses_wp_cron(): void {
+		require_once __DIR__ . '/stubs/action-scheduler.php';
+		Action_Scheduler_Stub::$on = true;
+		$queue                     = new Queue();
+
+		$this->assertTrue( $queue->schedule() );
+		$this->assertTrue( $queue->is_scheduled() );
+		$this->assertNotFalse( wp_next_scheduled( Queue::HOOK ) );
+		$queue->unschedule();
+		$this->assertFalse( $queue->is_scheduled() );
+
+		$this->assertSame( [ 0, 0, [], [] ], [ Action_Scheduler_Stub::$asked, Action_Scheduler_Stub::$checked, Action_Scheduler_Stub::$queued, Action_Scheduler_Stub::$unscheduled ], 'Action Scheduler isn’t called.' );
 	}
 
 	public function test_schedule_uses_wp_cron_without_action_scheduler(): void {

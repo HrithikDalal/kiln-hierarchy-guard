@@ -511,6 +511,16 @@ final class Queue {
 	}
 
 	/**
+	 * Checks whether Action Scheduler is loaded and has its tables on this site. It
+	 * stores the option on each site where it created them.
+	 *
+	 * @return bool
+	 */
+	public static function has_action_scheduler(): bool {
+		return function_exists( 'as_enqueue_async_action' ) && false !== get_option( 'schema-ActionScheduler_StoreSchema' );
+	}
+
+	/**
 	 * Schedules a run in Action Scheduler if available, or in WP-Cron. An existing
 	 * run is kept if it is due earlier, and replaced if it is due later.
 	 *
@@ -519,7 +529,7 @@ final class Queue {
 	 */
 	public function schedule( int $delay = 0 ): bool {
 		$due = time() + max( 0, $delay );
-		if ( function_exists( 'as_enqueue_async_action' ) && $this->schedule_in_as( $delay, $due ) ) {
+		if ( self::has_action_scheduler() && $this->schedule_in_as( $delay, $due ) ) {
 			return true;
 		}
 		// Action Scheduler returns 0 before it is initialized.
@@ -588,7 +598,7 @@ final class Queue {
 		if ( false !== wp_next_scheduled( self::HOOK ) ) {
 			return true;
 		}
-		return function_exists( 'as_has_scheduled_action' ) && as_has_scheduled_action( self::HOOK, [], self::GROUP );
+		return self::has_action_scheduler() && function_exists( 'as_has_scheduled_action' ) && as_has_scheduled_action( self::HOOK, [], self::GROUP );
 	}
 
 	/**
@@ -605,7 +615,7 @@ final class Queue {
 	public function unschedule(): void {
 		$this->queued_in_as = false;
 		wp_clear_scheduled_hook( self::HOOK );
-		if ( function_exists( 'as_unschedule_all_actions' ) ) {
+		if ( self::has_action_scheduler() ) {
 			as_unschedule_all_actions( self::HOOK, [], self::GROUP );
 		}
 	}
