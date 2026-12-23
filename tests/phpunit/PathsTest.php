@@ -375,6 +375,33 @@ final class PathsTest extends WP_UnitTestCase {
 		$this->assertSame( '/about/?x=1', Paths::relative( home_url( '/about/?x=1' ) ) );
 	}
 
+	/**
+	 * URLs, and how they are displayed.
+	 *
+	 * @return array<string,array{string,string}>
+	 */
+	public static function displayed_urls(): array {
+		return [
+			'other scripts'           => [ 'https://example.org/caf%C3%A9/%d9%85/', 'https://example.org/café/م/' ],
+			'an encoded slash'        => [ '/a%2fb/a%2Fb/', '/a%2fb/a%2Fb/' ],
+			'a segment in Latin-1'    => [ '/caf%e9/caf%C3%A9/', '/caf%e9/café/' ],
+			'a percent sign'          => [ '/100%/%25/', '/100%/%/' ],
+			'an encoded percent sign' => [ '/a%252fb/', '/a%2fb/' ],
+			'nothing'                 => [ '', '' ],
+		];
+	}
+
+	/**
+	 * @dataProvider displayed_urls
+	 *
+	 * @param string $url   URL.
+	 * @param string $shown Displayed URL.
+	 */
+	public function test_a_displayed_url_keeps_what_cannot_be_decoded( string $url, string $shown ): void {
+		$this->assertSame( $shown, Paths::decoded( $url ) );
+		$this->assertSame( $shown, html_entity_decode( esc_html( $shown ) ), 'Not blank when it is printed.' );
+	}
+
 	public function test_relative_strips_a_subdirectory_home(): void {
 		$filter = static fn( $url, $path ): string => 'http://example.org/blog/' . ltrim( (string) $path, '/' );
 		add_filter( 'home_url', $filter, 10, 2 );

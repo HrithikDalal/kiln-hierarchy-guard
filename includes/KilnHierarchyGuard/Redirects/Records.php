@@ -117,7 +117,7 @@ final class Records {
 	 * @return string
 	 */
 	public static function old_url( string $post_type, string $path ): string {
-		return rawurldecode( Paths::relative( Server::old_url( $post_type, $path ) ) );
+		return Paths::decoded( Paths::relative( Server::old_url( $post_type, $path ) ) );
 	}
 
 	/**
@@ -148,7 +148,7 @@ final class Records {
 		$search            = trim( $search );
 		if ( '' !== $search ) {
 			// Match the format of the Old URL column: relative and decoded.
-			$needle = rawurldecode( '' !== (string) wp_parse_url( $search, PHP_URL_HOST ) ? Paths::relative( $search ) : $search );
+			$needle = Paths::decoded( '' !== (string) wp_parse_url( $search, PHP_URL_HOST ) ? Paths::relative( $search ) : $search );
 			$rows   = array_filter( $rows, static fn( array $row ): bool => false !== ( function_exists( 'mb_stripos' ) ? mb_stripos( $row['old'], $needle, 0, 'UTF-8' ) : stripos( $row['old'], $needle ) ) );
 			// Also finds records that are older than those listed.
 			$rows += $this->exact( $types, $search );

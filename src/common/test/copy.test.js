@@ -582,7 +582,7 @@ describe( 'warnings and outcomes', () => {
 		}
 		expect(
 			unresolvedSentence( { old: '/100%/a%2Fb/', reason: 'none' } )
-		).toBe( '/100%/a/b/ has no new URL.' );
+		).toBe( '/100%/a%2Fb/ has no new URL.' );
 	} );
 
 	it( 'warns in development of a reason it has no words for', () => {
