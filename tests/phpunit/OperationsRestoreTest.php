@@ -92,6 +92,87 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 		return Harness::run_job( $this->operations, Operations::new_job( Operations::TYPE_RESTORE, $this->ids['about'], 'page', 0 ) );
 	}
 
+	/**
+	 * Runs the restore job for about as an editor who lacks one right on some subpages.
+	 *
+	 * @param string $capability Meta capability refused.
+	 * @param int[]  $refused    Subpages it is refused on.
+	 * @return array<string,mixed>
+	 */
+	private function restore_without( string $capability, array $refused ): array {
+		$user = self::factory()->user->create( [ 'role' => 'editor' ] );
+		$deny = static fn( array $caps, string $cap, int $user_id, array $args ): array => $cap === $capability && $user_id === $user && in_array( (int) ( $args[0] ?? 0 ), $refused, true ) ? [ 'do_not_allow' ] : $caps;
+		add_filter( 'map_meta_cap', $deny, 10, 4 );
+		try {
+			return Harness::run_job( $this->operations, Operations::new_job( Operations::TYPE_RESTORE, $this->ids['about'], 'page', $user ) );
+		} finally {
+			remove_filter( 'map_meta_cap', $deny, 10 );
+		}
+	}
+
+	public function test_a_moved_subpage_the_user_cannot_edit_stays_where_it_is(): void {
+		$this->move_out();
+		$this->untrash_raw( $this->ids['about'] );
+
+		$job = $this->restore_without( 'edit_post', [ $this->ids['team'] ] );
+
+		$this->assertSame( $this->ids['company'], (int) get_post( $this->ids['team'] )->post_parent );
+		$this->assertSame( $this->ids['about'], (int) get_post( $this->ids['history'] )->post_parent, 'One the user can edit goes back.' );
+		$this->assertSame( 1, $job['counts']['left'] );
+		$this->assertSame( 1, $job['counts']['moved'] );
+		$this->assertSame( [ $this->ids['team'] ], $this->marked_ids( Markers::moved_key( $this->ids['about'] ) ), 'Its row stays for a restore by someone who can edit it.' );
+		$this->assertSame( $this->ids['team'], ( new Resolver( $this->ledger ) )->resolve( 'page', 'company/about/team' )->ID, 'Its URL from before the trash keeps working.' );
+	}
+
+	public function test_a_moved_subpage_in_the_trash_the_user_cannot_edit_stays_where_it_is(): void {
+		$this->page( 'team', $this->ids['company'] );
+		$this->move_out();
+		$this->trash_raw( $this->ids['team'] );
+		$this->untrash_raw( $this->ids['about'] );
+
+		$job = $this->restore_without( 'edit_post', [ $this->ids['team'] ] );
+
+		$this->assertSame( $this->ids['company'], (int) get_post( $this->ids['team'] )->post_parent );
+		$this->assertSame( 'team-2', get_post_meta( $this->ids['team'], '_wp_desired_post_slug', true ) );
+		$this->assertSame( 1, $job['counts']['left'] );
+		$this->assertSame( [ $this->ids['team'] ], $this->marked_ids( Markers::moved_key( $this->ids['about'] ) ) );
+	}
+
+	public function test_a_subpage_back_under_its_parent_the_user_cannot_edit_is_not_changed(): void {
+		$this->page( 'team', $this->ids['company'] );
+		$this->move_out();
+		$this->trash_raw( $this->ids['team'] );
+		$this->untrash_raw( $this->ids['about'] );
+		wp_update_post(
+			[
+				'ID'          => $this->ids['team'],
+				'post_parent' => $this->ids['about'],
+			]
+		);
+		$desired = get_post_meta( $this->ids['team'], '_wp_desired_post_slug', true );
+		$before  = get_post( $this->ids['team'] )->to_array();
+
+		$job = $this->restore_without( 'edit_post', [ $this->ids['team'] ] );
+
+		$this->assertSame( $before, get_post( $this->ids['team'] )->to_array() );
+		$this->assertSame( $desired, get_post_meta( $this->ids['team'], '_wp_desired_post_slug', true ) );
+		$this->assertSame( 1, $job['counts']['left'] );
+		$this->assertSame( [ $this->ids['team'] ], $this->marked_ids( Markers::moved_key( $this->ids['about'] ) ) );
+	}
+
+	public function test_a_trashed_subpage_the_user_cannot_delete_stays_in_the_trash(): void {
+		$this->trash_out();
+		$this->untrash_raw( $this->ids['about'] );
+
+		$job = $this->restore_without( 'delete_post', [ $this->ids['team'] ] );
+
+		$this->assertSame( 'trash', get_post_status( $this->ids['team'] ) );
+		$this->assertSame( 'publish', get_post_status( $this->ids['history'] ), 'One the user can restore comes back.' );
+		$this->assertSame( 1, $job['counts']['left'] );
+		$this->assertSame( 2, $job['counts']['restored'] );
+		$this->assertSame( [ $this->ids['team'] ], $this->marked_ids( Markers::trashed_key( $this->ids['about'] ) ), 'Its row stays, so it still gets its previous status when it is restored.' );
+	}
+
 	public function test_moved_children_go_back_under_the_restored_parent(): void {
 		$this->move_out();
 		$this->untrash_raw( $this->ids['about'] );
