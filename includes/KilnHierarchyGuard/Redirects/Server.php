@@ -468,7 +468,6 @@ final class Server {
 	 * @return bool
 	 */
 	public static function shows_post( string $url ): bool {
-		// phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.url_to_postid_url_to_postid -- On the front end only for a same-site URL target whose path another record answers, once; in wp-admin for the 20 rows of a page.
 		$id = url_to_postid( $url );
 		return $id > 0 && is_post_publicly_viewable( $id );
 	}

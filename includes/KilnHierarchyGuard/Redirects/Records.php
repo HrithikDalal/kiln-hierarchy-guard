@@ -417,7 +417,6 @@ final class Records {
 	 * @return WP_Post|null
 	 */
 	private static function page_at( string $url, string $post_type ): ?WP_Post {
-		// phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.url_to_postid_url_to_postid -- Once per save on an admin screen, never on the front end.
 		$id   = url_to_postid( $url );
 		$page = $id > 0 ? get_post( $id ) : null;
 		return $page instanceof WP_Post && $page->post_type === $post_type ? $page : null;

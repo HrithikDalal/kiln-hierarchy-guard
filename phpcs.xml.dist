@@ -24,7 +24,12 @@
 		<!-- Short array syntax is used throughout. -->
 		<exclude name="Universal.Arrays.DisallowShortArraySyntax"/>
 	</rule>
-	<rule ref="WordPress-VIP-Go"/>
+	<rule ref="WordPress-VIP-Go">
+		<!-- VIP's own function for this exists only on VIP. -->
+		<exclude name="WordPressVIPMinimum.Functions.RestrictedFunctions.url_to_postid_url_to_postid"/>
+		<!-- The CSV download writes to php://output, never to a file. -->
+		<exclude name="WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_fputcsv"/>
+	</rule>
 	<rule ref="PHPCompatibilityWP"/>
 
 	<!-- Every function, tests included, stays at a cyclomatic complexity of 9 or less. -->
