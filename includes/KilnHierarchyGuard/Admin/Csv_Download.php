@@ -1,6 +1,6 @@
 <?php
 /**
- * The CSV download of a change's redirects.
+ * CSV download of the redirects a change needs.
  *
  * @package KilnHierarchyGuard
  */
@@ -19,26 +19,25 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Sends the redirects of the current user's latest change as a CSV file,
- * through admin-post.php: the link in the URLs notice and the button in the
- * redirects modal both lead here.
+ * Sends the redirects of the current user's latest change as a CSV file through
+ * admin-post.php.
  */
 final class Csv_Download {
 
 	/**
-	 * The admin-post action, which its nonce is made for too.
+	 * Name of the admin-post action and its nonce.
 	 */
 	public const ACTION = 'kiln_hierarchy_guard_csv';
 
 	/**
-	 * The changes, and who may read them.
+	 * REST controller that provides the changes.
 	 *
 	 * @var Changes_Controller
 	 */
 	private Changes_Controller $changes;
 
 	/**
-	 * Pairs.
+	 * Builds the redirect list.
 	 *
 	 * @var Pairs
 	 */
@@ -47,8 +46,8 @@ final class Csv_Download {
 	/**
 	 * Constructor.
 	 *
-	 * @param Changes_Controller $changes The changes, and who may read them.
-	 * @param Pairs              $pairs   Pairs.
+	 * @param Changes_Controller $changes REST controller that provides the changes.
+	 * @param Pairs              $pairs   Builds the redirect list.
 	 */
 	public function __construct( Changes_Controller $changes, Pairs $pairs ) {
 		$this->changes = $changes;
@@ -63,11 +62,11 @@ final class Csv_Download {
 	}
 
 	/**
-	 * The download URL for a change's redirects, with its nonce.
+	 * Returns the download URL for a change, including the nonce.
 	 *
 	 * @param string $change_id Change ID.
 	 * @param string $layout    One of the Csv::LAYOUTS names.
-	 * @return string Not escaped.
+	 * @return string Unescaped URL.
 	 */
 	public static function url( string $change_id, string $layout ): string {
 		return add_query_arg(
@@ -82,7 +81,7 @@ final class Csv_Download {
 	}
 
 	/**
-	 * Sends the file.
+	 * Sends the CSV file.
 	 */
 	public function send(): void {
 		check_admin_referer( self::ACTION );

@@ -1,6 +1,6 @@
 <?php
 /**
- * The Redirects tab's table.
+ * List table of the Redirects tab.
  *
  * @package KilnHierarchyGuard
  */
@@ -27,56 +27,51 @@ if ( ! class_exists( WP_List_Table::class ) ) {
 }
 
 /**
- * Core's list table of the redirects the plugin recorded: Old URL,
- * Redirects to, Code and Status, 20 rows a page sorted by old URL, a search
- * on the old URL, a post type filter when more than one type is supported,
- * and Edit and Delete. There is nothing to add. The filter's request
- * argument is TYPE_ARG, never `post_type`: wp-admin/admin.php reads that one
- * before the page loads and, for a plugin page under Settings, refuses to
- * load it.
+ * Displays the recorded redirects. The post type filter doesn't use the
+ * argument `post_type`, because wp-admin refuses to load a settings page with
+ * it.
  */
 final class Redirects_Table extends WP_List_Table {
 
 	public const TYPE_ARG = 'kiln_hierarchy_guard_type';
 
 	/**
-	 * The list's own nonce, sent by its form and its links beside the
-	 * search, filter and page. Its argument is not _wpnonce, which the bulk
-	 * actions and each row's links use.
+	 * Nonce for the list's search, filter and page arguments. It has its own
+	 * argument name because the bulk actions and row links use _wpnonce.
 	 */
 	public const NONCE     = 'kiln_hierarchy_guard_list';
 	public const NONCE_ARG = 'kiln_hierarchy_guard_list_nonce';
 
 	/**
-	 * Records.
+	 * Redirect records.
 	 *
 	 * @var Records
 	 */
 	private Records $records;
 
 	/**
-	 * Each row's status, by record ID.
+	 * Status of each row, keyed by record ID.
 	 *
 	 * @var array<string,string>
 	 */
 	private array $statuses = [];
 
 	/**
-	 * Whether the listing stopped at the cap.
+	 * Whether the list was limited by the cap.
 	 *
 	 * @var bool
 	 */
 	private bool $capped = false;
 
 	/**
-	 * The page shown, which is the last one when the request asked for one past it.
+	 * Current page number, once the records are loaded.
 	 *
 	 * @var int|null
 	 */
 	private ?int $shown = null;
 
 	/**
-	 * The list's search, filter and page, which the row links carry.
+	 * The list's search, filter and page arguments, added to the row links.
 	 *
 	 * @var array<string,string>
 	 */
@@ -85,7 +80,7 @@ final class Redirects_Table extends WP_List_Table {
 	/**
 	 * Constructor.
 	 *
-	 * @param Records $records Records.
+	 * @param Records $records Redirect records.
 	 */
 	public function __construct( Records $records ) {
 		parent::__construct(
@@ -100,11 +95,10 @@ final class Redirects_Table extends WP_List_Table {
 	}
 
 	/**
-	 * The list's search, filter and page from the request, once the list's
-	 * nonce is checked. Without a good nonce, as in an old bookmark, the
-	 * list is whole.
+	 * Reads the search, filter and page from the request. Returns empty values when
+	 * the nonce is missing or invalid.
 	 *
-	 * @return array{s:string,type:string,paged:int} The search, '' for none; a supported post type, '' for all; the page, 0 for none.
+	 * @return array{s:string,type:string,paged:int} Search text, post type and page number.
 	 */
 	private static function listing(): array {
 		$nonce = isset( $_REQUEST['kiln_hierarchy_guard_list_nonce'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['kiln_hierarchy_guard_list_nonce'] ) ) : '';
@@ -115,7 +109,7 @@ final class Redirects_Table extends WP_List_Table {
 				'paged' => 0,
 			];
 		}
-		// An address copied from the browser is percent-encoded, and the records hold it decoded.
+		// Decode URLs pasted from the browser's address bar.
 		$search = isset( $_REQUEST['s'] ) && is_string( $_REQUEST['s'] ) ? wp_strip_all_tags( wp_unslash( $_REQUEST['s'] ) ) : '';
 		$type   = isset( $_REQUEST['kiln_hierarchy_guard_type'] ) ? sanitize_key( wp_unslash( $_REQUEST['kiln_hierarchy_guard_type'] ) ) : '';
 		return [
@@ -126,7 +120,7 @@ final class Redirects_Table extends WP_List_Table {
 	}
 
 	/**
-	 * The search text, '' for no search.
+	 * Returns the search text.
 	 *
 	 * @return string
 	 */
@@ -135,12 +129,11 @@ final class Redirects_Table extends WP_List_Table {
 	}
 
 	/**
-	 * The list's search, filter and page, as query arguments with the
-	 * list's nonce: what a link from the list carries, so the list comes
-	 * back as it was. [] for the whole list's first page.
+	 * Returns the list's search, filter and page as query arguments, including the
+	 * nonce.
 	 *
-	 * @param int|null $page The page shown, or null for the request's.
-	 * @return array<string,string>
+	 * @param int|null $page Page number, or null for the current request's.
+	 * @return array<string,string> Empty for the first page of the unfiltered list.
 	 */
 	public static function list_args( ?int $page = null ): array {
 		$listing = self::listing();
@@ -156,8 +149,8 @@ final class Redirects_Table extends WP_List_Table {
 	}
 
 	/**
-	 * The type of core's own list buttons: compact where core has a compact
-	 * button, as from WordPress 7.1, and plain before.
+	 * Returns the button type for the list's controls: compact in WordPress 7.1 and
+	 * later, which added it.
 	 *
 	 * @return string
 	 */
@@ -166,10 +159,10 @@ final class Redirects_Table extends WP_List_Table {
 	}
 
 	/**
-	 * Core's search box, holding the search as search() reads it.
+	 * Prints the search box with the decoded search text.
 	 *
-	 * @param string $text     The button's text.
-	 * @param string $input_id The field's ID, before its -search-input suffix.
+	 * @param string $text     Button label.
+	 * @param string $input_id ID of the field, without the -search-input suffix.
 	 */
 	public function search_box( $text, $input_id ): void {
 		$search = self::search();
@@ -183,8 +176,8 @@ final class Redirects_Table extends WP_List_Table {
 	}
 
 	/**
-	 * Columns. A cell carries its column's key as a class, and core's admin
-	 * CSS sets `.code` in a monospace font, so the Code column's key is http_code.
+	 * Returns the columns. The status code column isn't named "code", because
+	 * core's CSS styles the class `.code`.
 	 *
 	 * @return array<string,string>
 	 */
@@ -199,7 +192,7 @@ final class Redirects_Table extends WP_List_Table {
 	}
 
 	/**
-	 * Bulk actions: Delete, by a name of its own beside a row's Delete.
+	 * Returns the bulk actions.
 	 *
 	 * @return array<string,string>
 	 */
@@ -208,7 +201,7 @@ final class Redirects_Table extends WP_List_Table {
 	}
 
 	/**
-	 * The column with the row actions.
+	 * Returns the name of the primary column, which displays the row actions.
 	 *
 	 * @return string
 	 */
@@ -217,7 +210,7 @@ final class Redirects_Table extends WP_List_Table {
 	}
 
 	/**
-	 * Reads one page of records and their statuses.
+	 * Loads the current page of records and their statuses.
 	 */
 	public function prepare_items(): void {
 		$this->_column_headers = [ $this->get_columns(), [], [], 'old' ];
@@ -238,7 +231,7 @@ final class Redirects_Table extends WP_List_Table {
 	}
 
 	/**
-	 * Whether the listing stopped at the cap.
+	 * Checks whether the list was limited by the cap.
 	 *
 	 * @return bool
 	 */
@@ -247,8 +240,8 @@ final class Redirects_Table extends WP_List_Table {
 	}
 
 	/**
-	 * The page shown: the records' own, once read, so the pagination links
-	 * agree with the rows when the request asked for a page past the last.
+	 * Returns the current page number. Records::page() may lower a number that is
+	 * too high.
 	 *
 	 * @return int
 	 */
@@ -257,10 +250,9 @@ final class Redirects_Table extends WP_List_Table {
 	}
 
 	/**
-	 * Core's pagination, with the count shown as "1,000+" once older
-	 * records exist than the listing read, as the plugin's other counts show it.
+	 * Prints the pagination, with a total such as "1,000+" when the list is capped.
 	 *
-	 * @param string $which Top or bottom.
+	 * @param string $which Position: top or bottom.
 	 */
 	protected function pagination( $which ): void {
 		if ( ! $this->capped ) {
@@ -270,7 +262,7 @@ final class Redirects_Table extends WP_List_Table {
 		$cap = Subtree::count_cap();
 		/* translators: %s: number of redirects, such as 1,000+. */
 		$count = sprintf( _n( '%s item', '%s items', $cap, 'kiln-hierarchy-guard' ), Subtree::format_count( $cap, true ) );
-		// Core's "%s item" count, while it prints, reads as this one, escaped, its % doubled for core's sprintf().
+		// Replace core's "%s item" text while the pagination prints.
 		$swap = static fn( $translation, $single, $plural ) => '%s item' === $single && '%s items' === $plural ? str_replace( '%', '%%', esc_html( $count ) ) : $translation;
 		add_filter( 'ngettext_default', $swap, 10, 3 );
 		parent::pagination( $which );
@@ -278,7 +270,7 @@ final class Redirects_Table extends WP_List_Table {
 	}
 
 	/**
-	 * The message for an empty table.
+	 * Prints the message for an empty list.
 	 */
 	public function no_items(): void {
 		$listing = self::listing();
@@ -291,7 +283,7 @@ final class Redirects_Table extends WP_List_Table {
 			return;
 		}
 		if ( Recent_Records::building() ) {
-			// Records may exist that the list does not hold yet; the notice above says so.
+			// A notice above the table explains that the list is being built.
 			esc_html_e( 'No redirects are listed yet.', 'kiln-hierarchy-guard' );
 			return;
 		}
@@ -299,9 +291,9 @@ final class Redirects_Table extends WP_List_Table {
 	}
 
 	/**
-	 * The post type filter, when more than one type is supported.
+	 * Prints the post type filter when more than one type is supported.
 	 *
-	 * @param string $which Top or bottom.
+	 * @param string $which Position: top or bottom.
 	 */
 	protected function extra_tablenav( $which ): void {
 		$types = Post_Types::supported();
@@ -323,10 +315,10 @@ final class Redirects_Table extends WP_List_Table {
 	}
 
 	/**
-	 * The row's checkbox, in core's markup: the label after the box fills
-	 * the cell, so a click anywhere in it ticks the box.
+	 * Returns the row's checkbox. The markup matches core's, where the label fills
+	 * the cell.
 	 *
-	 * @param array<string,mixed> $item Record.
+	 * @param array<string,mixed> $item Redirect record.
 	 * @return string
 	 */
 	protected function column_cb( $item ): string {
@@ -342,26 +334,24 @@ final class Redirects_Table extends WP_List_Table {
 	}
 
 	/**
-	 * The old URL, linked to Edit as core's row titles are, and for a page
-	 * target the URLs under it.
+	 * Returns the old URL, linked to the edit form.
 	 *
-	 * @param array<string,mixed> $item Record.
+	 * @param array<string,mixed> $item Redirect record.
 	 * @return string
 	 */
 	protected function column_old( $item ): string {
 		$label = self::old_label( $item, Redirect_Edit::edit_url( (string) $item['id'], $this->list ) );
 		if ( 0 === (int) $item['holder'] ) {
-			// A root-list record stands for every page that once sat under it, and nothing records which, so it outlives them.
+			// Root-list records aren't linked to a page, so they aren't removed when one is deleted.
 			$label .= '<p class="description">' . esc_html__( 'This redirect stays even after the pages under it are gone, so delete it once you no longer need it.', 'kiln-hierarchy-guard' ) . '</p>';
 		}
 		return $label;
 	}
 
 	/**
-	 * Where it redirects: the page, with its states and current URL; the URL
-	 * target; or "Top level" for a root-list entry.
+	 * Returns the redirect's target: a page, a URL or the top level.
 	 *
-	 * @param array<string,mixed> $item Record.
+	 * @param array<string,mixed> $item Redirect record.
 	 * @return string
 	 */
 	protected function column_target( $item ): string {
@@ -384,11 +374,10 @@ final class Redirects_Table extends WP_List_Table {
 	}
 
 	/**
-	 * A page's title as the tab names it; as _draft_or_post_title(), a title
-	 * of "0" is no title either.
+	 * Returns a page's title, or "(no title)" when it is empty.
 	 *
-	 * @param WP_Post $post Page.
-	 * @return string Not escaped.
+	 * @param WP_Post $post The page.
+	 * @return string Unescaped title.
 	 */
 	public static function title( WP_Post $post ): string {
 		$title = get_the_title( $post );
@@ -396,9 +385,9 @@ final class Redirects_Table extends WP_List_Table {
 	}
 
 	/**
-	 * Automatic, or the code chosen on Edit.
+	 * Returns the redirect's status code.
 	 *
-	 * @param array<string,mixed> $item Record.
+	 * @param array<string,mixed> $item Redirect record.
 	 * @return string
 	 */
 	protected function column_http_code( $item ): string {
@@ -410,10 +399,9 @@ final class Redirects_Table extends WP_List_Table {
 	}
 
 	/**
-	 * Active, or why the redirect isn't served. A row whose status was not
-	 * computed reads nothing: never Active.
+	 * Returns the redirect's status.
 	 *
-	 * @param array<string,mixed> $item Record.
+	 * @param array<string,mixed> $item Redirect record.
 	 * @return string
 	 */
 	protected function column_status( $item ): string {
@@ -422,11 +410,11 @@ final class Redirects_Table extends WP_List_Table {
 	}
 
 	/**
-	 * Edit and Delete, under the old URL.
+	 * Returns the Edit and Delete links.
 	 *
-	 * @param array<string,mixed> $item        Record.
-	 * @param string              $column_name Column.
-	 * @param string              $primary     Primary column.
+	 * @param array<string,mixed> $item        Redirect record.
+	 * @param string              $column_name Current column name.
+	 * @param string              $primary     Primary column name.
 	 * @return string
 	 */
 	protected function handle_row_actions( $item, $column_name, $primary ): string {
@@ -458,10 +446,10 @@ final class Redirects_Table extends WP_List_Table {
 	}
 
 	/**
-	 * print_old_label() as HTML, for the table's column, which core prints.
+	 * Returns the output of print_old_label().
 	 *
-	 * @param array<string,mixed> $item Record.
-	 * @param string              $edit The record's Edit link, or '' for none.
+	 * @param array<string,mixed> $item Redirect record.
+	 * @param string              $edit URL of the edit form, or '' for no link.
 	 * @return string
 	 */
 	public static function old_label( array $item, string $edit = '' ): string {
@@ -471,16 +459,11 @@ final class Redirects_Table extends WP_List_Table {
 	}
 
 	/**
-	 * Prints a record's old URL, in code so it reads left to right in a
-	 * right-to-left language too; as a row title, core's monospace .code
-	 * without code's grey fill, which takes the link below AA contrast on a
-	 * striped row. With "and the URLs under it" for a page
-	 * target, or as "The URLs under it" for a top-level root-list entry,
-	 * which never redirects the old URL itself; linked, as a row title, when
-	 * a link is given.
+	 * Prints a record's old URL and whether the redirect includes the URLs under
+	 * it. A root-list entry redirects only the URLs under it.
 	 *
-	 * @param array<string,mixed> $item Record.
-	 * @param string              $edit The record's Edit link, or '' for none.
+	 * @param array<string,mixed> $item Redirect record.
+	 * @param string              $edit URL of the edit form, or '' for no link.
 	 */
 	public static function print_old_label( array $item, string $edit = '' ): void {
 		$old    = (string) $item['old'];
@@ -495,14 +478,14 @@ final class Redirects_Table extends WP_List_Table {
 		printf(
 			esc_html( $format ),
 			'' !== $edit
-				// Named by its own text, the old URL, as core's row titles are.
+				// Core's `.code` class is used here because the background of `code` reduces the link's contrast.
 				? sprintf( '<a class="row-title" href="%1$s"><span class="code">%2$s</span></a>', esc_url( $edit ), esc_html( $old ) )
 				: '<code>' . esc_html( $old ) . '</code>'
 		);
 	}
 
 	/**
-	 * The words for a status.
+	 * Returns the label of a status.
 	 *
 	 * @param string $status One of Records::STATUSES.
 	 * @return string
