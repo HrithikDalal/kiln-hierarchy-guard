@@ -121,7 +121,7 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 		$this->assertSame( $this->ids['about'], (int) get_post( $this->ids['history'] )->post_parent, 'One the user can edit goes back.' );
 		$this->assertSame( 1, $job['counts']['left'] );
 		$this->assertSame( 1, $job['counts']['moved'] );
-		$this->assertSame( [ $this->ids['team'] ], $this->marked_ids( Markers::moved_key( $this->ids['about'] ) ), 'Its row stays for a restore by someone who can edit it.' );
+		$this->assertSame( [], $this->marked_ids( Markers::moved_key( $this->ids['about'] ) ), 'No later restore moves it.' );
 		$this->assertSame( $this->ids['team'], ( new Resolver( $this->ledger ) )->resolve( 'page', 'company/about/team' )->ID, 'Its URL from before the trash keeps working.' );
 	}
 
@@ -136,7 +136,7 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 		$this->assertSame( $this->ids['company'], (int) get_post( $this->ids['team'] )->post_parent );
 		$this->assertSame( 'team-2', get_post_meta( $this->ids['team'], '_wp_desired_post_slug', true ) );
 		$this->assertSame( 1, $job['counts']['left'] );
-		$this->assertSame( [ $this->ids['team'] ], $this->marked_ids( Markers::moved_key( $this->ids['about'] ) ) );
+		$this->assertSame( [], $this->marked_ids( Markers::moved_key( $this->ids['about'] ) ) );
 	}
 
 	public function test_a_subpage_back_under_its_parent_the_user_cannot_edit_is_not_changed(): void {
@@ -158,7 +158,7 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 		$this->assertSame( $before, get_post( $this->ids['team'] )->to_array() );
 		$this->assertSame( $desired, get_post_meta( $this->ids['team'], '_wp_desired_post_slug', true ) );
 		$this->assertSame( 1, $job['counts']['left'] );
-		$this->assertSame( [ $this->ids['team'] ], $this->marked_ids( Markers::moved_key( $this->ids['about'] ) ) );
+		$this->assertSame( [], $this->marked_ids( Markers::moved_key( $this->ids['about'] ) ) );
 	}
 
 	public function test_a_trashed_subpage_the_user_cannot_delete_stays_in_the_trash(): void {
@@ -614,5 +614,26 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $job['counts']['left'] );
 		$this->assertSame( 1, $job['counts']['moved'] );
 		$this->assertSame( [], $this->marked_ids( Markers::moved_key( $this->ids['about'] ) ) );
+	}
+
+	public function test_a_subpage_the_user_cannot_edit_gets_a_permanent_redirect_and_no_later_undo_moves_it(): void {
+		$this->move_out();
+		( new Resolver( $this->ledger ) )->resolve( 'page', 'company/about/team', $temporary );
+		$this->assertTrue( $temporary, 'Precondition: a restore could still move it back.' );
+		$this->untrash_raw( $this->ids['about'] );
+
+		$this->restore_without( 'edit_post', [ $this->ids['team'] ] );
+
+		$target = ( new Resolver( $this->ledger ) )->resolve( 'page', 'company/about/team', $temporary );
+		$this->assertSame( $this->ids['team'], $target->ID );
+		$this->assertFalse( $temporary );
+
+		$this->trash_raw( $this->ids['about'] );
+		$this->move_out();
+		$this->untrash_raw( $this->ids['about'] );
+		$this->restore();
+
+		$this->assertSame( $this->ids['company'], (int) get_post( $this->ids['team'] )->post_parent );
+		$this->assertSame( $this->ids['about'], (int) get_post( $this->ids['history'] )->post_parent );
 	}
 }
