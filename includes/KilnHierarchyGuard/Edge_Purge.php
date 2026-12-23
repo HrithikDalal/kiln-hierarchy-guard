@@ -46,9 +46,8 @@ final class Edge_Purge {
 	 * @param string $path      Normalized path.
 	 */
 	public static function old_url( string $post_type, string $path ): void {
-		// VIP's current name, else the one it deprecated.
-		$purge = function_exists( 'wpvip_purge_edge_cache_for_url' ) ? 'wpvip_purge_edge_cache_for_url' : 'wpcom_vip_purge_edge_cache_for_url';
-		if ( '' === $path || ! function_exists( $purge ) || count( self::$purged ) >= self::LIMIT ) {
+		$available = function_exists( 'wpvip_purge_edge_cache_for_url' ) || function_exists( 'wpcom_vip_purge_edge_cache_for_url' );
+		if ( '' === $path || ! $available || count( self::$purged ) >= self::LIMIT ) {
 			return;
 		}
 		$url = Paths::url( $post_type, $path );
@@ -56,6 +55,11 @@ final class Edge_Purge {
 			return;
 		}
 		self::$purged[ $url ] = true;
-		$purge( $url );
+		if ( function_exists( 'wpvip_purge_edge_cache_for_url' ) ) {
+			wpvip_purge_edge_cache_for_url( $url );
+		} elseif ( function_exists( 'wpcom_vip_purge_edge_cache_for_url' ) ) {
+			// The name VIP deprecated, on an older platform.
+			wpcom_vip_purge_edge_cache_for_url( $url );
+		}
 	}
 }
