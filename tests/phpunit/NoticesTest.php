@@ -663,6 +663,42 @@ final class NoticesTest extends WP_UnitTestCase {
 		);
 	}
 
+	public function test_one_page_of_several_in_core_s_message_is_never_called_it(): void {
+		$restored = $this->change( 'restore', [ $this->about( [ 'counts' => [ 'restored' => 2 ] ] ) ] );
+		wp_update_post(
+			[
+				'ID'          => $this->ids['about'],
+				'post_status' => 'draft',
+			]
+		);
+		$this->assertSame(
+			[ '2 subpages were restored with it.', 'It’s a draft now, so visitors can’t see it until you publish it.' ],
+			$this->notice->told( $restored, 1 ),
+			'Precondition: one page restored.'
+		);
+		$this->assertSame( [ '2 subpages were restored too.' ], $this->notice->told( $restored, 3 ), 'Three pages restored, one of them with subpages.' );
+		$this->assertStringEndsWith(
+			'%s page restored from the Trash. 2 subpages were restored too.',
+			$this->notice->append( $this->core_messages(), [ 'untrashed' => 3 ] )['page']['untrashed'],
+			'As core’s message shows it.'
+		);
+
+		Harness::new_request();
+		$kept = $this->change(
+			'trash',
+			[
+				$this->about(
+					[
+						'policy' => Settings::POLICY_KEEP,
+						'counts' => [ 'kept' => 2 ],
+					]
+				),
+			]
+		);
+		$this->assertSame( [ 'Its 2 subpages stayed where they are.' ], $this->notice->told( $kept, 1 ), 'Precondition: one page trashed.' );
+		$this->assertSame( [ '2 subpages stayed where they are.' ], $this->notice->told( $kept, 3 ), 'Three pages trashed, one of them with subpages.' );
+	}
+
 	public function test_the_fallback_sentence_agrees_with_the_cap(): void {
 		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 1 );
 

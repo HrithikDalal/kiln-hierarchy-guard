@@ -128,7 +128,7 @@ final class Notices {
 		$this->log->mark_shown( get_current_user_id(), (string) $change['id'] );
 		$this->shown = $change;
 
-		$extra = $this->told( $change );
+		$extra = $this->told( $change, (int) $counts[ $slot ] );
 		if ( [] === $extra ) {
 			return $messages;
 		}
@@ -713,28 +713,34 @@ final class Notices {
 	 * their way.
 	 *
 	 * @param array<string,mixed> $change A change from Change_Log.
+	 * @param int                 $pages  How many pages core's message counts.
 	 * @return string[] Each escaped for HTML.
 	 */
-	public function told( array $change ): array {
-		return array_merge( self::sentences( $change ), $this->rest_sentences( $change ) );
+	public function told( array $change, int $pages = 1 ): array {
+		return array_merge( self::sentences( $change, $pages ), $this->rest_sentences( $change ) );
 	}
 
 	/**
 	 * What happened to the subpages, one translatable sentence each, escaped
 	 * for HTML where it is built: a page's title is Overview::title_html().
+	 * The change holds only the pages with subpages, so core's message may
+	 * count more pages than it does; "it" is said only of a page that is the
+	 * one core counts.
 	 *
 	 * @param array<string,mixed> $change A change from Change_Log.
+	 * @param int                 $pages  How many pages core's message counts.
 	 * @return string[]
 	 */
-	public static function sentences( array $change ): array {
+	public static function sentences( array $change, int $pages = 1 ): array {
 		$roots  = array_values( (array) $change['roots'] );
 		$single = 1 === count( $roots ) ? $roots[0] : null;
+		$alone  = null !== $single && 1 === $pages;
 		$counts = array_map( 'intval', (array) $change['counts'] );
 
 		// Only a trash or a restore is told in core's messages; a save here fails loudly.
 		return match ( $change['action'] ) {
-			Change_Log::ACTION_TRASH   => self::trash_sentences( $counts, $single, $roots ),
-			Change_Log::ACTION_RESTORE => self::restore_sentences( $counts, $single ),
+			Change_Log::ACTION_TRASH   => self::trash_sentences( $counts, $single, $roots, $alone ),
+			Change_Log::ACTION_RESTORE => self::restore_sentences( $counts, $single, $alone ),
 		};
 	}
 
@@ -769,9 +775,10 @@ final class Notices {
 	 * @param array<string,int>                    $counts Summed counts.
 	 * @param array<string,mixed>|null             $single The only root, or null for several.
 	 * @param array<int,array<string,mixed>>       $roots  Every root.
+	 * @param bool                                 $alone  Whether the only root is the one page core's message counts.
 	 * @return string[]
 	 */
-	private static function trash_sentences( array $counts, ?array $single, array $roots ): array {
+	private static function trash_sentences( array $counts, ?array $single, array $roots, bool $alone ): array {
 		$out = $counts['moved'] > 0 ? [ self::moved_sentence( $counts['moved'], $single ) ] : [];
 
 		if ( $counts['trashed'] > 0 ) {
@@ -781,7 +788,7 @@ final class Notices {
 
 		$stayed = $counts['kept'] - $counts['denied'];
 		if ( $stayed > 0 ) {
-			if ( null !== $single && Settings::POLICY_KEEP === $single['policy'] ) {
+			if ( $alone && Settings::POLICY_KEEP === $single['policy'] ) {
 				/* translators: %s: number of subpages; "Its" is the trashed page's. */
 				$out[] = esc_html( sprintf( _n( 'Its %s subpage stayed where it is.', 'Its %s subpages stayed where they are.', $stayed, 'kiln-hierarchy-guard' ), number_format_i18n( $stayed ) ) );
 			} else {
@@ -832,9 +839,10 @@ final class Notices {
 	 *
 	 * @param array<string,int>        $counts Summed counts.
 	 * @param array<string,mixed>|null $single The only root, or null for several.
+	 * @param bool                     $alone  Whether the only root is the one page core's message counts.
 	 * @return string[]
 	 */
-	private static function restore_sentences( array $counts, ?array $single ): array {
+	private static function restore_sentences( array $counts, ?array $single, bool $alone ): array {
 		$out = [];
 
 		if ( $counts['moved'] > 0 ) {
@@ -848,7 +856,7 @@ final class Notices {
 		}
 
 		if ( $counts['restored'] > 0 ) {
-			$out[] = null !== $single
+			$out[] = $alone
 				/* translators: %s: number of subpages; "it" is the restored page. */
 				? esc_html( sprintf( _n( '%s subpage was restored with it.', '%s subpages were restored with it.', $counts['restored'], 'kiln-hierarchy-guard' ), number_format_i18n( $counts['restored'] ) ) )
 				/* translators: %s: number of subpages. */
@@ -866,7 +874,7 @@ final class Notices {
 		}
 
 		// Core's Restore, unlike Undo, brings a page back as a draft: its subpages' URLs work, its own doesn't until it is published.
-		if ( null !== $single && $counts['moved'] + $counts['restored'] > 0 && 'draft' === get_post_status( (int) $single['root'] ) ) {
+		if ( $alone && $counts['moved'] + $counts['restored'] > 0 && 'draft' === get_post_status( (int) $single['root'] ) ) {
 			/* translators: "It" is the page just restored from the Trash. */
 			$out[] = esc_html__( 'It’s a draft now, so visitors can’t see it until you publish it.', 'kiln-hierarchy-guard' );
 		}
