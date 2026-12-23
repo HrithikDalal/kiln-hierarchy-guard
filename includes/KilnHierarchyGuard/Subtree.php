@@ -289,7 +289,7 @@ final class Subtree {
 			$args = array_merge( $args, [ $id, $id, $post_type ], self::NOT_LIVE, [ $cap, $id ] );
 		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- One part per post, each an index range on post_parent bounded by LIMIT; their values come as one array, in order.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- One part per post, each an index range on post_parent bounded by LIMIT; their values come as one array, in order.
 		$rows = $wpdb->get_results( $wpdb->prepare( implode( ' UNION ALL ', array_fill( 0, count( $ids ), "( SELECT %d AS parent_id, COUNT(*) AS children FROM ( SELECT ID FROM {$wpdb->posts} WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( " . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' ) LIMIT %d ) AS c%d )' ) ), $args ), ARRAY_A );
 		foreach ( (array) $rows as $row ) {
 			$counts[ (int) $row['parent_id'] ] = (int) $row['children'];

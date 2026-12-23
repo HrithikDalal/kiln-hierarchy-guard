@@ -614,7 +614,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		// Another tab deletes its row between find() and delete(): the ledger finds no entry to forget.
 		$gone = static function ( $value, int $object_id, string $meta_key ) use ( $key, $about, $wpdb ) {
 			if ( $key === $meta_key && $about === $object_id ) {
-				$wpdb->delete( $wpdb->postmeta, [ 'meta_key' => $key ] ); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Another request's delete, in a test.
+				$wpdb->delete( $wpdb->postmeta, [ 'meta_key' => $key ] );
 				wp_cache_delete( $about, 'post_meta' );
 			}
 			return $value;

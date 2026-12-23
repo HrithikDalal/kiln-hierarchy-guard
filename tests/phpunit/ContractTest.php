@@ -29,7 +29,6 @@ final class ContractTest extends WP_UnitTestCase {
 	 * @return array<string,mixed>
 	 */
 	private static function mirror(): array {
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local source file.
 		$json = (string) file_get_contents( dirname( __DIR__, 2 ) . '/src/common/contract.json' );
 		return (array) json_decode( $json, true, 512, JSON_THROW_ON_ERROR );
 	}
@@ -94,7 +93,7 @@ final class ContractTest extends WP_UnitTestCase {
 		// A row as the list prints it, with its hidden data and its row actions, then core's Quick Edit and Bulk Edit forms after the rows' loop.
 		ob_start();
 		$table->single_row( get_post( $about ) );
-		$GLOBALS['post'] = get_post( $about ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- The list's loop leaves its last row there.
+		$GLOBALS['post'] = get_post( $about );
 		$table->inline_edit();
 		$html = (string) ob_get_clean();
 		unset( $GLOBALS['post'] );
@@ -208,7 +207,6 @@ final class ContractTest extends WP_UnitTestCase {
 		$queries += $cells;
 
 		// Names only core's Quick Edit script makes: found in its source, as each is written there.
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Core's own script file.
 		$script  = (string) file_get_contents( ABSPATH . 'wp-admin/js/inline-edit-post.js' );
 		$written = [
 			// The × button of each page in Bulk Edit's list.
@@ -252,7 +250,6 @@ final class ContractTest extends WP_UnitTestCase {
 			'CORE_PREVIEW_VALUE' => [ 'post', "/\\\$previewField\\.val\\(\\s*'" . preg_quote( Contract::CORE_PREVIEW_VALUE, '/' ) . "'\\s*\\)/" ],
 		];
 		foreach ( $templates as $name => [ $file, $pattern ] ) {
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Core's own source file.
 			$found[ $name ]   = (int) preg_match_all( $pattern, (string) file_get_contents( ABSPATH . $sources[ $file ] ) );
 			$queries[ $name ] = $pattern;
 		}

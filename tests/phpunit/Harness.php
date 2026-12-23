@@ -46,7 +46,7 @@ final class Harness {
 	public static function csv( string $layout, array $pairs ): string {
 		$stream = fopen( 'php://memory', 'w+' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- Memory, not a file.
 		foreach ( Csv::rows( $layout, $pairs ) as $row ) {
-			fputcsv( $stream, $row, ',', '"', '' ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_fputcsv -- Writes to memory.
+			fputcsv( $stream, $row, ',', '"', '' );
 		}
 		rewind( $stream );
 		return (string) stream_get_contents( $stream );
@@ -60,7 +60,6 @@ final class Harness {
 	 * @return array<string,mixed>
 	 */
 	public static function list_vars(): array {
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized,WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- The request a test built, read as core reads it.
 		$sort = $_GET['orderby'] ?? '';
 		$vars = [
 			'post_type'      => 'page',
@@ -86,7 +85,6 @@ final class Harness {
 				$vars[ $name ] = is_array( $_GET[ $name ] ) ? $_GET[ $name ] : (string) $_GET[ $name ];
 			}
 		}
-		// phpcs:enable
 		return $vars;
 	}
 
@@ -178,22 +176,22 @@ final class Harness {
 		$ready   = $wpdb->ready;
 		$errors  = error_reporting(); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_error_reporting -- Read, to put back.
 		$retries = $wpdb->reconnect_retries;
-		$started = $wp_actions['template_redirect'] ?? null;
-		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Counted as begun, as for the server's own callback, and put back below.
+		// Counted as begun, as for the server's own callback, and put back below.
+		$started                         = $wp_actions['template_redirect'] ?? null;
 		$wp_actions['template_redirect'] = max( 1, (int) $started );
 		$wpdb->reconnect_retries         = 0;
 		$wpdb->dbh                       = null;
 		try {
 			return $run();
 		} finally {
-			error_reporting( $errors ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.prevent_path_disclosure_error_reporting,WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_error_reporting -- Put back as it was.
+			error_reporting( $errors ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_error_reporting -- Put back as it was.
 			$wpdb->dbh               = $dbh;
 			$wpdb->ready             = $ready;
 			$wpdb->reconnect_retries = $retries;
 			if ( null === $started ) {
 				unset( $wp_actions['template_redirect'] );
 			} else {
-				$wp_actions['template_redirect'] = $started; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Put back as it was.
+				$wp_actions['template_redirect'] = $started;
 			}
 		}
 	}

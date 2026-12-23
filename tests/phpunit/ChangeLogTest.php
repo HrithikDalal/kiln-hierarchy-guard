@@ -432,7 +432,7 @@ final class ChangeLogTest extends WP_UnitTestCase {
 		$before  = memory_get_usage();
 		$peak    = function_exists( 'memory_reset_peak_usage' );
 		if ( $peak ) {
-			memory_reset_peak_usage(); // phpcs:ignore PHPCompatibility.FunctionUse.NewFunctions.memory_reset_peak_usageFound -- Guarded: PHP 8.2 and later measure the peak too.
+			memory_reset_peak_usage();
 		}
 		$change = $this->log->latest( $this->admin );
 		$held   = memory_get_usage() - $before;

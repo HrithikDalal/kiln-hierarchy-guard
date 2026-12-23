@@ -671,7 +671,7 @@ final class ListTableTest extends WP_UnitTestCase {
 			List_Table::QUERY_VAR => (string) $this->ids['about'],
 		];
 
-		wp_edit_posts_query( $_GET ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- The list screen's own request, built above.
+		wp_edit_posts_query();
 
 		$this->assertEqualSets( [ $this->ids['history'], $this->ids['team'], $this->ids['leadership'] ], wp_list_pluck( $GLOBALS['wp_query']->posts, 'ID' ) );
 		$this->assertNotSame( 'menu_order title', $GLOBALS['wp_query']->query['orderby'] );

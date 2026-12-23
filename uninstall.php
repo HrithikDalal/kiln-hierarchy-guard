@@ -58,7 +58,7 @@ spl_autoload_register(
 				break;
 			}
 			$placeholders = implode( ',', array_fill( 0, $read, '%d' ) );
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $placeholders holds only %d, one per ID read above; the post meta caches are cleared below.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $placeholders holds only %d, one per ID read above; the post meta caches are cleared below.
 			$deleted = $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->postmeta} WHERE meta_id IN ( {$placeholders} )", $ids ) );
 			foreach ( array_unique( wp_list_pluck( $rows, 'post_id' ) ) as $post_id ) {
 				wp_cache_delete( (int) $post_id, 'post_meta' );

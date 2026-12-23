@@ -867,7 +867,7 @@ final class ServerTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_same_site_url_target_is_sent_with_the_scheme_core_gives_permalinks(): void {
-		$https = $_SERVER['HTTPS'] ?? null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Saved as it was, to put back.
+		$https = $_SERVER['HTTPS'] ?? null;
 		$home  = static fn(): string => 'http://example.org';
 		add_filter( 'pre_option_home', $home );
 		try {

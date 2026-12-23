@@ -36,7 +36,6 @@ final class Live_Model {
 				if ( 'category' === $kind || 'tag' === $kind ) {
 					return get_term_by( 'slug', $slug, 'category' === $kind ? 'category' : 'post_tag' ) instanceof WP_Term;
 				}
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A test oracle's point lookup on the post_name index.
 				foreach ( (array) $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_name = %s AND post_type = %s", $slug, $kind ) ) as $id ) {
 					if ( is_post_publicly_viewable( (int) $id ) ) {
 						return true;

@@ -288,7 +288,7 @@ final class Pairs_Blocks {
 			$keys[ Markers::moved_key( (int) $root_id ) ] = (int) $root_id;
 		}
 		$placeholders = implode( ',', array_fill( 0, count( $keys ), '%s' ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Range on the meta_key index, one placeholder per key, bounded by LIMIT.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Range on the meta_key index, one placeholder per key, bounded by LIMIT.
 		$markers    = Ledger::looked_up( $wpdb->query( $wpdb->prepare( "SELECT meta_key, post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key IN ( {$placeholders} ) LIMIT %d", ...array_merge( array_keys( $keys ), [ Subtree::count_cap() + 1 ] ) ) ), static fn( array $rows ): array => $rows );
 		$overflowed = count( $markers ) > Subtree::count_cap();
 

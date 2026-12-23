@@ -319,7 +319,6 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 
 	public static function tear_down_after_class(): void {
 		if ( getenv( 'HG_FUZZ_REPORT' ) ) {
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- A test report on stderr.
 			fwrite( STDERR, sprintf( "real requests: %d\nsteps: %s\nchecked: %s\n", self::$requests, wp_json_encode( self::$kinds ), wp_json_encode( self::$tally ) ) );
 		}
 		parent::tear_down_after_class();
@@ -1498,7 +1497,6 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 			}
 			$path = $this->path( $id );
 			$this->tally( 'taken URLs checked at once' );
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A test oracle's point lookup on the meta_key index.
 			$others = array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( "SELECT pm.post_id FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key = %s AND pm.post_id <> %d AND p.post_status <> 'trash'", Ledger::key( 'page', $path ), $id ) ) );
 			foreach ( $others as $other ) {
 				$out[] = sprintf( 'L: step %d: %s took /%s/, and %s still holds it', $this->step, $this->label( $id ), $path, $this->label( $other ) );

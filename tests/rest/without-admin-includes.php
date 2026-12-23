@@ -47,7 +47,7 @@ require rtrim( $argv[1], '/' ) . '/wp-load.php';
  * @param string $why What went wrong.
  */
 function kiln_hierarchy_guard_rest_check_fail( string $why ): void {
-	fwrite( STDERR, $why . "\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- A CLI check's own error stream.
+	fwrite( STDERR, $why . "\n" );
 	exit( 1 );
 }
 
@@ -74,7 +74,7 @@ add_filter(
 );
 
 global $wpdb;
-$wpdb->query( 'START TRANSACTION' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The check's writes are rolled back.
+$wpdb->query( 'START TRANSACTION' );
 try {
 	$kiln_hierarchy_guard_parent = wp_insert_post(
 		[
@@ -96,7 +96,7 @@ try {
 } catch ( Throwable $error ) {
 	$kiln_hierarchy_guard_error = get_class( $error ) . ': ' . $error->getMessage();
 } finally {
-	$wpdb->query( 'ROLLBACK' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The check's writes are rolled back.
+	$wpdb->query( 'ROLLBACK' );
 }
 
 if ( isset( $kiln_hierarchy_guard_error ) ) {

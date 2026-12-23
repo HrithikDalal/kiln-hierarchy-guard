@@ -651,7 +651,7 @@ final class Ledger {
 			return Overrides::from_store( $cached['target'] ?? null );
 		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Point lookup on the post_id index, one row; cached below.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Point lookup on the post_id index, one row; cached below.
 		$read   = self::looked_up( $wpdb->query( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = %s LIMIT 1", $holder, self::target_key( $post_type, $path ) ) ), static fn( array $rows ): array => [ $rows[0]['meta_value'] ?? null ] );
 		$target = null === $read[0] ? null : maybe_unserialize( (string) $read[0] );
 		// phpcs:ignore WordPressVIPMinimum.Performance.LowExpiryCacheTime.CacheTimeUndetermined -- CACHE_TTL is 12 hours, well above 300 seconds.
@@ -795,7 +795,7 @@ final class Ledger {
 			$index[ self::key( $post_type, $path ) ] = $i;
 		}
 		$placeholders = implode( ',', array_fill( 0, count( $index ), '%s' ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $placeholders holds only %s, one per path, and the values come as one array; seeks on the meta_key index, cached by the caller.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $placeholders holds only %s, one per path, and the values come as one array; seeks on the meta_key index, cached by the caller.
 		$rows = self::looked_up( $wpdb->query( $wpdb->prepare( "SELECT pm.meta_key, pm.post_id FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key IN ( {$placeholders} ) AND p.post_type = %s ORDER BY ( p.post_status = 'trash' ) ASC, pm.meta_id DESC", array_merge( array_keys( $index ), [ $post_type ] ) ) ), static fn( array $rows ): array => $rows );
 
 		$found = array_fill( 0, count( $paths ), null );

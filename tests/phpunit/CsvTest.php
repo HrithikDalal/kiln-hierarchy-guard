@@ -91,7 +91,7 @@ final class CsvTest extends WP_UnitTestCase {
 
 	public function test_full_url_targets_take_the_home_url_s_scheme_whatever_the_request_s(): void {
 		$home  = static fn(): string => 'http://example.org';
-		$https = $_SERVER['HTTPS'] ?? null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Saved as it was, to put back.
+		$https = $_SERVER['HTTPS'] ?? null;
 		add_filter( 'pre_option_home', $home );
 		$_SERVER['HTTPS'] = 'on';
 		$pairs            = [

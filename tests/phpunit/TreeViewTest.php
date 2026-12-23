@@ -120,7 +120,7 @@ final class TreeViewTest extends WP_UnitTestCase {
 		$server                 = $_SERVER;
 		$_SERVER['REQUEST_URI'] = '/wp-admin/edit.php';
 		$_SERVER['PHP_SELF']    = '/wp-admin/edit.php';
-		wp_edit_posts_query( $_GET ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- The list screen's own request, built in the test.
+		wp_edit_posts_query();
 		$_SERVER = $server;
 		return $GLOBALS['wp_query'];
 	}
@@ -394,7 +394,7 @@ final class TreeViewTest extends WP_UnitTestCase {
 	private static function inline_edit_forms(): string {
 		$table = _get_list_table( 'WP_Posts_List_Table', [ 'screen' => 'edit-page' ] );
 		// Core prints the forms after its rows, with the last row's post still global.
-		$GLOBALS['post'] = get_post( (int) get_page_by_path( 'company' )->ID ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Core's list leaves it set.
+		$GLOBALS['post'] = get_post( (int) get_page_by_path( 'company' )->ID );
 		ob_start();
 		$table->inline_edit();
 		$html = (string) ob_get_clean();

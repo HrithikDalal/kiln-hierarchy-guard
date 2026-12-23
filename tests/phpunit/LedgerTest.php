@@ -252,7 +252,7 @@ final class LedgerTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_target_kept_as_a_path_is_read_with_the_home_url_s_scheme_whatever_the_request_s(): void {
-		$https = $_SERVER['HTTPS'] ?? null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Saved as it was, to put back.
+		$https = $_SERVER['HTTPS'] ?? null;
 		$home  = static fn(): string => 'http://example.org';
 		add_filter( 'pre_option_home', $home );
 		try {
@@ -591,7 +591,7 @@ final class LedgerTest extends WP_UnitTestCase {
 			$wpdb->postmeta,
 			[
 				'post_id'    => $this->about,
-				'meta_key'   => Ledger::key( 'page', 'old-about' ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- A test fixture.
+				'meta_key'   => Ledger::key( 'page', 'old-about' ),
 				'meta_value' => 'old-about', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- A test fixture.
 			]
 		);
