@@ -1,6 +1,6 @@
 /**
- * The scripts read every name the server prints from the contract it
- * mirrors, src/common/contract.json, and spell none of their own.
+ * Checks that the scripts take shared names from contract.json instead of
+ * repeating them.
  */
 import { readdirSync, readFileSync } from 'fs';
 import { join, relative } from 'path';
@@ -12,7 +12,7 @@ import config from '../config';
 const SRC = fileURLToPath( new URL( '../..', import.meta.url ) );
 
 /**
- * Every script under src/, its tests left out.
+ * Returns the paths of all scripts except tests.
  *
  * @param {string} dir Directory.
  * @return {string[]} Paths.
@@ -28,8 +28,7 @@ function scripts( dir = SRC ) {
 }
 
 /**
- * A script's code without its comments: block comments, and lines that are
- * only a comment.
+ * Returns the code of a script without comments.
  *
  * @param {string} path Path.
  * @return {string} Code.
@@ -41,9 +40,9 @@ function code( path ) {
 }
 
 /**
- * Counts each match of a pattern in every script, by "file match".
+ * Counts the matches of a pattern in every script, keyed by file and match.
  *
- * @param {RegExp}                     pattern Global pattern; its first group is the match counted.
+ * @param {RegExp}                     pattern Global pattern whose first group is counted.
  * @param {(match: string) => boolean} counted Whether a match counts.
  * @return {Object<string,number>} Counts.
  */
@@ -61,9 +60,9 @@ function count( pattern, counted ) {
 }
 
 /**
- * The contract's names of a kind, by prefix.
+ * Returns the contract's values whose names start with a prefix.
  *
- * @param {string} prefix Prefix of the names, such as DATA_.
+ * @param {string} prefix Prefix, such as DATA_.
  * @return {string[]} Values.
  */
 const named = ( prefix ) =>
@@ -90,7 +89,7 @@ describe( 'the contract', () => {
 				() => true
 			)
 		).toEqual( {
-			// The module of the Bulk Edit warning, named for core's form.
+			// Name of the imported module.
 			'list-table/index.js bulk-edit': 1,
 		} );
 	} );
@@ -119,7 +118,7 @@ describe( 'the contract', () => {
 	} );
 
 	it( 'has every key the scripts read: none reads a name it lacks', () => {
-		// A key read through the contract, not the contract.json in an import's path.
+		// Skip "contract.json" in import paths.
 		const keys = /(?<![\w$./-])contract\.([A-Za-z_$][\w$]*)/g;
 		expect( count( keys, () => true ) ).toHaveProperty(
 			[ 'classic/index.js CORE_PREVIEW_FIELD' ],
@@ -128,7 +127,7 @@ describe( 'the contract', () => {
 		expect(
 			count( keys, ( key ) => ! Object.hasOwn( contract, key ) )
 		).toEqual( {} );
-		// A key worked out at run time can't be checked.
+		// Computed keys can't be checked.
 		expect( count( /(?<![\w$])(contract)\s*\[/g, () => true ) ).toEqual(
 			{}
 		);

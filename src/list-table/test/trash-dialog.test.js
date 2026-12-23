@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * The trash dialog's Move to Trash, once pressed.
+ * Tests for the "Move to Trash" button of the trash dialog.
  */
 import { describe, expect, it, vi } from 'vitest';
 
@@ -27,9 +27,9 @@ const { default: config } = await import( '../../common/config' );
 const { default: TrashDialog } = await import( '../trash-dialog' );
 
 /**
- * Lets React and the preview settle.
+ * Waits for React and the preview.
  *
- * @return {Promise<void>} Settled.
+ * @return {Promise<void>} Resolves after a short delay.
  */
 const settle = () =>
 	new Promise( ( resolve ) => window.setTimeout( resolve, 20 ) );

@@ -1,18 +1,17 @@
 // @vitest-environment happy-dom
 /**
- * When the Hierarchy panel says it is loading.
+ * Tests for the loading state of the Hierarchy panel.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock( '@wordpress/a11y', () => ( { speak: vi.fn() } ) );
 vi.mock( '../../common/api', () => ( {
-	// The hierarchy never arrives, so the spinner stays.
+	// Never resolves, so the spinner stays.
 	fetchHierarchy: () => new Promise( () => {} ),
 	fetchPairs: () => new Promise( () => {} ),
 } ) );
 vi.mock( '@wordpress/data', () => ( {
-	// A published page whose slug is edited, so the save warning loads the
-	// hierarchy, with its panel stored as open.
+	// Published page with an edited slug and the panel stored as open.
 	useSelect: () => ( {
 		postId: 5,
 		postType: 'page',
@@ -26,7 +25,7 @@ vi.mock( '@wordpress/data', () => ( {
 	useDispatch: () => ( { createNotice: () => {}, removeNotice: () => {} } ),
 } ) );
 vi.mock( '@wordpress/editor', () => ( {
-	// Core fills the panel's body only while the sidebar shows it, whatever the stored preference.
+	// Core renders the panel's content only while the sidebar displays it.
 	PluginDocumentSettingPanel: ( { children } ) =>
 		globalThis.panelShown ? children : null,
 	PluginPostStatusInfo: ( { children } ) => children,
@@ -40,9 +39,9 @@ const { default: config } = await import( '../../common/config' );
 const { default: HierarchyPlugin } = await import( '../panel' );
 
 /**
- * Lets React and the requests settle.
+ * Waits for React and the requests.
  *
- * @return {Promise<void>} Settled.
+ * @return {Promise<void>} Resolves after a short delay.
  */
 const settle = () =>
 	new Promise( ( resolve ) => window.setTimeout( resolve, 20 ) );
@@ -54,10 +53,10 @@ describe( 'the Hierarchy panel while it loads', () => {
 	} );
 
 	/**
-	 * Renders the plugin, its panel on screen or not, and counts what it said.
+	 * Renders the plugin and counts the "Loading…" announcements.
 	 *
-	 * @param {boolean} shown Whether core shows the panel.
-	 * @return {Promise<number>} "Loading…" announcements.
+	 * @param {boolean} shown Whether core displays the panel.
+	 * @return {Promise<number>} Number of announcements.
 	 */
 	const loadingSaid = async ( shown ) => {
 		globalThis.panelShown = shown;
