@@ -46,9 +46,8 @@ export function rowTrash( doc, target ) {
 
 /**
  * The dialog a submit of the list's form opens, or null: whatever submits
- * it runs the bulk Trash (submitAction(), read as core's
- * WP_List_Table::current_action() reads the top selector only), on a
- * selection with pages that have subpages.
+ * it runs the bulk Trash (submitAction()), on a selection with pages that
+ * have subpages.
  *
  * @param {Document}        doc       The list screen.
  * @param {HTMLFormElement} form      The list's form.
@@ -56,10 +55,7 @@ export function rowTrash( doc, target ) {
  * @return {Object|null} The dialog's props.
  */
 export function bulkTrash( doc, form, submitter ) {
-	if (
-		contract.CORE_BULK_TRASH !==
-		submitAction( form, submitter, [ contract.CORE_BULK_ACTION ] )
-	) {
+	if ( contract.CORE_BULK_TRASH !== submitAction( form, submitter ) ) {
 		return null;
 	}
 	const selected = Array.from(

@@ -65,58 +65,44 @@ describe( 'a Delete link', () => {
 } );
 
 describe( 'a bulk Delete', () => {
-	it( 'asks once for the selection, from either selector', () => {
+	it( 'asks once for the selection', () => {
 		expect(
-			bulkQuestion( form( { action: 'delete', ticked: 3 } ), {
+			bulkQuestion( form( { action: 'bulk_delete', ticked: 3 } ), {
 				id: 'doaction',
-			} )
-		).toBe( MANY );
-		expect(
-			bulkQuestion( form( { action2: 'delete', ticked: 2 } ), {
-				id: 'doaction2',
 			} )
 		).toBe( MANY );
 	} );
 
 	it( 'asks about the row when one is ticked', () => {
 		expect(
-			bulkQuestion( form( { action: 'delete', ticked: 1 } ), {
+			bulkQuestion( form( { action: 'bulk_delete', ticked: 1 } ), {
 				id: 'doaction',
 			} )
 		).toBe( 'Delete the redirect from /row-0/? This can’t be undone.' );
 	} );
 
 	it( 'asks whatever submits the form: Enter in the search or the page number too', () => {
-		const ticked = form( { action: 'delete', ticked: 2 } );
+		const ticked = form( { action: 'bulk_delete', ticked: 2 } );
 		expect( bulkQuestion( ticked, { id: 'search-submit' } ) ).toBe( MANY );
 		expect( bulkQuestion( ticked, null ) ).toBe( MANY );
 		expect( bulkQuestion( ticked, undefined ) ).toBe( MANY );
 	} );
 
-	it( 'reads the action as the server does: the top selector, else the bottom one', () => {
+	it( 'reads the action as the server does: the top selector only', () => {
 		expect(
-			bulkQuestion( form( { action2: 'delete', ticked: 2 } ), {
+			bulkQuestion( form( { action2: 'bulk_delete', ticked: 2 } ), {
+				id: 'doaction2',
+			} )
+		).toBe( null );
+		expect(
+			bulkQuestion( form( { action: 'delete', ticked: 2 } ), {
 				id: 'doaction',
 			} )
-		).toBe( MANY );
-		expect(
-			bulkQuestion(
-				form( { action: '-1', action2: 'delete', ticked: 2 } ),
-				{
-					id: 'search-submit',
-				}
-			)
-		).toBe( MANY );
-		expect(
-			bulkQuestion(
-				form( { action: 'other', action2: 'delete', ticked: 2 } ),
-				{ id: 'doaction2' }
-			)
 		).toBe( null );
 	} );
 
 	it( 'asks nothing for Filter, another action or no rows', () => {
-		const ticked = form( { action: 'delete', ticked: 2 } );
+		const ticked = form( { action: 'bulk_delete', ticked: 2 } );
 		expect(
 			bulkQuestion( ticked, {
 				id: 'kiln-hierarchy-guard-filter',
@@ -124,7 +110,7 @@ describe( 'a bulk Delete', () => {
 			} )
 		).toBe( null );
 		expect(
-			bulkQuestion( form( { action: 'delete' } ), { id: 'doaction' } )
+			bulkQuestion( form( { action: 'bulk_delete' } ), { id: 'doaction' } )
 		).toBe( null );
 		expect(
 			bulkQuestion( form( { action: 'other', ticked: 2 } ), {
@@ -218,7 +204,7 @@ describe( 'the page', () => {
 			preventDefault: vi.fn(),
 		};
 		const submit = {
-			target: form( { action: 'delete', ticked: 2 } ),
+			target: form( { action: 'bulk_delete', ticked: 2 } ),
 			submitter: { id: 'doaction' },
 			defaultPrevented: true,
 			preventDefault: vi.fn(),
@@ -236,7 +222,7 @@ describe( 'the page', () => {
 		listen( doc, ask );
 		const click = { target: link, preventDefault: vi.fn() };
 		const submit = {
-			target: form( { action: 'delete', ticked: 2 } ),
+			target: form( { action: 'bulk_delete', ticked: 2 } ),
 			submitter: { id: 'doaction' },
 			preventDefault: vi.fn(),
 		};

@@ -42,12 +42,7 @@ export function bulkQuestion( form, submitter ) {
 		`input[name="${ contract.PARAM_REDIRECT }[]"]:checked`
 	);
 	if (
-		// Redirect_Edit reads the top selector, then the bottom one.
-		contract.ACTION_DELETE !==
-			submitAction( form, submitter, [
-				contract.CORE_BULK_ACTION,
-				contract.CORE_BULK_ACTION_BOTTOM,
-			] ) ||
+		contract.ACTION_DELETE !== submitAction( form, submitter ) ||
 		0 === checked.length
 	) {
 		return null;

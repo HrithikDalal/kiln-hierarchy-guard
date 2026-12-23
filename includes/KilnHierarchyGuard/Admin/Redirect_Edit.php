@@ -12,6 +12,7 @@ namespace KilnHierarchyGuard\Admin;
 use KilnHierarchyGuard\Redirects\Overrides;
 use KilnHierarchyGuard\Redirects\Records;
 use KilnHierarchyGuard\Settings;
+use WP_Error;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -20,26 +21,18 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * The Edit view of a recorded redirect, and the Redirects tab's actions:
  * save an edit, delete one record from its row or the Edit view, or delete
- * in bulk. The view and every action check Settings_Page::CAPABILITY and a
- * nonce. An action ends on the Redirects tab, with the list's search,
+ * in bulk. The view and every action check a nonce, then
+ * Settings_Page::CAPABILITY. An action ends on the Redirects tab, with the list's search,
  * filter and page it came from, and a core notice that core's options
  * header prints; a save the records refuse prints the form again, with
  * what was entered and why it was not saved.
  */
 final class Redirect_Edit {
 
-	public const ACTION_EDIT   = 'edit';
-	public const ACTION_SAVE   = 'save';
-	public const ACTION_DELETE = 'delete';
-
-	/**
-	 * Every action the tab runs, from a link, the Edit form or the bulk selector.
-	 */
-	public const ACTIONS = [
-		self::ACTION_EDIT,
-		self::ACTION_SAVE,
-		self::ACTION_DELETE,
-	];
+	public const ACTION_EDIT        = 'edit';
+	public const ACTION_SAVE        = 'save';
+	public const ACTION_DELETE      = 'delete';
+	public const ACTION_BULK_DELETE = 'bulk_delete';
 
 	public const NONCE_EDIT   = 'kiln_hierarchy_guard_edit_';
 	public const NONCE_SAVE   = 'kiln_hierarchy_guard_save_';
@@ -60,6 +53,14 @@ final class Redirect_Edit {
 	 * @var Records
 	 */
 	private Records $records;
+
+	/**
+	 * The ID of the record the Edit view shows, once open() has checked the
+	 * request, or null for no view.
+	 *
+	 * @var string|null
+	 */
+	private ?string $editing = null;
 
 	/**
 	 * A save the records refused: the record's ID, what was entered, the
@@ -133,60 +134,60 @@ final class Redirect_Edit {
 	}
 
 	/**
-	 * Runs the Redirects tab's action, before the page prints anything.
+	 * Runs the Redirects tab's action, before the page prints anything. The
+	 * action is the one core's list table reads: none when Filter was pressed.
 	 *
 	 * @return string|null Where to send the browser, or null to print the page.
 	 */
 	public function handle(): ?string {
-		$action = self::action();
-		if ( '' === $action ) {
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only drops the table form's own nonce and referer from the address.
-			return empty( $_REQUEST['_wp_http_referer'] ) ? null : $this->tab_url( false );
-		}
-		if ( ! current_user_can( Settings_Page::CAPABILITY ) ) {
-			wp_die( esc_html__( 'Sorry, you are not allowed to change redirects.', 'kiln-hierarchy-guard' ), 403 );
-		}
+		$table  = new Redirects_Table( $this->records );
+		$action = $table->current_action();
+		// This table only reads the action. Left hooked, its columns would add a Screen Options tab.
+		remove_filter( 'manage_' . $table->screen->id . '_columns', [ $table, 'get_columns' ], 0 );
 		return match ( $action ) {
-			self::ACTION_EDIT   => $this->open( self::requested_id() ),
-			self::ACTION_SAVE   => $this->save( self::requested_id() ),
-			self::ACTION_DELETE => $this->delete(),
+			self::ACTION_EDIT        => $this->open(),
+			self::ACTION_SAVE        => $this->save(),
+			self::ACTION_DELETE      => $this->delete_one(),
+			self::ACTION_BULK_DELETE => $this->delete_selected(),
+			default                  => $this->clean_address(),
 		};
 	}
 
 	/**
-	 * Opens the Edit view of a record, behind its nonce.
+	 * Opens the Edit view of a record. It changes nothing, so a link whose
+	 * nonce has expired leads to the list.
 	 *
-	 * @param string $id Record ID.
-	 * @return string|null The Redirects tab when the record is gone, or null to print the view.
+	 * @return string|null The Redirects tab, or null to print the view.
 	 */
-	private function open( string $id ): ?string {
-		check_admin_referer( self::NONCE_EDIT . $id );
-		return null === $this->records->find( $id ) ? $this->gone() : null;
-	}
-
-	/**
-	 * Deletes what a Delete link or the bulk selector names, behind its nonce.
-	 *
-	 * @return string The Redirects tab.
-	 */
-	private function delete(): string {
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Each branch checks its nonce before it changes anything.
-		$ids   = isset( $_REQUEST[ Contract::PARAM_REDIRECT ] ) ? map_deep( wp_unslash( $_REQUEST[ Contract::PARAM_REDIRECT ] ), 'sanitize_text_field' ) : '';
-		$nonce = isset( $_REQUEST['_wpnonce'] ) && is_string( $_REQUEST['_wpnonce'] ) ? sanitize_key( wp_unslash( $_REQUEST['_wpnonce'] ) ) : '';
-		// phpcs:enable WordPress.Security.NonceVerification.Recommended
-		// The table's form, with or without rows ticked, carries the bulk nonce; a row's link its own.
-		if ( is_array( $ids ) || false !== wp_verify_nonce( $nonce, self::NONCE_BULK ) ) {
-			check_admin_referer( self::NONCE_BULK );
-			$ids = is_array( $ids ) ? array_slice( array_values( array_filter( $ids, 'is_string' ) ), 0, Records::PER_PAGE ) : [];
-			return [] === $ids ? $this->tab_url( false ) : $this->delete_many( $ids );
+	private function open(): ?string {
+		$id    = isset( $_GET['redirect'] ) ? sanitize_text_field( wp_unslash( $_GET['redirect'] ) ) : '';
+		$nonce = isset( $_GET['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ) : '';
+		if ( ! wp_verify_nonce( $nonce, self::NONCE_EDIT . $id ) ) {
+			return $this->tab_url( false );
 		}
-		$id = is_string( $ids ) ? $ids : '';
-		check_admin_referer( self::NONCE_DELETE . $id );
-		return $this->delete_one( $id );
+		if ( ! current_user_can( Settings_Page::CAPABILITY ) ) {
+			wp_die( esc_html__( 'Sorry, you are not allowed to change redirects.', 'kiln-hierarchy-guard' ), 403 );
+		}
+		if ( null === $this->records->find( $id ) ) {
+			return $this->gone();
+		}
+		$this->editing = $id;
+		return null;
 	}
 
 	/**
-	 * Prints the Edit view when the request asks for it, or when a save was
+	 * After a search, a filter or an Apply with no action chosen: drops the
+	 * table form's own nonce and referer from the address.
+	 *
+	 * @return string|null The Redirects tab, or null to print it.
+	 */
+	private function clean_address(): ?string {
+		$nonce = isset( $_GET['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ) : '';
+		return wp_verify_nonce( $nonce, self::NONCE_BULK ) ? $this->tab_url( false ) : null;
+	}
+
+	/**
+	 * Prints the Edit view when open() opened it, or when a save was
 	 * refused: the old URL, read only; where the redirect points now, as
 	 * text; one field for a URL or a path, empty to keep where it points,
 	 * or after a refused save holding what was entered; the code; Save,
@@ -243,7 +244,7 @@ final class Redirect_Edit {
 	 * @return array{0:array<string,mixed>,1:string,2:int}|null Null when there is no view to print.
 	 */
 	private function shown(): ?array {
-		$id     = null !== $this->refused ? $this->refused['id'] : ( self::ACTION_EDIT === self::action() ? self::requested_id() : null );
+		$id     = null !== $this->refused ? $this->refused['id'] : $this->editing;
 		$record = null !== $id ? $this->records->find( $id ) : null;
 		if ( null === $record ) {
 			return null;
@@ -364,36 +365,46 @@ final class Redirect_Edit {
 	 * @return bool
 	 */
 	public function is_editing(): bool {
-		return null !== $this->refused || self::ACTION_EDIT === self::action();
+		return null !== $this->refused || null !== $this->editing;
 	}
 
 	/**
-	 * The record ID the request names, as one string.
+	 * Saves an edit; a refused one is kept for the form to print again.
 	 *
-	 * @return string
-	 */
-	private static function requested_id(): string {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- The caller checks the nonce for this ID before anything changes.
-		return isset( $_REQUEST[ Contract::PARAM_REDIRECT ] ) && is_string( $_REQUEST[ Contract::PARAM_REDIRECT ] ) ? sanitize_text_field( wp_unslash( $_REQUEST[ Contract::PARAM_REDIRECT ] ) ) : '';
-	}
-
-	/**
-	 * Saves an edit, behind its nonce; a refused one is kept for the form to
-	 * print again.
+	 * The target is a URL or a path. esc_url_raw() keeps its
+	 * percent-encoding, but it empties a URL of another scheme and puts
+	 * http:// before text that is neither. The text as typed tells those
+	 * apart, and they are refused.
 	 *
-	 * @param string $id Record ID.
 	 * @return string|null The Redirects tab, or null to print the form again.
 	 */
-	private function save( string $id ): ?string {
+	private function save(): ?string {
+		$id = isset( $_POST['redirect'] ) ? sanitize_text_field( wp_unslash( $_POST['redirect'] ) ) : '';
 		check_admin_referer( self::NONCE_SAVE . $id );
-		[ $url, $refuse, $shown ] = self::posted_target();
-		// phpcs:disable WordPress.Security.NonceVerification.Missing -- The save's nonce is checked above.
-		// Digits alone, then one of Overrides::CODES as the form posts it, or null, which keeps the record's code.
-		$code = isset( $_POST['code'] ) ? filter_var( wp_unslash( $_POST['code'] ), FILTER_VALIDATE_REGEXP, [ 'options' => [ 'regexp' => '/\A\d+\z/' ] ] ) : false;
-		$code = is_string( $code ) ? Overrides::code( $code ) : null;
-		// phpcs:enable WordPress.Security.NonceVerification.Missing
+		if ( ! current_user_can( Settings_Page::CAPABILITY ) ) {
+			wp_die( esc_html__( 'Sorry, you are not allowed to change redirects.', 'kiln-hierarchy-guard' ), 403 );
+		}
+		$typed = isset( $_POST['target'] ) && is_string( $_POST['target'] ) ? sanitize_text_field( wp_unslash( $_POST['target'] ) ) : '';
+		$url   = isset( $_POST['target'] ) && is_string( $_POST['target'] ) ? esc_url_raw( wp_unslash( $_POST['target'] ), [ 'http', 'https' ] ) : '';
+		// A space after the URL, which esc_url_raw() encodes.
+		$url    = (string) preg_replace( '/(%20)+$/', '', $url );
+		$refuse = '' === $url ? '' !== $typed : 1 !== preg_match( '#^(/|https?://)#i', $typed );
+		// One of Overrides::CODES, or null, which keeps the record's code.
+		$code = isset( $_POST['code'] ) ? Overrides::code( absint( wp_unslash( $_POST['code'] ) ) ) : null;
 
-		$result = $this->records->save( $id, $url, $code, $refuse );
+		return $this->saved( $this->records->save( $id, $refuse ? '' : $url, $code, $refuse ), $id, $typed, $code );
+	}
+
+	/**
+	 * Says what a save did, or keeps a refused one for the form to print again.
+	 *
+	 * @param true|WP_Error|null $result What Records::save() returned.
+	 * @param string             $id     Record ID.
+	 * @param string             $typed  The target as typed.
+	 * @param int|null           $code   The code posted, or null for none it could read.
+	 * @return string|null The Redirects tab, or null to print the form again.
+	 */
+	private function saved( $result, string $id, string $typed, ?int $code ): ?string {
 		if ( null === $result ) {
 			return $this->gone();
 		}
@@ -401,7 +412,7 @@ final class Redirect_Edit {
 			add_settings_error( Settings::GROUP, $result->get_error_code(), esc_html( $result->get_error_message() ), 'error' );
 			$this->refused = [
 				'id'      => $id,
-				'url'     => $shown,
+				'url'     => $typed,
 				'code'    => $code,
 				'message' => (string) $result->get_error_message(),
 				'invalid' => [ 'invalid' => true ] === $result->get_error_data(),
@@ -412,75 +423,16 @@ final class Redirect_Edit {
 	}
 
 	/**
-	 * The target posted, read once (read_target()) and cleaned: a URL or a
-	 * path through esc_url_raw(), which keeps its percent-encoding, as
-	 * Overrides::url() reads it; anything else, which the save refuses,
-	 * through sanitize_text_field() without its control characters.
-	 * esc_url_raw() would add a scheme to `example.org/x` and empty a URL of
-	 * another scheme, which the save refuses. Text that cleaning emptied is
-	 * refused rather than read as an empty field, and so is text with a <
-	 * that opens no tag, since stripping tags would cut it short there.
+	 * Deletes the record a Delete link names.
 	 *
-	 * @return array{0:string,1:bool,2:string} The target to save, whether to refuse it, and what the field shows if refused.
-	 */
-	private static function posted_target(): array {
-		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- save() checks the nonce first.
-		$posted = isset( $_POST['target'] ) && is_string( $_POST['target'] ) ? filter_var( wp_unslash( $_POST['target'] ), FILTER_CALLBACK, [ 'options' => [ self::class, 'read_target' ] ] ) : [ '', false, '' ];
-
-		[ $typed, $entered, $stray ] = $posted;
-		if ( '' !== $stray ) {
-			return [ '', true, $stray ];
-		}
-		$url   = esc_url_raw( $typed, [ 'http', 'https' ] );
-		$clean = str_starts_with( $url, '/' ) || ( Overrides::is_http( $url ) && Overrides::is_http( $typed ) ) ? $url : sanitize_text_field( wp_kses_no_null( $typed ) );
-		return [ $clean, '' === $clean && $entered, $clean ];
-	}
-
-	/**
-	 * The target field, read once: its text with its tags stripped and the
-	 * spaces around it trimmed; whether more than spaces was typed; and,
-	 * when a < in it opens no tag or stripping takes more than whole tags
-	 * (a quote, <? or <!-- runs it to the end), the text as
-	 * sanitize_text_field() keeps it, else ''.
-	 *
-	 * @param string $raw The field, unslashed.
-	 * @return array{0:string,1:bool,2:string}
-	 */
-	private static function read_target( string $raw ): array {
-		$cut   = wp_strip_all_tags( $raw ) !== trim( (string) preg_replace( '/<[^<>]*>/', '', (string) preg_replace( '@<(script|style)[^>]*?>.*?</\\1>@si', '', $raw ) ) );
-		$stray = $cut || wp_pre_kses_less_than( $raw ) !== $raw ? sanitize_text_field( wp_kses_no_null( $raw ) ) : '';
-		return [ wp_strip_all_tags( $raw ), 1 === preg_match( Redirects_Table::TYPED, $raw ), $stray ];
-	}
-
-	/**
-	 * The action asked for: the top bulk selector's, or the bottom one's, or
-	 * a link's, read in any case. Pressing Filter runs none, as in core's
-	 * list tables, and nor does an action the tab doesn't have.
-	 *
-	 * @return string One of ACTIONS, or ''.
-	 */
-	private static function action(): string {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read only, to run nothing.
-		if ( ! empty( $_REQUEST[ Contract::CORE_FILTER ] ) ) {
-			return '';
-		}
-		foreach ( [ Contract::CORE_BULK_ACTION, Contract::CORE_BULK_ACTION_BOTTOM ] as $key ) {
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- The action's nonce is checked before it runs.
-			$value = isset( $_REQUEST[ $key ] ) ? sanitize_key( wp_unslash( $_REQUEST[ $key ] ) ) : '';
-			if ( '' !== $value && '-1' !== $value ) {
-				return in_array( $value, self::ACTIONS, true ) ? $value : '';
-			}
-		}
-		return '';
-	}
-
-	/**
-	 * Deletes one record.
-	 *
-	 * @param string $id Record ID.
 	 * @return string The Redirects tab.
 	 */
-	private function delete_one( string $id ): string {
+	private function delete_one(): string {
+		$id = isset( $_GET['redirect'] ) ? sanitize_text_field( wp_unslash( $_GET['redirect'] ) ) : '';
+		check_admin_referer( self::NONCE_DELETE . $id );
+		if ( ! current_user_can( Settings_Page::CAPABILITY ) ) {
+			wp_die( esc_html__( 'Sorry, you are not allowed to change redirects.', 'kiln-hierarchy-guard' ), 403 );
+		}
 		$record  = $this->records->find( $id );
 		$outcome = null !== $record ? $this->records->delete( $record ) : Records::GONE;
 		$in_code = null !== $record ? '<code>' . esc_html( $record['old'] ) . '</code>' : '';
@@ -495,14 +447,22 @@ final class Redirect_Edit {
 	}
 
 	/**
-	 * Deletes the records a bulk action names, at most a page of them, and
+	 * Deletes the records ticked in the table, at most a page of them, and
 	 * says how many were deleted and how many could not be. Those gone
 	 * since are named only when none of the others is there.
 	 *
-	 * @param string[] $ids Record IDs.
 	 * @return string The Redirects tab.
 	 */
-	private function delete_many( array $ids ): string {
+	private function delete_selected(): string {
+		check_admin_referer( self::NONCE_BULK );
+		if ( ! current_user_can( Settings_Page::CAPABILITY ) ) {
+			wp_die( esc_html__( 'Sorry, you are not allowed to change redirects.', 'kiln-hierarchy-guard' ), 403 );
+		}
+		$ids = isset( $_GET['redirect'] ) ? array_map( 'sanitize_text_field', (array) wp_unslash( $_GET['redirect'] ) ) : [];
+		$ids = array_slice( array_filter( $ids ), 0, Records::PER_PAGE );
+		if ( [] === $ids ) {
+			return $this->tab_url( false );
+		}
 		$counts = [
 			Records::DELETED => 0,
 			Records::REFUSED => 0,

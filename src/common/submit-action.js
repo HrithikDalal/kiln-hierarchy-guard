@@ -8,24 +8,21 @@
 import contract from './contract.json';
 
 /**
- * The action the submit runs: the first of the selectors the server reads
- * that holds one, or '' for none.
+ * The action the submit runs, read as core's
+ * WP_List_Table::current_action() reads it, from the top selector only, or
+ * '' for none.
  *
  * @param {Object}                form      The form submitted.
  * @param {Object|null|undefined} submitter The button that submitted it, if any.
- * @param {string[]}              selectors The names of the selectors the server reads, in its order.
  * @return {string} Action, or ''.
  */
-export function submitAction( form, submitter, selectors ) {
+export function submitAction( form, submitter ) {
 	if ( submitter && contract.CORE_FILTER === submitter.name ) {
 		return '';
 	}
-	for ( const name of selectors ) {
-		const select = form.querySelector( `select[name="${ name }"]` );
-		const value = select ? String( select.value ) : '';
-		if ( '' !== value && '-1' !== value ) {
-			return value;
-		}
-	}
-	return '';
+	const select = form.querySelector(
+		`select[name="${ contract.CORE_BULK_ACTION }"]`
+	);
+	const value = select ? String( select.value ) : '';
+	return '-1' === value ? '' : value;
 }

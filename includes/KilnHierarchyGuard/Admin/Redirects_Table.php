@@ -40,10 +40,12 @@ final class Redirects_Table extends WP_List_Table {
 	public const TYPE_ARG = 'kiln_hierarchy_guard_type';
 
 	/**
-	 * A field holding more than spaces: a character other than those trim()
-	 * drops.
+	 * The list's own nonce, sent by its form and its links beside the
+	 * search, filter and page. Its argument is not _wpnonce, which the bulk
+	 * actions and each row's links use.
 	 */
-	public const TYPED = '/[^ \t\n\r\0\x0B]/';
+	public const NONCE     = 'kiln_hierarchy_guard_list';
+	public const NONCE_ARG = 'kiln_hierarchy_guard_list_nonce';
 
 	/**
 	 * Records.
@@ -98,68 +100,57 @@ final class Redirects_Table extends WP_List_Table {
 	}
 
 	/**
-	 * The search text, from the request: its tags stripped and the spaces
-	 * around it trimmed where it is read, then decoded, as a pasted URL is
-	 * percent-encoded, and sanitized. It is decoded first because
-	 * sanitize_text_field() strips percent-encoded octets. '' for no search,
-	 * and for one that sanitizing empties.
+	 * The list's search, filter and page from the request, once the list's
+	 * nonce is checked. Without a good nonce, as in an old bookmark, the
+	 * list is whole.
+	 *
+	 * @return array{s:string,type:string,paged:int} The search, '' for none; a supported post type, '' for all; the page, 0 for none.
+	 */
+	private static function listing(): array {
+		$nonce = isset( $_REQUEST['kiln_hierarchy_guard_list_nonce'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['kiln_hierarchy_guard_list_nonce'] ) ) : '';
+		if ( ! wp_verify_nonce( $nonce, self::NONCE ) ) {
+			return [
+				's'     => '',
+				'type'  => '',
+				'paged' => 0,
+			];
+		}
+		$type = isset( $_REQUEST['kiln_hierarchy_guard_type'] ) ? sanitize_key( wp_unslash( $_REQUEST['kiln_hierarchy_guard_type'] ) ) : '';
+		return [
+			's'     => isset( $_REQUEST['s'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['s'] ) ) : '',
+			'type'  => Post_Types::is_supported( $type ) ? $type : '',
+			'paged' => isset( $_REQUEST['paged'] ) ? absint( wp_unslash( $_REQUEST['paged'] ) ) : 0,
+		];
+	}
+
+	/**
+	 * The search text, '' for no search.
 	 *
 	 * @return string
 	 */
 	public static function search(): string {
-		return self::read_search()[1];
+		return self::listing()['s'];
 	}
 
 	/**
-	 * Whether the request searches: the box holds more than spaces. A
-	 * search that search() empties, as one of tags only, is still a search,
-	 * which finds nothing.
-	 *
-	 * @return bool
-	 */
-	public static function searching(): bool {
-		return self::read_search()[0];
-	}
-
-	/**
-	 * The search box, read once: whether it holds more than spaces, and its
-	 * text as search() gives it.
-	 *
-	 * @return array{0:bool,1:string}
-	 */
-	private static function read_search(): array {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A search reads, it changes nothing.
-		return isset( $_REQUEST['s'] ) && is_string( $_REQUEST['s'] ) ? (array) filter_var( wp_unslash( $_REQUEST['s'] ), FILTER_CALLBACK, [ 'options' => [ self::class, 'clean_search' ] ] ) : [ false, '' ];
-	}
-
-	/**
-	 * What read_search() gives for the box's text.
-	 *
-	 * @param string $raw The box, unslashed.
-	 * @return array{0:bool,1:string}
-	 */
-	private static function clean_search( string $raw ): array {
-		return [ 1 === preg_match( self::TYPED, $raw ), trim( sanitize_text_field( rawurldecode( wp_strip_all_tags( $raw ) ) ) ) ];
-	}
-
-	/**
-	 * The list's search, filter and page from the request, as query
-	 * arguments, the search as search() reads it, percent-encoded: what a
-	 * link from the list carries, so the list comes back as it was.
+	 * The list's search, filter and page, as query arguments with the
+	 * list's nonce: what a link from the list carries, so the list comes
+	 * back as it was. [] for the whole list's first page.
 	 *
 	 * @param int|null $page The page shown, or null for the request's.
 	 * @return array<string,string>
 	 */
 	public static function list_args( ?int $page = null ): array {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only carried into the next address.
-		$page = $page ?? ( isset( $_REQUEST['paged'] ) && is_string( $_REQUEST['paged'] ) ? absint( wp_unslash( $_REQUEST['paged'] ) ) : 0 );
-		return array_filter(
+		$listing = self::listing();
+		$page    = $page ?? $listing['paged'];
+		$args    = array_filter(
 			[
-				's'            => rawurlencode( self::search() ),
-				self::TYPE_ARG => self::post_type(),
+				's'            => rawurlencode( $listing['s'] ),
+				self::TYPE_ARG => $listing['type'],
 				'paged'        => $page > 1 ? (string) $page : '',
 			]
 		);
+		return [] !== $args ? $args + [ self::NONCE_ARG => wp_create_nonce( self::NONCE ) ] : [];
 	}
 
 	/**
@@ -173,31 +164,20 @@ final class Redirects_Table extends WP_List_Table {
 	}
 
 	/**
-	 * Core's search box, holding the search as search() reads it rather
-	 * than as it was typed.
+	 * Core's search box, holding the search as search() reads it.
 	 *
 	 * @param string $text     The button's text.
 	 * @param string $input_id The field's ID, before its -search-input suffix.
 	 */
 	public function search_box( $text, $input_id ): void {
-		if ( ! self::searching() && ! $this->has_items() ) {
+		$search = self::search();
+		if ( '' === $search && ! $this->has_items() ) {
 			return;
 		}
 		$input_id .= '-search-input';
-		printf( '<p class="search-box"><label class="screen-reader-text" for="%1$s">%2$s:</label><input type="search" id="%1$s" name="s" value="%3$s" />', esc_attr( $input_id ), esc_html( $text ), esc_attr( self::search() ) );
+		printf( '<p class="search-box"><label class="screen-reader-text" for="%1$s">%2$s:</label><input type="search" id="%1$s" name="s" value="%3$s" />', esc_attr( $input_id ), esc_html( $text ), esc_attr( $search ) );
 		submit_button( $text, self::list_button(), '', false, [ 'id' => 'search-submit' ] );
 		echo '</p>';
-	}
-
-	/**
-	 * The post type filtered on, from the request: a supported type or ''.
-	 *
-	 * @return string
-	 */
-	public static function post_type(): string {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A filter reads, it changes nothing.
-		$type = isset( $_REQUEST[ self::TYPE_ARG ] ) && is_string( $_REQUEST[ self::TYPE_ARG ] ) ? sanitize_key( wp_unslash( $_REQUEST[ self::TYPE_ARG ] ) ) : '';
-		return Post_Types::is_supported( $type ) ? $type : '';
 	}
 
 	/**
@@ -217,12 +197,12 @@ final class Redirects_Table extends WP_List_Table {
 	}
 
 	/**
-	 * Bulk actions: Delete.
+	 * Bulk actions: Delete, by a name of its own beside a row's Delete.
 	 *
 	 * @return array<string,string>
 	 */
 	protected function get_bulk_actions(): array {
-		return [ Redirect_Edit::ACTION_DELETE => __( 'Delete', 'kiln-hierarchy-guard' ) ];
+		return [ Redirect_Edit::ACTION_BULK_DELETE => __( 'Delete', 'kiln-hierarchy-guard' ) ];
 	}
 
 	/**
@@ -240,17 +220,8 @@ final class Redirects_Table extends WP_List_Table {
 	public function prepare_items(): void {
 		$this->_column_headers = [ $this->get_columns(), [], [], 'old' ];
 
-		if ( self::searching() && '' === self::search() ) {
-			// Nothing is left to search for once sanitized: no record matches it.
-			$page = [
-				'rows'   => [],
-				'total'  => 0,
-				'page'   => 1,
-				'capped' => false,
-			];
-		} else {
-			$page = $this->records->page( self::post_type(), self::search(), $this->get_pagenum() );
-		}
+		$listing        = self::listing();
+		$page           = $this->records->page( $listing['type'], $listing['s'], $this->get_pagenum() );
 		$this->shown    = $page['page'];
 		$this->list     = self::list_args( $this->shown );
 		$this->items    = $page['rows'];
@@ -308,11 +279,12 @@ final class Redirects_Table extends WP_List_Table {
 	 * The message for an empty table.
 	 */
 	public function no_items(): void {
-		if ( '' !== self::post_type() ) {
+		$listing = self::listing();
+		if ( '' !== $listing['type'] ) {
 			esc_html_e( 'No redirects found.', 'kiln-hierarchy-guard' );
 			return;
 		}
-		if ( self::searching() ) {
+		if ( '' !== $listing['s'] ) {
 			esc_html_e( 'No redirects match your search.', 'kiln-hierarchy-guard' );
 			return;
 		}
@@ -334,7 +306,7 @@ final class Redirects_Table extends WP_List_Table {
 		if ( 'top' !== $which || count( $types ) < 2 ) {
 			return;
 		}
-		$current = self::post_type();
+		$current = self::listing()['type'];
 		echo '<div class="alignleft actions">';
 		echo '<label class="screen-reader-text" for="kiln-hierarchy-guard-post-type">' . esc_html__( 'Filter by post type', 'kiln-hierarchy-guard' ) . '</label>';
 		printf( '<select name="%s" id="kiln-hierarchy-guard-post-type">', esc_attr( self::TYPE_ARG ) );
