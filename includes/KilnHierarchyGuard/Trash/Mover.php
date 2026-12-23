@@ -170,9 +170,9 @@ final class Mover {
 			$plan['slug'] = '';
 		}
 		if ( $this->apply( $post_id, $parent, $plan ) ) {
-			foreach ( [ '_wp_desired_post_slug', '_wp_trash_meta_status', '_wp_trash_meta_time' ] as $key ) {
-				delete_post_meta( $post_id, $key );
-			}
+			delete_post_meta( $post_id, '_wp_desired_post_slug' );
+			delete_post_meta( $post_id, '_wp_trash_meta_status' );
+			delete_post_meta( $post_id, '_wp_trash_meta_time' );
 		}
 	}
 
