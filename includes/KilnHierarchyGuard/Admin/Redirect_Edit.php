@@ -58,7 +58,8 @@ final class Redirect_Edit {
 	private ?string $editing = null;
 
 	/**
-	 * Data of a rejected save, used to display the form again.
+	 * Data of a rejected save, used to display the form again. The URL is
+	 * HTML-escaped.
 	 *
 	 * @var array{id:string,url:string,code:int|null,message:string,invalid:bool}|null
 	 */
@@ -221,8 +222,8 @@ final class Redirect_Edit {
 	}
 
 	/**
-	 * Returns the record, target field value and status code to display in the
-	 * form.
+	 * Returns the record, HTML-escaped target field value and status code to display
+	 * in the form.
 	 *
 	 * @return array{0:array<string,mixed>,1:string,2:int}|null Null when there is no form to display.
 	 */
@@ -241,7 +242,7 @@ final class Redirect_Edit {
 	 * text.
 	 *
 	 * @param array<string,mixed> $record Redirect record.
-	 * @param string              $url    Value of the field.
+	 * @param string              $url    Value of the field, HTML-escaped. esc_attr() doesn't escape it twice.
 	 */
 	private function target_row( array $record, string $url ): void {
 		$refused = null !== $this->refused;
@@ -344,8 +345,7 @@ final class Redirect_Edit {
 	}
 
 	/**
-	 * Saves the edit form. esc_url_raw() returns an empty string for other schemes
-	 * and adds http:// to plain text, so the typed value is checked as well.
+	 * Saves the edit form.
 	 *
 	 * @return string|null URL to redirect to, or null to display the form again.
 	 */
@@ -355,15 +355,32 @@ final class Redirect_Edit {
 		if ( ! current_user_can( Settings_Page::CAPABILITY ) ) {
 			wp_die( esc_html__( 'Sorry, you are not allowed to change redirects.', 'kiln-hierarchy-guard' ), 403 );
 		}
-		$typed = isset( $_POST['target'] ) && is_string( $_POST['target'] ) ? sanitize_text_field( wp_unslash( $_POST['target'] ) ) : '';
+		// sanitize_text_field() would remove percent-encoded characters.
+		$typed = isset( $_POST['target'] ) && is_string( $_POST['target'] ) ? trim( (string) filter_var( wp_unslash( $_POST['target'] ), FILTER_SANITIZE_SPECIAL_CHARS ) ) : '';
 		$url   = isset( $_POST['target'] ) && is_string( $_POST['target'] ) ? esc_url_raw( wp_unslash( $_POST['target'] ), [ 'http', 'https' ] ) : '';
 		// Remove trailing spaces, which esc_url_raw() encodes.
 		$url    = (string) preg_replace( '/(%20)+$/', '', $url );
-		$refuse = '' === $url ? '' !== $typed : 1 !== preg_match( '#^(/|https?://)#i', $typed );
+		$refuse = self::alters( $typed, $url );
 		// Null keeps the record's current code.
 		$code = isset( $_POST['code'] ) ? Overrides::code( absint( wp_unslash( $_POST['code'] ) ) ) : null;
 
 		return $this->saved( $this->records->save( $id, $refuse ? '' : $url, $code, $refuse ), $id, $typed, $code );
+	}
+
+	/**
+	 * Checks whether esc_url_raw() changed the meaning of a target. It returns an
+	 * empty string for other schemes, adds http:// to plain text, and removes < and
+	 * >.
+	 *
+	 * @param string $typed Target as typed, HTML-escaped.
+	 * @param string $url   Result of esc_url_raw().
+	 * @return bool
+	 */
+	private static function alters( string $typed, string $url ): bool {
+		if ( '' === $url ) {
+			return '' !== $typed;
+		}
+		return 1 !== preg_match( '#^(/|https?://)#i', $typed ) || 1 === preg_match( '/&#6[02];/', $typed );
 	}
 
 	/**
@@ -372,7 +389,7 @@ final class Redirect_Edit {
 	 *
 	 * @param true|WP_Error|null $result Result of Records::save().
 	 * @param string             $id     Record ID.
-	 * @param string             $typed  Target as typed.
+	 * @param string             $typed  Target as typed, HTML-escaped.
 	 * @param int|null           $code   Submitted code, or null when invalid.
 	 * @return string|null URL to redirect to, or null to display the form again.
 	 */
