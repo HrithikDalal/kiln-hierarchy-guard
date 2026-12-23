@@ -418,6 +418,35 @@ final class ServerTest extends WP_UnitTestCase {
 		$this->assertSame( home_url( '/company/company-info/team/comment-page-2/' ), $this->server->target_for_current_request()['url'] );
 	}
 
+	/**
+	 * @testWith ["page"]
+	 *           ["seite"]
+	 *
+	 * @param string $base The site's pagination base.
+	 */
+	public function test_preserves_the_page_number_with_the_site_s_pagination_base( string $base ): void {
+		global $wp_rewrite;
+		$before                      = $wp_rewrite->pagination_base;
+		$wp_rewrite->pagination_base = $base;
+		$wp_rewrite->flush_rules( false );
+		wp_update_post(
+			[
+				'ID'        => $this->about,
+				'post_name' => 'company-info',
+			]
+		);
+
+		try {
+			$this->go_to( "/company/about/team/{$base}/2/" );
+			$sent = $this->server->target_for_current_request()['url'] ?? null;
+		} finally {
+			$wp_rewrite->pagination_base = $before;
+			$wp_rewrite->flush_rules( false );
+		}
+
+		$this->assertSame( home_url( "/company/company-info/team/{$base}/2/" ), $sent );
+	}
+
 	public function test_preserves_trackback_suffix(): void {
 		wp_update_post(
 			[

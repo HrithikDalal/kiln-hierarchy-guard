@@ -617,7 +617,6 @@ final class Server {
 		global $wp_rewrite;
 
 		$feeds = $wp_rewrite instanceof WP_Rewrite ? (array) $wp_rewrite->feeds : [ 'feed', 'rdf', 'rss', 'rss2', 'atom' ];
-		$base  = $wp_rewrite instanceof WP_Rewrite ? $wp_rewrite->pagination_base : 'page';
 		if ( in_array( $last, $feeds, true ) ) {
 			array_pop( $segments );
 			if ( 'feed' === end( $segments ) ) {
@@ -629,11 +628,21 @@ final class Server {
 			return [];
 		}
 		array_pop( $segments );
-		if ( end( $segments ) === $base ) {
+		if ( end( $segments ) === self::pagination_base() ) {
 			array_pop( $segments );
 			return [ 'paged' => (int) $last ];
 		}
 		return [ 'page' => (int) $last ];
+	}
+
+	/**
+	 * Returns the part of a URL that comes before the number of a page of posts.
+	 *
+	 * @return string
+	 */
+	private static function pagination_base(): string {
+		global $wp_rewrite;
+		return $wp_rewrite instanceof WP_Rewrite ? $wp_rewrite->pagination_base : 'page';
 	}
 
 	/**
@@ -801,7 +810,7 @@ final class Server {
 			return user_trailingslashit( trailingslashit( $url ) . $base . '-' . $request['cpage'], 'commentpaged' );
 		}
 		if ( $request['paged'] > 1 ) {
-			return user_trailingslashit( trailingslashit( $url ) . 'page/' . $request['paged'], 'paged' );
+			return user_trailingslashit( trailingslashit( $url ) . self::pagination_base() . '/' . $request['paged'], 'paged' );
 		}
 		if ( $request['page'] > 1 ) {
 			return user_trailingslashit( trailingslashit( $url ) . $request['page'], 'single_paged' );
