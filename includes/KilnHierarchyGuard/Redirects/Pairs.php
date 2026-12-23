@@ -37,13 +37,6 @@ final class Pairs {
 	public const REASON_TRASH       = 'trash';
 	public const REASON_NONE        = 'none';
 
-	public const REASONS = [
-		self::REASON_IN_USE,
-		self::REASON_UNPUBLISHED,
-		self::REASON_TRASH,
-		self::REASON_NONE,
-	];
-
 	/**
 	 * Returns all redirects of a change. The list is empty and `gone` is true when
 	 * one of its pages was permanently deleted.

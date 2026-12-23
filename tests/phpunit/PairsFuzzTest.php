@@ -994,7 +994,7 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	/**
 	 * Returns why a request contradicts the reason of a row, or an empty string.
 	 *
-	 * @param string $reason One of Pairs::REASONS.
+	 * @param string $reason One of the REASON_ constants of Pairs.
 	 * @param string $got    URL that the request is redirected to, or an empty string.
 	 * @param bool   $is_404 Whether the response is a 404.
 	 * @return string

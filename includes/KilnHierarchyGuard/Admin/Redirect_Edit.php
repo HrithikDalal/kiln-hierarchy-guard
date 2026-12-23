@@ -362,8 +362,8 @@ final class Redirect_Edit {
 		// The same field as text, to compare with the URL and to display again.
 		$typed  = isset( $_POST['target'] ) && is_string( $_POST['target'] ) ? wp_strip_all_tags( wp_unslash( $_POST['target'] ) ) : '';
 		$refuse = self::differs( $typed, $url ) || ( '' === $url && '' !== $typed );
-		// Null keeps the record's current code.
-		$code = isset( $_POST['code'] ) ? Overrides::code( absint( wp_unslash( $_POST['code'] ) ) ) : null;
+		// Null, for a missing or invalid code, keeps the record's current code.
+		$code = isset( $_POST['code'] ) ? Overrides::code( sanitize_text_field( wp_unslash( $_POST['code'] ) ) ) : null;
 
 		return $this->saved( $this->records->save( $id, $refuse ? '' : sanitize_url( $typed, [ 'http', 'https' ] ), $code, $refuse ), $id, $typed, $code );
 	}

@@ -337,6 +337,17 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->assertSame( $this->core_messages(), $this->notice->append( $this->core_messages(), [ 'untrashed' => 1 ] ), 'A changed number of drafts.' );
 	}
 
+	public function test_a_link_without_its_nonce_tells_nothing(): void {
+		$this->change( 'trash', [ $this->about( [ 'counts' => [ 'moved' => 2 ] ] ) ] );
+		$this->appended( [ 'updated' => 1 ] );
+		unset( $_GET[ Notices::ARG_NONCE ] );
+		$this->assertArrayHasKey( Notices::ARG_CHANGE, $_GET );
+
+		$this->assertSame( $this->core_messages(), $this->notice->append( $this->core_messages(), [ 'trashed' => 1 ] ) );
+		$this->assertStringNotContainsString( 'About', $this->rendered() );
+		$this->assertFalse( $this->log->latest( $this->admin )['shown'] );
+	}
+
 	public function test_a_trash_in_the_block_editor_is_told_in_its_own_notice(): void {
 		$this->set_permalink_structure( '/%postname%/' );
 		wp_trash_post( $this->ids['about'] );

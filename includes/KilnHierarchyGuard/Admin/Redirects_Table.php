@@ -27,9 +27,8 @@ if ( ! class_exists( WP_List_Table::class ) ) {
 }
 
 /**
- * Displays the recorded redirects. The post type filter doesn't use the
- * argument `post_type`, because wp-admin refuses to load a settings page with
- * it.
+ * Displays the recorded redirects. The post type filter has its own argument,
+ * because wp-admin doesn't load a settings page with `post_type` in its URL.
  */
 final class Redirects_Table extends WP_List_Table {
 

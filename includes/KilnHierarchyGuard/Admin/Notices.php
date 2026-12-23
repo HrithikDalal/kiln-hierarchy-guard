@@ -243,15 +243,16 @@ final class Notices {
 	/**
 	 * Returns the arguments that link() added to the current URL.
 	 *
-	 * @return array{change:string,drafts:int}|null Null when the URL has none. Empty values when the nonce is invalid.
+	 * @return array{change:string,drafts:int}|null Null when the URL has none. Empty values when the nonce is missing or invalid.
 	 */
 	private static function linked(): ?array {
-		if ( ! isset( $_GET[ self::ARG_NONCE ] ) ) {
+		if ( ! isset( $_GET[ self::ARG_CHANGE ] ) && ! isset( $_GET[ self::ARG_DRAFTS ] ) && ! isset( $_GET[ self::ARG_NONCE ] ) ) {
 			return null;
 		}
+		$nonce  = isset( $_GET[ self::ARG_NONCE ] ) ? sanitize_key( wp_unslash( $_GET[ self::ARG_NONCE ] ) ) : '';
 		$change = isset( $_GET[ self::ARG_CHANGE ] ) ? sanitize_key( wp_unslash( $_GET[ self::ARG_CHANGE ] ) ) : '';
 		$drafts = isset( $_GET[ self::ARG_DRAFTS ] ) ? absint( wp_unslash( $_GET[ self::ARG_DRAFTS ] ) ) : 0;
-		$valid  = wp_verify_nonce( sanitize_key( wp_unslash( $_GET[ self::ARG_NONCE ] ) ), self::nonce_action( $change, $drafts ) );
+		$valid  = wp_verify_nonce( $nonce, self::nonce_action( $change, $drafts ) );
 		return [
 			'change' => $valid ? $change : '',
 			'drafts' => $valid ? $drafts : 0,
@@ -287,7 +288,7 @@ final class Notices {
 		}
 		$text = $first . ' ' . str_replace( '%', '%%', implode( ' ', $extra ) );
 		if ( null === $linked ) {
-			// Nothing in the URL proves that core's message is about this change.
+			// Display the change in a separate notice.
 			$this->separate = sprintf( $text, number_format_i18n( $count ) );
 			return $messages;
 		}

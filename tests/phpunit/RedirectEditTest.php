@@ -375,8 +375,9 @@ final class RedirectEditTest extends WP_UnitTestCase {
 			'Automatic, as the form posts it' => [ '0', 0 ],
 			'301, as the form posts it'       => [ '301', 301 ],
 			'an array'                        => [ [ '301' ], 302 ],
-			'301abc, read as a number'        => [ '301abc', 301 ],
-			'words, read as 0'                => [ 'permanent', 0 ],
+			'301abc'                          => [ '301abc', 302 ],
+			'a word'                          => [ 'permanent', 302 ],
+			'nothing'                         => [ '', 302 ],
 			'307, not offered'                => [ '307', 302 ],
 			'missing'                         => [ null, 302 ],
 		];

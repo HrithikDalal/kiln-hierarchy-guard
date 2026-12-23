@@ -398,8 +398,7 @@ final class PairsTest extends WP_UnitTestCase {
 				$declared[] = $value;
 			}
 		}
-		$this->assertSame( [ 'in_use', 'unpublished', 'trash', 'none' ], Pairs::REASONS, 'The codes the scripts word.' );
-		$this->assertSame( $declared, Pairs::REASONS, 'A new REASON_ constant joins the list.' );
+		$this->assertSame( [ 'in_use', 'unpublished', 'trash', 'none' ], $declared, 'The codes the scripts word.' );
 	}
 
 	public function test_a_saved_page_s_old_url_whose_newest_holder_sits_under_the_trash_is_listed_as_in_the_trash(): void {
