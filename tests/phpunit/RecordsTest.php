@@ -966,14 +966,19 @@ final class RecordsTest extends WP_UnitTestCase {
 		wp_trash_post( $trashed );
 		$draft   = $this->page( 'soon', 0, 'draft' );
 		$private = $this->page( 'staff', 0, 'private' );
-		$record  = $this->records->find( Records::id( $this->ids['about'], 'page', 'old-about' ) );
-		$before  = wp_cache_get_last_changed( Ledger::CACHE_GROUP );
+		$this->page( 'later', $this->ids['company'], 'draft' );
+		$record = $this->records->find( Records::id( $this->ids['about'], 'page', 'old-about' ) );
+		$before = wp_cache_get_last_changed( Ledger::CACHE_GROUP );
 
 		$links = [
 			'a page in the Trash' => home_url( '/?page_id=' . $trashed ),
 			'a draft'             => home_url( '/?page_id=' . $draft ),
 			'a preview link'      => home_url( '/?page_id=' . $draft . '&preview=true' ),
 			'a private page'      => home_url( '/?page_id=' . $private ),
+			'a draft\'s path'     => home_url( '/soon/' ),
+			'a local path'        => '/soon',
+			'a draft subpage'     => home_url( '/company/later/' ),
+			'with a query string' => home_url( '/soon/?utm=1#top' ),
 		];
 		foreach ( $links as $label => $link ) {
 			$result = $this->records->save( $record['id'], $link, 0 );
@@ -990,6 +995,49 @@ final class RecordsTest extends WP_UnitTestCase {
 		$older = $this->records->find( Records::id( $this->ids['history'], 'page', 'shared-old' ) );
 		$this->assertSame( 'kiln_hierarchy_guard_unpublished', $this->records->save( $older['id'], home_url( '/?page_id=' . $trashed ), 0 )->get_error_code() );
 		$this->assertSame( home_url( '/company/about/team/' ), $this->served_at( '/shared-old/' )['url'] ?? null );
+	}
+
+	public function test_a_path_without_a_page_of_the_record_s_type_is_kept_as_a_custom_url(): void {
+		$this->register_docs();
+		self::factory()->post->create(
+			[
+				'post_type'   => 'hg_docs',
+				'post_name'   => 'guide',
+				'post_status' => 'draft',
+			]
+		);
+		$this->ledger->record( $this->ids['about'], 'old-about' );
+		$id = Records::id( $this->ids['about'], 'page', 'old-about' );
+
+		foreach ( [ '/no-page/', '/docs/guide/', '/' ] as $path ) {
+			$this->assertTrue( $this->records->save( $id, home_url( $path ), 0 ), $path );
+			$this->assertSame( home_url( $path ), Records::target_url( $this->records->find( $id ) ) );
+		}
+	}
+
+	public function test_a_target_whose_dot_segments_lead_to_an_old_url_is_refused(): void {
+		update_option( Settings::OPTION, [ 'serve_redirects' => true ] );
+		$this->ledger->record( $this->ids['about'], 'old-a' );
+		$this->ledger->record( $this->ids['team'], 'old-b' );
+		$id = Records::id( $this->ids['about'], 'page', 'old-a' );
+
+		foreach ( [ '/x/../old-a/', '/x/%2e%2e/old-a/', '/x/y/.%2E/%2E./old-a', '/./old-a/', '/../old-a/?a=1' ] as $path ) {
+			$this->assertSame( 'That URL is the old URL itself.', $this->error( $this->records->save( $id, home_url( $path ), 0 ) ), $path );
+		}
+		foreach ( [ '/x/../old-b/', '/x/%2e%2e/old-b/' ] as $path ) {
+			$this->assertSame( 'That URL is another old URL this plugin recorded.', $this->error( $this->records->save( $id, home_url( $path ), 0 ) ), $path );
+		}
+		$this->assertTrue( $this->records->save( $id, home_url( '/files/../no-page/' ), 0 ), 'Leads to no old URL.' );
+	}
+
+	/**
+	 * Returns the message of an error, or an empty string when there is none.
+	 *
+	 * @param true|WP_Error $result Result of save().
+	 * @return string
+	 */
+	private function error( $result ): string {
+		return $result instanceof WP_Error ? $result->get_error_message() : '';
 	}
 
 	public function test_a_target_that_is_another_old_url_this_plugin_redirects_is_refused(): void {
