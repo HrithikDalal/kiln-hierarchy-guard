@@ -1,6 +1,6 @@
 <?php
 /**
- * The Redirects tab's actions.
+ * Edit form and actions of the Redirects tab.
  *
  * @package KilnHierarchyGuard
  */
@@ -19,13 +19,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The Edit view of a recorded redirect, and the Redirects tab's actions:
- * save an edit, delete one record from its row or the Edit view, or delete
- * in bulk. The view and every action check a nonce, then
- * Settings_Page::CAPABILITY. An action ends on the Redirects tab, with the list's search,
- * filter and page it came from, and a core notice that core's options
- * header prints; a save the records refuse prints the form again, with
- * what was entered and why it was not saved.
+ * Displays the edit form for a recorded redirect, and handles saving, deleting
+ * and bulk deleting. Each action checks its nonce and the
+ * Settings_Page::CAPABILITY capability, and then redirects to the list.
  */
 final class Redirect_Edit {
 
@@ -40,32 +36,28 @@ final class Redirect_Edit {
 	public const NONCE_BULK   = 'bulk-kiln_hierarchy_guard_redirects';
 
 	/**
-	 * The codes of the notices an action keeps for the next load: core
-	 * prints each as the element setting-error-{code}, so a bulk Delete's
-	 * two notices have one each.
+	 * Settings error codes. Core uses them in the notices' element IDs, so they
+	 * must differ.
 	 */
 	private const NOTICE_DONE        = 'kiln_hierarchy_guard_redirects';
 	private const NOTICE_NOT_DELETED = 'kiln_hierarchy_guard_not_deleted';
 
 	/**
-	 * Records.
+	 * Redirect records.
 	 *
 	 * @var Records
 	 */
 	private Records $records;
 
 	/**
-	 * The ID of the record the Edit view shows, once open() has checked the
-	 * request, or null for no view.
+	 * ID of the record being edited, or null.
 	 *
 	 * @var string|null
 	 */
 	private ?string $editing = null;
 
 	/**
-	 * A save the records refused: the record's ID, what was entered, the
-	 * code posted or null for none it could read, why, and whether what was
-	 * entered is at fault.
+	 * Data of a rejected save, used to display the form again.
 	 *
 	 * @var array{id:string,url:string,code:int|null,message:string,invalid:bool}|null
 	 */
@@ -74,18 +66,17 @@ final class Redirect_Edit {
 	/**
 	 * Constructor.
 	 *
-	 * @param Records $records Records.
+	 * @param Records $records Redirect records.
 	 */
 	public function __construct( Records $records ) {
 		$this->records = $records;
 	}
 
 	/**
-	 * The Edit view's link for a record, behind its own nonce, carrying the
-	 * list's search, filter and page so Save, Cancel and Delete return to it.
+	 * Returns the URL of a record's edit form.
 	 *
 	 * @param string                    $id      Record ID.
-	 * @param array<string,string>|null $listing The list's arguments, from Redirects_Table::list_args(); null for the request's.
+	 * @param array<string,string>|null $listing List arguments from Redirects_Table::list_args(); null for the current request's.
 	 * @return string
 	 */
 	public static function edit_url( string $id, ?array $listing = null ): string {
@@ -93,11 +84,10 @@ final class Redirect_Edit {
 	}
 
 	/**
-	 * The Delete link for a record, behind its own nonce, carrying the
-	 * list's search, filter and page so it returns to that list.
+	 * Returns the URL that deletes a record.
 	 *
 	 * @param string                    $id      Record ID.
-	 * @param array<string,string>|null $listing The list's arguments, from Redirects_Table::list_args(); null for the request's.
+	 * @param array<string,string>|null $listing List arguments from Redirects_Table::list_args(); null for the current request's.
 	 * @return string
 	 */
 	public static function delete_url( string $id, ?array $listing = null ): string {
@@ -105,12 +95,13 @@ final class Redirect_Edit {
 	}
 
 	/**
-	 * A link that runs an action on one record, behind the action's nonce.
+	 * Returns the URL of an action on a record, with a nonce and the list's
+	 * arguments.
 	 *
 	 * @param string                    $action  ACTION_EDIT or ACTION_DELETE.
 	 * @param string                    $id      Record ID.
-	 * @param array<string,string>|null $listing The list's arguments; null for the request's.
-	 * @param string                    $nonce   The action's nonce prefix.
+	 * @param array<string,string>|null $listing List arguments; null for the current request's.
+	 * @param string                    $nonce   Prefix of the nonce action.
 	 * @return string
 	 */
 	private static function action_url( string $action, string $id, ?array $listing, string $nonce ): string {
@@ -122,7 +113,7 @@ final class Redirect_Edit {
 	}
 
 	/**
-	 * What a Delete asks before it runs, for one record.
+	 * Returns the confirmation text for deleting one record.
 	 *
 	 * @param string $old The record's old URL.
 	 * @return string
@@ -134,15 +125,14 @@ final class Redirect_Edit {
 	}
 
 	/**
-	 * Runs the Redirects tab's action, before the page prints anything. The
-	 * action is the one core's list table reads: none when Filter was pressed.
+	 * Handles the requested action before the page is printed.
 	 *
-	 * @return string|null Where to send the browser, or null to print the page.
+	 * @return string|null URL to redirect to, or null to display the page.
 	 */
 	public function handle(): ?string {
 		$table  = new Redirects_Table( $this->records );
 		$action = $table->current_action();
-		// This table only reads the action. Left hooked, its columns would add a Screen Options tab.
+		// Remove the columns filter so that this table doesn't add a Screen Options tab.
 		remove_filter( 'manage_' . $table->screen->id . '_columns', [ $table, 'get_columns' ], 0 );
 		return match ( $action ) {
 			self::ACTION_EDIT        => $this->open(),
@@ -154,10 +144,9 @@ final class Redirect_Edit {
 	}
 
 	/**
-	 * Opens the Edit view of a record. It changes nothing, so a link whose
-	 * nonce has expired leads to the list.
+	 * Opens the edit form. An expired nonce redirects to the list.
 	 *
-	 * @return string|null The Redirects tab, or null to print the view.
+	 * @return string|null URL to redirect to, or null to display the form.
 	 */
 	private function open(): ?string {
 		$id    = isset( $_GET['redirect'] ) ? sanitize_text_field( wp_unslash( $_GET['redirect'] ) ) : '';
@@ -176,10 +165,10 @@ final class Redirect_Edit {
 	}
 
 	/**
-	 * After a search, a filter or an Apply with no action chosen: drops the
-	 * table form's own nonce and referer from the address.
+	 * Removes the list form's nonce and referer from the URL after a search or
+	 * filter.
 	 *
-	 * @return string|null The Redirects tab, or null to print it.
+	 * @return string|null URL to redirect to, or null to display the page.
 	 */
 	private function clean_address(): ?string {
 		$nonce = isset( $_GET['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ) : '';
@@ -187,14 +176,9 @@ final class Redirect_Edit {
 	}
 
 	/**
-	 * Prints the Edit view when open() opened it, or when a save was
-	 * refused: the old URL, read only; where the redirect points now, as
-	 * text; one field for a URL or a path, empty to keep where it points,
-	 * or after a refused save holding what was entered; the code; Save,
-	 * Cancel and Delete. It works without JavaScript; with it, Delete asks
-	 * first.
+	 * Prints the edit form when a record is being edited or a save was rejected.
 	 *
-	 * @return bool Whether it printed.
+	 * @return bool Whether the form was printed.
 	 */
 	public function render(): bool {
 		$shown = $this->shown();
@@ -208,7 +192,7 @@ final class Redirect_Edit {
 		printf( '<form method="post" action="%s">', esc_url( Settings_Page::url( Settings_Page::SLUG_REDIRECTS ) ) );
 		printf( '<input type="hidden" name="%1$s" value="%2$s">', esc_attr( Contract::CORE_BULK_ACTION ), esc_attr( self::ACTION_SAVE ) );
 		printf( '<input type="hidden" name="%1$s" value="%2$s">', esc_attr( Contract::PARAM_REDIRECT ), esc_attr( (string) $record['id'] ) );
-		// The list's search, filter and page, for Save to return to.
+		// Keep the list's search, filter and page after saving.
 		foreach ( Redirects_Table::list_args() as $key => $value ) {
 			printf( '<input type="hidden" name="%1$s" value="%2$s">', esc_attr( $key ), esc_attr( rawurldecode( $value ) ) );
 		}
@@ -236,12 +220,10 @@ final class Redirect_Edit {
 	}
 
 	/**
-	 * What the Edit view shows: the record as stored now, what the field
-	 * holds and the code. After a refused save, what was entered and the
-	 * code posted; otherwise an empty field, which keeps where the redirect
-	 * points, and the code it has.
+	 * Returns the record, target field value and status code to display in the
+	 * form.
 	 *
-	 * @return array{0:array<string,mixed>,1:string,2:int}|null Null when there is no view to print.
+	 * @return array{0:array<string,mixed>,1:string,2:int}|null Null when there is no form to display.
 	 */
 	private function shown(): ?array {
 		$id     = null !== $this->refused ? $this->refused['id'] : $this->editing;
@@ -254,14 +236,11 @@ final class Redirect_Edit {
 	}
 
 	/**
-	 * The Redirect to row: where the redirect points now, the field and its
-	 * help. After a refused save the field is described by why and focused,
-	 * and marked invalid when what was entered is at fault. Core's notice
-	 * says it too, but describing the field by the notice would read its
-	 * Dismiss button as well.
+	 * Prints the "Redirect to" row with the current target, the field and its help
+	 * text.
 	 *
-	 * @param array<string,mixed> $record Record.
-	 * @param string              $url    What the field holds.
+	 * @param array<string,mixed> $record Redirect record.
+	 * @param string              $url    Value of the field.
 	 */
 	private function target_row( array $record, string $url ): void {
 		$refused = null !== $this->refused;
@@ -283,12 +262,9 @@ final class Redirect_Edit {
 	}
 
 	/**
-	 * Prints where the redirect points now, as one sentence: for a top-level
-	 * root-list entry, where the URLs under it go, with an example built
-	 * from its own old URL; for a page target the server can't serve, the
-	 * page by its title and why; otherwise the URL it points to.
+	 * Prints a sentence describing where the redirect points.
 	 *
-	 * @param array<string,mixed> $record Record.
+	 * @param array<string,mixed> $record Redirect record.
 	 */
 	private static function now( array $record ): void {
 		$page = Records::unpublished_page( $record );
@@ -303,18 +279,16 @@ final class Redirect_Edit {
 			return;
 		}
 		$example = trailingslashit( (string) $record['old'] ) . 'example/';
-		// The same page at the top level, under the type's own prefix, if it has one.
+		// The same page at the top level, including the post type's prefix.
 		$top = Records::old_url( (string) $record['post_type'], 'example' );
 		/* translators: 1: the old URL, such as /about/; 2: a URL under it, such as /about/example/; 3: where that one leads, such as /example/. */
 		printf( esc_html__( 'URLs under %1$s now go to the same page at the top level, for example %2$s to %3$s.', 'kiln-hierarchy-guard' ), '<code>' . esc_html( (string) $record['old'] ) . '</code>', '<code>' . esc_html( $example ) . '</code>', '<code>' . esc_html( $top ) . '</code>' );
 	}
 
 	/**
-	 * Prints the field's help, one sentence a line: what an empty field
-	 * keeps, then what a page on this site does, what any other URL does,
-	 * and that a path works instead of a full URL.
+	 * Prints the field's help text.
 	 *
-	 * @param array<string,mixed> $record Record.
+	 * @param array<string,mixed> $record Redirect record.
 	 */
 	private static function help( array $record ): void {
 		if ( Records::is_top_level( $record ) ) {
@@ -338,10 +312,10 @@ final class Redirect_Edit {
 	}
 
 	/**
-	 * Prints one code's radio button, with its words.
+	 * Prints the radio button of one status code.
 	 *
-	 * @param int $choice The code it chooses, one of Overrides::CODES.
-	 * @param int $code   The code chosen now.
+	 * @param int $choice One of Overrides::CODES.
+	 * @param int $code   Selected code.
 	 */
 	private static function code_choice( int $choice, int $code ): void {
 		printf(
@@ -360,7 +334,7 @@ final class Redirect_Edit {
 	}
 
 	/**
-	 * Whether this load shows the Edit view: asked for, or a save refused.
+	 * Checks whether the edit form is displayed.
 	 *
 	 * @return bool
 	 */
@@ -369,14 +343,10 @@ final class Redirect_Edit {
 	}
 
 	/**
-	 * Saves an edit; a refused one is kept for the form to print again.
+	 * Saves the edit form. esc_url_raw() returns an empty string for other schemes
+	 * and adds http:// to plain text, so the typed value is checked as well.
 	 *
-	 * The target is a URL or a path. esc_url_raw() keeps its
-	 * percent-encoding, but it empties a URL of another scheme and puts
-	 * http:// before text that is neither. The text as typed tells those
-	 * apart, and they are refused.
-	 *
-	 * @return string|null The Redirects tab, or null to print the form again.
+	 * @return string|null URL to redirect to, or null to display the form again.
 	 */
 	private function save(): ?string {
 		$id = isset( $_POST['redirect'] ) ? sanitize_text_field( wp_unslash( $_POST['redirect'] ) ) : '';
@@ -386,23 +356,24 @@ final class Redirect_Edit {
 		}
 		$typed = isset( $_POST['target'] ) && is_string( $_POST['target'] ) ? sanitize_text_field( wp_unslash( $_POST['target'] ) ) : '';
 		$url   = isset( $_POST['target'] ) && is_string( $_POST['target'] ) ? esc_url_raw( wp_unslash( $_POST['target'] ), [ 'http', 'https' ] ) : '';
-		// A space after the URL, which esc_url_raw() encodes.
+		// Remove trailing spaces, which esc_url_raw() encodes.
 		$url    = (string) preg_replace( '/(%20)+$/', '', $url );
 		$refuse = '' === $url ? '' !== $typed : 1 !== preg_match( '#^(/|https?://)#i', $typed );
-		// One of Overrides::CODES, or null, which keeps the record's code.
+		// Null keeps the record's current code.
 		$code = isset( $_POST['code'] ) ? Overrides::code( absint( wp_unslash( $_POST['code'] ) ) ) : null;
 
 		return $this->saved( $this->records->save( $id, $refuse ? '' : $url, $code, $refuse ), $id, $typed, $code );
 	}
 
 	/**
-	 * Says what a save did, or keeps a refused one for the form to print again.
+	 * Handles the result of a save: a notice when it succeeded, or the form again
+	 * when it was rejected.
 	 *
-	 * @param true|WP_Error|null $result What Records::save() returned.
+	 * @param true|WP_Error|null $result Result of Records::save().
 	 * @param string             $id     Record ID.
-	 * @param string             $typed  The target as typed.
-	 * @param int|null           $code   The code posted, or null for none it could read.
-	 * @return string|null The Redirects tab, or null to print the form again.
+	 * @param string             $typed  Target as typed.
+	 * @param int|null           $code   Submitted code, or null when invalid.
+	 * @return string|null URL to redirect to, or null to display the form again.
 	 */
 	private function saved( $result, string $id, string $typed, ?int $code ): ?string {
 		if ( null === $result ) {
@@ -423,9 +394,9 @@ final class Redirect_Edit {
 	}
 
 	/**
-	 * Deletes the record a Delete link names.
+	 * Deletes the record named in a Delete link.
 	 *
-	 * @return string The Redirects tab.
+	 * @return string URL to redirect to.
 	 */
 	private function delete_one(): string {
 		$id = isset( $_GET['redirect'] ) ? sanitize_text_field( wp_unslash( $_GET['redirect'] ) ) : '';
@@ -440,18 +411,17 @@ final class Redirect_Edit {
 			Records::GONE    => $this->gone(),
 			/* translators: %s: the redirect's old URL, such as /about/team/. */
 			Records::REFUSED => $this->notice( sprintf( esc_html__( 'The redirect from %s could not be deleted.', 'kiln-hierarchy-guard' ), $in_code ), 'error', self::NOTICE_NOT_DELETED ),
-			// Says what was deleted, not what is no longer served: another record may still serve the same old URL.
+			// Another record may still redirect the same URL.
 			/* translators: %s: the deleted redirect's old URL, such as /about/team/. */
 			Records::DELETED => $this->notice( sprintf( esc_html__( 'The redirect from %s was deleted.', 'kiln-hierarchy-guard' ), $in_code ), 'success' ),
 		};
 	}
 
 	/**
-	 * Deletes the records ticked in the table, at most a page of them, and
-	 * says how many were deleted and how many could not be. Those gone
-	 * since are named only when none of the others is there.
+	 * Deletes the selected records and adds notices with the number of deleted and
+	 * failed ones.
 	 *
-	 * @return string The Redirects tab.
+	 * @return string URL to redirect to.
 	 */
 	private function delete_selected(): string {
 		check_admin_referer( self::NONCE_BULK );
@@ -487,35 +457,34 @@ final class Redirect_Edit {
 	}
 
 	/**
-	 * The notice for records that are no longer there.
+	 * Adds a notice for records that no longer exist.
 	 *
-	 * @param int $count How many the request named.
-	 * @return string The Redirects tab.
+	 * @param int $count Number of requested records.
+	 * @return string URL to redirect to.
 	 */
 	private function gone( int $count = 1 ): string {
 		return $this->notice( esc_html( _n( 'This redirect no longer exists.', 'These redirects no longer exist.', $count, 'kiln-hierarchy-guard' ) ), 'error' );
 	}
 
 	/**
-	 * Keeps a notice for the next page load, as options.php does, and gives
-	 * the Redirects tab's URL that shows it.
+	 * Stores a notice for the next page load and returns the Redirects tab's URL.
 	 *
-	 * @param string $message Message, escaped HTML.
+	 * @param string $message Escaped HTML message.
 	 * @param string $type    success or error.
-	 * @param string $code    The notice's code, which names its element: NOTICE_DONE, or NOTICE_NOT_DELETED beside it.
+	 * @param string $code    NOTICE_DONE or NOTICE_NOT_DELETED.
 	 * @return string
 	 */
 	private function notice( string $message, string $type, string $code = self::NOTICE_DONE ): string {
 		add_settings_error( Settings::GROUP, $code, $message, $type );
-		// Core's own transient, set as wp-admin/options.php sets it, for settings_errors() to show on the next load.
+		// Same transient as in wp-admin/options.php; settings_errors() displays it.
 		set_transient( 'settings_errors', get_settings_errors(), 30 );
 		return $this->tab_url( true );
 	}
 
 	/**
-	 * The Redirects tab, keeping the search, filter and page the request had.
+	 * Returns the Redirects tab's URL with the current search, filter and page.
 	 *
-	 * @param bool $notice Whether the next load shows the notice kept for it.
+	 * @param bool $notice Whether the next page load displays the stored notice.
 	 * @return string
 	 */
 	private function tab_url( bool $notice ): string {

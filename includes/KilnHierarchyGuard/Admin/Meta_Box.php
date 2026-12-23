@@ -1,6 +1,6 @@
 <?php
 /**
- * The Hierarchy box in the classic editor.
+ * Hierarchy box for the classic editor.
  *
  * @package KilnHierarchyGuard
  */
@@ -19,10 +19,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * A read-only box with the same data as the block editor panel. The
- * classic-editor script asks for confirmation when the form is submitted with
- * a slug or parent other than the saved ones the box prints, on a published
- * page with subpages.
+ * Displays the same data as the block editor panel. The classic editor script
+ * reads the box's data attributes to confirm slug and parent changes.
  */
 final class Meta_Box {
 
@@ -50,7 +48,7 @@ final class Meta_Box {
 	}
 
 	/**
-	 * Adds the box to supported types, in the classic editor only.
+	 * Adds the box to supported post types in the classic editor.
 	 *
 	 * @param mixed $post_type Post type of the screen.
 	 * @param mixed $post      Post being edited.
@@ -83,7 +81,7 @@ final class Meta_Box {
 			Contract::DATA_CAPPED      => $data['descendants']['capped'] ? 1 : 0,
 			Contract::DATA_URLS_CHANGE => $data['urls_change'] ? 1 : 0,
 			Contract::DATA_SERVED      => $data['redirects']['served'] ? 1 : 0,
-			// The saved slug as core's Slug field first shows it, and the saved parent.
+			// The slug as displayed in core's Slug field.
 			/** This filter is documented in wp-admin/edit-tag-form.php */
 			Contract::DATA_SLUG        => (string) apply_filters( 'editable_slug', $post->post_name, $post ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's own filter, as its Slug field applies it.
 			Contract::DATA_PARENT      => (int) $post->post_parent,
@@ -94,15 +92,14 @@ final class Meta_Box {
 		self::parents( $data['ancestors'] );
 		self::subpages( $data );
 		if ( '' !== $data['trash_note'] ) {
-			// Plain text that names a page, encoded as a page's name is (name_html()); esc_html() leaves its entities as they are.
+			// name_html() encodes existing entities, which esc_html() leaves unchanged.
 			echo '<p class="description">' . esc_html( Overview::name_html( (string) $data['trash_note'] ) ) . '</p>';
 		}
 		echo '</div>';
 	}
 
 	/**
-	 * A heading in the look of core's Page Attributes labels, at the level
-	 * under the box's own title.
+	 * Prints a heading styled like core's Page Attributes labels.
 	 *
 	 * @param string $text Heading.
 	 */
@@ -111,9 +108,9 @@ final class Meta_Box {
 	}
 
 	/**
-	 * The page's parent pages, top level first.
+	 * Prints the parent pages, top level first.
 	 *
-	 * @param array<int,array<string,mixed>> $ancestors Post references from Overview.
+	 * @param array<int,array<string,mixed>> $ancestors Page references from Overview.
 	 */
 	private static function parents( array $ancestors ): void {
 		self::heading( __( 'Parent pages', 'kiln-hierarchy-guard' ) );
@@ -132,10 +129,9 @@ final class Meta_Box {
 	}
 
 	/**
-	 * The page's subpages: their counts, the first page of them, and the
-	 * link to the list when it holds more.
+	 * Prints the subpage counts, the first subpages and a link to the full list.
 	 *
-	 * @param array<string,mixed> $data Overview.
+	 * @param array<string,mixed> $data Summary from Overview::describe().
 	 */
 	private static function subpages( array $data ): void {
 		self::heading( __( 'Subpages', 'kiln-hierarchy-guard' ) );
@@ -160,9 +156,9 @@ final class Meta_Box {
 	}
 
 	/**
-	 * One subpage: its title, its status unless published, and its own subpages' count.
+	 * Prints one subpage with its status and subpage count.
 	 *
-	 * @param array<string,mixed> $child A child from Overview.
+	 * @param array<string,mixed> $child Child data from Overview.
 	 */
 	private static function child( array $child ): void {
 		$count = (int) $child['children_count'];
@@ -181,9 +177,9 @@ final class Meta_Box {
 	}
 
 	/**
-	 * "4 direct · 12 in total".
+	 * Returns the counts as text, for example "4 direct · 12 in total".
 	 *
-	 * @param array<string,mixed> $data Overview.
+	 * @param array<string,mixed> $data Summary from Overview::describe().
 	 * @return string
 	 */
 	public static function counts_line( array $data ): string {
@@ -194,11 +190,9 @@ final class Meta_Box {
 	}
 
 	/**
-	 * Prints a page's name, linked to its edit screen when the user may edit
-	 * it. The name is encoded as name_html() encodes it, and esc_html()
-	 * leaves its entities as they are.
+	 * Prints a page's title, linked to its edit screen if the user can edit it.
 	 *
-	 * @param array<string,mixed> $ref Post reference from Overview.
+	 * @param array<string,mixed> $ref Page reference from Overview.
 	 */
 	private static function link( array $ref ): void {
 		if ( null === $ref['edit_link'] ) {

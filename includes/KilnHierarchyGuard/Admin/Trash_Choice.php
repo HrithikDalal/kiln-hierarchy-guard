@@ -1,6 +1,6 @@
 <?php
 /**
- * The trash policy the Pages list dialog sends with a trash request.
+ * Reads the trash policy selected in the trash dialog.
  *
  * @package KilnHierarchyGuard
  */
@@ -18,9 +18,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The trash dialog adds the editor's choice to core's own trash link or bulk
- * form. Core checks its nonce before it trashes anything; this checks the
- * same nonce again and applies the choice only to the pages the request names.
+ * Applies the policy that the trash dialog adds to core's trash link or bulk
+ * action form.
  */
 final class Trash_Choice {
 
@@ -30,14 +29,14 @@ final class Trash_Choice {
 	 * Hooks into core.
 	 */
 	public function register(): void {
-		// Late, so an editor's explicit choice wins over other filters.
+		// Runs late so that the user's choice overrides other filters.
 		add_filter( 'kiln_hierarchy_guard_trash_policy', [ $this, 'filter' ], 99, 2 );
 	}
 
 	/**
-	 * Uses the dialog's choice for a page this request trashes.
+	 * Returns the policy selected in the dialog, or the current one.
 	 *
-	 * @param mixed $policy Policy so far.
+	 * @param mixed $policy Current policy.
 	 * @param mixed $post   The page being trashed.
 	 * @return mixed
 	 */
@@ -50,11 +49,10 @@ final class Trash_Choice {
 	}
 
 	/**
-	 * The policy the current request chose for a page, or null: read once
-	 * core's own nonce for its trash is verified, the list's for a page its
-	 * bulk action trashes, else the page's own Trash link's.
+	 * Returns the policy selected for a page in the current request, or null.
+	 * Verifies core's nonce for the bulk action or the page's trash link.
 	 *
-	 * @param int $post_id Page being trashed.
+	 * @param int $post_id ID of the page being trashed.
 	 * @return string|null
 	 */
 	public static function chosen( int $post_id ): ?string {

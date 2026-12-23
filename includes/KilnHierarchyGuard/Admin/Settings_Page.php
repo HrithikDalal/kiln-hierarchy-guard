@@ -1,6 +1,6 @@
 <?php
 /**
- * Settings › Hierarchy Guard.
+ * Settings screen.
  *
  * @package KilnHierarchyGuard
  */
@@ -24,16 +24,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The plugin's two admin pages, under Settings, for users with
- * Settings_Page::CAPABILITY, each a core nav tab of the other: the Settings
- * tab's three fields, saved through the Settings API, and the Redirects
- * tab, whose actions run on its page's load hook. The Settings menu has one
- * item for both. The plugin's row of the Plugins screen links to the first.
+ * Adds the Settings and Redirects tabs under Settings > Hierarchy Guard, and a
+ * link on the Plugins screen. Each tab is a separate admin page with one shared
+ * menu item.
  */
 final class Settings_Page {
 
 	/**
-	 * The pages: the Settings tab, which is the menu item, and the Redirects tab.
+	 * Slugs of the Settings tab and the Redirects tab.
 	 */
 	public const SLUG           = 'kiln-hierarchy-guard';
 	public const SLUG_REDIRECTS = 'kiln-hierarchy-guard-redirects';
@@ -41,43 +39,39 @@ final class Settings_Page {
 	public const SECTION = 'kiln_hierarchy_guard';
 
 	/**
-	 * Who manages the plugin: the pages, the Plugins row link, the Settings
-	 * tab's save, the Redirects tab's actions, and the screens and messages
-	 * that point there all ask for it.
+	 * Capability required for both tabs.
 	 */
 	public const CAPABILITY = 'manage_options';
 
 	/**
-	 * The ids the page's links lead to: the Built-in redirects field and the
-	 * trash-policy field, both on the Settings tab.
+	 * Element IDs of the settings fields that other screens link to.
 	 */
 	public const ANCHOR_REDIRECTS    = 'kiln-hierarchy-guard-redirects';
 	public const ANCHOR_TRASH_POLICY = 'kiln-hierarchy-guard-trash-policy';
 
 	/**
-	 * The Redirects tab's screen: the hook core returned when it added the
-	 * page, '' before then.
+	 * Hook suffix of the Redirects tab, set when the page is added.
 	 *
 	 * @var string
 	 */
 	private static string $redirects_screen = '';
 
 	/**
-	 * Providers.
+	 * Redirect plugin detection.
 	 *
 	 * @var Providers
 	 */
 	private Providers $providers;
 
 	/**
-	 * Records.
+	 * Redirect records.
 	 *
 	 * @var Records
 	 */
 	private Records $records;
 
 	/**
-	 * The Redirects tab's actions.
+	 * Edit form and actions of the Redirects tab.
 	 *
 	 * @var Redirect_Edit
 	 */
@@ -87,7 +81,7 @@ final class Settings_Page {
 	 * Constructor.
 	 *
 	 * @param Providers $providers Redirect plugin detection.
-	 * @param Records   $records   Recorded redirects.
+	 * @param Records   $records   Redirect records.
 	 */
 	public function __construct( Providers $providers, Records $records ) {
 		$this->providers = $providers;
@@ -100,7 +94,7 @@ final class Settings_Page {
 	 */
 	public function register(): void {
 		add_action( 'admin_menu', [ $this, 'add_pages' ] );
-		// Before core lists the menu for its command palette, on the same hook at 10.
+		// Must run before core reads the menu for the command palette at priority 10.
 		add_action( 'admin_enqueue_scripts', [ self::class, 'keep_one_menu_item' ], 0 );
 		add_filter( 'submenu_file', [ self::class, 'highlight_menu_item' ] );
 		add_action( 'admin_init', [ $this, 'add_fields' ] );
@@ -109,8 +103,7 @@ final class Settings_Page {
 	}
 
 	/**
-	 * The capability options.php asks for before it saves the Settings tab,
-	 * through core's filter for the tab's group: the page's own.
+	 * Returns the capability that options.php requires to save the settings.
 	 *
 	 * @return string
 	 */
@@ -119,7 +112,7 @@ final class Settings_Page {
 	}
 
 	/**
-	 * A page's URL.
+	 * Returns the URL of a tab.
 	 *
 	 * @param string $slug SLUG or SLUG_REDIRECTS.
 	 * @return string
@@ -129,7 +122,7 @@ final class Settings_Page {
 	}
 
 	/**
-	 * The Built-in redirects field, for "Set up redirects" links.
+	 * Returns the URL of the "Built-in redirects" field.
 	 *
 	 * @return string
 	 */
@@ -138,7 +131,7 @@ final class Settings_Page {
 	}
 
 	/**
-	 * The trash-policy field, for "Change this in Settings" links.
+	 * Returns the URL of the trash policy field.
 	 *
 	 * @return string
 	 */
@@ -147,8 +140,8 @@ final class Settings_Page {
 	}
 
 	/**
-	 * The Redirects tab's screen, as core named it when it added the page:
-	 * its admin hook suffix and its screen ID. '' before the page is added.
+	 * Returns the hook suffix of the Redirects tab, which is also its screen ID.
+	 * Empty until the page is added.
 	 *
 	 * @return string
 	 */
@@ -157,8 +150,7 @@ final class Settings_Page {
 	}
 
 	/**
-	 * Adds both pages under Settings, and the Redirects tab's load hook;
-	 * keeps the screen core names that tab.
+	 * Adds the two pages and the Redirects tab's load action.
 	 */
 	public function add_pages(): void {
 		$title = __( 'Hierarchy Guard', 'kiln-hierarchy-guard' );
@@ -171,18 +163,17 @@ final class Settings_Page {
 	}
 
 	/**
-	 * Takes the Redirects tab out of the Settings menu, where the tabs lead
-	 * to it. Core has checked who may open the page and read its title by
-	 * now, and prints the menu later.
+	 * Removes the Redirects tab from the menu. Runs after core has checked access
+	 * to the page and read its title.
 	 */
 	public static function keep_one_menu_item(): void {
 		remove_submenu_page( 'options-general.php', self::SLUG_REDIRECTS );
 	}
 
 	/**
-	 * Marks the plugin's menu item as the current one on the Redirects tab too.
+	 * Highlights the plugin's menu item on the Redirects tab.
 	 *
-	 * @param string|null $submenu_file The current menu item, or null for core to find it.
+	 * @param string|null $submenu_file Current menu item, or null.
 	 * @return string|null
 	 */
 	public static function highlight_menu_item( $submenu_file ) {
@@ -191,9 +182,8 @@ final class Settings_Page {
 	}
 
 	/**
-	 * Before the Redirects tab prints: runs its action and sends the browser
-	 * on; otherwise names the list for screen readers and in the browser
-	 * title. Assets enqueues the tab's script, which asks before a Delete.
+	 * Handles the Redirects tab's actions, or prepares the screen's headings and
+	 * title.
 	 */
 	public function load_redirects(): void {
 		$url = $this->edit->handle();
@@ -214,9 +204,9 @@ final class Settings_Page {
 	}
 
 	/**
-	 * The browser title of the Redirects tab and the Edit view: the view's name first.
+	 * Adds the current view to the browser title.
 	 *
-	 * @param string $admin_title The admin page's title, as core builds it.
+	 * @param string $admin_title Title built by core.
 	 * @return string
 	 */
 	public function admin_title( $admin_title ): string {
@@ -226,7 +216,7 @@ final class Settings_Page {
 	}
 
 	/**
-	 * Puts a "Settings" link first on the plugin's row of the Plugins screen.
+	 * Adds a "Settings" link to the plugin's row on the Plugins screen.
 	 *
 	 * @param array<int|string,string> $links Action links.
 	 * @return array<int|string,string>
@@ -239,7 +229,7 @@ final class Settings_Page {
 	}
 
 	/**
-	 * Adds the Settings tab's fields, in a section without a heading.
+	 * Registers the section and fields of the Settings tab.
 	 */
 	public function add_fields(): void {
 		add_settings_section( self::SECTION, '', '__return_null', self::SLUG );
@@ -250,7 +240,7 @@ final class Settings_Page {
 	}
 
 	/**
-	 * Prints the Settings tab: its fields in a Settings API form.
+	 * Prints the Settings tab.
 	 */
 	public function render(): void {
 		if ( ! current_user_can( self::CAPABILITY ) ) {
@@ -266,14 +256,14 @@ final class Settings_Page {
 	}
 
 	/**
-	 * Prints the Redirects tab: the Edit view when it is asked for, else the list.
+	 * Prints the Redirects tab: the edit form or the list.
 	 */
 	public function render_redirects(): void {
 		if ( ! current_user_can( self::CAPABILITY ) ) {
 			return;
 		}
 		echo '<div class="wrap">';
-		// The search heading belongs to the list, not the Edit view, whose links carry the list's search.
+		// The edit form's URL also contains the search text, but doesn't display it.
 		$this->render_heading( self::SLUG_REDIRECTS, $this->edit->is_editing() ? '' : Redirects_Table::search() );
 		if ( ! $this->edit->render() ) {
 			$this->render_list();
@@ -282,10 +272,10 @@ final class Settings_Page {
 	}
 
 	/**
-	 * The heading, with the search when there is one, and the tabs.
+	 * Prints the page heading and the tabs.
 	 *
-	 * @param string $slug   The page shown, SLUG or SLUG_REDIRECTS.
-	 * @param string $search The list's search text.
+	 * @param string $slug   Slug of the current tab.
+	 * @param string $search Search text of the list.
 	 */
 	private function render_heading( string $slug, string $search = '' ): void {
 		if ( '' === $search ) {
@@ -296,13 +286,12 @@ final class Settings_Page {
 			printf( '<span class="subtitle">' . esc_html__( 'Search results for: %s', 'kiln-hierarchy-guard' ) . '</span>', '<strong><span dir="ltr">' . esc_html( $search ) . '</span></strong>' );
 		}
 		$this->render_tabs( $slug );
-		// Core moves notices to just after this, below the tabs.
+		// Core moves admin notices below this element.
 		echo '<hr class="wp-header-end">';
 	}
 
 	/**
-	 * The Redirects tab's list: its notices, the search box and the table,
-	 * in a GET form back to this page, as core's list screens have it.
+	 * Prints the list with its notices and search box.
 	 */
 	private function render_list(): void {
 		$table = new Redirects_Table( $this->records );
@@ -329,12 +318,10 @@ final class Settings_Page {
 	}
 
 	/**
-	 * The Redirects tab's notices above the table, in order: the list still
-	 * being built, built-in redirects off, plain permalinks, the redirect
-	 * plugin detected, and the list past its cap.
+	 * Returns the notices displayed above the list.
 	 *
-	 * @param bool $capped Whether the table lists only the newest records.
-	 * @return array<int,array{0:string,1:string}> Each notice's escaped HTML and type.
+	 * @param bool $capped Whether the list was limited by the cap.
+	 * @return array<int,array{0:string,1:string}> Escaped HTML and type of each notice.
 	 */
 	private function redirects_notices( bool $capped ): array {
 		$notices = [];
@@ -362,8 +349,7 @@ final class Settings_Page {
 	}
 
 	/**
-	 * The Redirects tab's notice for one switch that stops the server, with
-	 * a link to its setting.
+	 * Returns the notice for a setting that prevents redirects from being served.
 	 *
 	 * @param string $reason Server::REFUSAL_OFF or Server::REFUSAL_PLAIN.
 	 * @return string Escaped HTML.
@@ -376,7 +362,7 @@ final class Settings_Page {
 	}
 
 	/**
-	 * The Redirects tab's notice while built-in redirects are off.
+	 * Returns the notice for built-in redirects that are turned off.
 	 *
 	 * @return string Escaped HTML.
 	 */
@@ -388,7 +374,7 @@ final class Settings_Page {
 	}
 
 	/**
-	 * The Redirects tab's notice while permalinks are Plain.
+	 * Returns the notice for plain permalinks.
 	 *
 	 * @return string Escaped HTML.
 	 */
@@ -400,11 +386,9 @@ final class Settings_Page {
 	}
 
 	/**
-	 * The notice naming the redirect plugin detected; while built-in
-	 * redirects are off, the notice after each URL change offers the
-	 * redirects to add to it, and this says so.
+	 * Returns the notice about the detected redirect plugin.
 	 *
-	 * @param string $name The plugin's name, or '' when it has none.
+	 * @param string $name The plugin's name, or '' when unknown.
 	 * @return string
 	 */
 	private static function provider_note( string $name ): string {
@@ -422,9 +406,9 @@ final class Settings_Page {
 	}
 
 	/**
-	 * A core notice in the page's flow.
+	 * Prints an inline admin notice.
 	 *
-	 * @param string $message Message, escaped HTML: text, links and code.
+	 * @param string $message Escaped HTML message.
 	 * @param string $type    Notice type.
 	 */
 	private function inline_notice( string $message, string $type ): void {
@@ -444,7 +428,7 @@ final class Settings_Page {
 	}
 
 	/**
-	 * The tabs, by their pages' slugs.
+	 * Returns the tab labels keyed by page slug.
 	 *
 	 * @return array<string,string>
 	 */
@@ -456,9 +440,9 @@ final class Settings_Page {
 	}
 
 	/**
-	 * Prints core's nav tabs.
+	 * Prints the tabs.
 	 *
-	 * @param string $current The page shown.
+	 * @param string $current Slug of the current tab.
 	 */
 	private function render_tabs( string $current ): void {
 		echo '<nav class="nav-tab-wrapper wp-clearfix" aria-label="' . esc_attr__( 'Secondary menu', 'kiln-hierarchy-guard' ) . '">';
@@ -476,16 +460,16 @@ final class Settings_Page {
 	}
 
 	/**
-	 * Checkbox per public hierarchical post type.
+	 * Prints a checkbox for each public hierarchical post type.
 	 */
 	public function render_post_types(): void {
 		$types = Post_Types::candidates();
-		// The stored choice, not the filtered list, so a save never persists filter output.
+		// Use the stored value so that saving doesn't store the filtered one.
 		$selected = Settings::post_types() ?? $types;
 		$name     = Settings::OPTION . '[' . Settings::KEY_POST_TYPES . '][]';
 
 		echo '<fieldset><legend class="screen-reader-text"><span>' . esc_html__( 'Post types', 'kiln-hierarchy-guard' ) . '</span></legend>';
-		// Always submits the key, so unchecking every box saves [] rather than the null default.
+		// Submits the key when no checkbox is selected.
 		printf( '<input type="hidden" name="%s" value="">', esc_attr( $name ) );
 		foreach ( $types as $type ) {
 			printf(
@@ -501,7 +485,7 @@ final class Settings_Page {
 			$help .= ' ' . __( 'While every type is ticked, post types added later are included too.', 'kiln-hierarchy-guard' );
 		}
 		if ( [] !== array_diff( $types, [ 'page' ] ) ) {
-			// Sentences can't take a type's own words; the type's labels appear where core has them.
+			// The messages aren't adapted to each post type's labels.
 			$help .= ' ' . __( 'Hierarchy Guard’s messages say “page” and “subpage” for every post type.', 'kiln-hierarchy-guard' );
 		}
 		echo '<p class="description">' . esc_html( $help . self::overridden( Settings::KEY_POST_TYPES ) ) . '</p>';
@@ -509,13 +493,13 @@ final class Settings_Page {
 	}
 
 	/**
-	 * Radio group for the trash policy.
+	 * Prints the radio buttons for the trash policy.
 	 */
 	public function render_trash_policy(): void {
 		$current = Settings::saved_trash_policy();
 
 		echo '<fieldset id="' . esc_attr( self::ANCHOR_TRASH_POLICY ) . '"><legend class="screen-reader-text"><span>' . esc_html__( 'Trashing a page with subpages', 'kiln-hierarchy-guard' ) . '</span></legend>';
-		// Each description sits under its own label's text, with space after it, so it reads as that option's.
+		// Each description is displayed below its option's label.
 		foreach ( Settings::policy_copy() as $value => $copy ) {
 			$described = '' !== $copy['description'];
 			printf(
@@ -541,23 +525,22 @@ final class Settings_Page {
 	}
 
 	/**
-	 * A field's last sentence while a filter makes its setting act otherwise
-	 * than the choice it shows, which stays the saved one.
+	 * Returns a sentence saying that a filter changes the setting.
 	 *
 	 * @param string $key One of the Settings::KEY_ constants.
-	 * @return string The sentence with a space before it, or nothing.
+	 * @return string The sentence with a leading space, or an empty string.
 	 */
 	private static function overridden( string $key ): string {
 		return Settings::overridden( $key ) ? ' ' . __( 'Code on this site changes this setting.', 'kiln-hierarchy-guard' ) : '';
 	}
 
 	/**
-	 * Checkbox for the built-in redirect server, with provider-aware help text.
+	 * Prints the checkbox for built-in redirects.
 	 */
 	public function render_serve_redirects(): void {
 		$provider = $this->providers->detect();
 
-		// An unticked box sends nothing: the hidden 0 before it says off, as a save that leaves the key out keeps it.
+		// The hidden input submits 0 when the checkbox isn't selected.
 		printf(
 			'<input type="hidden" name="%2$s" value="0"><label><input type="checkbox" id="%1$s" name="%2$s" value="1" %3$s> %4$s</label>',
 			esc_attr( self::ANCHOR_REDIRECTS ),
@@ -578,7 +561,7 @@ final class Settings_Page {
 			$help = __( 'No redirect plugin was found.', 'kiln-hierarchy-guard' ) . ' ' . __( 'Turn this on so old URLs reach their new pages.', 'kiln-hierarchy-guard' );
 		}
 		if ( Paths::pretty() ) {
-			// Under plain permalinks nothing is recorded.
+			// URL changes aren't recorded with plain permalinks.
 			$help .= ' ' . __( 'URL changes are recorded either way.', 'kiln-hierarchy-guard' );
 		}
 		echo '<p class="description">' . esc_html( $help ) . '</p>';
