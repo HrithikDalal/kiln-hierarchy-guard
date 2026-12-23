@@ -195,7 +195,7 @@ final class Trash_Handler {
 	}
 
 	/**
-	 * Resolves the policy and snapshots paths. Writes nothing: the trash can still fail.
+	 * Resolves the policy and snapshots paths. Writes nothing for the page: the trash can still fail.
 	 *
 	 * @param mixed $post_id Post being trashed.
 	 */
@@ -211,6 +211,7 @@ final class Trash_Handler {
 		}
 		$type = (string) $post->post_type;
 		if ( ! Subtree::has_live_children( $id, $type ) ) {
+			$this->log->retire( get_current_user_id(), Change_Log::ACTION_TRASH );
 			return;
 		}
 
@@ -505,6 +506,7 @@ final class Trash_Handler {
 	private function start_restore( int $root_id, string $type, bool $inline ): void {
 		$size = $this->end_if_nothing_to_restore( $root_id, $type );
 		if ( 0 === $size ) {
+			$this->log->retire( get_current_user_id(), Change_Log::ACTION_RESTORE );
 			return;
 		}
 		// The lock is free again here: dispatch() takes it itself.

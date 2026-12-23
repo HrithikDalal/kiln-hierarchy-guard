@@ -312,6 +312,23 @@ final class Change_Log {
 	}
 
 	/**
+	 * Marks the user's last trash or restore as shown when a later one, which
+	 * changed no subpages and so records nothing, is what core's message on
+	 * the list is about. A change this request recorded is left: core's
+	 * message is about both.
+	 *
+	 * @param int    $user_id User ID.
+	 * @param string $action  What the later request did: ACTION_TRASH or ACTION_RESTORE.
+	 */
+	public function retire( int $user_id, string $action ): void {
+		$change = $user_id > 0 ? $this->latest( $user_id ) : null;
+		if ( null === $change || $action !== $change['action'] || ( self::$current[ get_current_blog_id() ][ $user_id ] ?? '' ) === $change['id'] ) {
+			return;
+		}
+		$this->mark_shown( $user_id, (string) $change['id'] );
+	}
+
+	/**
 	 * Saves a change: the one this request recorded waits in memory until the
 	 * request ends, and one from an earlier request, which a notice marks
 	 * shown, is written now. Once shutdown has begun nothing would write it

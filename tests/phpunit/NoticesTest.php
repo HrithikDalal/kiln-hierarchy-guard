@@ -54,7 +54,7 @@ final class NoticesTest extends WP_UnitTestCase {
 	}
 
 	public function tear_down(): void {
-		unset( $GLOBALS['typenow'], $_REQUEST['ids'], $GLOBALS['post'] );
+		unset( $GLOBALS['typenow'], $GLOBALS['post'] );
 		$this->set_permalink_structure( '' );
 		set_current_screen( 'front' );
 		parent::tear_down();
@@ -69,7 +69,6 @@ final class NoticesTest extends WP_UnitTestCase {
 	private function trash_about(): string {
 		$this->set_permalink_structure( '/%postname%/' );
 		wp_trash_post( $this->ids['about'] );
-		$_REQUEST['ids'] = (string) $this->ids['about'];
 		return sprintf( $this->notice->append( $this->core_messages(), [ 'trashed' => 1 ] )['page']['trashed'], '1' );
 	}
 
@@ -221,7 +220,6 @@ final class NoticesTest extends WP_UnitTestCase {
 
 	public function test_core_s_trash_notice_gains_one_sentence_once(): void {
 		$this->change( 'trash', [ $this->about( [ 'counts' => [ 'moved' => 2 ] ] ) ] );
-		$_REQUEST['ids'] = (string) $this->ids['about'];
 
 		$messages = $this->notice->append( $this->core_messages(), [ 'trashed' => 1 ] );
 
@@ -237,103 +235,79 @@ final class NoticesTest extends WP_UnitTestCase {
 			]
 		);
 		$this->change( 'trash', [ $this->about( [ 'counts' => [ 'moved' => 1 ] ] ) ] );
-		$_REQUEST['ids'] = (string) $this->ids['about'];
 
 		$messages = $this->notice->append( $this->core_messages(), [ 'trashed' => 1 ] );
 
 		$this->assertSame( '“About” moved to the Trash. 1 subpage moved up under “100% Company”.', sprintf( $messages['page']['trashed'], '1' ) );
 	}
 
-	public function test_another_page_s_notice_is_left_alone(): void {
+	public function test_a_notice_for_something_else_is_left_alone(): void {
 		$this->change( 'trash', [ $this->about( [ 'counts' => [ 'moved' => 2 ] ] ) ] );
 
-		$_REQUEST['ids'] = (string) $this->ids['history'];
-		$this->assertSame( $this->core_messages(), $this->notice->append( $this->core_messages(), [ 'trashed' => 1 ] ), 'Different IDs.' );
-
-		$_REQUEST['ids'] = (string) $this->ids['about'];
-		$this->assertSame( $this->core_messages(), $this->notice->append( $this->core_messages(), [ 'updated' => 1 ] ), 'Not a trash notice.' );
+		foreach ( [ 'updated', 'untrashed' ] as $slot ) {
+			$this->assertSame( $this->core_messages(), $this->notice->append( $this->core_messages(), [ $slot => 1 ] ), $slot );
+		}
 
 		$GLOBALS['typenow'] = 'post';
 		$this->assertSame( $this->core_messages(), $this->notice->append( $this->core_messages(), [ 'trashed' => 1 ] ), 'Another post type.' );
 	}
 
-	/**
-	 * The ids field as wp_parse_id_list() reads it, and whether it names
-	 * the change's page.
-	 *
-	 * @return array<string,array{0:mixed,1:bool}>
-	 */
-	public static function id_lists(): array {
-		return [
-			'its ID'                         => [ '{about}', true ],
-			'another ID, then its ID'        => [ '{history},{about}', true ],
-			'another ID alone'               => [ '{history}', false ],
-			'a space before its ID'          => [ ' {about}', true ],
-			'its ID with letters after'      => [ '{about}abc', true ],
-			'its ID after a space'           => [ '{history} {about}', true ],
-			'its ID in markup, which is 0'   => [ '<b>{about}</b>', false ],
-			'empty'                          => [ '', false ],
-			'a list, which core never sends' => [ [ '{about}' ], false ],
-		];
+	public function test_a_change_of_more_pages_than_core_counts_is_left_alone(): void {
+		$this->change(
+			'trash',
+			[
+				$this->about( [ 'counts' => [ 'moved' => 2 ] ] ),
+				$this->about(
+					[
+						'root'   => $this->ids['team'],
+						'counts' => [ 'moved' => 1 ],
+					]
+				),
+			]
+		);
+
+		$this->assertSame( $this->core_messages(), $this->notice->append( $this->core_messages(), [ 'trashed' => 1 ] ) );
 	}
 
-	/**
-	 * @dataProvider id_lists
-	 *
-	 * @param mixed $ids     The ids field, with {page} for a page's ID.
-	 * @param bool  $matches Whether the notice is the change's.
-	 */
-	public function test_the_ids_field_is_read_as_a_list_of_ids( $ids, bool $matches ): void {
-		$this->change( 'trash', [ $this->about( [ 'counts' => [ 'moved' => 2 ] ] ) ] );
-		$swap            = fn( string $text ): string => str_replace( [ '{about}', '{history}' ], [ (string) $this->ids['about'], (string) $this->ids['history'] ], $text );
-		$_REQUEST['ids'] = is_array( $ids ) ? array_map( $swap, $ids ) : $swap( $ids );
-
-		$messages = $this->notice->append( $this->core_messages(), [ 'trashed' => 1 ] );
-
-		$this->assertSame( $matches, $this->core_messages() !== $messages );
-	}
-
-	public function test_a_restore_notice_without_ids_matches_no_change(): void {
-		$this->change( 'restore', [ $this->about( [ 'counts' => [ 'moved' => 2 ] ] ) ] );
-
-		$this->assertSame( $this->core_messages(), $this->notice->append( $this->core_messages(), [ 'untrashed' => 2 ] ), 'However recent the change, nothing names its page.' );
-	}
-
-	public function test_a_bulk_restore_carries_the_ids_it_restored_back_to_the_list(): void {
-		global $wp_filter;
-		$registered = false;
-		foreach ( $wp_filter['load-edit.php']->callbacks[10] ?? [] as $callback ) {
-			if ( is_array( $callback['function'] ) && $callback['function'][0] instanceof Notices && 'carry_restored_ids' === $callback['function'][1] ) {
-				$registered = true;
-			}
-		}
-		$this->assertTrue( $registered, 'The plugin hooks it.' );
-		$this->trash_raw( $this->ids['about'] );
-		$this->trash_raw( $this->ids['history'] );
-		$this->start_core_bulk( 'untrash', [ $this->ids['about'], $this->ids['history'] ] );
-		$list = admin_url( 'edit.php?post_type=page&untrashed=2' );
-
-		$this->notice->carry_restored_ids();
-
-		$location = apply_filters( 'wp_redirect', $list, 302 ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filter, run the way wp_redirect() runs it.
-		$this->assertSame( add_query_arg( 'ids', $this->ids['about'] . ',' . $this->ids['history'], $list ), $location );
-
-		$this->end_core_bulk();
+	public function test_a_trash_of_a_page_without_subpages_never_tells_of_the_trash_before_it(): void {
+		wp_trash_post( $this->ids['about'] );
 		Harness::new_request();
-		$this->change( 'restore', [ $this->about( [ 'counts' => [ 'moved' => 2 ] ] ) ] );
-		$_REQUEST['ids'] = (string) wp_parse_args( (string) wp_parse_url( $location, PHP_URL_QUERY ) )['ids'];
-		$messages        = $this->notice->append( $this->core_messages(), [ 'untrashed' => 2 ] );
-		$this->assertStringEndsWith( '2 subpages moved back under “About”.', $messages['page']['untrashed'] );
+		wp_trash_post( $this->ids['leadership'] );
+		Harness::new_request();
+
+		$this->assertSame( $this->core_messages(), $this->notice->append( $this->core_messages(), [ 'trashed' => 1 ] ) );
 	}
 
-	public function test_a_bulk_trash_s_redirect_is_left_as_core_builds_it(): void {
-		$this->start_core_bulk( 'trash', [ $this->ids['about'] ] );
-		$list = admin_url( 'edit.php?post_type=page&paged=2' );
+	public function test_a_restore_that_brings_nothing_back_never_tells_of_the_restore_before_it(): void {
+		wp_trash_post( $this->ids['leadership'] );
+		wp_trash_post( $this->ids['about'] );
+		Harness::new_request();
+		wp_untrash_post( $this->ids['about'] );
+		Harness::new_request();
+		wp_untrash_post( $this->ids['leadership'] );
+		Harness::new_request();
 
-		$this->notice->carry_restored_ids();
+		$this->assertSame( $this->core_messages(), $this->notice->append( $this->core_messages(), [ 'untrashed' => 1 ] ) );
+	}
 
-		$this->assertSame( $list, apply_filters( 'wp_redirect', $list, 302 ), 'Core adds a trash’s IDs itself.' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filter, run the way wp_redirect() runs it.
-		$this->end_core_bulk();
+	public function test_a_bulk_trash_tells_of_its_subpages_whatever_it_trashes_after_them(): void {
+		$leaf = $this->page( 'contact' );
+		wp_trash_post( $this->ids['about'] );
+		wp_trash_post( $leaf );
+		Harness::new_request();
+
+		$messages = $this->notice->append( $this->core_messages(), [ 'trashed' => 2 ] );
+
+		$this->assertStringEndsWith( '2 subpages moved up under “Company”.', $messages['page']['trashed'] );
+	}
+
+	public function test_a_trash_that_changes_no_subpages_keeps_a_save_s_notice(): void {
+		$this->save_about();
+		Harness::new_request();
+
+		wp_trash_post( $this->ids['leadership'] );
+
+		$this->assertFalse( $this->log->latest( $this->admin )['shown'] );
 	}
 
 	public function test_a_save_change_leaves_core_s_trash_and_restore_notices_alone(): void {
@@ -346,7 +320,6 @@ final class NoticesTest extends WP_UnitTestCase {
 		);
 		$change = $this->log->latest( $this->admin );
 		$this->assertSame( 'save', $change['action'] );
-		$_REQUEST['ids'] = (string) $this->ids['about'];
 
 		foreach ( [ 'trashed', 'untrashed' ] as $slot ) {
 			$this->assertSame( $this->core_messages(), $this->notice->append( $this->core_messages(), [ $slot => 1 ] ), $slot );
@@ -967,7 +940,6 @@ final class NoticesTest extends WP_UnitTestCase {
 				],
 			]
 		);
-		$_REQUEST['ids'] = $this->ids['about'] . ',' . $this->ids['team'];
 
 		$messages = $this->notice->append( $this->core_messages(), [ 'trashed' => 2 ] );
 
@@ -1067,7 +1039,6 @@ final class NoticesTest extends WP_UnitTestCase {
 		clean_post_cache( $this->ids['about'] );
 		$this->assertSame( [ 'Still moving the subpages of “Q&amp;A &lt; 5” in the background: 25 of 40 done.' ], $this->notice->progress_sentences( 'page' ), 'Escaped for HTML.' );
 
-		$_REQUEST['ids'] = (string) $this->ids['about'];
 		$this->notice->append( $this->core_messages(), [ 'trashed' => 1 ] );
 		$this->assertSame( [], $this->notice->progress_sentences( 'page' ), 'The outcome notice on this load already says so.' );
 		$queue->delete( $this->ids['about'] );
@@ -1192,7 +1163,6 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->log->update( $job, true, true );
 		$this->assertSame( [ 'Moving the subpages of ' . $spelled . ' stopped because of an error: run <code>wp kiln-hierarchy-guard process-jobs</code> to try again, or restore the page.' ], $this->notice->progress_sentences( 'page' ), 'Once it stopped.' );
 
-		$_REQUEST['ids'] = (string) $this->ids['about'];
 		$this->assertStringStartsWith( $spelled . ' moved to the Trash.', $this->notice->append( $this->core_messages(), [ 'trashed' => 1 ] )['page']['trashed'], 'Core\'s first sentence.' );
 		$queue->delete( $this->ids['about'] );
 	}
