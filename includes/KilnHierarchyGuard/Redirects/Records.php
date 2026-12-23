@@ -380,30 +380,9 @@ final class Records {
 	 * @return WP_Post|null
 	 */
 	private static function page_at( string $url, string $post_type ): ?WP_Post {
-		$id   = url_to_postid( $url );
-		$page = $id > 0 ? get_post( $id ) : self::unpublished_at( $url, $post_type );
+		$id   = url_to_postid( Server::resolved( $url ) );
+		$page = $id > 0 ? get_post( $id ) : null;
 		return $page instanceof WP_Post && $page->post_type === $post_type ? $page : null;
-	}
-
-	/**
-	 * Returns the page whose path is that of a URL on this site. url_to_postid()
-	 * finds an unpublished page only by its ID.
-	 *
-	 * @param string $url       A URL.
-	 * @param string $post_type Post type name.
-	 * @return WP_Post|null
-	 */
-	private static function unpublished_at( string $url, string $post_type ): ?WP_Post {
-		if ( ! Paths::pretty() || ! Server::is_here( $url ) ) {
-			return null;
-		}
-		foreach ( Server::candidates( Server::request_path( $url ) ) as [ $type, $path ] ) {
-			$page = $type === $post_type && '' !== $path ? get_page_by_path( $path, OBJECT, $type ) : null;
-			if ( $page instanceof WP_Post ) {
-				return $page;
-			}
-		}
-		return null;
 	}
 
 	/**
@@ -446,7 +425,7 @@ final class Records {
 			/* translators: %s: the old URL, such as /about/team/. */
 			return self::refused( self::ERROR_SAME_PATH, sprintf( __( 'That page is at %s, so it needs no redirect.', 'kiln-hierarchy-guard' ), $record['old'] ) );
 		}
-		// url_to_postid() also returns unpublished pages for ?page_id= URLs.
+		// url_to_postid() also returns unpublished pages.
 		if ( ! self::reachable( $page, '' ) ) {
 			return self::refused( self::ERROR_UNPUBLISHED, __( 'That page isn’t published.', 'kiln-hierarchy-guard' ) );
 		}
