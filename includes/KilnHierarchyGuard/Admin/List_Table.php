@@ -361,7 +361,18 @@ final class List_Table {
 		$row = null !== $this->tree ? $this->tree->row( (int) $post->ID ) : null;
 		if ( $count > 0 && current_user_can( 'edit_post', (int) $post->ID ) ) {
 			$this->request_list_script();
-			array_unshift( $parts, $this->toggle_part( $post, $row ) );
+			// The toggle and the count are one part, without a separator.
+			$toggle = $this->toggle_part( $post, $row );
+			$number = array_shift( $parts );
+			array_unshift(
+				$parts,
+				static function () use ( $toggle, $number ): void {
+					$toggle();
+					if ( null !== $number ) {
+						$number();
+					}
+				}
+			);
 		}
 		self::print_cell( $data + self::tree_data( $post, $row ), array_merge( $parts, $this->opened_parts( $post, $row ) ), __( 'No subpages', 'kiln-hierarchy-guard' ) );
 	}

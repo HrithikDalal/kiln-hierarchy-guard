@@ -837,10 +837,6 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 		const toggleLink =
 			cell && cell.querySelector( `a.${ contract.CLASS_TOGGLE }` );
 		if ( toggleLink ) {
-			const separator = toggleLink.nextElementSibling;
-			if ( separator && separator.matches( '[aria-hidden="true"]' ) ) {
-				separator.remove();
-			}
 			toggleLink.remove();
 			addToggle( row, !! cell.dataset.open );
 		}
