@@ -546,6 +546,7 @@ final class PluginTest extends WP_UnitTestCase {
 				"Operations::step_restore 'trash'"         => 1,
 				"Operations::step_trash_children 'trash'"  => 1,
 				"Operations::trash_child 'trash'"          => 1,
+				"Operations::trashed_above 'trash'"        => 1,
 				"Operations::untrash_child 'trash'"        => 2,
 				// Core's post status.
 				"Overview::lock_holder 'trash'"            => 1,

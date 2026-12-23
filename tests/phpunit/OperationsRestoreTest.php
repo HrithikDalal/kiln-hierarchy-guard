@@ -169,8 +169,9 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 
 		$this->assertSame( 'trash', get_post_status( $this->ids['team'] ) );
 		$this->assertSame( 'publish', get_post_status( $this->ids['history'] ), 'One the user can restore comes back.' );
-		$this->assertSame( 1, $job['counts']['left'] );
-		$this->assertSame( 2, $job['counts']['restored'] );
+		$this->assertSame( 'trash', get_post_status( $this->ids['leadership'] ), 'The subpage below it stays too.' );
+		$this->assertSame( 2, $job['counts']['left'] );
+		$this->assertSame( 1, $job['counts']['restored'] );
 		$this->assertSame( [ $this->ids['team'] ], $this->marked_ids( Markers::trashed_key( $this->ids['about'] ) ), 'Its row stays, so it still gets its previous status when it is restored.' );
 	}
 
@@ -423,8 +424,9 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 
 		$this->assertSame( 'trash', get_post_status( $blocked ) );
 		$this->assertSame( 'publish', get_post_status( $this->ids['history'] ) );
-		$this->assertSame( 2, $job['counts']['restored'] );
-		$this->assertSame( 1, $job['counts']['left'] );
+		$this->assertSame( 'trash', get_post_status( $this->ids['leadership'] ), 'The subpage below it stays too.' );
+		$this->assertSame( 1, $job['counts']['restored'] );
+		$this->assertSame( 2, $job['counts']['left'] );
 		$this->assertSame( [ $blocked ], $this->marked_ids( Markers::trashed_key( $this->ids['about'] ) ), 'Its row stays for when it does leave the trash.' );
 	}
 
@@ -614,6 +616,23 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $job['counts']['left'] );
 		$this->assertSame( 1, $job['counts']['moved'] );
 		$this->assertSame( [], $this->marked_ids( Markers::moved_key( $this->ids['about'] ) ) );
+	}
+
+	public function test_a_page_below_one_left_in_the_trash_is_restored_together_with_it(): void {
+		$this->trash_out();
+		$this->untrash_raw( $this->ids['about'] );
+
+		$job = $this->restore_without( 'delete_post', [ $this->ids['team'] ] );
+
+		$this->assertSame( 'trash', get_post_status( $this->ids['leadership'] ) );
+		$this->assertSame( 2, $job['counts']['left'] );
+
+		$this->untrash_raw( $this->ids['team'] );
+		$job = Harness::run_job( $this->operations, Operations::new_job( Operations::TYPE_RESTORE, $this->ids['team'], 'page', 0 ) );
+
+		$this->assertSame( 1, $job['counts']['restored'] );
+		$this->assertSame( 'publish', get_post_status( $this->ids['leadership'] ) );
+		$this->assertStringEndsWith( '/company/about/team/leadership/', get_permalink( $this->ids['leadership'] ) );
 	}
 
 	public function test_a_subpage_the_user_cannot_edit_gets_a_permanent_redirect_and_no_later_undo_moves_it(): void {

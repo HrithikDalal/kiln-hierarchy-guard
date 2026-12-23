@@ -940,7 +940,7 @@ final class Operations {
 				// Core is about to restore this page in the same bulk action.
 				continue;
 			}
-			$result = $this->untrash_child( $job, $row['post_id'] );
+			$result = $this->untrash_child( $job, $row['post_id'], $core );
 			$job    = $result['job'];
 			$used  += $result['calls'];
 			if ( ! $result['stays'] ) {
@@ -958,13 +958,15 @@ final class Operations {
 	/**
 	 * Restores one subpage from the Trash and counts it. A subpage that the user
 	 * can't delete stays in the Trash and keeps its marker; core requires the same
-	 * capability to restore a post.
+	 * capability to restore a post. A subpage below a page that is still in the
+	 * Trash stays there too, and is restored together with that page.
 	 *
-	 * @param array<string,mixed> $job The job.
-	 * @param int                 $id  Subpage ID.
+	 * @param array<string,mixed> $job  The job.
+	 * @param int                 $id   Subpage ID.
+	 * @param int[]               $core IDs that core restores in this request.
 	 * @return array{job:array<string,mixed>,calls:int,stays:bool} The job, the number of wp_untrash_post() calls made, and whether the marker is kept.
 	 */
-	private function untrash_child( array $job, int $id ): array {
+	private function untrash_child( array $job, int $id, array $core ): array {
 		// wp_untrash_post() saves every column of the cached post.
 		Subtree::reload( [ $id ] );
 		$post = Subtree::post( $id );
@@ -972,6 +974,11 @@ final class Operations {
 			return self::untrashed( $job, 0, false );
 		}
 		self::check_marker( $id, Markers::trashed_key( (int) $job['root'] ) );
+		$above = self::trashed_above( $post, (int) $job['root'], $core );
+		if ( $above > 0 ) {
+			++$job['counts']['left'];
+			return self::untrashed( $job, 0, ! self::mark_trashed( $id, Markers::trashed_key( $above ) ) );
+		}
 		if ( ! $this->can( (int) $job['user'], 'delete_post', $id ) ) {
 			++$job['counts']['left'];
 			return self::untrashed( $job, 0, true );
@@ -1004,6 +1011,29 @@ final class Operations {
 			'calls' => $calls,
 			'stays' => $stays,
 		];
+	}
+
+	/**
+	 * Returns the highest page between a subpage and the restored page that is still
+	 * in the Trash, or 0. Pages that core restores in this request are left out.
+	 *
+	 * @param WP_Post $post The subpage.
+	 * @param int     $root ID of the restored page.
+	 * @param int[]   $core IDs that core restores in this request.
+	 * @return int
+	 * @throws Read_Failed When a read failed.
+	 */
+	private static function trashed_above( WP_Post $post, int $root, array $core ): int {
+		$highest = 0;
+		foreach ( Subtree::ancestors( $post ) as $id => $status ) {
+			if ( $id === $root ) {
+				break;
+			}
+			if ( 'trash' === $status && ! in_array( $id, $core, true ) ) {
+				$highest = $id;
+			}
+		}
+		return $highest;
 	}
 
 	/**
