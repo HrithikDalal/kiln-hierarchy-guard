@@ -99,7 +99,7 @@ final class MetaGuardTest extends WP_UnitTestCase {
 		wp_delete_post( $this->ids['history'], true );
 
 		global $wpdb;
-		$this->assertSame( '0', $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE post_id = %d", $this->ids['history'] ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Reads what the delete left.
+		$this->assertSame( '0', $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE post_id = %d", $this->ids['history'] ) ) );
 	}
 
 	public function test_another_plugin_cannot_update_the_plugins_rows(): void {

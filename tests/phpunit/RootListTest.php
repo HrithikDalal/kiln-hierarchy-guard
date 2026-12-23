@@ -362,10 +362,10 @@ final class RootListTest extends WP_UnitTestCase {
 		$before = error_reporting(); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_error_reporting -- Read, to put back.
 		try {
 			// As core's check_connection() does under WP_DEBUG, with no reconnect try left to unmask them.
-			Harness::while_disconnected( static fn(): int => error_reporting( $before & ~E_WARNING ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.prevent_path_disclosure_error_reporting,WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_error_reporting -- What core does, for the harness to undo.
+			Harness::while_disconnected( static fn(): int => error_reporting( $before & ~E_WARNING ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_error_reporting -- What core does, for the harness to undo.
 			$after = error_reporting(); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_error_reporting -- Read, to compare.
 		} finally {
-			error_reporting( $before ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.prevent_path_disclosure_error_reporting,WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_error_reporting -- Put back, so a failure here leaks into no later test.
+			error_reporting( $before ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_error_reporting -- Put back, so a failure here leaks into no later test.
 		}
 
 		$this->assertSame( $before, $after, 'Warnings reach the tests after it.' );
@@ -445,7 +445,6 @@ final class RootListTest extends WP_UnitTestCase {
 	 */
 	private function store( string $option, array $value ): void {
 		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Another request's write.
 		$wpdb->update( $wpdb->options, [ 'option_value' => maybe_serialize( $value ) ], [ 'option_name' => $option ] );
 	}
 
@@ -458,7 +457,6 @@ final class RootListTest extends WP_UnitTestCase {
 	 */
 	private function add_row( string $option, array $value ): void {
 		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Another request's write.
 		$wpdb->insert(
 			$wpdb->options,
 			[
@@ -477,7 +475,6 @@ final class RootListTest extends WP_UnitTestCase {
 	 */
 	private function stored( string $option ) {
 		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Reads what the write left.
 		$raw = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $option ) );
 		return null === $raw ? null : maybe_unserialize( $raw );
 	}
@@ -490,7 +487,6 @@ final class RootListTest extends WP_UnitTestCase {
 	 */
 	private function raw( string $option ): ?string {
 		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Another request's read.
 		return $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $option ) );
 	}
 
@@ -502,7 +498,6 @@ final class RootListTest extends WP_UnitTestCase {
 	 */
 	private function autoload( string $option ): ?string {
 		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Reads what the write left.
 		return $wpdb->get_var( $wpdb->prepare( "SELECT autoload FROM {$wpdb->options} WHERE option_name = %s", $option ) );
 	}
 }

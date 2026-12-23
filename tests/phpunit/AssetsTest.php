@@ -78,10 +78,8 @@ final class AssetsTest extends WP_UnitTestCase {
 	 */
 	private function build( string $name, array $deps ): void {
 		$list = implode( ', ', array_map( static fn( string $dep ): string => "'" . $dep . "'", $deps ) );
-		// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- A throwaway file in the temp directory.
 		file_put_contents( $this->dir . '/build/' . $name . '.asset.php', "<?php return array( 'dependencies' => array( {$list} ), 'version' => 'abc123' );" );
 		file_put_contents( $this->dir . '/build/' . $name . '.js', '' );
-		// phpcs:enable WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 	}
 
 	public function test_a_bundle_that_was_never_built_is_skipped(): void {
@@ -124,10 +122,8 @@ final class AssetsTest extends WP_UnitTestCase {
 		$assets = new Assets( new Providers(), $this->dir );
 		foreach ( [ 'list-table', 'editor' ] as $bundle ) {
 			$this->build( $bundle, [] );
-			// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Throwaway files in the temp directory.
 			file_put_contents( $this->dir . '/build/' . $bundle . '.css', '' );
 			file_put_contents( $this->dir . '/build/' . $bundle . '-rtl.css', '' );
-			// phpcs:enable WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 
 			$assets->enqueue( $bundle );
 
@@ -137,7 +133,7 @@ final class AssetsTest extends WP_UnitTestCase {
 
 	public function test_a_stylesheet_without_a_right_to_left_build_is_left_alone(): void {
 		$this->build( 'list-table', [] );
-		file_put_contents( $this->dir . '/build/list-table.css', '' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- A throwaway file in the temp directory.
+		file_put_contents( $this->dir . '/build/list-table.css', '' );
 
 		( new Assets( new Providers(), $this->dir ) )->enqueue( 'list-table' );
 
@@ -237,7 +233,7 @@ final class AssetsTest extends WP_UnitTestCase {
 
 		$pagenow = $GLOBALS['pagenow'] ?? '';
 		set_current_screen( 'edit-page' );
-		$GLOBALS['pagenow'] = 'edit.php'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- As the list screen sets it.
+		$GLOBALS['pagenow'] = 'edit.php';
 		$_GET               = [
 			'post_type'          => 'page',
 			Tree_View::QUERY_VAR => Tree_View::VIEW,
@@ -248,7 +244,7 @@ final class AssetsTest extends WP_UnitTestCase {
 		$tree->controls( 'page' );
 		ob_end_clean();
 		$_GET               = [];
-		$GLOBALS['pagenow'] = $pagenow; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Put back.
+		$GLOBALS['pagenow'] = $pagenow;
 		$this->assertSame( 1, did_action( Tree_View::SCRIPT ) );
 	}
 
@@ -275,7 +271,7 @@ final class AssetsTest extends WP_UnitTestCase {
 
 	public function test_the_list_s_stylesheet_loads_in_the_head_of_every_list_screen_and_its_script_in_the_footer(): void {
 		$this->build( 'list-table', [] );
-		file_put_contents( $this->dir . '/build/list-table.css', '' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- A throwaway file in the temp directory.
+		file_put_contents( $this->dir . '/build/list-table.css', '' );
 		set_current_screen( 'edit-page' );
 		$assets = new Assets( new Providers(), $this->dir );
 

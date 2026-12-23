@@ -40,7 +40,7 @@ trait Inactive_Plugin {
 			wp_delete_post( $post_id, true );
 		} finally {
 			foreach ( $saved as $name => $hook ) {
-				$wp_filter[ $name ] = $hook; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Puts back the hooks taken off above.
+				$wp_filter[ $name ] = $hook;
 			}
 		}
 	}

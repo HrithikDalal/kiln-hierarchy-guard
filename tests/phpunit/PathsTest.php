@@ -47,7 +47,7 @@ final class PathsTest extends WP_UnitTestCase {
 	}
 
 	public function test_home_absolute_takes_the_home_url_s_scheme_whatever_the_request_s(): void {
-		$https = $_SERVER['HTTPS'] ?? null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Saved as it was, to put back.
+		$https = $_SERVER['HTTPS'] ?? null;
 		$home  = 'http://example.org/blog';
 		$read  = static function () use ( &$home ): string {
 			return $home;

@@ -133,7 +133,7 @@ final class PluginTest extends WP_UnitTestCase {
 			$files[] = $file->getPathname();
 		}
 		foreach ( $files as $path ) {
-			$code  = (string) file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local source file.
+			$code  = (string) file_get_contents( $path );
 			$class = basename( $path, '.php' );
 			preg_match_all( '#\b(?:apply_filters|do_action)(?:_ref_array|_deprecated)?\(\s*([^,)]+?)\s*[,)]#', $code, $calls, PREG_OFFSET_CAPTURE );
 			foreach ( $calls[1] as [ $hook, $offset ] ) {
@@ -200,7 +200,7 @@ final class PluginTest extends WP_UnitTestCase {
 			$others
 		);
 		foreach ( [ 'Admin/List_Table.php', 'Admin/Tree_View.php' ] as $declares ) {
-			$code = (string) file_get_contents( $root . '/KilnHierarchyGuard/' . $declares ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local source file.
+			$code = (string) file_get_contents( $root . '/KilnHierarchyGuard/' . $declares );
 			$this->assertSame( 1, preg_match( '#@internal\s*\*/\s*do_action\( self::SCRIPT \)#', $code ), $declares . ' marks its signal internal.' );
 		}
 	}
@@ -208,7 +208,7 @@ final class PluginTest extends WP_UnitTestCase {
 	public function test_every_level_by_level_walk_stops_at_the_one_named_depth_limit(): void {
 		$named = 0;
 		foreach ( new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( dirname( __DIR__, 2 ) . '/includes', \FilesystemIterator::SKIP_DOTS ) ) as $file ) {
-			$code = (string) file_get_contents( $file->getPathname() ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local source file.
+			$code = (string) file_get_contents( $file->getPathname() );
 			$this->assertSame( 0, preg_match( '/\$depth\s*<=?\s*\d/', $code ), $file->getFilename() . ' bounds a walk with a bare number.' );
 			$named += preg_match_all( '/\$depth < (?:Subtree|self)::WALK_DEPTH\b/', $code );
 		}
@@ -896,7 +896,7 @@ final class PluginTest extends WP_UnitTestCase {
 	private static function code_tokens( string $path ): array {
 		return array_values(
 			array_filter(
-				token_get_all( (string) file_get_contents( $path ) ), // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local source file.
+				token_get_all( (string) file_get_contents( $path ) ),
 				static fn( $token ): bool => ! is_array( $token ) || ! in_array( $token[0], [ T_WHITESPACE, T_COMMENT, T_DOC_COMMENT ], true )
 			)
 		);
@@ -1009,7 +1009,7 @@ final class PluginTest extends WP_UnitTestCase {
 		$this->assertGreaterThan( 40, count( $files ) );
 
 		foreach ( $files as $file ) {
-			$code  = (string) file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local source file.
+			$code  = (string) file_get_contents( $file );
 			$guard = preg_match( "/if \\( ! defined\\( 'ABSPATH' \\) \\) \\{\\s*exit;\\s*\\}/", $code, $match, PREG_OFFSET_CAPTURE ) ? $match[0][1] : false;
 			$this->assertNotFalse( $guard, $file );
 			$this->assertLessThan( 50, substr_count( substr( $code, 0, (int) $guard ), "\n" ), $file . ': within the first 50 lines, where Plugin Check looks.' );

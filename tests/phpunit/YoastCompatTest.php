@@ -254,7 +254,7 @@ final class YoastCompatTest extends WP_UnitTestCase {
 					'fields'    => 'ids',
 				]
 			)
-		); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Three test pages.
+		);
 		$this->assertNotFalse( wp_next_scheduled( Yoast::HOOK ), 'Scheduled before the work, so the page left waits for the next run.' );
 	}
 

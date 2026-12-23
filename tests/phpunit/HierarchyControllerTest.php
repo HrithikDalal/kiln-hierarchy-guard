@@ -482,12 +482,12 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		clean_post_cache( $this->ids['team'] );
 		clean_post_cache( $this->ids['history'] );
 		// A loop earlier in the request, a theme's or a plugin's, leaves its author behind.
-		$authordata = get_userdata( $this->admin ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Sets the state the route must not read.
+		$authordata = get_userdata( $this->admin );
 
 		try {
 			$children = array_column( $this->get( '/posts/' . $this->ids['about'] . '/hierarchy' )->get_data()['children'], null, 'id' );
 		} finally {
-			$authordata = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restores it.
+			$authordata = null;
 		}
 
 		$this->assertSame( '', $children[ $this->ids['team'] ]['author'], 'A deleted user.' );

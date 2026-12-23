@@ -2546,7 +2546,7 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	public function test_every_csv_layout_lists_a_same_site_url_target_with_the_home_url_s_scheme_and_path(): void {
-		$https = $_SERVER['HTTPS'] ?? null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Saved as it was, to put back.
+		$https = $_SERVER['HTTPS'] ?? null;
 		$home  = static fn(): string => 'http://example.org/blog';
 		add_filter( 'pre_option_home', $home );
 		try {

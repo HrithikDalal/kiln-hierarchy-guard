@@ -672,7 +672,7 @@ final class RecordsTest extends WP_UnitTestCase {
 		$this->ledger->set_target( 'page', 'crew', $this->ids['team'], 'https://jobs.example.org/crew/', 0 );
 		$home  = static fn(): string => 'http://example.org';
 		add_filter( 'pre_option_home', $home );
-		$https = $_SERVER['HTTPS'] ?? null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Saved as it was, to put back.
+		$https = $_SERVER['HTTPS'] ?? null;
 		try {
 			$_SERVER['HTTPS'] = 'on';
 			$this->assertTrue( is_ssl(), 'Precondition: a request over HTTPS, as an admin forced to SSL.' );
@@ -1717,12 +1717,11 @@ final class RecordsTest extends WP_UnitTestCase {
 		$this->ledger->record( $this->ids['about'], 'old-gone' );
 		$this->ledger->record( $this->ids['team'], 'crew' );
 		// Deleted behind the plugin's back: the list still names it.
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Test fixture.
 		$wpdb->delete(
 			$wpdb->postmeta,
 			[
 				'post_id'  => $this->ids['about'],
-				'meta_key' => Ledger::key( 'page', 'old-gone' ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+				'meta_key' => Ledger::key( 'page', 'old-gone' ),
 			]
 		);
 		wp_cache_flush();

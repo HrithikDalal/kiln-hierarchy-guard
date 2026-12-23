@@ -115,7 +115,7 @@ final class OverridesTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_path_typed_or_stored_is_read_against_the_home_url_in_its_own_scheme(): void {
-		$https = $_SERVER['HTTPS'] ?? null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Saved as it was, to put back.
+		$https = $_SERVER['HTTPS'] ?? null;
 		try {
 			$_SERVER['HTTPS'] = 'on';
 			$this->assertTrue( is_ssl(), 'Precondition: a request over HTTPS, as an admin forced to SSL.' );
