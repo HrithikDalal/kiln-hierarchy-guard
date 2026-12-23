@@ -52,7 +52,7 @@ final class Change_Listener {
 	 * The path every page of this request's Bulk Edit had before its first
 	 * save, by ID, with the selection it was read for.
 	 *
-	 * @var array{ids:string,paths:array<int,string>}|null
+	 * @var array{ids:int[],paths:array<int,string>}|null
 	 */
 	private ?array $bulk = null;
 
@@ -171,8 +171,9 @@ final class Change_Listener {
 
 	/**
 	 * Where a save is being made: inside a REST route, as the block editor
-	 * saves; the Pages list's Quick Edit or Bulk Edit; the classic editor's
-	 * form; or anywhere else.
+	 * saves; the Pages list's Quick Edit, which core saves on its own Ajax
+	 * action, or Bulk Edit; the classic editor's form, whose action core
+	 * announces before it saves; or anywhere else.
 	 *
 	 * @return string One of the Change_Log::ORIGIN_ constants.
 	 */
@@ -180,15 +181,10 @@ final class Change_Listener {
 		if ( $this->rest > 0 ) {
 			return Change_Log::ORIGIN_EDITOR;
 		}
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read only; core checked the save's own nonce before saving.
-		$action = isset( $_REQUEST['action'] ) ? sanitize_key( wp_unslash( $_REQUEST['action'] ) ) : '';
-		if ( wp_doing_ajax() ) {
-			return 'inline-save' === $action ? Change_Log::ORIGIN_LIST : Change_Log::ORIGIN_OTHER;
-		}
-		if ( '' !== Request::bulk_edit_key() ) {
+		if ( doing_action( 'wp_ajax_inline-save' ) || [] !== Request::bulk_edit_ids() ) {
 			return Change_Log::ORIGIN_LIST;
 		}
-		return 'post.php' === ( $GLOBALS['pagenow'] ?? '' ) && 'editpost' === $action ? Change_Log::ORIGIN_CLASSIC : Change_Log::ORIGIN_OTHER;
+		return did_action( 'admin_action_editpost' ) ? Change_Log::ORIGIN_CLASSIC : Change_Log::ORIGIN_OTHER;
 	}
 
 	/**
@@ -202,12 +198,11 @@ final class Change_Listener {
 	 * @return string|null
 	 */
 	private function bulk_path( int $post_id, WP_Post $before ): ?string {
-		$key = Request::bulk_edit_key();
-		if ( '' === $key ) {
+		$ids = Request::bulk_edit_ids();
+		if ( [] === $ids ) {
 			return null;
 		}
-		if ( null === $this->bulk || $key !== $this->bulk['ids'] ) {
-			$ids = Request::bulk_edit_ids();
+		if ( null === $this->bulk || $ids !== $this->bulk['ids'] ) {
 			Batch_Resolver::prime_with_ancestors( $ids );
 			$as_before = [ $post_id => $before ];
 			$paths     = [];
@@ -218,7 +213,7 @@ final class Change_Listener {
 				}
 			}
 			$this->bulk = [
-				'ids'   => $key,
+				'ids'   => $ids,
 				'paths' => $paths,
 			];
 		}

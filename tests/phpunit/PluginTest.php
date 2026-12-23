@@ -521,6 +521,9 @@ final class PluginTest extends WP_UnitTestCase {
 				"Records::page_reason 'trash'"             => 1,
 				"Records::reachable 'trash'"               => 1,
 				"Request::loop 'trash'"                    => 1,
+				// Core's bulk actions, as its form sends them.
+				"Request::read 'edit'"                     => 1,
+				"Request::read 'trash'"                    => 1,
 				// The route kinds none and other, a closed set of their own, which share their values with the unresolved reason and the origin.
 				"Rules::KIND_NONE 'none'"                  => 1,
 				"Rules::KIND_OTHER 'other'"                => 1,
@@ -528,7 +531,6 @@ final class PluginTest extends WP_UnitTestCase {
 				// Core's key for a plugin's Settings link.
 				"Settings_Page::action_links 'settings'"   => 1,
 				"Subtree::NOT_LIVE 'trash'"                => 1,
-				"Trash_Choice::trashes 'trash'"            => 1,
 				"Trash_Handler::on_transition 'trash'"     => 2,
 				// The Tree view's query value, Tree_View::VIEW.
 				"Tree_View::VIEW 'tree'"                   => 1,
@@ -554,6 +556,8 @@ final class PluginTest extends WP_UnitTestCase {
 				"Records::STATUS_IN_USE 'in_use'"         => 1,
 				"Settings::GROUP 'kiln_hierarchy_guard'"  => 1,
 				"Settings_Page::SECTION 'kiln_hierarchy_guard'" => 1,
+				// A request field, read by its literal name where its nonce is checked.
+				"Trash_Choice::chosen 'kiln_hierarchy_guard_policy'" => 2,
 			],
 			self::contract_names_outside_the_contract(),
 			'Each class, data attribute, argument and key the server prints for the scripts is written once, where it is declared, and printed through its constant; the other literals that spell one are counted here, by method.'

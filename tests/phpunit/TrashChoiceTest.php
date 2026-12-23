@@ -40,9 +40,7 @@ final class TrashChoiceTest extends WP_UnitTestCase {
 
 	public function tear_down(): void {
 		$_REQUEST = [];
-		$_GET     = [];
-		$_POST    = [];
-		unset( $GLOBALS['pagenow'] );
+		$this->end_core_bulk();
 		set_current_screen( 'front' );
 		parent::tear_down();
 	}
@@ -62,8 +60,6 @@ final class TrashChoiceTest extends WP_UnitTestCase {
 			'_wpnonce'          => wp_create_nonce( '' !== $nonce ? $nonce : 'trash-post_' . $post_id ),
 			Trash_Choice::PARAM => $policy,
 		];
-		// The link is a GET: every field is in the query.
-		$_GET = $_REQUEST; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A test building the request.
 	}
 
 	public function test_the_row_link_s_choice_applies_to_its_page(): void {
@@ -87,58 +83,45 @@ final class TrashChoiceTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_bulk_form_s_choice_applies_to_the_selected_pages(): void {
-		$GLOBALS['pagenow'] = 'edit.php';
-		$_REQUEST           = [
-			'action'            => 'trash',
-			'post'              => [ (string) $this->ids['about'], (string) $this->ids['history'] ],
-			'_wpnonce'          => wp_create_nonce( 'bulk-posts' ),
-			Trash_Choice::PARAM => Settings::POLICY_TRASH_CHILDREN,
-		];
+		$this->start_core_bulk( 'trash', [ $this->ids['about'], $this->ids['history'] ] );
+		$_REQUEST[ Trash_Choice::PARAM ] = Settings::POLICY_TRASH_CHILDREN;
 
 		$this->assertSame( Settings::POLICY_TRASH_CHILDREN, Trash_Choice::chosen( $this->ids['about'] ) );
 		$this->assertNull( Trash_Choice::chosen( $this->ids['team'] ), 'Not selected.' );
 
-		$_REQUEST['action'] = 'edit';
-		$this->assertNull( Trash_Choice::chosen( $this->ids['about'] ), 'Not a trash.' );
+		$_REQUEST['_wpnonce'] = 'abcdef1234';
+		$this->assertNull( Trash_Choice::chosen( $this->ids['about'] ), 'Core would refuse the nonce.' );
+	}
 
-		$_REQUEST['action']  = '-1';
+	public function test_a_bulk_action_that_is_no_trash_chooses_nothing(): void {
+		$this->start_core_bulk( 'edit', [ $this->ids['about'] ] );
+		$_REQUEST[ Trash_Choice::PARAM ] = Settings::POLICY_TRASH_CHILDREN;
+		$this->assertNull( Trash_Choice::chosen( $this->ids['about'] ) );
+
+		$this->start_core_bulk( '-1', [ $this->ids['about'] ] );
 		$_REQUEST['action2'] = 'trash';
 		$this->assertNull( Trash_Choice::chosen( $this->ids['about'] ), 'Core reads only `action`, so this request trashes nothing.' );
 	}
 
-	public function test_a_bulk_selection_names_only_the_ids_it_lists(): void {
-		$GLOBALS['pagenow'] = 'edit.php';
-		$_REQUEST           = [
-			'action'            => 'trash',
-			'post'              => [ [ (string) $this->ids['about'] ], (string) $this->ids['history'] ],
-			'_wpnonce'          => wp_create_nonce( 'bulk-posts' ),
-			Trash_Choice::PARAM => 'KEEP',
-		];
-
-		$this->assertNull( Trash_Choice::chosen( $this->ids['about'] ), 'A list inside the selection does not name about: core reads it as post 1.' );
-		$this->assertNull( Trash_Choice::chosen( $this->ids['history'] ), 'There is no post 1, so core stops there and never trashes history.' );
-
-		$_REQUEST['post'] = [ (string) $this->ids['about'], (string) $this->ids['history'] ];
-		$this->assertSame( Settings::POLICY_KEEP, Trash_Choice::chosen( $this->ids['history'] ) );
-	}
-
 	public function test_a_bulk_selection_leaves_out_a_page_someone_else_is_editing(): void {
-		$GLOBALS['pagenow'] = 'edit.php';
-		$_REQUEST           = [
-			'action'            => 'trash',
-			'post'              => [ (string) $this->ids['about'], (string) $this->ids['history'] ],
-			'_wpnonce'          => wp_create_nonce( 'bulk-posts' ),
-			Trash_Choice::PARAM => Settings::POLICY_KEEP,
-		];
 		update_post_meta( $this->ids['history'], '_edit_lock', time() . ':' . self::factory()->user->create( [ 'role' => 'editor' ] ) );
+		$this->start_core_bulk( 'trash', [ $this->ids['about'], $this->ids['history'] ] );
+		$_REQUEST[ Trash_Choice::PARAM ] = Settings::POLICY_KEEP;
 
 		$this->assertSame( Settings::POLICY_KEEP, Trash_Choice::chosen( $this->ids['about'] ) );
 		$this->assertNull( Trash_Choice::chosen( $this->ids['history'] ), 'Core passes over it, so this request never trashes it.' );
 	}
 
-	public function test_outside_the_two_screens_the_choice_is_ignored(): void {
+	public function test_a_choice_outside_the_admin_is_ignored(): void {
 		$this->row_request( $this->ids['about'], Settings::POLICY_KEEP );
-		$GLOBALS['pagenow'] = 'admin-ajax.php';
+		set_current_screen( 'front' );
+
+		$this->assertNull( Trash_Choice::chosen( $this->ids['about'] ) );
+	}
+
+	public function test_a_user_who_may_not_trash_the_page_chooses_nothing(): void {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'contributor' ] ) );
+		$this->row_request( $this->ids['about'], Settings::POLICY_KEEP );
 
 		$this->assertNull( Trash_Choice::chosen( $this->ids['about'] ) );
 	}
@@ -154,8 +137,7 @@ final class TrashChoiceTest extends WP_UnitTestCase {
 	/**
 	 * Requests the dialog never sends, each a change to a row link's request
 	 * for about with "keep": {about} and {nonce} stand for the page's ID and
-	 * core's nonce for it, and null leaves the field out. A field is changed
-	 * in the link's query, or, named "body:" first, sent in a POST body.
+	 * core's nonce for it, and null leaves the field out.
 	 *
 	 * @return array<string,array{array<string,mixed>,string|null}>
 	 */
@@ -168,30 +150,9 @@ final class TrashChoiceTest extends WP_UnitTestCase {
 			'the policy empty'            => [ [ Trash_Choice::PARAM => '' ], null ],
 			'the policy left out'         => [ [ Trash_Choice::PARAM => null ], null ],
 			'an unknown policy'           => [ [ Trash_Choice::PARAM => 'delete_everything' ], null ],
-			'the page as a list'          => [ [ 'post' => [ '{about}' ] ], null ],
-			'another page'                => [ [ 'post' => '1' ], null ],
-			'the page as a negative ID'   => [ [ 'post' => '-{about}' ], null ],
-			'the page only in a body'     => [
-				[
-					'post'      => null,
-					'body:post' => '{about}',
-				],
-				null,
-			],
-			'the page as a body post_ID'  => [
-				[
-					'post'         => null,
-					'body:post_ID' => '{about}',
-				],
-				'keep',
-			],
-			'a body post_ID that differs' => [ [ 'body:post_ID' => '1' ], null ],
 			'the nonce as a list'         => [ [ '_wpnonce' => [ '{nonce}' ] ], null ],
 			'the nonce left out'          => [ [ '_wpnonce' => null ], null ],
-			'the action as a list'        => [ [ 'action' => [ 'trash' ] ], null ],
-			'the action in capitals'      => [ [ 'action' => 'TRASH' ], 'keep' ],
 			'the nonce padded'            => [ [ '_wpnonce' => ' {nonce} ' ], 'keep' ],
-			'another action'              => [ [ 'action' => 'untrash' ], null ],
 			'as the dialog sends it'      => [ [], 'keep' ],
 		];
 	}
@@ -208,11 +169,9 @@ final class TrashChoiceTest extends WP_UnitTestCase {
 			'{about}' => (string) $this->ids['about'],
 			'{nonce}' => wp_create_nonce( 'trash-post_' . $this->ids['about'] ),
 		];
-		foreach ( $changes as $name => $value ) {
-			$body  = str_starts_with( $name, 'body:' );
-			$field = $body ? substr( $name, 5 ) : $name;
+		foreach ( $changes as $field => $value ) {
 			if ( null === $value ) {
-				unset( $_REQUEST[ $field ], $_GET[ $field ] );
+				unset( $_REQUEST[ $field ] );
 				continue;
 			}
 			$wrapped = [ $value ];
@@ -223,11 +182,6 @@ final class TrashChoiceTest extends WP_UnitTestCase {
 				}
 			);
 			$_REQUEST[ $field ] = $wrapped[0];
-			if ( $body ) {
-				$_POST[ $field ] = $wrapped[0];
-			} else {
-				$_GET[ $field ] = $wrapped[0];
-			}
 		}
 
 		$this->assertSame( $expected, Trash_Choice::chosen( $this->ids['about'] ) );

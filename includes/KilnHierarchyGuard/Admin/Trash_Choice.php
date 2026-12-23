@@ -50,57 +50,21 @@ final class Trash_Choice {
 	}
 
 	/**
-	 * The policy the current request chose for a page, or null.
+	 * The policy the current request chose for a page, or null: read once
+	 * core's own nonce for its trash is verified, the list's for a page its
+	 * bulk action trashes, else the page's own Trash link's.
 	 *
 	 * @param int $post_id Page being trashed.
 	 * @return string|null
 	 */
 	public static function chosen( int $post_id ): ?string {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- trashes() verifies core's own nonce for the request.
-		$policy = Settings::read_policy( isset( $_REQUEST[ self::PARAM ] ) ? sanitize_key( wp_unslash( $_REQUEST[ self::PARAM ] ) ) : null );
-		return null !== $policy && is_admin() && self::trashes( $post_id ) ? $policy : null;
-	}
-
-	/**
-	 * Whether this request is core's own trash of the page, its nonce
-	 * verified: the row's Trash link to post.php, or the list's bulk action
-	 * in edit.php.
-	 *
-	 * @param int $post_id Page being trashed.
-	 * @return bool
-	 */
-	private static function trashes( int $post_id ): bool {
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read to verify core's own nonce below.
-		$nonce = isset( $_REQUEST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['_wpnonce'] ) ) : '';
-		// Core's list table reads only `action`; its script keeps both selects in step.
-		$action = isset( $_REQUEST['action'] ) ? sanitize_key( wp_unslash( $_REQUEST['action'] ) ) : '';
-		// phpcs:enable WordPress.Security.NonceVerification.Recommended
-		if ( '' === $nonce || 'trash' !== $action ) {
-			return false;
+		$action = in_array( $post_id, Request::core_ids(), true ) ? 'bulk-posts' : 'trash-post_' . $post_id;
+		if ( ! is_admin() || ! isset( $_REQUEST['_wpnonce'], $_REQUEST['kiln_hierarchy_guard_policy'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_REQUEST['_wpnonce'] ) ), $action ) ) {
+			return null;
 		}
-		return match ( (string) ( $GLOBALS['pagenow'] ?? '' ) ) {
-			'post.php' => self::row_target() === $post_id && false !== wp_verify_nonce( $nonce, 'trash-post_' . $post_id ),
-			'edit.php' => in_array( $post_id, Request::core_ids(), true ) && false !== wp_verify_nonce( $nonce, 'bulk-posts' ),
-			default    => false,
-		};
-	}
-
-	/**
-	 * The page the row's Trash link names, read as core's post.php reads it:
-	 * post from the query, else post_ID from the body, each cast to an
-	 * integer, so a negative ID names no page; none when both are sent and
-	 * differ, where core stops.
-	 *
-	 * @return int
-	 */
-	private static function row_target(): int {
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended,WordPress.Security.NonceVerification.Missing -- trashes() verifies core's own nonce.
-		$query = isset( $_GET['post'] ) ? intval( wp_unslash( $_GET['post'] ) ) : null;
-		$body  = isset( $_POST['post_ID'] ) ? intval( wp_unslash( $_POST['post_ID'] ) ) : null;
-		// phpcs:enable WordPress.Security.NonceVerification.Recommended,WordPress.Security.NonceVerification.Missing
-		if ( null !== $query && null !== $body && $query !== $body ) {
-			return 0;
+		if ( ! current_user_can( 'delete_post', $post_id ) ) {
+			return null;
 		}
-		return $query ?? $body ?? 0;
+		return Settings::read_policy( sanitize_key( wp_unslash( $_REQUEST['kiln_hierarchy_guard_policy'] ) ) );
 	}
 }
