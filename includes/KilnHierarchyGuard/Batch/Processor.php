@@ -59,6 +59,12 @@ final class Processor {
 	private const SPENT_DELAY = 5;
 
 	/**
+	 * Delay in seconds for the next run after a failed read. A job whose reads fail
+	 * for longer than STALE_AFTER is left to the watchdog.
+	 */
+	private const RETRY_DELAY = MINUTE_IN_SECONDS;
+
+	/**
 	 * Results of verdict().
 	 */
 	private const UNREADABLE = 'unreadable';
@@ -144,6 +150,7 @@ final class Processor {
 		$passed  = $carried;
 		$skip    = $carried;
 		$busy    = [];
+		$retry   = false;
 		$this->queue->forget_queued();
 		$this->queue->schedule();
 		try {
@@ -159,11 +166,11 @@ final class Processor {
 					$strict   = true;
 					$passed[] = $root_id;
 					$this->queue->mark_stepping( $root_id, $carried );
-					$this->step_root( $root_id, max( 1, $left ), $skip, $busy );
+					$this->step_root( $root_id, max( 1, $left ), $skip, $busy, $retry );
 				}
 			} while ( [] !== $roots );
 
-			$this->wind_up( $skip, $busy );
+			$this->wind_up( $skip, $busy, $retry );
 		} catch ( Read_Failed ) {
 			// The queue can't be read, so jobs may be left.
 			$this->stop_early( $carried );
@@ -212,12 +219,14 @@ final class Processor {
 	 * @param int   $left    Seconds left.
 	 * @param int[] $skip    IDs of skipped pages, by reference.
 	 * @param int[] $busy    IDs of pages locked by another process, by reference.
+	 * @param bool  $retry   Whether a job must be tried again soon, by reference.
 	 */
-	private function step_root( int $root_id, int $left, array &$skip, array &$busy ): void {
+	private function step_root( int $root_id, int $left, array &$skip, array &$busy, bool &$retry ): void {
 		try {
 			$state = $this->run( $root_id, $left )['state'];
 		} catch ( Throwable $e ) {
 			$state = self::STATE_FAILED;
+			$retry = $retry || ( $e instanceof Read_Failed && $this->saved_lately( $root_id ) );
 			wp_trigger_error(
 				__METHOD__,
 				sprintf(
@@ -242,20 +251,41 @@ final class Processor {
 	}
 
 	/**
+	 * Checks whether a page's job or offer was saved in the last STALE_AFTER
+	 * seconds. A failed step doesn't save it.
+	 *
+	 * @param int $root_id ID of the page.
+	 * @return bool False when the read failed.
+	 */
+	private function saved_lately( int $root_id ): bool {
+		try {
+			return self::touched( $this->queue->load( $root_id ), $this->queue->offered( $root_id ) ) >= time() - self::STALE_AFTER;
+		} catch ( Read_Failed ) {
+			return false;
+		}
+	}
+
+	/**
 	 * Ends a run that went through the whole queue. Another run is scheduled only
 	 * if jobs are left; for locked pages it is due when the first lock expires.
 	 *
-	 * @param int[] $skip IDs of skipped pages.
-	 * @param int[] $busy IDs of the skipped pages that were locked.
+	 * @param int[] $skip  IDs of skipped pages.
+	 * @param int[] $busy  IDs of the skipped pages that were locked.
+	 * @param bool  $retry Whether a skipped page's job must be tried again soon.
 	 * @throws Read_Failed When the queue could not be read.
 	 */
-	private function wind_up( array $skip, array $busy ): void {
+	private function wind_up( array $skip, array $busy, bool $retry ): void {
 		$this->queue->end_stepping();
 		$this->queue->unschedule();
 		$waiting = $this->queue->roots( self::ROOTS_PER_READ + count( $skip ) );
 		if ( [] !== array_diff( $waiting, $skip ) ) {
 			$this->queue->schedule();
-		} elseif ( [] !== array_intersect( $waiting, $busy ) ) {
+			return;
+		}
+		if ( $retry ) {
+			$this->queue->schedule( self::RETRY_DELAY );
+		}
+		if ( [] !== array_intersect( $waiting, $busy ) ) {
 			// Only pages that are still in the queue.
 			$this->queue->schedule( max( 0, $this->queue->lock_expiry( array_intersect( $waiting, $busy ) ) - time() ) );
 		}
