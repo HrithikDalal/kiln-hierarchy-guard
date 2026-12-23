@@ -103,7 +103,7 @@ final class BatchResolverTest extends WP_UnitTestCase {
 	 */
 	private function around( int $before, int $own ): array {
 		$method = new \ReflectionMethod( Batch_Resolver::class, 'first_around' );
-		$method->setAccessible( true );
+		Harness::open( $method );
 		$by   = null;
 		$args = [
 			[ [ [ 'hg_api', 'x' ] ], true, [ [ 'page', 'docs/api/x' ] ] ],

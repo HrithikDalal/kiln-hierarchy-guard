@@ -535,6 +535,8 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 			}
 			return $query;
 		};
+		// The failed update is reported with wp_trigger_error().
+		add_filter( 'wp_trigger_error_trigger_error', '__return_false' );
 		add_filter( 'query', $break );
 		$suppressed = $wpdb->suppress_errors();
 

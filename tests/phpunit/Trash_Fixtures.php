@@ -318,7 +318,7 @@ trait Trash_Fixtures {
 		$cache = new \WP_Object_Cache();
 		if ( $like instanceof \WP_Object_Cache ) {
 			$groups = new \ReflectionProperty( \WP_Object_Cache::class, 'global_groups' );
-			$groups->setAccessible( true );
+			Harness::open( $groups );
 			$cache->add_global_groups( array_keys( (array) $groups->getValue( $like ) ) );
 		}
 		return $cache;
@@ -333,7 +333,7 @@ trait Trash_Fixtures {
 	private static function swap_change_log_statics( array $values ): array {
 		$old = [];
 		foreach ( ( new \ReflectionClass( Change_Log::class ) )->getProperties( \ReflectionProperty::IS_STATIC ) as $property ) {
-			$property->setAccessible( true );
+			Harness::open( $property );
 			$old[ $property->getName() ] = $property->getValue();
 			$property->setValue( null, $values[ $property->getName() ] ?? [] );
 		}

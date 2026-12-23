@@ -53,7 +53,7 @@ final class AssetsTest extends WP_UnitTestCase {
 		set_current_screen( 'front' );
 		// Remove the admin pages, so that each test adds the ones it needs.
 		$screen = new \ReflectionProperty( Settings_Page::class, 'redirects_screen' );
-		$screen->setAccessible( true );
+		Harness::open( $screen );
 		$screen->setValue( null, '' );
 		unset( $GLOBALS['admin_page_hooks']['options-general.php'], $GLOBALS['submenu']['options-general.php'], $GLOBALS['_parent_pages'], $GLOBALS['_registered_pages'] );
 		parent::tear_down();

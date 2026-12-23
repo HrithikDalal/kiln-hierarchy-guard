@@ -210,7 +210,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 		$this->assertSame( 0, $finished, 'Not reported as finished.' );
 		$this->assertSame( [ $this->ids['about'] ], $this->queue->roots(), 'Left for the watchdog, as any failing step.' );
 		if ( null !== $reports ) {
-			$this->assertSame( [ "KilnHierarchyGuard\\Batch\\Processor::step_root(): The background job for post {$this->ids['about']} failed: Unhandled match case 'trash_childrn'" ], $reports );
+			$this->assertSame( [ "KilnHierarchyGuard\\Batch\\Processor::step_root(): The background job for post {$this->ids['about']} failed: " . Harness::unhandled_match( 'trash_childrn' ) ], $reports );
 		}
 	}
 

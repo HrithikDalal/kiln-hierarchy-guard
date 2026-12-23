@@ -80,7 +80,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		unset( $GLOBALS['submenu']['options-general.php'], $GLOBALS['admin_page_hooks']['options-general.php'] );
 		// Reset the screen that add_pages() stores.
 		$screen = new \ReflectionProperty( Settings_Page::class, 'redirects_screen' );
-		$screen->setAccessible( true );
+		Harness::open( $screen );
 		$screen->setValue( null, '' );
 		set_current_screen( 'front' );
 		$this->set_permalink_structure( '' );
@@ -247,7 +247,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$this->recorded( $this->ids['about'], 'old-about' );
 		$table  = new Redirects_Table( $this->records );
 		$column = new \ReflectionMethod( $table, 'column_status' );
-		$column->setAccessible( true );
+		Harness::open( $column );
 		$record = $this->records->find( Records::id( $this->ids['about'], 'page', 'old-about' ) );
 
 		$this->assertSame( '', $column->invoke( $table, $record ), 'Statuses were never read for this row: the cell stays empty.' );
