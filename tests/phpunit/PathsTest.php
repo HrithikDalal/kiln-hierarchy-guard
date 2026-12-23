@@ -1,6 +1,6 @@
 <?php
 /**
- * Path normalization and slug-chain URIs.
+ * Tests for normalizing and building paths.
  *
  * @package KilnHierarchyGuard
  */
@@ -316,7 +316,7 @@ final class PathsTest extends WP_UnitTestCase {
 			]
 		);
 
-		// about trashed with core's desired-slug meta; team trashed second, numbered, without it.
+		// About has core's meta with the original slug; Team has only the numbered suffix.
 		add_post_meta( $about, '_wp_desired_post_slug', 'about' );
 		$wpdb->update( $wpdb->posts, [ 'post_name' => 'about__trashed' ], [ 'ID' => $about ] );
 		$wpdb->update( $wpdb->posts, [ 'post_name' => 'team__trashed-2' ], [ 'ID' => $team ] );

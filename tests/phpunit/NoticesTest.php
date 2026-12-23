@@ -1,6 +1,6 @@
 <?php
 /**
- * The outcome notice, background progress and the redirects nudge.
+ * Tests for the admin notices.
  *
  * @package KilnHierarchyGuard
  */
@@ -29,7 +29,7 @@ final class NoticesTest extends WP_UnitTestCase {
 	use Trash_Fixtures;
 
 	/**
-	 * Page IDs.
+	 * Page IDs, keyed by slug.
 	 *
 	 * @var array<string,int>
 	 */
@@ -62,10 +62,9 @@ final class NoticesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Trashes about through core with pretty permalinks, so its subpages move up
-	 * and their old URLs have pairs, and returns the trash notice core would show.
+	 * Trashes About with pretty permalinks and returns core's trash notice.
 	 *
-	 * @return string The notice text after core's sprintf().
+	 * @return string Text of the notice.
 	 */
 	private function trash_about(): string {
 		$this->set_permalink_structure( '/%postname%/' );
@@ -74,7 +73,7 @@ final class NoticesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The URLs notice for the admin's last change.
+	 * Returns the notice about changed URLs for the administrator's latest change.
 	 *
 	 * @return array{type:string,message:string}|null
 	 */
@@ -83,7 +82,7 @@ final class NoticesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * What render() prints on the Pages list.
+	 * Returns the output of render() on the Pages list.
 	 *
 	 * @return string
 	 */
@@ -95,8 +94,7 @@ final class NoticesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Renames about as the admin with pretty permalinks, as the classic editor
-	 * saves it, and returns the change the save recorded.
+	 * Renames About in the classic editor and returns the recorded change.
 	 *
 	 * @return array<string,mixed>
 	 */
@@ -114,10 +112,10 @@ final class NoticesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * What render() prints on the edit screen of a post.
+	 * Returns the output of render() on the edit screen.
 	 *
-	 * @param int  $post_id Post being edited.
-	 * @param bool $blocks  Whether the screen is the block editor's.
+	 * @param int  $post_id Post ID.
+	 * @param bool $blocks  Whether the screen uses the block editor.
 	 * @return string
 	 */
 	private function rendered_on_edit( int $post_id, bool $blocks = false ): string {
@@ -130,7 +128,7 @@ final class NoticesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Records an old URL, so the ledger is not empty.
+	 * Records an old URL.
 	 */
 	private function record_an_old_url(): void {
 		$this->set_permalink_structure( '/%postname%/' );
@@ -143,7 +141,7 @@ final class NoticesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Makes a redirect plugin look active.
+	 * Adds an active redirect plugin.
 	 */
 	private function with_provider(): void {
 		add_filter(
@@ -160,7 +158,7 @@ final class NoticesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Core's page messages, as edit.php builds them.
+	 * Returns core's messages for the list screen.
 	 *
 	 * @return array<string,array<string,string>>
 	 */
@@ -178,10 +176,10 @@ final class NoticesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A change with one or more roots.
+	 * Records a change with one or more root pages.
 	 *
 	 * @param string                           $action  trash or restore.
-	 * @param array<int,array<string,mixed>>   $entries Root entries.
+	 * @param array<int,array<string,mixed>>   $entries Entries of the root pages.
 	 * @return array<string,mixed>
 	 */
 	private function change( string $action, array $entries ): array {
@@ -192,9 +190,9 @@ final class NoticesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A root entry for about.
+	 * Returns an entry for About.
 	 *
-	 * @param array<string,mixed> $fields Fields to set.
+	 * @param array<string,mixed> $fields Fields to override.
 	 * @return array<string,mixed>
 	 */
 	private function about( array $fields ): array {
@@ -361,7 +359,7 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'kiln-hierarchy-guard-urls', $html );
 		$this->assertStringContainsString( 'is-dismissible', $html );
 		$this->assertStringContainsString( '4 old URLs may now show “Page not found”.', $html );
-		// Core prints the notice's attributes in its own order, which WordPress 7.2 changes.
+		// The order of the attributes depends on the WordPress version.
 		$link = new WP_HTML_Tag_Processor( $html );
 		$this->assertTrue( $link->next_tag( [ 'class_name' => 'kiln-hierarchy-guard-view-redirects' ] ) );
 		$this->assertTrue( $link->get_attribute( 'download' ) );
@@ -420,7 +418,7 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->set_permalink_structure( '/%postname%/' );
 		$this->bulk_edit( [ $this->ids['about'] ], 0 );
 		$change = $this->log->latest( $this->admin );
-		// Core redirects back to the Pages list.
+		// Core redirects to the Pages list.
 		Harness::new_request();
 		$before = did_action( 'kiln_hierarchy_guard_list_script' );
 
@@ -762,11 +760,11 @@ final class NoticesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A queued job of about's for a change.
+	 * Returns a waiting job for About.
 	 *
 	 * @param string            $change_id Change ID.
-	 * @param int               $total     Subpages in all.
-	 * @param array<string,int> $counts    Counts so far.
+	 * @param int               $total     Total number of subpages.
+	 * @param array<string,int> $counts    Counts.
 	 * @return array<string,mixed>
 	 */
 	private function waiting_job( string $change_id, int $total, array $counts ): array {
@@ -923,7 +921,7 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->set_permalink_structure( '' );
 
 		$this->assertSame( 1, preg_match( '#<a href="([^"]*)">Set up redirects</a>#', $this->rendered(), $link ) );
-		// esc_url() writes the ampersand as &#038;, and wp_admin_notice()'s wp_kses_post() on 7.1 writes it again as &amp;: a browser reads either as &.
+		// The ampersand is encoded differently in some WordPress versions, so compare the decoded URL.
 		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects' ), WP_HTML_Decoder::decode_attribute( $link[1] ) );
 	}
 
@@ -1071,7 +1069,7 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->assertSame( [], $this->notice->progress_sentences( 'post' ), 'Another list screen.' );
 
 		global $wpdb;
-		// Written as it is, past the save's filters.
+		// Update the title directly, to skip the filters of a save.
 		$wpdb->update( $wpdb->posts, [ 'post_title' => 'Q&A < 5' ], [ 'ID' => $this->ids['about'] ] );
 		clean_post_cache( $this->ids['about'] );
 		$this->assertSame( [ 'Still moving the subpages of “Q&amp;A &lt; 5” in the background: 25 of 40 done.' ], $this->notice->progress_sentences( 'page' ), 'Escaped for HTML.' );
@@ -1175,7 +1173,7 @@ final class NoticesTest extends WP_UnitTestCase {
 
 	public function test_a_title_whose_text_spells_an_entity_reads_as_spelled_in_every_sentence(): void {
 		global $wpdb;
-		// Written as it is, past the save's filters: core's list shows "Price &times; 2", as the trash dialog does.
+		// Update the title directly, to skip the filters of a save.
 		foreach ( [ 'about', 'company' ] as $page ) {
 			$wpdb->update( $wpdb->posts, [ 'post_title' => 'Price &amp;times; 2' ], [ 'ID' => $this->ids[ $page ] ] );
 			clean_post_cache( $this->ids[ $page ] );
@@ -1228,7 +1226,7 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Moving the subpages of “Old `about` page” stopped because of an error: run <code>wp kiln-hierarchy-guard process-jobs</code> to try again, or restore the page.', $this->rendered(), 'Backticks in the title stay as they are.' );
 
 		global $wpdb;
-		// Written as it is, past the save's filters.
+		// Update the title directly, to skip the filters of a save.
 		$wpdb->update( $wpdb->posts, [ 'post_title' => 'Q&A < 5' ], [ 'ID' => $this->ids['about'] ] );
 		clean_post_cache( $this->ids['about'] );
 		$this->assertSame( [ 'Moving the subpages of “Q&amp;A &lt; 5” stopped because of an error: run <code>wp kiln-hierarchy-guard process-jobs</code> to try again, or restore the page.' ], $this->notice->progress_sentences( 'page' ), 'The title is escaped; only the command is markup.' );

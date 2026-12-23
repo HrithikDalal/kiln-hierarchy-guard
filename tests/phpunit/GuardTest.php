@@ -1,6 +1,6 @@
 <?php
 /**
- * Re-entrancy guard.
+ * Tests for the re-entrancy guard.
  *
  * @package KilnHierarchyGuard
  */

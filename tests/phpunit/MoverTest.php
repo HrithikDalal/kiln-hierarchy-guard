@@ -1,6 +1,6 @@
 <?php
 /**
- * Raw re-parenting.
+ * Tests for moving posts.
  *
  * @package KilnHierarchyGuard
  */
@@ -21,7 +21,7 @@ final class MoverTest extends WP_UnitTestCase {
 	use Trash_Fixtures;
 
 	/**
-	 * Page IDs.
+	 * Page IDs, keyed by slug.
 	 *
 	 * @var array<string,int>
 	 */
@@ -65,7 +65,7 @@ final class MoverTest extends WP_UnitTestCase {
 		if ( null !== $reports ) {
 			$this->assertCount( 2, $reports, 'Once for the move, once for the reparent.' );
 			foreach ( $reports as $report ) {
-				// The rest of the error names the clause, in the database server's own words.
+				// The end of the message depends on the database server.
 				$this->assertStringStartsWith( "KilnHierarchyGuard\\Trash\\Mover::report(): Post {$team} could not be moved: Unknown column 'no_such_column'", $report );
 			}
 		}

@@ -1,6 +1,6 @@
 <?php
 /**
- * The newest-records list's one merge, without the database.
+ * Tests for merging the list of newest records.
  *
  * @package KilnHierarchyGuard
  */
@@ -18,7 +18,7 @@ use PHPUnit\Framework\TestCase;
 final class RecentRecordsMergeTest extends TestCase {
 
 	/**
-	 * A list, the IDs added and deleted, the cap, and the list it becomes.
+	 * Stored list, added and deleted IDs, cap, and expected list.
 	 *
 	 * @return array<string,array<int,mixed>>
 	 */
@@ -131,11 +131,11 @@ final class RecentRecordsMergeTest extends TestCase {
 	/**
 	 * @dataProvider merges
 	 *
-	 * @param array<string,mixed>        $stored   The list as stored.
-	 * @param array<int,int|string>      $added    Meta IDs added.
-	 * @param array<int,int|string>      $gone     Meta IDs deleted.
-	 * @param int                        $cap      Most IDs kept.
-	 * @param array{ids:int[],more:bool} $expected The list it becomes.
+	 * @param array<string,mixed>        $stored   Stored list.
+	 * @param array<int,int|string>      $added    Added meta IDs.
+	 * @param array<int,int|string>      $gone     Deleted meta IDs.
+	 * @param int                        $cap      Maximum number of IDs.
+	 * @param array{ids:int[],more:bool} $expected Expected list.
 	 */
 	public function test_one_merge_serves_every_write_of_the_list( array $stored, array $added, array $gone, int $cap, array $expected ): void {
 		$this->assertSame( $expected, Recent_Records::merge( $stored, $added, $gone, $cap ) );

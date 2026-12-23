@@ -1,6 +1,6 @@
 <?php
 /**
- * REST routes about one post's hierarchy.
+ * Tests for the hierarchy and trash preview routes.
  *
  * @package KilnHierarchyGuard
  */
@@ -28,7 +28,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	use Trash_Fixtures;
 
 	/**
-	 * Page IDs.
+	 * Page IDs, keyed by slug.
 	 *
 	 * @var array<string,int>
 	 */
@@ -54,9 +54,9 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Runs a GET request.
+	 * Sends a GET request.
 	 *
-	 * @param string              $route  Route under the plugin's namespace.
+	 * @param string              $route  Route without the namespace.
 	 * @param array<string,mixed> $params Query parameters.
 	 * @return WP_REST_Response
 	 */
@@ -67,9 +67,9 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Asks for the trash preview as the dialog does: a POST with a JSON body.
+	 * Requests the trash preview with a JSON body.
 	 *
-	 * @param array<string,mixed> $body The body, such as [ 'ids' => [ 42 ] ]; none when empty.
+	 * @param array<string,mixed> $body Body, such as [ 'ids' => [ 42 ] ], or empty for none.
 	 * @return WP_REST_Response
 	 */
 	private function preview( array $body = [] ): WP_REST_Response {
@@ -82,9 +82,9 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Renames a page, which records its old path.
+	 * Renames a page, so that its old path is recorded.
 	 *
-	 * @param int    $post_id Page.
+	 * @param int    $post_id Post ID.
 	 * @param string $slug    New slug.
 	 */
 	private function rename( int $post_id, string $slug ): void {
@@ -227,7 +227,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		global $wpdb;
 		$route  = '/posts/' . $this->ids['about'] . '/hierarchy';
 		$params = [ 'children_per_page' => 50 ];
-		// The first request after a flush also reads options that core loads once a request.
+		// The first request after a flush also loads options.
 		wp_cache_flush();
 		$this->get( $route, $params );
 
@@ -315,7 +315,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 				'post_date'   => gmdate( 'Y-m-d H:i:s', time() + DAY_IN_SECONDS ),
 			]
 		);
-		// A schedule that cron never ran: still future, dated in the past.
+		// A missed schedule: a future post with a date in the past.
 		global $wpdb;
 		$wpdb->update( $wpdb->posts, [ 'post_date' => '2020-01-01 00:00:00' ], [ 'ID' => $late ] );
 		clean_post_cache( $late );
@@ -358,7 +358,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	}
 
 	public function test_states_authors_and_lock_holders_are_sent_as_the_text_core_s_row_shows(): void {
-		// WordPress stores a display name with its & encoded; core's row prints it, so it reads as the name.
+		// WordPress stores display names with encoded ampersands.
 		$tom = self::factory()->user->create(
 			[
 				'role'         => 'editor',
@@ -372,7 +372,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 			]
 		);
 		update_post_meta( $this->ids['team'], '_edit_lock', time() . ':' . $tom );
-		// A plugin's state, built with esc_html() as plugins build them, and one with markup.
+		// One state is escaped, and the other contains markup.
 		add_filter(
 			'display_post_states',
 			static function ( array $states ): array {
@@ -408,7 +408,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_post_state_callback_that_fails_leaves_its_row_without_states(): void {
-		// As one that calls get_current_screen(), which a REST request does not have, on some pages only.
+		// Throws an error for one page, like a callback that needs get_current_screen().
 		$team = $this->ids['team'];
 		add_filter(
 			'display_post_states',
@@ -472,7 +472,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	public function test_a_lock_the_user_holds_or_that_expired_names_no_one(): void {
 		$other = self::factory()->user->create( [ 'role' => 'editor' ] );
 		update_post_meta( $this->ids['team'], '_edit_lock', time() . ':' . $this->admin );
-		// An hour ago: well past core's lock window of 150 seconds.
+		// Older than core's lock window of 150 seconds.
 		update_post_meta( $this->ids['history'], '_edit_lock', ( time() - HOUR_IN_SECONDS ) . ':' . $other );
 
 		$children = array_column( $this->get( '/posts/' . $this->ids['about'] . '/hierarchy' )->get_data()['children'], null, 'id' );
@@ -487,7 +487,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$wpdb->update( $wpdb->posts, [ 'post_author' => 0 ], [ 'ID' => $this->ids['history'] ] );
 		clean_post_cache( $this->ids['team'] );
 		clean_post_cache( $this->ids['history'] );
-		// A loop earlier in the request, a theme's or a plugin's, leaves its author behind.
+		// Global that an earlier loop sets.
 		$authordata = get_userdata( $this->admin );
 
 		try {
@@ -504,12 +504,12 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		global $wpdb;
 		for ( $i = 1; $i <= 50; $i++ ) {
 			$child = $this->page( sprintf( 'bulk-%02d', $i ), $this->ids['about'] );
-			// Each by an author of its own, so a user read per row would show.
+			// Use a different author for each page, to detect one query per row.
 			$wpdb->update( $wpdb->posts, [ 'post_author' => self::factory()->user->create( [ 'role' => 'author' ] ) ], [ 'ID' => $child ] );
 			clean_post_cache( $child );
 		}
 		$route = '/posts/' . $this->ids['about'] . '/hierarchy';
-		// The first request after a flush also reads options that core loads once a request.
+		// The first request after a flush also loads options.
 		wp_cache_flush();
 		$this->get( $route, [ 'children_per_page' => 1 ] );
 
@@ -533,7 +533,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 			$children[] = $this->page( sprintf( 'locked-%02d', $i ), $this->ids['about'] );
 		}
 		foreach ( $children as $child ) {
-			// Each held by a user of its own, so a user read per row would show.
+			// Use a different user for each lock, to detect one query per row.
 			update_post_meta( $child, '_edit_lock', time() . ':' . self::factory()->user->create( [ 'role' => 'editor' ] ) );
 		}
 		$route = '/posts/' . $this->ids['about'] . '/hierarchy';
@@ -561,7 +561,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 			$children[] = $this->page( sprintf( 'gone-%02d', $i ), $this->ids['about'] );
 		}
 		foreach ( $children as $child ) {
-			// WordPress leaves a page's lock behind when its user is deleted.
+			// The lock remains when its user is deleted.
 			update_post_meta( $child, '_edit_lock', time() . ':999999' );
 		}
 		$route = '/posts/' . $this->ids['about'] . '/hierarchy';
@@ -586,12 +586,12 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		global $wpdb;
 		for ( $i = 1; $i <= 50; $i++ ) {
 			$child = $this->page( sprintf( 'orphan-%02d', $i ), $this->ids['about'] );
-			// Users deleted without reassigning their pages: no such user, one for each row.
+			// Authors that don't exist.
 			$wpdb->update( $wpdb->posts, [ 'post_author' => 900000 + $i ], [ 'ID' => $child ] );
 			clean_post_cache( $child );
 		}
 		$route = '/posts/' . $this->ids['about'] . '/hierarchy';
-		// The first request after a flush also reads options that core loads once a request.
+		// The first request after a flush also loads options.
 		wp_cache_flush();
 		$this->get( $route, [ 'children_per_page' => 1 ] );
 
@@ -644,11 +644,10 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The title and "Child of" name core's row prints for a post, decoded as
-	 * the browser reads them: [ row-title text, "Child of" name or null ].
-	 * WordPress 6.6 prints no "Child of".
+	 * Returns the title and the "Child of" name from core's row, as text. The name
+	 * is null in WordPress 6.6, which doesn't print it.
 	 *
-	 * @param int $post_id Post.
+	 * @param int $post_id Post ID.
 	 * @return array{0:string,1:string|null}
 	 */
 	private static function core_row_text( int $post_id ): array {
@@ -715,7 +714,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 
 	public function test_the_child_of_name_keeps_an_escape_its_caller_already_had(): void {
 		$about = get_post( $this->ids['about'] );
-		// As inside core's own display_rows(), which escapes every title it prints.
+		// Core's display_rows() adds this filter.
 		add_filter( 'the_title', 'esc_html' );
 		try {
 			$this->assertSame( 'About', Overview::child_of( $about ) );
@@ -746,7 +745,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$child  = $this->page( 'badge-kid', $parent );
 		$wpdb->update( $wpdb->posts, [ 'post_title' => 'Badge parent' ], [ 'ID' => $parent ] );
 		clean_post_cache( $parent );
-		// A filter after core's esc_html adds real markup, which core's "Child of" strips.
+		// Adds markup after core's esc_html filter.
 		$badge = static fn( $title ) => $title . ' <span class="badge">New</span>';
 		add_filter( 'the_title', $badge, 20 );
 
@@ -818,7 +817,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 
 	public function test_each_child_s_subpages_are_counted_up_to_the_cap_with_whether_more_exist(): void {
 		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 1 );
-		// Team, with one subpage, comes before History among About's subpages.
+		// Sort Team, which has one subpage, before History.
 		wp_update_post(
 			[
 				'ID'         => $this->ids['history'],
@@ -842,7 +841,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 				'post_password' => 'secret',
 			]
 		);
-		// As for a user whose browser holds the page's password.
+		// The user has already entered the password.
 		add_filter( 'post_password_required', '__return_false' );
 
 		$children = array_column( $this->get( '/posts/' . $this->ids['about'] . '/hierarchy' )->get_data()['children'], 'classes', 'id' );
@@ -873,7 +872,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		add_filter(
 			'post_class',
 			static function ( $classes ) use ( &$called ) {
-				// A theme's callback that assumes the front-end loop could warn or fail in a REST request.
+				// A theme's callback could fail outside the front end.
 				++$called;
 				return $classes;
 			}
@@ -992,7 +991,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_trash_note_s_count_is_plain_text_in_a_locale_that_spaces_thousands(): void {
-		// As WP_Locale gives a space thousands separator: an entity, which the scripts would print as it is.
+		// Some locales use a non-breaking space as the thousands separator.
 		$spaced = static fn( string $formatted ): string => '1&nbsp;' . $formatted;
 		add_filter( 'number_format_i18n', $spaced );
 		$data   = $this->get( '/posts/' . $this->ids['about'] . '/hierarchy' )->get_data();
@@ -1013,7 +1012,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * What the panel and the box say trashing does, by the policy that applies.
+	 * Notes about what trashing a page does, for each policy.
 	 *
 	 * @return array<string,array{string,string,string}>
 	 */
@@ -1032,8 +1031,8 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	 * @dataProvider trash_notes
 	 *
 	 * @param string $policy Policy.
-	 * @param string $page   Page, by slug.
-	 * @param string $note   What the note says.
+	 * @param string $page   Slug of the page.
+	 * @param string $note   Expected note.
 	 */
 	public function test_the_trash_note_says_what_trashing_does( string $policy, string $page, string $note ): void {
 		update_option( Settings::OPTION, [ Settings::KEY_TRASH_POLICY => $policy ] );
@@ -1169,8 +1168,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Query values the panel and the Tree view never send, each refused
-	 * before the route reads the page.
+	 * Invalid parameters of the hierarchy route.
 	 *
 	 * @return array<string,array{0:array<string,mixed>,1:string}>
 	 */
@@ -1199,8 +1197,8 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider crafted_hierarchy_queries
 	 *
-	 * @param array<string,mixed> $query The query.
-	 * @param string              $param The parameter refused.
+	 * @param array<string,mixed> $query Query parameters.
+	 * @param string              $param Name of the invalid parameter.
 	 */
 	public function test_a_hierarchy_query_the_screens_never_send_is_refused( array $query, string $param ): void {
 		$response = $this->get( '/posts/' . $this->ids['about'] . '/hierarchy', $query );
@@ -1211,7 +1209,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Query values read as the value they spell.
+	 * Valid parameters of the hierarchy route and their results.
 	 *
 	 * @return array<string,array{0:array<string,mixed>,1:bool,2:array<int,string>}>
 	 */
@@ -1237,9 +1235,9 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider hierarchy_queries_read_as_spelled
 	 *
-	 * @param array<string,mixed> $query  The query.
-	 * @param bool                $tree   Whether the Tree view's answer comes back.
-	 * @param array<int,string>   $titles The subpages' titles.
+	 * @param array<string,mixed> $query  Query parameters.
+	 * @param bool                $tree   Whether the response is for the Tree view.
+	 * @param array<int,string>   $titles Titles of the subpages.
 	 */
 	public function test_a_hierarchy_query_is_read_as_the_value_it_spells( array $query, bool $tree, array $titles ): void {
 		$response = $this->get( '/posts/' . $this->ids['about'] . '/hierarchy', $query );
@@ -1259,7 +1257,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * IDs the list screens never send, each refused.
+	 * Invalid IDs for the trash preview.
 	 *
 	 * @return array<string,array{0:mixed}>
 	 */
@@ -1281,7 +1279,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider crafted_preview_ids
 	 *
-	 * @param mixed $ids The ids the JSON body sends.
+	 * @param mixed $ids IDs in the JSON body.
 	 */
 	public function test_preview_ids_the_list_never_sends_are_refused( $ids ): void {
 		$response = $this->preview( [ 'ids' => $ids ] );
@@ -1292,7 +1290,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * IDs read as the pages they name, written as names from make_tree().
+	 * Valid IDs for the trash preview, written as page slugs.
 	 *
 	 * @return array<string,array{0:string,1:array<int,string>}>
 	 */
@@ -1310,8 +1308,8 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider preview_ids_read_as_spelled
 	 *
-	 * @param string            $names    Page names, or IDs, comma-separated, as a body may spell them.
-	 * @param array<int,string> $previews The pages previewed.
+	 * @param string            $names    Comma-separated page slugs or IDs.
+	 * @param array<int,string> $previews Slugs of the pages in the preview.
 	 */
 	public function test_preview_ids_are_read_as_the_pages_they_name( string $names, array $previews ): void {
 		$ids = implode( ',', array_map( fn( string $name ): string => (string) ( $this->ids[ $name ] ?? $name ), array_filter( explode( ',', $names ) ) ) );
@@ -1502,7 +1500,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_trash_preview_takes_a_whole_selection_in_the_body_of_a_post(): void {
-		// A screen of 999 rows: the dialog sends every selected page with subpages, too many for a query string.
+		// A screen with 999 rows, which would be too many IDs for a query string.
 		$response = $this->preview( [ 'ids' => array_merge( [ $this->ids['about'] ], range( 900000, 900997 ) ) ] );
 
 		$this->assertSame( 200, $response->get_status() );

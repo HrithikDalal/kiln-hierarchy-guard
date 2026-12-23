@@ -1,6 +1,6 @@
 <?php
 /**
- * Per-user change summary.
+ * Tests for the change log.
  *
  * @package KilnHierarchyGuard
  */
@@ -33,9 +33,9 @@ final class ChangeLogTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A root entry.
+	 * Returns an entry of a root page.
 	 *
-	 * @param int               $root   Root ID.
+	 * @param int               $root   Root page ID.
 	 * @param array<string,int> $counts Counts.
 	 * @param bool              $job    Whether a job is running.
 	 * @return array<string,mixed>
@@ -58,12 +58,12 @@ final class ChangeLogTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A background job of the admin's, as Change_Log::update() reads it.
+	 * Returns a background job of the administrator.
 	 *
 	 * @param string            $change_id Change ID.
-	 * @param int               $root      Root ID.
+	 * @param int               $root      Root page ID.
 	 * @param array<string,int> $counts    Counts.
-	 * @param int[]             $kept_ids  Kept IDs.
+	 * @param int[]             $kept_ids  IDs of pages that stayed.
 	 * @return array<string,mixed>
 	 */
 	private function job_of( string $change_id, int $root, array $counts, array $kept_ids ): array {
@@ -350,7 +350,7 @@ final class ChangeLogTest extends WP_UnitTestCase {
 		$this->log->mark_shown( $this->admin, $id );
 		$this->assertTrue( get_transient( Change_Log::key( $this->admin ) )['shown'] );
 
-		// The change was written with the record laid over it; the record still wins.
+		// The record has priority over the stored change.
 		$this->log->update( $this->job_of( $id, 12, [ 'moved' => 600 ], [] ), false );
 		$stored = $this->stored_change( $this->admin );
 		$this->assertSame( 600, $stored['counts']['moved'] );
@@ -369,7 +369,7 @@ final class ChangeLogTest extends WP_UnitTestCase {
 		);
 		$id = $this->log->record( $this->admin, 'trash', 'page', $this->entry( 12, [ 'moved' => 2 ], true ) );
 
-		// A background run finishes root 12's job while the request is still going.
+		// A background run finishes the job of root page 12 during the request.
 		$seen = $this->in_another_process(
 			function () use ( $id ): ?array {
 				$this->log->update( $this->job_of( $id, 12, [ 'moved' => 5 ], [] ), false );
@@ -394,7 +394,7 @@ final class ChangeLogTest extends WP_UnitTestCase {
 		$id = $this->log->record( $this->admin, 'trash', 'page', $this->entry( 12, [ 'moved' => 2 ], true ) );
 		$this->log->record( $this->admin, 'trash', 'page', $this->entry( 20, [ 'kept' => 1 ] ) );
 
-		// A background run finishes root 12's job before the request ends.
+		// A background run finishes the job of root page 12 before the request ends.
 		$this->in_another_process( fn() => $this->log->update( $this->job_of( $id, 12, [ 'moved' => 5 ], [] ), false ) );
 		Harness::new_request();
 
@@ -409,7 +409,7 @@ final class ChangeLogTest extends WP_UnitTestCase {
 
 	public function test_the_records_of_999_jobs_are_read_in_one_query_within_5_mb(): void {
 		global $wpdb;
-		// A bulk trash of 999 parents past the budget: each queued a job, which then moved 200 subpages.
+		// A bulk trash of 999 pages, each with a job that moved 200 subpages.
 		for ( $root = 1; $root <= 999; $root++ ) {
 			$id = $this->log->record( $this->admin, 'trash', 'page', $this->entry( $root, [], true ) );
 		}
@@ -424,7 +424,7 @@ final class ChangeLogTest extends WP_UnitTestCase {
 		$this->assertSame( 999 * 200, $change['counts']['moved'] );
 		unset( $change );
 
-		// A later request reads the stored change, as any transient, then its records.
+		// A new request reads the stored change and its records.
 		Harness::new_request();
 		wp_cache_flush();
 		$this->assertIsArray( get_transient( Change_Log::key( $this->admin ) ) );
@@ -467,7 +467,7 @@ final class ChangeLogTest extends WP_UnitTestCase {
 			$this->assertFalse( $change['roots'][1]['job'] );
 			$this->assertTrue( $change['roots'][3]['job'] );
 		} finally {
-			// Null would leave the flag as it is.
+			// Null would leave the setting unchanged.
 			wp_using_ext_object_cache( (bool) $was );
 		}
 	}
@@ -477,8 +477,7 @@ final class ChangeLogTest extends WP_UnitTestCase {
 		$entry         = $this->entry( 4, [] );
 		$entry['path'] = 'beta';
 		$blog          = (int) $GLOBALS['blog_id'];
-		// As switch_to_blog() sets it: a real site under multisite, where the
-		// change is written to that site's tables; any other ID on a single site.
+		// Switch to another site under multisite, or to another site ID on a single site.
 		$GLOBALS['blog_id'] = is_multisite() ? self::factory()->blog->create() : $blog + 1;
 		try {
 			$other = $this->log->record( $this->admin, 'save', 'page', $entry );
@@ -490,7 +489,7 @@ final class ChangeLogTest extends WP_UnitTestCase {
 
 		$this->assertSame( $main, $this->log->latest( $this->admin )['id'] );
 		$this->assertSame( 'company/about', $this->log->latest( $this->admin )['roots'][4]['path'], 'This site’s change keeps its own root.' );
-		// Writes both changes now, so neither is left for the next test to write.
+		// Store both changes before the next test.
 		Harness::new_request();
 	}
 
@@ -503,10 +502,9 @@ final class ChangeLogTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Saves a page on the main site and one on site B in one request, as a
-	 * blog-switching plugin does, then ends the request.
+	 * Saves a page on two sites in one request, and ends the request.
 	 *
-	 * @param bool $end_switched End the request while site B is still current.
+	 * @param bool $end_switched Whether the request ends on the second site.
 	 */
 	private function two_site_saves( bool $end_switched ): void {
 		if ( ! is_multisite() ) {

@@ -1,6 +1,6 @@
 <?php
 /**
- * The compiled scripts and their settings.
+ * Tests for the scripts and their settings.
  *
  * @package KilnHierarchyGuard
  */
@@ -51,7 +51,7 @@ final class AssetsTest extends WP_UnitTestCase {
 		}
 		wp_dequeue_style( 'wp-components' );
 		set_current_screen( 'front' );
-		// The page's screen as before any page was added: each test adds the page it needs.
+		// Remove the admin pages, so that each test adds the ones it needs.
 		$screen = new \ReflectionProperty( Settings_Page::class, 'redirects_screen' );
 		$screen->setAccessible( true );
 		$screen->setValue( null, '' );
@@ -60,10 +60,10 @@ final class AssetsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Adds the plugin's pages as core does, with core's menu naming the
-	 * Settings menu: their screens are then {menu}_page_{slug}.
+	 * Adds the plugin's pages below a parent menu. Core derives the screen ID from
+	 * the menu's name.
 	 *
-	 * @param string $menu The name core's menu gives the parent, settings for Settings.
+	 * @param string $menu Name of the parent menu, such as settings.
 	 */
 	private function add_page( string $menu ): void {
 		$GLOBALS['admin_page_hooks']['options-general.php'] = $menu;
@@ -71,7 +71,7 @@ final class AssetsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Writes a fake compiled bundle.
+	 * Creates an empty script and its asset file.
 	 *
 	 * @param string   $name Bundle name.
 	 * @param string[] $deps Dependencies.
@@ -325,7 +325,7 @@ final class AssetsTest extends WP_UnitTestCase {
 	public function test_the_redirects_tab_s_bundle_loads_on_the_screen_core_gave_the_page(): void {
 		$this->build( 'redirects', [ 'wp-dom-ready' ] );
 		$assets = new Assets( new Providers(), $this->dir );
-		// The page added under another menu, such as Tools: core names its screen after that menu.
+		// Under another menu the page has a different screen ID.
 		$this->add_page( 'tools' );
 
 		$assets->enqueue_admin( 'settings_page_kiln-hierarchy-guard-redirects' );

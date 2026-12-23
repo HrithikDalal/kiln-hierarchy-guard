@@ -1,6 +1,6 @@
 <?php
 /**
- * What the Action Scheduler stubs were asked, and whether they answer.
+ * State of the Action Scheduler stubs.
  *
  * @package KilnHierarchyGuard
  */
@@ -10,27 +10,27 @@ declare( strict_types=1 );
 namespace KilnHierarchyGuard\Tests;
 
 /**
- * Off, the stubs answer as an Action Scheduler that hasn't initialized yet,
- * so the code under test falls back to WP-Cron.
+ * Records the calls to the stubs. When off, the stubs behave like an Action
+ * Scheduler that hasn't been initialized.
  */
 final class Action_Scheduler_Stub {
 
 	/**
-	 * Whether the stubs answer.
+	 * Whether the stubs are on.
 	 *
 	 * @var bool
 	 */
 	public static bool $on = false;
 
 	/**
-	 * Times as_get_scheduled_actions() was asked.
+	 * Number of as_get_scheduled_actions() calls.
 	 *
 	 * @var int
 	 */
 	public static int $asked = 0;
 
 	/**
-	 * Times as_has_scheduled_action() was asked.
+	 * Number of as_has_scheduled_action() calls.
 	 *
 	 * @var int
 	 */
@@ -44,21 +44,21 @@ final class Action_Scheduler_Stub {
 	public static array $queued = [];
 
 	/**
-	 * When each pending action is due, as a Unix time, in the order queued.
+	 * Timestamps of the pending actions, in the order they were queued.
 	 *
 	 * @var int[]
 	 */
 	public static array $due = [];
 
 	/**
-	 * The arguments of each as_unschedule_all_actions() call: hook, args, group.
+	 * Hook, arguments and group of each as_unschedule_all_actions() call.
 	 *
 	 * @var array<int,array{0:string,1:array<mixed>,2:string}>
 	 */
 	public static array $unscheduled = [];
 
 	/**
-	 * Turns the stubs off and forgets what they were asked.
+	 * Turns the stubs off and clears the recorded calls.
 	 */
 	public static function reset(): void {
 		self::$on          = false;

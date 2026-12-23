@@ -1,6 +1,6 @@
 <?php
 /**
- * Dismissing the redirects nudge.
+ * Tests for dismissing the setup notice.
  *
  * @package KilnHierarchyGuard
  */
@@ -20,11 +20,10 @@ use WPAjaxDieStopException;
 final class DismissNudgeTest extends WP_Ajax_UnitTestCase {
 
 	/**
-	 * Sends the request as a user, and gives how it ended: what it printed,
-	 * or what it died with.
+	 * Sends the Ajax request as a user. Returns the response or the error message.
 	 *
 	 * @param string      $role  The user's role.
-	 * @param string|null $nonce The action the nonce is made for, or null for no nonce.
+	 * @param string|null $nonce Action of the nonce, or null for no nonce.
 	 * @return string
 	 */
 	private function dismiss( string $role, ?string $nonce ): string {
@@ -42,7 +41,7 @@ final class DismissNudgeTest extends WP_Ajax_UnitTestCase {
 	}
 
 	/**
-	 * What the current user's dismissal is stored as, '' for none.
+	 * Returns the stored dismissal of the current user, or an empty string.
 	 *
 	 * @return mixed
 	 */

@@ -1,6 +1,6 @@
 <?php
 /**
- * The recorded redirects the Redirects tab lists and edits.
+ * Tests for the recorded redirects.
  *
  * @package KilnHierarchyGuard
  */
@@ -36,7 +36,7 @@ final class RecordsTest extends WP_UnitTestCase {
 	private Records $records;
 
 	/**
-	 * Page IDs.
+	 * Page IDs, keyed by slug.
 	 *
 	 * @var array<string,int>
 	 */
@@ -50,7 +50,7 @@ final class RecordsTest extends WP_UnitTestCase {
 		delete_option( Recent_Records::OPTION );
 		Post_Types::reset();
 		$this->set_permalink_structure( '/%postname%/' );
-		// Trashing a holder in these tests leaves its subpages alone.
+		// Keep the subpages in place when a page is trashed.
 		add_filter( 'kiln_hierarchy_guard_trash_policy', static fn(): string => Settings::POLICY_KEEP );
 		$this->ledger  = new Ledger();
 		$this->records = new Records( $this->ledger );
@@ -65,9 +65,9 @@ final class RecordsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The IDs and old URLs of a page of records.
+	 * Returns the old URLs, keyed by record ID.
 	 *
-	 * @param array<string,mixed> $page From Records::page().
+	 * @param array<string,mixed> $page Page of records.
 	 * @return array<string,string> Old URL by record ID.
 	 */
 	private static function olds( array $page ): array {
@@ -75,7 +75,7 @@ final class RecordsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Registers a hierarchical type with a rewrite prefix.
+	 * Registers a hierarchical post type with a rewrite prefix.
 	 */
 	private function register_docs(): void {
 		register_post_type(
@@ -90,8 +90,8 @@ final class RecordsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Each row's status on the first page, by old URL; the holder's ID is
-	 * added for an old URL two rows share.
+	 * Returns the statuses on the first page, keyed by old URL. The post ID is part
+	 * of the key when two records have the same old URL.
 	 *
 	 * @return array<string,string>
 	 */
@@ -108,13 +108,13 @@ final class RecordsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * What the server sends for a request of a URL relative to the home URL.
+	 * Returns the redirect for a URL.
 	 *
-	 * @param string $old Old URL, such as /about/.
+	 * @param string $old URL relative to the home URL, such as /about/.
 	 * @return array{url:string,status:int}|null
 	 */
 	private function served_at( string $old ): ?array {
-		// As a browser sends it: percent-encoded, in capitals.
+		// Percent-encode the path, like a browser.
 		$this->go_to( home_url( implode( '/', array_map( 'rawurlencode', explode( '/', $old ) ) ) ) );
 		return ( new Server( new Resolver( $this->ledger ) ) )->target_for_current_request();
 	}
@@ -126,7 +126,7 @@ final class RecordsTest extends WP_UnitTestCase {
 		$this->ledger->record( $this->ids['team'], 'crew' );
 		$this->ledger->record_root( 'page', 'archive' );
 		$this->ledger->set_target( 'page', 'crew', $this->ids['team'], 'https://example.org/crew/', 302 );
-		// What else the plugin stores on posts.
+		// Add other post meta of the plugin.
 		Markers::add( $this->ids['team'], Markers::moved_key( $this->ids['about'] ), 'x' );
 		Meta_Guard::writing( fn() => add_post_meta( $this->ids['team'], Markers::ALIASES, 'x' ) );
 
@@ -157,7 +157,7 @@ final class RecordsTest extends WP_UnitTestCase {
 
 	public function test_an_entry_of_a_type_no_longer_supported_or_with_another_type_s_hash_is_not_a_row(): void {
 		$this->ledger->record( $this->ids['about'], 'old-about' );
-		// A key whose hash names another type than its post's.
+		// The hash in the key is for another post type.
 		Meta_Guard::writing( fn() => add_post_meta( $this->ids['team'], Ledger::key( 'hg_docs', 'crew' ), 'crew' ) );
 
 		$this->assertSame( [ Records::id( $this->ids['about'], 'page', 'old-about' ) ], array_keys( self::olds( $this->records->page( '', '', 1 ) ) ) );
@@ -270,9 +270,9 @@ final class RecordsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Queries to list a page of records and their statuses, with this many entries.
+	 * Returns the number of queries for a page of records and their statuses.
 	 *
-	 * @param int $entries Entries to record.
+	 * @param int $entries Number of recorded entries.
 	 * @return int
 	 */
 	private function queries_to_list( int $entries ): int {
@@ -498,7 +498,7 @@ final class RecordsTest extends WP_UnitTestCase {
 	public function test_an_empty_field_keeps_where_the_record_points_now_and_saves_the_code(): void {
 		$this->ledger->record( $this->ids['history'], 'old-history' );
 		$record = $this->records->find( Records::id( $this->ids['history'], 'page', 'old-history' ) );
-		// While the form is open, the page is renamed, and another page takes its old URL.
+		// After the form was opened, rename the page and add another page with its old URL.
 		wp_update_post(
 			[
 				'ID'        => $this->ids['history'],
@@ -554,10 +554,10 @@ final class RecordsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Asserts that History still holds old-history with where it pointed, and that
-	 * Team holds neither the path nor an override for it.
+	 * Asserts that the failed save changed nothing: History has the record and its
+	 * custom redirect URL, and Team has neither.
 	 *
-	 * @param string $why What the assertion shows.
+	 * @param string $why Assertion message.
 	 */
 	private function assert_kept_on_history_alone( string $why ): void {
 		$this->assertSame( [ 'old-history' ], $this->ledger->paths_for( $this->ids['history'] ), $why );
@@ -648,7 +648,7 @@ final class RecordsTest extends WP_UnitTestCase {
 	public function test_a_move_whose_take_back_is_refused_too_leaves_the_new_page_holding_the_path_beside_the_old_record(): void {
 		$this->ledger->record( $this->ids['history'], 'old-history' );
 		$this->ledger->set_target( 'page', 'old-history', $this->ids['history'], 'https://archive.example.org/', 302 );
-		// A plugin that refuses every delete of the key refuses the old record's delete and the take-back alike: both pages' entries share it.
+		// This also prevents the plugin from deleting the new page's entry.
 		$refuse = static fn( $check, $object_id, $meta_key ) => str_starts_with( (string) $meta_key, Ledger::KEY_PREFIX ) ? false : $check;
 		add_filter( 'delete_post_metadata', $refuse, 20, 3 );
 
@@ -696,9 +696,8 @@ final class RecordsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * What an Edit view's save can carry, as typed or crafted, and what it does.
-	 * A page record: /old-about/ on About with a URL target and 302; a
-	 * top-level root-list entry: /archive/ with no override.
+	 * Submitted values for a page record with a custom redirect URL and a 302, and
+	 * for a root list record without an override.
 	 *
 	 * @return array<string,array{0:string,1:string,2:int|null,3:true|string,4:string,5:array{url:string,code:int}|null}>
 	 */
@@ -821,12 +820,12 @@ final class RecordsTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider crafted_saves
 	 *
-	 * @param string                           $fixture page or root.
-	 * @param string                           $typed   What the field holds.
-	 * @param int|null                         $code    The code, or null for one the form could not read.
-	 * @param true|string                      $result  True, or the refusal's code.
-	 * @param string                           $holder  Where the record is after: a page's name, or root.
-	 * @param array{url:string,code:int}|null $target  Its override after.
+	 * @param string                           $fixture Either page or root.
+	 * @param string                           $typed   Submitted URL.
+	 * @param int|null                         $code    Submitted code, or null when it is invalid.
+	 * @param true|string                      $result  True, or the error code.
+	 * @param string                           $holder  Slug of the page that has the record after the save, or root.
+	 * @param array{url:string,code:int}|null $target  Override after the save.
 	 */
 	public function test_a_save_keeps_sets_or_refuses_what_it_is_given( string $fixture, string $typed, ?int $code, $result, string $holder, ?array $target ): void {
 		$path = 'page' === $fixture ? 'old-about' : 'archive';
@@ -857,7 +856,7 @@ final class RecordsTest extends WP_UnitTestCase {
 		$this->assertTrue( $this->records->save( $id, '/company/about/history/', 301 ) );
 		$before = wp_cache_get_last_changed( Ledger::CACHE_GROUP );
 
-		// The same form again: an empty field and another code.
+		// Submit the same form again with an empty URL and another code.
 		$this->assertNull( $this->records->save( $id, '', 302 ) );
 
 		$this->assertFalse( metadata_exists( 'post', $this->ids['about'], Ledger::target_key( 'page', 'old-about' ) ), 'No override on the page that no longer holds it.' );
@@ -922,7 +921,7 @@ final class RecordsTest extends WP_UnitTestCase {
 		$host   = (string) wp_parse_url( home_url(), PHP_URL_HOST );
 		$port   = wp_parse_url( home_url(), PHP_URL_PORT );
 
-		// The other scheme, and the home URL's own port written out.
+		// The same URL with HTTPS, and with an explicit port.
 		foreach ( [ set_url_scheme( home_url( '/old-about/' ), 'https' ), 'http://' . $host . ':' . ( $port ?? 80 ) . '/old-about/' ] as $value ) {
 			$result = $this->records->save( $record['id'], $value, 0 );
 			$this->assertInstanceOf( WP_Error::class, $result, $value . ' is this site.' );
@@ -940,7 +939,7 @@ final class RecordsTest extends WP_UnitTestCase {
 	public function test_an_imported_url_target_is_listed_as_the_server_sends_it(): void {
 		update_option( Settings::OPTION, [ 'serve_redirects' => true ] );
 		$this->ledger->record( $this->ids['about'], 'old-about' );
-		// As a WordPress import writes it: past the Edit view's checks.
+		// Add the meta directly, like a WordPress import.
 		Meta_Guard::writing(
 			fn() => add_post_meta(
 				$this->ids['about'],
@@ -987,7 +986,7 @@ final class RecordsTest extends WP_UnitTestCase {
 		$this->assertSame( $before, wp_cache_get_last_changed( Ledger::CACHE_GROUP ), 'Nothing written.' );
 		$this->assertSame( home_url( '/company/about/' ), $this->served_at( '/old-about/' )['url'] ?? null, 'Still served.' );
 
-		// An older holder's row moved into the Trash would take the newer holder's redirect with it.
+		// A page in the Trash must not take over the old URL of a published page.
 		$older = $this->records->find( Records::id( $this->ids['history'], 'page', 'shared-old' ) );
 		$this->assertSame( 'kiln_hierarchy_guard_unpublished', $this->records->save( $older['id'], home_url( '/?page_id=' . $trashed ), 0 )->get_error_code() );
 		$this->assertSame( home_url( '/company/about/team/' ), $this->served_at( '/shared-old/' )['url'] ?? null );
@@ -1059,7 +1058,7 @@ final class RecordsTest extends WP_UnitTestCase {
 		$draft = $this->page( 'h', 0, 'draft' );
 		$this->ledger->record( $draft, 'old-a' );
 		$this->ledger->record( $this->ids['team'], 'p' );
-		// While old-a leads nowhere, and while the post is shown at /p/, each save is fine.
+		// Each target is allowed when it is saved: old-a has no published page, and /p/ displays a post.
 		$this->assertTrue( $this->records->save( Records::id( $this->ids['team'], 'page', 'p' ), '/old-a/', 0 ) );
 		$this->assertTrue( $this->records->save( Records::id( $draft, 'page', 'old-a' ), '/p/', 0 ) );
 
@@ -1079,7 +1078,7 @@ final class RecordsTest extends WP_UnitTestCase {
 
 	public function test_a_row_whose_target_is_another_redirect_can_t_be_sent(): void {
 		update_option( Settings::OPTION, [ 'serve_redirects' => true ] );
-		// Written straight into the ledger, past the Edit view's checks, as an import can: a loop and a chain.
+		// Save the targets directly in the ledger, without the checks of the form.
 		foreach ( [
 			'old-a' => '/old-b/',
 			'old-b' => '/old-a/',
@@ -1140,7 +1139,7 @@ final class RecordsTest extends WP_UnitTestCase {
 		$records = new Records( $ledger );
 		$team    = $this->page( 'team' );
 		$holder  = $this->page( 'hx' );
-		// The subsite's own old URL /sub/company/about/ shares the main site's page path.
+		// The path on the subsite is the same as the path of a page on the main site.
 		$ledger->record( $team, 'company/about' );
 		$ledger->record( $holder, 'old-x' );
 		wp_cache_flush();
@@ -1156,15 +1155,13 @@ final class RecordsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The home path read in any case, as WordPress routes it: a target at
-	 * the old URL itself spelled so is refused and never sent, and a loop
-	 * of two records spelled so is refused at save and stopped by the
-	 * server.
+	 * Asserts that the home path is compared without case. Targets that lead back
+	 * to the old URL are refused on save and never sent.
 	 *
-	 * @param Ledger  $ledger  The site's ledger.
-	 * @param Records $records The site's records.
-	 * @param string  $upper   The home URL with its path in capitals, such as http://host/SUB.
-	 * @param string  $other   The home URL with its path in mixed case, such as http://host/Sub.
+	 * @param Ledger  $ledger  Ledger of the site.
+	 * @param Records $records Records of the site.
+	 * @param string  $upper   Home URL with its path in uppercase, such as http://host/SUB.
+	 * @param string  $other   Home URL with its path in mixed case, such as http://host/Sub.
 	 */
 	private function assert_the_home_path_is_read_in_any_case( Ledger $ledger, Records $records, string $upper, string $other ): void {
 		$find = fn( int $holder, string $path ): array => $records->find( Records::id( $holder, 'page', $path ) );
@@ -1178,7 +1175,7 @@ final class RecordsTest extends WP_UnitTestCase {
 		$this->assertSame( 'kiln_hierarchy_guard_own_url', $records->save( $find( $a, 'old-a' )['id'], $upper . '/old-a/', 0 )->get_error_code(), $upper . '/old-a/ is the old URL itself.' );
 		$this->assertSame( 'kiln_hierarchy_guard_redirected', $records->save( $find( $b, 'old-b' )['id'], $other . '/old-c/', 0 )->get_error_code(), $other . '/old-c/ is another recorded old URL.' );
 
-		// Written straight into the ledger, past the Edit view's checks.
+		// Save the targets directly in the ledger, without the checks of the form.
 		$ledger->set_target( 'page', 'old-a', $a, $upper . '/old-a/', 0 );
 		$ledger->set_target( 'page', 'old-b', $b, $other . '/old-c/', 0 );
 		$ledger->set_target( 'page', 'old-c', $c, $upper . '/old-b/', 0 );
@@ -1357,7 +1354,7 @@ final class RecordsTest extends WP_UnitTestCase {
 		$draft   = $this->page( 'whats-on', 0, 'draft' );
 		$private = $this->page( 'staff', 0, 'private' );
 		$trashed = $this->page( 'gone' );
-		// Recorded straight into the ledger: a page that takes a path drops the records there.
+		// Record the entries directly, because creating a page deletes the records of its path.
 		$this->ledger->record( $this->ids['about'], 'news' );
 		$this->ledger->record( $draft, 'events' );
 		$this->ledger->record( $private, 'people' );
@@ -1441,7 +1438,7 @@ final class RecordsTest extends WP_UnitTestCase {
 	public function test_a_url_target_at_its_own_old_url_never_reads_active(): void {
 		update_option( Settings::OPTION, [ 'serve_redirects' => true ] );
 		$this->ledger->record( $this->ids['team'], 'old-crew' );
-		// Written straight into the ledger, past the Edit view's checks.
+		// Save the target directly in the ledger, without the checks of the form.
 		$this->ledger->set_target( 'page', 'old-crew', $this->ids['team'], home_url( '/old-crew/' ), 0 );
 
 		$this->assertNull( $this->served_at( '/old-crew/' ), 'Precondition: the server refuses the loop.' );
@@ -1542,7 +1539,7 @@ final class RecordsTest extends WP_UnitTestCase {
 				'post_name' => 'guide',
 			]
 		);
-		// Page entries whose old URLs WordPress hands to the docs type's own rule.
+		// The rewrite rule of the docs matches these old URLs.
 		$this->ledger->record( $this->ids['about'], 'docs/old-guide' );
 		$this->ledger->record( $draft, 'docs/old-draft' );
 		$this->ledger->record( $this->ids['team'], 'docs/guide' );
@@ -1705,7 +1702,7 @@ final class RecordsTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_full_url_search_finds_any_record_at_that_exact_url_whatever_the_newest_list_holds(): void {
-		// Written straight into post meta: not on the newest list, and the list does not say there are older ones.
+		// Add the meta directly, so that the entry isn't on the list of newest records.
 		Meta_Guard::writing( fn() => add_post_meta( $this->ids['about'], Ledger::key( 'page', 'not-listed' ), 'not-listed', true ) );
 		$this->ledger->record_root( 'page', 'archive' );
 		$this->assertSame( [ '/archive/' ], array_values( self::olds( $this->records->page( '', '', 1 ) ) ), 'Precondition: only the root list is listed.' );
@@ -1721,7 +1718,7 @@ final class RecordsTest extends WP_UnitTestCase {
 		$this->ledger->record( $this->ids['about'], 'old-about' );
 		$this->ledger->record( $this->ids['about'], 'old-gone' );
 		$this->ledger->record( $this->ids['team'], 'crew' );
-		// Deleted behind the plugin's back: the list still names it.
+		// Delete the row without its hooks, so that its ID stays on the list.
 		$wpdb->delete(
 			$wpdb->postmeta,
 			[
@@ -1746,7 +1743,7 @@ final class RecordsTest extends WP_UnitTestCase {
 		$this->ledger->record( $this->ids['leadership'], 'bosses' );
 		$statuses = fn(): array => array_combine( array_column( $this->records->page( '', '', 1 )['rows'], 'old' ), $this->records->statuses( $this->records->page( '', '', 1 )['rows'] ) );
 
-		// The parent goes to the Trash; the subpages stay (keep policy).
+		// The subpages stay under the trashed parent.
 		wp_trash_post( $this->ids['about'] );
 		wp_cache_flush();
 		$this->assertSame(
