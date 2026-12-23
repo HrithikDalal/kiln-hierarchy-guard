@@ -23,6 +23,7 @@ use KilnHierarchyGuard\Redirects\Server;
 use KilnHierarchyGuard\Settings;
 use KilnHierarchyGuard\Subtree;
 use KilnHierarchyGuard\Trash\Change_Log;
+use KilnHierarchyGuard\Trash\Guard;
 use KilnHierarchyGuard\Trash\Operations;
 use WP_Post;
 use WP_Screen;
@@ -46,6 +47,15 @@ final class Notices {
 	 */
 	public const NUDGE_ACTION = 'kiln_hierarchy_guard_dismiss_nudge';
 	public const NUDGE_META   = 'kiln_hierarchy_guard_nudge_dismissed';
+
+	/**
+	 * Query arguments of the list screen's URL after a trash or restore: the ID of
+	 * the recorded change, the number of restored pages that are drafts, and the
+	 * nonce for both.
+	 */
+	public const ARG_CHANGE = 'kiln_hierarchy_guard_change';
+	public const ARG_DRAFTS = 'kiln_hierarchy_guard_drafts';
+	public const ARG_NONCE  = 'kiln_hierarchy_guard_nonce';
 
 	/**
 	 * Change log.
@@ -83,6 +93,21 @@ final class Notices {
 	private ?array $shown = null;
 
 	/**
+	 * Notice about a trash or restore that is displayed separately from core's
+	 * message. HTML, or an empty string when there is none.
+	 *
+	 * @var string
+	 */
+	private string $separate = '';
+
+	/**
+	 * IDs of the pages restored in this request.
+	 *
+	 * @var int[]
+	 */
+	private array $restored = [];
+
+	/**
 	 * Constructor.
 	 *
 	 * @param Change_Log $log       Change log.
@@ -101,9 +126,119 @@ final class Notices {
 	 * Hooks into core.
 	 */
 	public function register(): void {
+		add_action( 'untrashed_post', [ $this, 'on_restored' ] );
+		add_filter( 'wp_redirect', [ $this, 'link' ] );
+		add_filter( 'removable_query_args', [ self::class, 'removable' ] );
 		add_filter( 'bulk_post_updated_messages', [ $this, 'append' ], 10, 2 );
 		add_action( 'admin_notices', [ $this, 'render' ] );
 		add_action( 'wp_ajax_kiln_hierarchy_guard_dismiss_nudge', [ self::class, 'dismiss_nudge' ] );
+	}
+
+	/**
+	 * Stores the ID of a page that was restored. Subpages restored with it aren't
+	 * stored.
+	 *
+	 * @param mixed $post_id ID of the restored post.
+	 */
+	public function on_restored( $post_id ): void {
+		$id = (int) $post_id;
+		if ( ! Guard::covers( $id ) && Post_Types::is_supported( (string) get_post_type( $id ) ) ) {
+			$this->restored[] = $id;
+		}
+	}
+
+	/**
+	 * Adds the change recorded in this request to core's redirect after a trash or
+	 * restore, so that the list screen can match it to core's message.
+	 *
+	 * @param mixed $location URL of the redirect.
+	 * @return mixed
+	 */
+	public function link( $location ) {
+		if ( ! is_string( $location ) ) {
+			return $location;
+		}
+		parse_str( (string) wp_parse_url( $location, PHP_URL_QUERY ), $args );
+		if ( empty( $args['trashed'] ) && empty( $args['untrashed'] ) ) {
+			return $location;
+		}
+		$action   = empty( $args['trashed'] ) ? Change_Log::ACTION_RESTORE : Change_Log::ACTION_TRASH;
+		$change   = $this->log->recorded( get_current_user_id(), $action );
+		$drafts   = Change_Log::ACTION_RESTORE === $action ? $this->restored_drafts() : 0;
+		$location = remove_query_arg( [ self::ARG_CHANGE, self::ARG_DRAFTS, self::ARG_NONCE ], $location );
+		if ( '' === $change && 0 === $drafts ) {
+			return $location;
+		}
+		return add_query_arg(
+			[
+				self::ARG_CHANGE => $change,
+				self::ARG_DRAFTS => $drafts,
+				self::ARG_NONCE  => wp_create_nonce( self::nonce_action( $change, $drafts ) ),
+			],
+			$location
+		);
+	}
+
+	/**
+	 * Returns the number of pages restored in this request, or 0 when one of them
+	 * isn't a draft. Also returns 0 for a single page without subpages.
+	 *
+	 * @return int
+	 */
+	private function restored_drafts(): int {
+		foreach ( $this->restored as $id ) {
+			if ( 'draft' !== get_post_status( $id ) ) {
+				return 0;
+			}
+		}
+		$count = count( $this->restored );
+		if ( 1 !== $count ) {
+			return $count;
+		}
+		try {
+			return Subtree::has_live_children( $this->restored[0], (string) get_post_type( $this->restored[0] ) ) ? 1 : 0;
+		} catch ( Read_Failed ) {
+			return 0;
+		}
+	}
+
+	/**
+	 * Returns the nonce action for the arguments added to a redirect.
+	 *
+	 * @param string $change Change ID.
+	 * @param int    $drafts Number of restored pages that are drafts.
+	 * @return string
+	 */
+	private static function nonce_action( string $change, int $drafts ): string {
+		return self::ARG_CHANGE . '_' . $change . '_' . $drafts;
+	}
+
+	/**
+	 * Adds the plugin's arguments to those that core removes from the address bar.
+	 *
+	 * @param mixed $args Names of query arguments.
+	 * @return mixed
+	 */
+	public static function removable( $args ) {
+		return is_array( $args ) ? array_merge( $args, [ self::ARG_CHANGE, self::ARG_DRAFTS, self::ARG_NONCE ] ) : $args;
+	}
+
+	/**
+	 * Returns the arguments that link() added to the current URL.
+	 *
+	 * @return array{change:string,drafts:int}|null Null when the URL has none. Empty values when the nonce is invalid.
+	 */
+	private static function linked(): ?array {
+		if ( ! isset( $_GET[ self::ARG_NONCE ] ) ) {
+			return null;
+		}
+		$change = isset( $_GET[ self::ARG_CHANGE ] ) ? sanitize_key( wp_unslash( $_GET[ self::ARG_CHANGE ] ) ) : '';
+		$drafts = isset( $_GET[ self::ARG_DRAFTS ] ) ? absint( wp_unslash( $_GET[ self::ARG_DRAFTS ] ) ) : 0;
+		$valid  = wp_verify_nonce( sanitize_key( wp_unslash( $_GET[ self::ARG_NONCE ] ) ), self::nonce_action( $change, $drafts ) );
+		return [
+			'change' => $valid ? $change : '',
+			'drafts' => $valid ? $drafts : 0,
+		];
 	}
 
 	/**
@@ -114,47 +249,74 @@ final class Notices {
 	 * @return mixed
 	 */
 	public function append( $messages, $counts ) {
-		$found = $this->told_change( $messages, $counts );
+		$found = self::core_message( $messages, $counts );
 		if ( null === $found ) {
 			return $messages;
 		}
-		[ $change, $slot, $key ] = $found;
+		[ $key, $slot, $count ] = $found;
 
-		$this->log->mark_shown( get_current_user_id(), (string) $change['id'] );
-		$this->shown = $change;
-
-		$extra = $this->told( $change, (int) $counts[ $slot ] );
+		$linked = self::linked();
+		$first  = (string) $messages[ $key ][ $slot ];
+		$change = $this->told_change( $slot, $count, $linked['change'] ?? null );
+		$extra  = null === $change ? [] : $this->told( $change, $count );
+		if ( [] !== $extra ) {
+			$first = self::first_sentence( $change, $slot, $count, $first );
+		}
+		if ( null !== $linked && 'untrashed' === $slot && $count === $linked['drafts'] ) {
+			$extra = array_unique( array_merge( $extra, [ self::draft_sentence( $count ) ] ) );
+		}
 		if ( [] === $extra ) {
 			return $messages;
 		}
-		$messages[ $key ][ $slot ] = self::first_sentence( $change, $slot, (int) $counts[ $slot ], (string) $messages[ $key ][ $slot ] ) . ' ' . str_replace( '%', '%%', implode( ' ', $extra ) );
-
+		$text = $first . ' ' . str_replace( '%', '%%', implode( ' ', $extra ) );
+		if ( null === $linked ) {
+			// Nothing in the URL proves that core's message is about this change.
+			$this->separate = sprintf( $text, number_format_i18n( $count ) );
+			return $messages;
+		}
+		$messages[ $key ][ $slot ] = $text;
 		return $messages;
 	}
 
 	/**
-	 * Returns the change that core's message refers to: the user's latest change,
-	 * if it matches the screen's post type and action and hasn't been shown.
+	 * Returns which of core's messages is displayed: the post type key, the trashed
+	 * or untrashed key, and the number of pages.
 	 *
 	 * @param mixed $messages Messages keyed by post type, then by action.
 	 * @param mixed $counts   Counts keyed by action.
-	 * @return array{0:array<string,mixed>,1:string,2:string}|null The change, core's message key and the post type key, or null.
+	 * @return array{0:string,1:string,2:int}|null Null for other messages and for post types that aren't supported.
 	 */
-	private function told_change( $messages, $counts ): ?array {
-		if ( ! is_array( $messages ) || ! is_array( $counts ) || ( empty( $counts['trashed'] ) && empty( $counts['untrashed'] ) ) ) {
+	private static function core_message( $messages, $counts ): ?array {
+		$type = (string) ( $GLOBALS['typenow'] ?? '' );
+		if ( ! is_array( $messages ) || ! is_array( $counts ) || ! Post_Types::is_supported( $type ) ) {
 			return null;
 		}
-		$type   = (string) ( $GLOBALS['typenow'] ?? '' );
-		$change = Post_Types::is_supported( $type ) ? $this->log->latest( get_current_user_id() ) : null;
-		if ( null === $change || ! empty( $change['shown'] ) || $type !== $change['post_type'] ) {
+		$slot  = empty( $counts['trashed'] ) ? 'untrashed' : 'trashed';
+		$key   = isset( $messages[ $type ][ $slot ] ) ? $type : 'post';
+		$count = (int) ( $counts[ $slot ] ?? 0 );
+		return $count > 0 && isset( $messages[ $key ][ $slot ] ) ? [ $key, $slot, $count ] : null;
+	}
+
+	/**
+	 * Returns the user's latest change if it matches core's message and hasn't been
+	 * shown, and marks it as shown.
+	 *
+	 * @param string      $slot   Core's message key: trashed or untrashed.
+	 * @param int         $count  Number of pages in core's message.
+	 * @param string|null $linked ID of the change in the URL, or null when the URL has none, as after a trash in the block editor.
+	 * @return array<string,mixed>|null
+	 */
+	private function told_change( string $slot, int $count, ?string $linked ): ?array {
+		$change = $this->log->latest( get_current_user_id() );
+		if ( null === $change || ! empty( $change['shown'] ) || ( $GLOBALS['typenow'] ?? '' ) !== $change['post_type'] ) {
 			return null;
 		}
-		$slot = self::core_slot( (string) $change['action'] );
-		if ( null === $slot || (int) ( $counts[ $slot ] ?? 0 ) < count( (array) $change['roots'] ) ) {
+		if ( self::core_slot( (string) $change['action'] ) !== $slot || $count < count( (array) $change['roots'] ) || ! in_array( $linked, [ null, $change['id'] ], true ) ) {
 			return null;
 		}
-		$key = isset( $messages[ $type ][ $slot ] ) ? $type : 'post';
-		return isset( $messages[ $key ][ $slot ] ) ? [ $change, $slot, $key ] : null;
+		$this->log->mark_shown( get_current_user_id(), (string) $change['id'] );
+		$this->shown = $change;
+		return $change;
 	}
 
 	/**
@@ -370,12 +532,21 @@ final class Notices {
 	}
 
 	/**
-	 * Prints the list screen's notices: changed URLs, or else background progress
-	 * and the setup notice.
+	 * Prints the list screen's notices: the result of a trash and changed URLs, or
+	 * else background progress and the setup notice.
 	 *
 	 * @param string $post_type Post type of the list.
 	 */
 	private function render_list( string $post_type ): void {
+		if ( '' !== $this->separate ) {
+			wp_admin_notice(
+				wp_kses_post( $this->separate ),
+				[
+					'type'        => 'success',
+					'dismissible' => true,
+				]
+			);
+		}
 		if ( null !== $this->shown ) {
 			$notice = $this->urls_notice( $this->shown );
 			if ( null !== $notice ) {
@@ -730,7 +901,10 @@ final class Notices {
 
 		$stayed = $counts['kept'] - $counts['denied'];
 		if ( $stayed > 0 ) {
-			if ( $alone && Settings::POLICY_KEEP === $single['policy'] ) {
+			if ( $alone && $single['new_urls'] ) {
+				/* translators: %s: number of subpages; "Its" is the trashed page's. */
+				$out[] = esc_html( sprintf( _n( 'Its %s subpage stayed where it is, but its URL changed.', 'Its %s subpages stayed where they are, but their URLs changed.', $stayed, 'kiln-hierarchy-guard' ), number_format_i18n( $stayed ) ) );
+			} elseif ( $alone && Settings::POLICY_KEEP === $single['policy'] ) {
 				/* translators: %s: number of subpages; "Its" is the trashed page's. */
 				$out[] = esc_html( sprintf( _n( 'Its %s subpage stayed where it is.', 'Its %s subpages stayed where they are.', $stayed, 'kiln-hierarchy-guard' ), number_format_i18n( $stayed ) ) );
 			} else {
@@ -815,10 +989,23 @@ final class Notices {
 
 		// Core's Restore link sets the page to draft; Undo restores its previous status.
 		if ( $alone && $counts['moved'] + $counts['restored'] > 0 && 'draft' === get_post_status( (int) $single['root'] ) ) {
-			/* translators: "It" is the page just restored from the Trash. */
-			$out[] = esc_html__( 'It’s a draft now, so visitors can’t see it until you publish it.', 'kiln-hierarchy-guard' );
+			$out[] = self::draft_sentence( 1 );
 		}
 
 		return $out;
+	}
+
+	/**
+	 * Returns the sentence saying that the restored pages are drafts.
+	 *
+	 * @param int $count Number of restored pages.
+	 * @return string Escaped HTML.
+	 */
+	private static function draft_sentence( int $count ): string {
+		return 1 === $count
+			/* translators: "It" is the page just restored from the Trash. */
+			? esc_html__( 'It’s a draft now, so visitors can’t see it until you publish it.', 'kiln-hierarchy-guard' )
+			/* translators: "They" are the pages just restored from the Trash. */
+			: esc_html__( 'They’re drafts now, so visitors can’t see them until you publish them.', 'kiln-hierarchy-guard' );
 	}
 }

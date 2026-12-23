@@ -75,6 +75,7 @@ final class Change_Log {
 		'counts'   => [],
 		'kept_ids' => [],
 		'urls'     => [],
+		'new_urls' => false,
 		'job'      => false,
 		'failed'   => false,
 	];
@@ -140,7 +141,7 @@ final class Change_Log {
 	 * @param int                 $user_id   User ID. Nothing is stored for 0.
 	 * @param string              $action    One of the ACTION_ constants.
 	 * @param string              $post_type Post type of the root page.
-	 * @param array<string,mixed> $entry     Keys: root, to, policy, fallback, path, counts, kept_ids, urls, job, failed.
+	 * @param array<string,mixed> $entry     Keys: root, to, policy, fallback, path, counts, kept_ids, urls, new_urls, job, failed.
 	 * @param string              $origin    One of the ORIGIN_ constants. Used only when the change is created.
 	 * @param bool                $shown     Whether the user has already seen the result. Used only when the change is created.
 	 * @return string The change ID, or an empty string when nothing was stored.
@@ -258,6 +259,19 @@ final class Change_Log {
 		}
 		self::lay_jobs_over( $user_id, $change );
 		return self::summed( $change );
+	}
+
+	/**
+	 * Returns the ID of the change that this request recorded for a user.
+	 *
+	 * @param int    $user_id User ID.
+	 * @param string $action  One of the ACTION_ constants.
+	 * @return string An empty string when this request recorded no change with that action.
+	 */
+	public function recorded( int $user_id, string $action ): string {
+		$id     = self::$current[ get_current_blog_id() ][ $user_id ] ?? '';
+		$change = '' === $id ? null : $this->latest( $user_id );
+		return null !== $change && $id === $change['id'] && $action === $change['action'] ? $id : '';
 	}
 
 	/**
@@ -444,6 +458,7 @@ final class Change_Log {
 				'count'  => (int) $urls['count'],
 				'capped' => (bool) $urls['capped'],
 			],
+			'new_urls' => (bool) $entry['new_urls'],
 			'job'      => (bool) $entry['job'],
 			'failed'   => (bool) $entry['failed'],
 		];

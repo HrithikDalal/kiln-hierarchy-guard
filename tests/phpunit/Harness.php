@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard\Tests;
 
+use KilnHierarchyGuard\Admin\Notices;
 use KilnHierarchyGuard\Export\Csv;
 use KilnHierarchyGuard\Trash\Change_Log;
 use KilnHierarchyGuard\Trash\Operations;
@@ -22,8 +23,8 @@ use ReflectionProperty;
 final class Harness {
 
 	/**
-	 * Starts a new request: stores the current change and resets the trash
-	 * handler's time budget.
+	 * Starts a new request: stores the current change, resets the trash handler's
+	 * time budget and forgets the restored pages.
 	 */
 	public static function new_request(): void {
 		Change_Log::flush();
@@ -32,6 +33,23 @@ final class Harness {
 		if ( null !== $handler ) {
 			self::fresh_budget( $handler );
 		}
+		foreach ( self::hooked( 'untrashed_post', Notices::class ) as $notices ) {
+			self::set( Notices::class, $notices, 'restored', [] );
+		}
+	}
+
+	/**
+	 * Returns the objects of a class that are hooked with priority 10.
+	 *
+	 * @param string       $hook  Hook name.
+	 * @param class-string $type Class name.
+	 * @return object[]
+	 */
+	private static function hooked( string $hook, string $type ): array {
+		global $wp_filter;
+		$callbacks = isset( $wp_filter[ $hook ] ) ? $wp_filter[ $hook ]->callbacks[10] ?? [] : [];
+		$objects   = array_map( static fn( array $callback ) => is_array( $callback['function'] ) ? $callback['function'][0] : null, $callbacks );
+		return array_filter( $objects, static fn( $item ): bool => $item instanceof $type );
 	}
 
 	/**
@@ -91,13 +109,7 @@ final class Harness {
 	 * @return Trash_Handler|null Null when none is hooked.
 	 */
 	public static function handler(): ?Trash_Handler {
-		global $wp_filter;
-		foreach ( isset( $wp_filter['trashed_post'] ) ? $wp_filter['trashed_post']->callbacks[10] ?? [] : [] as $callback ) {
-			if ( is_array( $callback['function'] ) && $callback['function'][0] instanceof Trash_Handler ) {
-				return $callback['function'][0];
-			}
-		}
-		return null;
+		return array_values( self::hooked( 'trashed_post', Trash_Handler::class ) )[0] ?? null;
 	}
 
 	/**

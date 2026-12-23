@@ -56,6 +56,7 @@ final class NoticesTest extends WP_UnitTestCase {
 
 	public function tear_down(): void {
 		unset( $GLOBALS['typenow'], $GLOBALS['post'] );
+		$_GET = [];
 		$this->set_permalink_structure( '' );
 		set_current_screen( 'front' );
 		parent::tear_down();
@@ -69,7 +70,49 @@ final class NoticesTest extends WP_UnitTestCase {
 	private function trash_about(): string {
 		$this->set_permalink_structure( '/%postname%/' );
 		wp_trash_post( $this->ids['about'] );
-		return sprintf( $this->notice->append( $this->core_messages(), [ 'trashed' => 1 ] )['page']['trashed'], '1' );
+		return sprintf( $this->appended( [ 'trashed' => 1 ] )['page']['trashed'], '1' );
+	}
+
+	/**
+	 * Returns core's messages after append(), on a list screen whose URL links to a
+	 * change.
+	 *
+	 * @param array<string,int> $counts Counts keyed by action.
+	 * @param string|null       $change Change ID, or null for the user's latest change.
+	 * @return array<string,array<string,string>>
+	 */
+	private function appended( array $counts, ?string $change = null ): array {
+		$change = $change ?? (string) ( $this->log->latest( $this->admin )['id'] ?? '' );
+		$_GET   = [
+			Notices::ARG_CHANGE => $change,
+			Notices::ARG_DRAFTS => '0',
+			Notices::ARG_NONCE  => wp_create_nonce( Notices::ARG_CHANGE . '_' . $change . '_0' ),
+		];
+		return $this->notice->append( $this->core_messages(), $counts );
+	}
+
+	/**
+	 * Redirects to the list screen as core does after a trash or restore, starts
+	 * the next request there and returns core's message.
+	 *
+	 * @param string $slot  Core's message key: trashed or untrashed.
+	 * @param int    $count Number of pages.
+	 * @return string
+	 */
+	private function landed( string $slot, int $count ): string {
+		$url = apply_filters( 'wp_redirect', admin_url( "edit.php?post_type=page&{$slot}={$count}&ids=1" ), 302 ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filter.
+		Harness::new_request();
+		$this->land_on( $url );
+		return sprintf( $this->notice->append( $this->core_messages(), [ $slot => $count ] )['page'][ $slot ], (string) $count );
+	}
+
+	/**
+	 * Sets the query arguments of a URL.
+	 *
+	 * @param string $url URL.
+	 */
+	private function land_on( string $url ): void {
+		wp_parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $_GET );
 	}
 
 	/**
@@ -220,10 +263,10 @@ final class NoticesTest extends WP_UnitTestCase {
 	public function test_core_s_trash_notice_gains_one_sentence_once(): void {
 		$this->change( 'trash', [ $this->about( [ 'counts' => [ 'moved' => 2 ] ] ) ] );
 
-		$messages = $this->notice->append( $this->core_messages(), [ 'trashed' => 1 ] );
+		$messages = $this->appended( [ 'trashed' => 1 ] );
 
 		$this->assertSame( '“About” moved to the Trash. 2 subpages moved up under “Company”.', sprintf( $messages['page']['trashed'], '1' ) );
-		$this->assertSame( $this->core_messages(), $this->notice->append( $this->core_messages(), [ 'trashed' => 1 ] ), 'Shown once.' );
+		$this->assertSame( $this->core_messages(), $this->appended( [ 'trashed' => 1 ] ), 'Shown once.' );
 	}
 
 	public function test_a_percent_sign_in_a_title_survives_core_s_sprintf(): void {
@@ -235,7 +278,7 @@ final class NoticesTest extends WP_UnitTestCase {
 		);
 		$this->change( 'trash', [ $this->about( [ 'counts' => [ 'moved' => 1 ] ] ) ] );
 
-		$messages = $this->notice->append( $this->core_messages(), [ 'trashed' => 1 ] );
+		$messages = $this->appended( [ 'trashed' => 1 ] );
 
 		$this->assertSame( '“About” moved to the Trash. 1 subpage moved up under “100% Company”.', sprintf( $messages['page']['trashed'], '1' ) );
 	}
@@ -244,11 +287,83 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->change( 'trash', [ $this->about( [ 'counts' => [ 'moved' => 2 ] ] ) ] );
 
 		foreach ( [ 'updated', 'untrashed' ] as $slot ) {
-			$this->assertSame( $this->core_messages(), $this->notice->append( $this->core_messages(), [ $slot => 1 ] ), $slot );
+			$this->assertSame( $this->core_messages(), $this->appended( [ $slot => 1 ] ), $slot );
 		}
 
 		$GLOBALS['typenow'] = 'post';
-		$this->assertSame( $this->core_messages(), $this->notice->append( $this->core_messages(), [ 'trashed' => 1 ] ), 'Another post type.' );
+		$this->assertSame( $this->core_messages(), $this->appended( [ 'trashed' => 1 ] ), 'Another post type.' );
+	}
+
+	public function test_another_page_s_notice_is_left_alone(): void {
+		$other = wp_generate_uuid4();
+		$this->change( 'trash', [ $this->about( [ 'counts' => [ 'moved' => 2 ] ] ) ] );
+
+		$this->assertSame( $this->core_messages(), $this->appended( [ 'trashed' => 1 ], $other ), 'Another change.' );
+		$this->assertSame( $this->core_messages(), $this->appended( [ 'updated' => 1 ] ), 'Not a trash notice.' );
+		$this->assertStringNotContainsString( 'About', $this->rendered(), 'No separate notice either.' );
+		$this->assertFalse( $this->log->latest( $this->admin )['shown'], 'Its own notice is still to come.' );
+
+		$GLOBALS['typenow'] = 'post';
+		$this->assertSame( $this->core_messages(), $this->appended( [ 'trashed' => 1 ] ), 'Another post type.' );
+	}
+
+	public function test_two_trashes_in_two_tabs_never_swap_their_notices(): void {
+		$moved = $this->page( 'contact' );
+		$this->page( 'offices', $moved );
+		wp_trash_post( $moved );
+		$first = apply_filters( 'wp_redirect', admin_url( 'edit.php?post_type=page&trashed=1&ids=' . $moved ), 302 ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filter.
+		Harness::new_request();
+		wp_trash_post( $this->ids['about'] );
+		$second = apply_filters( 'wp_redirect', admin_url( 'edit.php?post_type=page&trashed=1&ids=' . $this->ids['about'] ), 302 ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filter.
+		Harness::new_request();
+
+		$this->land_on( $first );
+		$this->assertSame( $this->core_messages(), $this->notice->append( $this->core_messages(), [ 'trashed' => 1 ] ) );
+		$this->land_on( $second );
+		$this->assertStringStartsWith( '“About” moved to the Trash.', $this->notice->append( $this->core_messages(), [ 'trashed' => 1 ] )['page']['trashed'] );
+	}
+
+	public function test_a_link_with_a_wrong_nonce_tells_nothing(): void {
+		$this->change( 'trash', [ $this->about( [ 'counts' => [ 'moved' => 2 ] ] ) ] );
+		$this->appended( [ 'updated' => 1 ] );
+		$_GET[ Notices::ARG_NONCE ] = 'aaaaaaaaaa';
+
+		$this->assertSame( $this->core_messages(), $this->notice->append( $this->core_messages(), [ 'trashed' => 1 ] ) );
+		$this->assertStringNotContainsString( 'About', $this->rendered() );
+
+		$_GET[ Notices::ARG_NONCE ]  = wp_create_nonce( Notices::ARG_CHANGE . '__0' );
+		$_GET[ Notices::ARG_DRAFTS ] = '1';
+		$this->assertSame( $this->core_messages(), $this->notice->append( $this->core_messages(), [ 'untrashed' => 1 ] ), 'A changed number of drafts.' );
+	}
+
+	public function test_a_trash_in_the_block_editor_is_told_in_its_own_notice(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		wp_trash_post( $this->ids['about'] );
+		Harness::new_request();
+
+		// The block editor's script opens this URL.
+		$this->land_on( admin_url( 'edit.php?post_type=page&trashed=1&ids=' . $this->ids['about'] ) );
+		$this->assertSame( $this->core_messages(), $this->notice->append( $this->core_messages(), [ 'trashed' => 1 ] ) );
+
+		$html = $this->rendered();
+		$this->assertStringContainsString( '“About” moved to the Trash. 2 subpages moved up under “Company”.', $html );
+		$this->assertStringContainsString( 'kiln-hierarchy-guard-urls', $html );
+		$this->assertTrue( $this->log->latest( $this->admin )['shown'] );
+	}
+
+	public function test_core_removes_the_link_from_the_address_bar(): void {
+		$this->assertSame( [], array_diff( [ Notices::ARG_CHANGE, Notices::ARG_DRAFTS, Notices::ARG_NONCE ], wp_removable_query_args() ) );
+	}
+
+	public function test_only_a_redirect_after_a_trash_or_restore_is_linked(): void {
+		$old = admin_url( 'edit.php?trashed=1&' . Notices::ARG_CHANGE . '=a&' . Notices::ARG_DRAFTS . '=0&' . Notices::ARG_NONCE . '=b' );
+		$this->assertSame( admin_url( 'edit.php?trashed=1' ), $this->notice->link( $old ), 'Nothing was trashed in this request.' );
+
+		$this->change( 'trash', [ $this->about( [ 'counts' => [ 'moved' => 2 ] ] ) ] );
+		foreach ( [ admin_url( 'edit.php?post_type=page' ), admin_url( 'edit.php?untrashed=1' ), false ] as $url ) {
+			$this->assertSame( $url, $this->notice->link( $url ) );
+		}
+		$this->assertStringContainsString( Notices::ARG_CHANGE . '=' . $this->log->latest( $this->admin )['id'], $this->notice->link( admin_url( 'edit.php?trashed=1' ) ) );
 	}
 
 	public function test_a_change_of_more_pages_than_core_counts_is_left_alone(): void {
@@ -265,7 +380,7 @@ final class NoticesTest extends WP_UnitTestCase {
 			]
 		);
 
-		$this->assertSame( $this->core_messages(), $this->notice->append( $this->core_messages(), [ 'trashed' => 1 ] ) );
+		$this->assertSame( $this->core_messages(), $this->appended( [ 'trashed' => 1 ] ) );
 	}
 
 	public function test_a_trash_of_a_page_without_subpages_never_tells_of_the_trash_before_it(): void {
@@ -274,7 +389,7 @@ final class NoticesTest extends WP_UnitTestCase {
 		wp_trash_post( $this->ids['leadership'] );
 		Harness::new_request();
 
-		$this->assertSame( $this->core_messages(), $this->notice->append( $this->core_messages(), [ 'trashed' => 1 ] ) );
+		$this->assertSame( $this->core_messages(), $this->appended( [ 'trashed' => 1 ] ) );
 	}
 
 	public function test_a_restore_that_brings_nothing_back_never_tells_of_the_restore_before_it(): void {
@@ -286,7 +401,7 @@ final class NoticesTest extends WP_UnitTestCase {
 		wp_untrash_post( $this->ids['leadership'] );
 		Harness::new_request();
 
-		$this->assertSame( $this->core_messages(), $this->notice->append( $this->core_messages(), [ 'untrashed' => 1 ] ) );
+		$this->assertSame( $this->core_messages(), $this->appended( [ 'untrashed' => 1 ] ) );
 	}
 
 	public function test_a_bulk_trash_tells_of_its_subpages_whatever_it_trashes_after_them(): void {
@@ -295,7 +410,7 @@ final class NoticesTest extends WP_UnitTestCase {
 		wp_trash_post( $leaf );
 		Harness::new_request();
 
-		$messages = $this->notice->append( $this->core_messages(), [ 'trashed' => 2 ] );
+		$messages = $this->appended( [ 'trashed' => 2 ] );
 
 		$this->assertStringEndsWith( '2 subpages moved up under “Company”.', $messages['page']['trashed'] );
 	}
@@ -321,7 +436,7 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->assertSame( 'save', $change['action'] );
 
 		foreach ( [ 'trashed', 'untrashed' ] as $slot ) {
-			$this->assertSame( $this->core_messages(), $this->notice->append( $this->core_messages(), [ $slot => 1 ] ), $slot );
+			$this->assertSame( $this->core_messages(), $this->appended( [ $slot => 1 ] ), $slot );
 		}
 		$this->assertFalse( $this->log->latest( $this->admin )['shown'], 'The save’s own notice is still to come.' );
 		$this->assertStringNotContainsString( 'kiln-hierarchy-guard-urls', $this->rendered(), 'The list screen prints no URLs notice for a save.' );
@@ -661,6 +776,106 @@ final class NoticesTest extends WP_UnitTestCase {
 		);
 	}
 
+	public function test_pages_restored_together_say_that_they_are_drafts(): void {
+		$leaf = $this->page( 'contact' );
+		foreach ( [ $this->ids['about'], $leaf ] as $id ) {
+			wp_trash_post( $id );
+		}
+		Harness::new_request();
+		foreach ( [ $this->ids['about'], $leaf ] as $id ) {
+			wp_untrash_post( $id );
+		}
+
+		$this->assertSame( '2 pages restored from the Trash. 2 subpages moved back under “About”. They’re drafts now, so visitors can’t see them until you publish them.', str_replace( '2 page restored', '2 pages restored', $this->landed( 'untrashed', 2 ) ) );
+	}
+
+	public function test_pages_restored_together_say_nothing_of_drafts_when_one_is_published(): void {
+		$leaf = $this->page( 'contact' );
+		foreach ( [ $this->ids['history'], $leaf ] as $id ) {
+			wp_trash_post( $id );
+			wp_untrash_post( $id );
+		}
+		wp_update_post(
+			[
+				'ID'          => $leaf,
+				'post_status' => 'publish',
+			]
+		);
+
+		$this->assertSame( '2 page restored from the Trash.', $this->landed( 'untrashed', 2 ) );
+	}
+
+	public function test_one_page_restored_above_subpages_that_stayed_says_that_it_is_a_draft(): void {
+		update_option( Settings::OPTION, [ 'trash_policy' => Settings::POLICY_KEEP ] );
+		foreach ( [ 'about', 'history' ] as $slug ) {
+			wp_trash_post( $this->ids[ $slug ] );
+		}
+		Harness::new_request();
+		wp_untrash_post( $this->ids['about'] );
+		$this->assertSame( '1 page restored from the Trash. It’s a draft now, so visitors can’t see it until you publish it.', $this->landed( 'untrashed', 1 ) );
+
+		Harness::new_request();
+		wp_untrash_post( $this->ids['history'] );
+		$this->assertSame( '1 page restored from the Trash.', $this->landed( 'untrashed', 1 ), 'A page without subpages.' );
+	}
+
+	public function test_an_undo_says_nothing_of_drafts(): void {
+		update_option( Settings::OPTION, [ 'trash_policy' => Settings::POLICY_KEEP ] );
+		wp_trash_post( $this->ids['about'] );
+		Harness::new_request();
+		add_filter( 'wp_untrash_post_status', 'wp_untrash_post_set_previous_status', 10, 3 );
+		wp_untrash_post( $this->ids['about'] );
+
+		$this->assertSame( '1 page restored from the Trash.', $this->landed( 'untrashed', 1 ) );
+	}
+
+	/**
+	 * Permalink structure, status of one subpage, and whether the trash changes
+	 * their URLs.
+	 *
+	 * @return array<string,array{0:string,1:string,2:bool}>
+	 */
+	public static function kept_urls(): array {
+		return [
+			'published subpages' => [ '/%postname%/', 'publish', true ],
+			'a draft subpage'    => [ '/%postname%/', 'draft', false ],
+			'plain permalinks'   => [ '', 'publish', false ],
+		];
+	}
+
+	/**
+	 * @dataProvider kept_urls
+	 *
+	 * @param string $structure Permalink structure.
+	 * @param string $status    Status of one subpage.
+	 * @param bool   $changed   Whether the sentence says that the URLs changed.
+	 */
+	public function test_subpages_left_in_place_are_told_with_their_changed_urls( string $structure, string $status, bool $changed ): void {
+		update_option( Settings::OPTION, [ 'trash_policy' => Settings::POLICY_KEEP ] );
+		$this->set_permalink_structure( $structure );
+		$parent = $this->page( 'contact' );
+		$child  = $this->page( 'offices', $parent );
+		wp_update_post(
+			[
+				'ID'          => $child,
+				'post_status' => $status,
+			]
+		);
+		wp_update_post(
+			[
+				'ID'          => $this->ids['team'],
+				'post_status' => $status,
+			]
+		);
+		Harness::new_request();
+
+		wp_trash_post( $parent );
+		$this->assertStringEndsWith( $changed ? ' Its 1 subpage stayed where it is, but its URL changed.' : ' Its 1 subpage stayed where it is.', $this->landed( 'trashed', 1 ) );
+
+		wp_trash_post( $this->ids['about'] );
+		$this->assertStringEndsWith( $changed ? ' Its 2 subpages stayed where they are, but their URLs changed.' : ' Its 2 subpages stayed where they are.', $this->landed( 'trashed', 1 ) );
+	}
+
 	public function test_one_page_of_several_in_core_s_message_is_never_called_it(): void {
 		$restored = $this->change( 'restore', [ $this->about( [ 'counts' => [ 'restored' => 2 ] ] ) ] );
 		wp_update_post(
@@ -677,7 +892,7 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->assertSame( [ '2 subpages were restored too.' ], $this->notice->told( $restored, 3 ), 'Three pages restored, one of them with subpages.' );
 		$this->assertStringEndsWith(
 			'%s page restored from the Trash. 2 subpages were restored too.',
-			$this->notice->append( $this->core_messages(), [ 'untrashed' => 3 ] )['page']['untrashed'],
+			$this->appended( [ 'untrashed' => 3 ] )['page']['untrashed'],
 			'As core’s message shows it.'
 		);
 
@@ -976,7 +1191,7 @@ final class NoticesTest extends WP_UnitTestCase {
 			]
 		);
 
-		$messages = $this->notice->append( $this->core_messages(), [ 'trashed' => 2 ] );
+		$messages = $this->appended( [ 'trashed' => 2 ] );
 
 		$this->assertStringStartsWith( '2 page moved to the Trash. 3 subpages moved up one level.', sprintf( $messages['page']['trashed'], '2' ) );
 	}
@@ -1074,7 +1289,7 @@ final class NoticesTest extends WP_UnitTestCase {
 		clean_post_cache( $this->ids['about'] );
 		$this->assertSame( [ 'Still moving the subpages of “Q&amp;A &lt; 5” in the background: 25 of 40 done.' ], $this->notice->progress_sentences( 'page' ), 'Escaped for HTML.' );
 
-		$this->notice->append( $this->core_messages(), [ 'trashed' => 1 ] );
+		$this->appended( [ 'trashed' => 1 ] );
 		$this->assertSame( [], $this->notice->progress_sentences( 'page' ), 'The outcome notice on this load already says so.' );
 		$queue->delete( $this->ids['about'] );
 	}
@@ -1198,7 +1413,7 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->log->update( $job, true, true );
 		$this->assertSame( [ 'Moving the subpages of ' . $spelled . ' stopped because of an error: run <code>wp kiln-hierarchy-guard process-jobs</code> to try again, or restore the page.' ], $this->notice->progress_sentences( 'page' ), 'Once it stopped.' );
 
-		$this->assertStringStartsWith( $spelled . ' moved to the Trash.', $this->notice->append( $this->core_messages(), [ 'trashed' => 1 ] )['page']['trashed'], 'Core\'s first sentence.' );
+		$this->assertStringStartsWith( $spelled . ' moved to the Trash.', $this->appended( [ 'trashed' => 1 ] )['page']['trashed'], 'Core\'s first sentence.' );
 		$queue->delete( $this->ids['about'] );
 	}
 
