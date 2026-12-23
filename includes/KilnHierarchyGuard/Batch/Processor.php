@@ -1,6 +1,6 @@
 <?php
 /**
- * Runs queued jobs in time-boxed batches.
+ * Processes queued jobs in batches.
  *
  * @package KilnHierarchyGuard
  */
@@ -21,13 +21,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * A scheduled run works through the queued roots, oldest first. For each it
- * holds the root's lock and steps its job until the job is done or the run's
- * time or memory runs low, then schedules the next run. A watchdog, scheduled
- * only while jobs wait, restarts a job whose run died each hour, and gives up
- * on one after a week. A run writes its job's record in the user's change
- * log only while it holds the lock: after each step, and when an offer
- * replaces the job.
+ * Runs queued jobs within a time and memory limit and schedules another run
+ * when work is left. A watchdog event restarts jobs whose run died and removes
+ * jobs that are older than a week.
  */
 final class Processor {
 
@@ -36,9 +32,8 @@ final class Processor {
 	public const GIVE_UP_AFTER = 7 * DAY_IN_SECONDS;
 
 	/**
-	 * What run() tells of a root: another process holds its lock, or took
-	 * it over during the run; it had nothing to step; its job finished; or
-	 * work is left, and a run is scheduled for it.
+	 * Results of run(): locked by another process, nothing to do, finished, or work
+	 * left.
 	 */
 	public const STATE_BUSY   = 'busy';
 	public const STATE_IDLE   = 'idle';
@@ -46,25 +41,23 @@ final class Processor {
 	public const STATE_QUEUED = 'queued';
 
 	/**
-	 * A root whose step threw. run() never returns it: a caller that catches
-	 * the step's error names the root with it.
+	 * State for a job whose step threw an exception. Set by the callers of run().
 	 */
 	public const STATE_FAILED = 'failed';
 
 	/**
-	 * Queued roots a run reads at a time.
+	 * Number of pages read from the queue at a time.
 	 */
 	private const ROOTS_PER_READ = 100;
 
 	/**
-	 * Seconds ahead a run that finds the request's box spent queues its
-	 * successor: about the pause Action Scheduler takes before it chains its
-	 * next request.
+	 * Delay in seconds for the next run when the request has no time left. Prevents
+	 * Action Scheduler from starting the run again in the same request.
 	 */
 	private const SPENT_DELAY = 5;
 
 	/**
-	 * What the watchdog does with a root, from verdict().
+	 * Results of verdict().
 	 */
 	private const UNREADABLE = 'unreadable';
 	private const DROP       = 'drop';
@@ -72,14 +65,14 @@ final class Processor {
 	private const WAITING    = 'waiting';
 
 	/**
-	 * Queue.
+	 * Background job queue.
 	 *
 	 * @var Queue
 	 */
 	private Queue $queue;
 
 	/**
-	 * Operations.
+	 * Trash and restore operations.
 	 *
 	 * @var Operations
 	 */
@@ -93,14 +86,14 @@ final class Processor {
 	private Change_Log $log;
 
 	/**
-	 * The time in seconds, or null for microtime( true ).
+	 * Returns the current time in seconds, or null to use microtime().
 	 *
 	 * @var (callable(): float)|null
 	 */
 	private $clock;
 
 	/**
-	 * PHP's time limit in seconds, or null for max_execution_time().
+	 * Returns PHP's time limit in seconds, or null to use max_execution_time().
 	 *
 	 * @var (callable(): int)|null
 	 */
@@ -109,11 +102,11 @@ final class Processor {
 	/**
 	 * Constructor.
 	 *
-	 * @param Queue                 $queue      Queue.
-	 * @param Operations            $operations Operations.
+	 * @param Queue                 $queue      Background job queue.
+	 * @param Operations            $operations Trash and restore operations.
 	 * @param Change_Log            $log        Change log.
-	 * @param (callable(): float)|null $clock   The time in seconds, microtime( true ) when null.
-	 * @param (callable(): int)|null   $limit   PHP's time limit in seconds, max_execution_time() when null.
+	 * @param (callable(): float)|null $clock   Returns the current time in seconds. Defaults to microtime().
+	 * @param (callable(): int)|null   $limit   Returns PHP's time limit in seconds. Defaults to max_execution_time().
 	 */
 	public function __construct( Queue $queue, Operations $operations, Change_Log $log, ?callable $clock = null, ?callable $limit = null ) {
 		$this->queue      = $queue;
@@ -124,7 +117,7 @@ final class Processor {
 	}
 
 	/**
-	 * Hooks into the schedulers.
+	 * Registers the scheduled actions.
 	 */
 	public function register(): void {
 		add_action( Queue::HOOK, [ $this, 'handle' ] );
@@ -132,22 +125,9 @@ final class Processor {
 	}
 
 	/**
-	 * Scheduler entry point: one time-boxed run through the queued roots,
-	 * oldest first, reading more roots once it has passed those it read.
-	 *
-	 * The next run is scheduled before the first step, so a run that dies still
-	 * leaves one, and again on a time stop, in case a run beside it cleared it.
-	 * At the end the run is cleared unless a root it could step is left.
-	 *
-	 * Passed over: a root another process holds, as that process schedules its
-	 * own next run (in case it died, a run left with only such roots is due
-	 * when the first of their locks expires); a root whose step failed,
-	 * reported under WP_DEBUG and on its job's record, for the watchdog to
-	 * restart while the roots behind it go on; and a root whose step killed
-	 * the run, by the runs after it until one ends or the watchdog retries it
-	 * (the stepping note carries up to Queue::PASSED_CAP of these). A root with
-	 * nothing to step is left to the watchdog, which drops a row that does not
-	 * decode.
+	 * Processes the queued jobs, oldest first, until the time limit is reached. The
+	 * next run is scheduled before the first step, so that work continues if this
+	 * run dies. Pages that are locked or whose step failed are skipped.
 	 */
 	public function handle(): void {
 		$max    = null === $this->limit ? self::max_execution_time() : (int) ( $this->limit )();
@@ -167,8 +147,7 @@ final class Processor {
 		do {
 			$roots = array_diff( $this->queue->roots( self::ROOTS_PER_READ + count( $passed ) ), $passed );
 			foreach ( $roots as $root_id ) {
-				// Whole seconds left. In a box of its own the first root always gets a step, as run()
-				// always takes one; once a shared box is spent, no run of the request starts a step.
+				// Without a time limit in PHP, the first page is always processed.
 				$left = $this->left( $limit, $start );
 				if ( $this->out_of_time( $start, 0 ) || ( $strict && $left < 1 ) ) {
 					$this->time_stop( $carried );
@@ -185,10 +164,10 @@ final class Processor {
 	}
 
 	/**
-	 * Whole seconds left in the run's time box.
+	 * Returns the number of whole seconds left.
 	 *
-	 * @param int   $limit Seconds the box holds.
-	 * @param float $start When the box started.
+	 * @param int   $limit Time limit in seconds.
+	 * @param float $start Start time.
 	 * @return int
 	 */
 	private function left( int $limit, float $start ): int {
@@ -196,10 +175,8 @@ final class Processor {
 	}
 
 	/**
-	 * Ends a run whose request's box was spent before it started. With no
-	 * job waiting it ends as a run that found no root does; else its
-	 * successor is due a few seconds ahead, so a runner that claims due
-	 * actions again in this request doesn't spin on it.
+	 * Ends a run that started with no time left, and schedules the next one if
+	 * there are jobs.
 	 */
 	private function spent(): void {
 		if ( [] === $this->queue->roots( 1 ) ) {
@@ -211,11 +188,9 @@ final class Processor {
 	}
 
 	/**
-	 * Ends a run whose time is up: the note keeps passing its carried roots
-	 * over, and its successor is scheduled again, in case a run beside it
-	 * cleared it.
+	 * Ends a run whose time is up and schedules the next one.
 	 *
-	 * @param int[] $carried Roots runs before this one passed over.
+	 * @param int[] $carried IDs of pages skipped by earlier runs.
 	 */
 	private function time_stop( array $carried ): void {
 		$this->queue->mark_stepping( 0, $carried );
@@ -224,14 +199,12 @@ final class Processor {
 	}
 
 	/**
-	 * Runs one root's job and notes the root as passed over when the run
-	 * could not step it: another process holds it, it has nothing to step,
-	 * or its step failed, which is reported under WP_DEBUG.
+	 * Processes one page's job and records whether the page was skipped.
 	 *
-	 * @param int   $root_id Root page.
+	 * @param int   $root_id ID of the page.
 	 * @param int   $left    Seconds left.
-	 * @param int[] $skip    Roots passed over, added to.
-	 * @param int[] $busy    Those another process holds, added to.
+	 * @param int[] $skip    IDs of skipped pages, by reference.
+	 * @param int[] $busy    IDs of pages locked by another process, by reference.
 	 */
 	private function step_root( int $root_id, int $left, array &$skip, array &$busy ): void {
 		try {
@@ -262,14 +235,11 @@ final class Processor {
 	}
 
 	/**
-	 * Ends a run that went through every root it could: the next run is
-	 * cleared, unless a root it could step is left. When the roots left
-	 * include some another process holds, it is due when the first of their
-	 * locks expires, or now if one of them is free already: that process may
-	 * have died with them.
+	 * Ends a run that went through the whole queue. Another run is scheduled only
+	 * if jobs are left; for locked pages it is due when the first lock expires.
 	 *
-	 * @param int[] $skip Roots the run passed over.
-	 * @param int[] $busy Those of them another process held.
+	 * @param int[] $skip IDs of skipped pages.
+	 * @param int[] $busy IDs of the skipped pages that were locked.
 	 */
 	private function wind_up( array $skip, array $busy ): void {
 		$this->queue->end_stepping();
@@ -278,24 +248,24 @@ final class Processor {
 		if ( [] !== array_diff( $waiting, $skip ) ) {
 			$this->queue->schedule();
 		} elseif ( [] !== array_intersect( $waiting, $busy ) ) {
-			// Only those still waiting: one whose job finished meanwhile is free too, but has nothing to step.
+			// Only pages that are still in the queue.
 			$this->queue->schedule( max( 0, $this->queue->lock_expiry( array_intersect( $waiting, $busy ) ) - time() ) );
 		}
 	}
 
 	/**
-	 * Steps a root's job while holding its lock.
+	 * Runs a page's job while holding its lock.
 	 *
-	 * @param int $root_id    Root page.
-	 * @param int $time_limit Seconds before the run stops and schedules the rest, 0 for no limit.
+	 * @param int $root_id    ID of the page.
+	 * @param int $time_limit Time limit in seconds, 0 for none.
 	 * @param int $pause_ms   Pause between steps, in milliseconds.
-	 * @param int $max_steps  Steps before the run stops and schedules the rest, 0 for no limit.
-	 * @return array{state:string,job:array<string,mixed>|null} state is STATE_BUSY (another run holds the lock, or took it over), STATE_IDLE, STATE_DONE or STATE_QUEUED; job is the last one stepped.
+	 * @param int $max_steps  Maximum number of steps, 0 for no limit.
+	 * @return array{state:string,job:array<string,mixed>|null} `state` is one of the STATE_ constants except STATE_FAILED; `job` is the last processed job.
 	 */
 	public function run( int $root_id, int $time_limit = 0, int $pause_ms = 0, int $max_steps = 0 ): array {
 		$token = $this->queue->lock( $root_id );
 		if ( 0 === $token ) {
-			// Another run holds the lock; it reschedules itself if work is left.
+			// The process holding the lock schedules its own next run.
 			return self::result( self::STATE_BUSY, null );
 		}
 
@@ -314,7 +284,7 @@ final class Processor {
 				$last  = $job;
 				$token = $this->queue->extend( $root_id, $token );
 				if ( 0 === $token ) {
-					// Another run took the lock over after it expired; that run owns the job now.
+					// The lock expired and another run took it over, along with the job.
 					return self::result( self::STATE_BUSY, $last );
 				}
 				$job = $this->persist( $root_id, $job );
@@ -326,7 +296,7 @@ final class Processor {
 			$this->queue->unlock( $root_id, $token );
 		}
 
-		// Scheduled after the unlock, so the next run cannot find this one still holding it.
+		// Schedule after unlocking, so that the next run can get the lock.
 		if ( null !== $job || null !== $this->queue->offered( $root_id ) ) {
 			$this->queue->schedule();
 		}
@@ -337,12 +307,10 @@ final class Processor {
 	}
 
 	/**
-	 * When this run took the lock over from a run that died mid-step, past
-	 * what a catch can record, the job is recorded as failed before it is
-	 * stepped again: a step that goes through clears it at once, and one
-	 * that dies the same way leaves the notice saying the work stopped.
+	 * Marks the job as failed when the previous run died while processing it. A
+	 * successful step clears the mark.
 	 *
-	 * @param int $root_id Root page, whose lock this run holds.
+	 * @param int $root_id ID of the page.
 	 */
 	private function note_dead_run( int $root_id ): void {
 		$job = $this->queue->took_over( $root_id ) ? $this->queue->load( $root_id ) : null;
@@ -352,24 +320,21 @@ final class Processor {
 	}
 
 	/**
-	 * One step of a job, with the default budgets. A step that fails is
-	 * recorded while this run holds the lock (Change_Log::run_step()), then
-	 * the failure goes on to the caller.
+	 * Runs one step of a job and records a failure in the change log.
 	 *
 	 * @param array<string,mixed> $job Job.
-	 * @return array<string,mixed> The stepped job.
+	 * @return array<string,mixed> The updated job.
 	 */
 	private function step( array $job ): array {
 		return $this->log->run_step( $job, fn( array $job ): array => Ledger::deferred( fn() => $this->operations->step( $job, Operations::threshold(), Operations::core_threshold() ) ) );
 	}
 
 	/**
-	 * Writes a stepped job's record, then deletes the job once it finished
-	 * or saves it for its next step.
+	 * Saves a job after a step, or deletes it when it is finished.
 	 *
-	 * @param int                 $root_id Root page.
-	 * @param array<string,mixed> $job     Stepped job.
-	 * @return array<string,mixed>|null The job, or null once it finished.
+	 * @param int                 $root_id ID of the page.
+	 * @param array<string,mixed> $job     The updated job.
+	 * @return array<string,mixed>|null The job, or null when finished.
 	 */
 	private function persist( int $root_id, array $job ): ?array {
 		$done = ! empty( $job['finished'] );
@@ -392,13 +357,13 @@ final class Processor {
 	}
 
 	/**
-	 * After a step that left work: frees the step's memory and tells whether
-	 * the run stops here, pausing first when it goes on.
+	 * Frees memory after a step and checks whether the run must stop. Pauses if it
+	 * continues.
 	 *
-	 * @param float $start      now() at the start of the run.
-	 * @param int   $time_limit Seconds, 0 for no limit.
-	 * @param int   $max_steps  Steps, 0 for no limit.
-	 * @param int   $steps      Steps taken.
+	 * @param float $start      Start time of the run.
+	 * @param int   $time_limit Time limit in seconds, 0 for none.
+	 * @param int   $max_steps  Maximum number of steps, 0 for no limit.
+	 * @param int   $steps      Number of steps done.
 	 * @param int   $pause_ms   Pause between steps, in milliseconds.
 	 * @return bool
 	 */
@@ -414,10 +379,10 @@ final class Processor {
 	}
 
 	/**
-	 * What run() returns.
+	 * Builds the return value of run().
 	 *
-	 * @param string                   $state One of the STATE_ constants run() returns.
-	 * @param array<string,mixed>|null $job   The last job stepped.
+	 * @param string                   $state One of the STATE_ constants.
+	 * @param array<string,mixed>|null $job   The last processed job.
 	 * @return array{state:string,job:array<string,mixed>|null}
 	 */
 	private static function result( string $state, ?array $job ): array {
@@ -428,10 +393,8 @@ final class Processor {
 	}
 
 	/**
-	 * Restarts jobs whose run died, retrying a root runs passed over once its
-	 * job has waited past STALE_AFTER, drops jobs that can no longer finish
-	 * and rows that do not decode, then checks again in an hour while any job
-	 * waits.
+	 * Restarts stale jobs, removes jobs that can't finish, and schedules the next
+	 * check while jobs are left.
 	 */
 	public function watchdog(): void {
 		$now   = time();
@@ -453,10 +416,9 @@ final class Processor {
 	}
 
 	/**
-	 * Restarts roots whose run has been silent past STALE_AFTER: a run is
-	 * scheduled unless one is, and runs stop passing them over.
+	 * Schedules a run for stale jobs and stops skipping their pages.
 	 *
-	 * @param int[] $stale Roots.
+	 * @param int[] $stale IDs of the pages.
 	 */
 	private function restart( array $stale ): void {
 		if ( [] === $stale ) {
@@ -469,16 +431,13 @@ final class Processor {
 	}
 
 	/**
-	 * What the watchdog does with a root: drop a row that does not decode,
-	 * drop a job whose page is gone (a cleanup's page always is) or that has
-	 * waited past GIVE_UP_AFTER, retry one whose run has been silent past
-	 * STALE_AFTER, or leave it waiting.
+	 * Returns what the watchdog should do with a page's job.
 	 *
-	 * @param int                      $root_id Root page.
-	 * @param array<string,mixed>|null $job     The root's job.
-	 * @param array<string,mixed>|null $offer   The root's offer.
-	 * @param int                      $now     The time.
-	 * @return string One of the verdict constants.
+	 * @param int                      $root_id ID of the page.
+	 * @param array<string,mixed>|null $job     The page's job.
+	 * @param array<string,mixed>|null $offer   The page's offered job.
+	 * @param int                      $now     Current timestamp.
+	 * @return string UNREADABLE, DROP, STALE or WAITING.
 	 */
 	private static function verdict( int $root_id, ?array $job, ?array $offer, int $now ): string {
 		$any = $job ?? $offer;
@@ -495,10 +454,10 @@ final class Processor {
 	}
 
 	/**
-	 * When a root's job or offer was last written.
+	 * Returns the time a page's job or offer was last saved.
 	 *
-	 * @param array<string,mixed>|null $job   The root's job.
-	 * @param array<string,mixed>|null $offer The root's offer.
+	 * @param array<string,mixed>|null $job   The page's job.
+	 * @param array<string,mixed>|null $offer The page's offered job.
 	 * @return int
 	 */
 	private static function touched( ?array $job, ?array $offer ): int {
@@ -506,12 +465,9 @@ final class Processor {
 	}
 
 	/**
-	 * Drops a root's job and offer under its lock. A run holding the lock
-	 * means the job is alive: the next check sees it again. Nothing is
-	 * recorded: by then the change the job was part of has expired, so no
-	 * screen could show it.
+	 * Deletes a page's job and offer, unless another process holds the lock.
 	 *
-	 * @param int $root_id Root page.
+	 * @param int $root_id ID of the page.
 	 */
 	private function drop( int $root_id ): void {
 		$token = $this->queue->lock( $root_id );
@@ -524,10 +480,8 @@ final class Processor {
 	}
 
 	/**
-	 * Schedules the watchdog an hour ahead, unless it is scheduled already.
-	 * It is a single event, so on a site where the plugin's files were removed
-	 * without deactivating it, it runs once more with nothing hooked and is
-	 * gone.
+	 * Schedules the next watchdog check in an hour, if none is scheduled. It must
+	 * be a single event, so that nothing keeps running after the plugin is removed.
 	 */
 	public static function schedule_watchdog(): void {
 		if ( false === wp_next_scheduled( Queue::WATCHDOG ) ) {
@@ -536,7 +490,7 @@ final class Processor {
 	}
 
 	/**
-	 * Activation: the watchdog restarts jobs left from before, when there are any.
+	 * Schedules the watchdog on activation if there are unfinished jobs.
 	 */
 	public static function activate(): void {
 		if ( [] !== ( new Queue() )->roots( 1 ) ) {
@@ -545,9 +499,8 @@ final class Processor {
 	}
 
 	/**
-	 * Deactivation: stop scheduled runs. Stored jobs stay: activation, or on
-	 * a network a subsite's first admin load after the plugin is
-	 * network-activated again, schedules the watchdog while any wait.
+	 * Clears all scheduled runs on deactivation. Stored jobs are kept for the next
+	 * activation.
 	 */
 	public static function deactivate(): void {
 		wp_clear_scheduled_hook( Queue::WATCHDOG );
@@ -558,10 +511,10 @@ final class Processor {
 	}
 
 	/**
-	 * The job to step next: a waiting offer replaces the current job.
+	 * Returns the job to process next. A waiting offer replaces the current job.
 	 *
-	 * @param int                      $root_id Root page.
-	 * @param array<string,mixed>|null $current Job stepped so far in this run.
+	 * @param int                      $root_id ID of the page.
+	 * @param array<string,mixed>|null $current The job processed so far in this run.
 	 * @return array<string,mixed>|null
 	 */
 	private function adopt( int $root_id, ?array $current ): ?array {
@@ -580,9 +533,10 @@ final class Processor {
 	}
 
 	/**
-	 * Seconds a scheduled run may take: 20, or half of PHP's time limit when that is lower.
+	 * Returns the time limit of a scheduled run: TIME_LIMIT, or half of PHP's limit
+	 * if that is lower.
 	 *
-	 * @param int|null $max PHP's time limit in seconds, max_execution_time() when null.
+	 * @param int|null $max PHP's time limit in seconds. Defaults to max_execution_time().
 	 * @return int
 	 */
 	public static function time_limit( ?int $max = null ): int {
@@ -595,7 +549,7 @@ final class Processor {
 	}
 
 	/**
-	 * PHP's time limit in seconds, 0 for none, as in WP-CLI.
+	 * Returns PHP's time limit in seconds, or 0 for none.
 	 *
 	 * @return int
 	 */
@@ -604,16 +558,11 @@ final class Processor {
 	}
 
 	/**
-	 * When a scheduled run's time box starts. Under PHP's time limit it is
-	 * the request's start, so the runs of one cron request share one box and
-	 * can't take the whole limit between them; without a start above 0 and
-	 * not after now, it is the run's own. With no limit, as in WP-CLI or
-	 * a long-lived Action Scheduler runner, nothing stops the process for
-	 * time, and each run's box starts with the run: counted from the
-	 * process's start, a run late in it would never step.
+	 * Returns the time from which a run's limit is counted. With a PHP time limit
+	 * this is the start of the request, because several runs can share one request.
 	 *
 	 * @param int   $max PHP's time limit in seconds, 0 for none.
-	 * @param float $now The run's start, from its clock.
+	 * @param float $now Current time in seconds.
 	 * @return float
 	 */
 	public static function box_start( int $max, float $now ): float {
@@ -625,10 +574,10 @@ final class Processor {
 	}
 
 	/**
-	 * Whether the run should stop: its time is up, or memory use passed 80%.
+	 * Checks whether the time limit is reached or memory use is above 80%.
 	 *
-	 * @param float $start      now() at the start of the run.
-	 * @param int   $time_limit Seconds, 0 for no limit.
+	 * @param float $start      Start time of the run.
+	 * @param int   $time_limit Time limit in seconds, 0 for none.
 	 * @return bool
 	 */
 	private function out_of_time( float $start, int $time_limit ): bool {
@@ -640,7 +589,7 @@ final class Processor {
 	}
 
 	/**
-	 * The time in seconds.
+	 * Returns the current time in seconds.
 	 *
 	 * @return float
 	 */
@@ -649,8 +598,7 @@ final class Processor {
 	}
 
 	/**
-	 * Frees the in-process object cache between steps, so a long run does not
-	 * keep every post it touched in memory.
+	 * Clears the in-memory object cache and query log between steps.
 	 */
 	private function flush_runtime(): void {
 		global $wpdb;
