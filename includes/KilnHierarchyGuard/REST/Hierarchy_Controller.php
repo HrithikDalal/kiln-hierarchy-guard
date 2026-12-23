@@ -353,7 +353,7 @@ final class Hierarchy_Controller {
 	 *
 	 * @param WP_Post $post    The page.
 	 * @param int     $to      ID of the page that the subpages would move under, or 0.
-	 * @param int[]   $checked IDs of the subpages to look at first.
+	 * @param int[]   $checked IDs of the subpages to look at. If empty, the first subpage is read.
 	 * @return array{from:string,to:string,kept:string}|null
 	 * @throws Read_Failed When the subpages could not be read.
 	 */

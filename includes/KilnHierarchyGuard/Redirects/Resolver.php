@@ -60,7 +60,7 @@ final class Resolver {
 		}
 		// A custom URL belongs to the post that the record is on.
 		$holder = is_string( $target ) ? (int) end( $trace )[1] : (int) $target->ID;
-		// A URL without them can be older than the plugin that adds them.
+		// Allow a request without front segments: the URL can be older than the plugin that adds them.
 		if ( '' !== $front && Server::front( $holder ) !== $front ) {
 			return null;
 		}

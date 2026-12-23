@@ -42,7 +42,8 @@ final class Batch_Resolver {
 	public const UNKNOWN = -2;
 
 	/**
-	 * Result for a path that redirects to a URL. The URL is in $chosen.
+	 * Result for a path that redirects to a URL. served() returns the URL in
+	 * $chosen.
 	 */
 	public const URL = -3;
 
@@ -234,7 +235,7 @@ final class Batch_Resolver {
 		foreach ( $tried as [ $type, $path ] ) {
 			$first = $resolved[ $type ][ $path ] ?? self::UNKNOWN;
 			if ( 0 !== $first ) {
-				// An unknown result returns 0, because the server may redirect to it first.
+				// An unknown result returns 0, because the server may use this candidate.
 				$by = [ $type, $path ];
 				return $first > 0 || self::URL === $first ? $first : 0;
 			}
@@ -269,7 +270,7 @@ final class Batch_Resolver {
 	 *
 	 * @param string[]                                $paths     Normalized old paths.
 	 * @param string                                  $post_type Post type name.
-	 * @param array<string,array{live:int,held:bool,newest:bool,trashed:int[]}> $facts     Ledger facts by path; updated.
+	 * @param array<string,array{live:int,held:bool,newest:bool,trashed:int[],target?:array{url:string,code:int}|null}> $facts     Ledger facts by path; updated.
 	 * @param bool                                    $requests  Whether to check that each path is a 404 first.
 	 * @param array<string,true>|null                 $held      Set to the paths that use a prefix recorded on a trashed page.
 	 * @param array<string,array{url:string,code:int}>|null $answers Set to the custom URL and status code of each path that has one.
@@ -318,7 +319,7 @@ final class Batch_Resolver {
 	 *
 	 * @param Prefetched_View                                                    $view      View used by the rules.
 	 * @param string                                                             $post_type Post type name.
-	 * @param array<string,array{live:int,held:bool,newest:bool,trashed:int[]}> $facts     Ledger facts by path; updated.
+	 * @param array<string,array{live:int,held:bool,newest:bool,trashed:int[],target?:array{url:string,code:int}|null}> $facts     Ledger facts by path; updated.
 	 * @param int                                                                $budget    Remaining number of get_page_by_path() calls; updated.
 	 * @param array<string,string>                                               $pending   Current path of each run, keyed by its original path.
 	 */
@@ -341,7 +342,7 @@ final class Batch_Resolver {
 	 * their prefixes recorded.
 	 *
 	 * @param array<string,string>                                               $pending Current path of each run.
-	 * @param array<string,array{live:int,held:bool,newest:bool,trashed:int[]}> $facts   Ledger facts by path.
+	 * @param array<string,array{live:int,held:bool,newest:bool,trashed:int[],target?:array{url:string,code:int}|null}> $facts   Ledger facts by path.
 	 * @return int[]
 	 */
 	private static function live_holders( array $pending, array $facts ): array {
@@ -537,7 +538,7 @@ final class Batch_Resolver {
 	 * it is below a trashed page.
 	 *
 	 * @param string[]                                $paths Normalized old paths.
-	 * @param array<string,array{live:int,held:bool,newest:bool,trashed:int[]}> $facts Facts from ledger_facts().
+	 * @param array<string,array{live:int,held:bool,newest:bool,trashed:int[],target?:array{url:string,code:int}|null}> $facts Facts from ledger_facts().
 	 * @return array<string,array{id:int,trashed:bool}> Holders by path. Paths without a holder are left out.
 	 */
 	public static function holders( array $paths, array $facts ): array {

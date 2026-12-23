@@ -310,8 +310,8 @@ function trashedCount( page ) {
  * @return {string[]} Sentences.
  */
 function trashedTail( page, cap ) {
-	// Pass the sentences as arguments so that the minifier keeps the translator
-	// comments.
+	// Return the sentences without storing them in variables first, so that the
+	// minifier keeps the translator comments.
 	if ( true === page.fallback ) {
 		return [ fallbackSentence( cap ) ];
 	}
@@ -566,8 +566,8 @@ export function optionDescription( policy, page, cap ) {
  * @return {Object<string, () => string>} Functions that return a description, keyed by policy.
  */
 function pageDescriptions( page, cap ) {
-	// Pass the sentences as arguments so that the minifier keeps the translator
-	// comments.
+	// Return the sentences without storing them in variables first, so that the
+	// minifier keeps the translator comments.
 	return {
 		[ contract.POLICY_REPARENT ]: () =>
 			page.example
@@ -808,7 +808,7 @@ export function shownImportNotes( data, provider ) {
 
 /**
  * Returns the reason why an old URL has no new one. An unknown reason is logged
- * when SCRIPT_DEBUG is on.
+ * in development builds.
  *
  * @param {Object}  row   Unresolved URL from the REST route.
  * @param {boolean} lower Whether to write "trash" in lower case, as the block editor does.

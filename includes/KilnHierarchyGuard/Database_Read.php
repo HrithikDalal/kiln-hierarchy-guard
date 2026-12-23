@@ -14,8 +14,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Returns the rows of a query, or null when it failed. $wpdb->get_results()
- * returns an empty array in both cases.
+ * Tells a failed query from an empty result. $wpdb->get_results() returns an
+ * empty array in both cases.
  */
 final class Database_Read {
 

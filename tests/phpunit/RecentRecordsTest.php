@@ -661,6 +661,7 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 	 * Checks whether a query looks up existing rows by meta ID.
 	 *
 	 * @param string $query SQL.
+	 * @return bool
 	 */
 	public static function is_existence_lookup( string $query ): bool {
 		return str_starts_with( $query, 'SELECT meta_id FROM' ) && str_contains( $query, 'WHERE meta_id IN (' );
@@ -670,6 +671,7 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 	 * Checks whether a query looks for any entry.
 	 *
 	 * @param string $query SQL.
+	 * @return bool
 	 */
 	public static function is_any_entry_check( string $query ): bool {
 		return str_starts_with( $query, 'SELECT 1 FROM' ) && str_contains( $query, 'WHERE meta_key LIKE' );

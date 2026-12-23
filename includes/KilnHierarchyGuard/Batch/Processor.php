@@ -157,7 +157,7 @@ final class Processor {
 			do {
 				$roots = array_diff( $this->queue->roots( self::ROOTS_PER_READ + count( $passed ) ), $passed );
 				foreach ( $roots as $root_id ) {
-					// Without a time limit in PHP, the first page is always processed.
+					// Without a PHP time limit, the first page is processed even if no time is left.
 					$left = $this->left( $limit, $start );
 					if ( $this->out_of_time( $start, 0 ) || ( $strict && $left < 1 ) ) {
 						$this->stop_early( $carried );

@@ -447,7 +447,7 @@ final class Trash_Handler {
 			return [];
 		}
 		$lines = self::outcome_lines( $job );
-		// Such a restore may turn out to have no subpages.
+		// A restore that has counted no subpages yet may turn out to have none.
 		if ( $queued && ! Operations::nothing_counted( Operations::action_for( (string) $job['type'] ), $job ) ) {
 			$lines[] = self::queued_line( $job );
 		}

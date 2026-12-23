@@ -38,7 +38,7 @@ final class Prefetched_View implements Ledger_View {
 	/**
 	 * Ledger facts by path, shared with Batch_Resolver.
 	 *
-	 * @var array<string,array{live:int,held:bool,newest:bool,trashed:int[]}>
+	 * @var array<string,array{live:int,held:bool,newest:bool,trashed:int[],target?:array{url:string,code:int}|null}>
 	 */
 	private array $facts;
 
@@ -106,7 +106,7 @@ final class Prefetched_View implements Ledger_View {
 	 * Constructor.
 	 *
 	 * @param string                                  $post_type Post type name.
-	 * @param array<string,array{live:int,held:bool,newest:bool,trashed:int[]}> $facts     Ledger facts by path. Batch_Resolver adds more.
+	 * @param array<string,array{live:int,held:bool,newest:bool,trashed:int[],target?:array{url:string,code:int}|null}> $facts     Ledger facts by path. Batch_Resolver adds more.
 	 */
 	public function __construct( string $post_type, array &$facts ) {
 		$this->post_type = $post_type;
@@ -335,7 +335,7 @@ final class Prefetched_View implements Ledger_View {
 	 * prefixes.
 	 *
 	 * @param string $prefix Normalized path.
-	 * @return array{live:int,held:bool,newest:bool,trashed:int[]}
+	 * @return array{live:int,held:bool,newest:bool,trashed:int[],target?:array{url:string,code:int}|null}
 	 * @throws OutOfBoundsException When the path hasn't been read.
 	 */
 	private function fact( string $prefix ): array {

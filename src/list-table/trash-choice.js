@@ -107,7 +107,7 @@ export function exampleOf( policy, page ) {
  * unavailable when there are more than the cap.
  *
  * @param {string}      value  Trash policy.
- * @param {Object|null} single The only page with subpages, or null for several.
+ * @param {Object|null} single The only selected page, or null for several.
  * @param {number}      cap    Count cap.
  * @return {{id: string, label: string, description: string, describedBy: (string|undefined), unavailable: boolean}} Option.
  */

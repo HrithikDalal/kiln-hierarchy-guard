@@ -36,7 +36,7 @@ import {
  * @param {Object}      props        Props.
  * @param {string}      props.text   Description.
  * @param {string}      props.policy Trash policy.
- * @param {Object|null} props.page   The only page with subpages, or null for several.
+ * @param {Object|null} props.page   The only selected page, or null for several.
  * @return {Element} Description.
  */
 function Description( { text, policy, page } ) {
@@ -56,7 +56,7 @@ function Description( { text, policy, page } ) {
  * @param {Object}                   props          Props.
  * @param {string}                   props.value    Trash policy.
  * @param {string}                   props.policy   Selected policy.
- * @param {Object|null}              props.single   The only page with subpages, or null for several.
+ * @param {Object|null}              props.single   The only selected page, or null for several.
  * @param {boolean}                  props.busy     Whether the pages are being trashed.
  * @param {(policy: string) => void} props.onChoose Selects the policy.
  * @return {Element} Option.
@@ -94,7 +94,7 @@ function Option( { value, policy, single, busy, onChoose } ) {
  *
  * @param {Object}                   props          Props.
  * @param {string}                   props.policy   Selected policy.
- * @param {Object|null}              props.single   The only page with subpages, or null for several.
+ * @param {Object|null}              props.single   The only selected page, or null for several.
  * @param {boolean}                  props.busy     Whether the pages are being trashed.
  * @param {(policy: string) => void} props.onChoose Selects a policy.
  * @return {Element} Options.

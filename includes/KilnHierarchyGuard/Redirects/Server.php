@@ -781,6 +781,7 @@ final class Server {
 	 * @param string                                                       $url     Target permalink.
 	 * @param WP_Post                                                      $target  Target post.
 	 * @param array{path:string,page:int,paged:int,cpage:int,trackback:bool,feed:string,embed:bool} $request Parsed request.
+	 * @return string
 	 */
 	private function reapply_suffixes( string $url, WP_Post $target, array $request ): string {
 		global $wp_rewrite;
@@ -838,6 +839,8 @@ final class Server {
 
 	/**
 	 * Returns the request method in uppercase. Defaults to GET.
+	 *
+	 * @return string
 	 */
 	private function request_method(): string {
 		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? sanitize_key( (string) wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) : 'get';

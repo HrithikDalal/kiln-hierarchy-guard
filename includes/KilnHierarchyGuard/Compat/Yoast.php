@@ -121,7 +121,7 @@ final class Yoast {
 				}
 				// Continue after this row even if it can't be deleted.
 				$after = $meta_id;
-				// Delete the marker first, so that a page that ends the process isn't tried again.
+				// Delete the marker first, so that a page whose rebuild ends the process isn't tried again.
 				Meta_Guard::writing( static fn() => delete_post_meta( $id, self::PENDING ) );
 				self::build( $watcher, $id );
 			}

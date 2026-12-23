@@ -366,7 +366,7 @@ final class Operations {
 		// Finish now if the limit was reached with the last subpage.
 		$job['finished'] = count( $children ) < $moves || [] === Subtree::live_children( $root, $type, 1, (int) $job['cursor'] );
 		if ( $job['finished'] && $job['counts']['moved'] > 0 ) {
-			// The paths aren't recorded yet if that failed, or if an earlier step was interrupted.
+			// The paths aren't recorded yet if the attempt above failed, or if an earlier step was interrupted.
 			$job = $this->record_aliases( $job );
 		}
 		return $job;
@@ -1067,8 +1067,8 @@ final class Operations {
 	 * post as to delete it.
 	 *
 	 * @param array<string,mixed> $job     The job.
-	 * @param int                 $page_id The subpage whose turn it is, or a page above it.
-	 * @param bool                $turn    Whether it is the page's turn.
+	 * @param int                 $page_id The subpage of the current marker, or a page above it.
+	 * @param bool                $turn    Whether it is the subpage of the current marker.
 	 * @param int                 $room    Remaining number of wp_untrash_post() calls, by reference.
 	 * @return bool|null Whether the page has left the Trash, or null when the limit was reached first.
 	 * @throws Read_Failed When a read failed.
@@ -1258,7 +1258,7 @@ final class Operations {
 						'path' => (string) $path,
 					];
 				}
-				// The resolver doesn't redirect a path that belongs to a trashed page.
+				// Record it on the page too, because the resolver doesn't redirect a path whose newest record is on a page in the Trash.
 				$this->ledger->record( $root, (string) $path );
 			}
 		} finally {
