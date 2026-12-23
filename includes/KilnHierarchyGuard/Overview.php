@@ -404,15 +404,51 @@ final class Overview {
 			$holders[ (int) $post->ID ] = self::lock_holder( $post );
 		}
 		// Load all author and lock holder names in one query.
-		$names = self::user_names( array_merge( array_map( static fn( WP_Post $post ): int => (int) $post->post_author, $posts ), $holders ) );
+		$names   = self::user_names( array_merge( array_map( static fn( WP_Post $post ): int => (int) $post->post_author, $posts ), $holders ) );
+		$pending = self::pending_comments( $ids, $type );
 		// array_filter() keeps the keys, so positions still count the hidden children.
 		$readable = array_filter( $posts, static fn( WP_Post $post ): bool => self::readable( (int) $post->ID ) );
 
 		$out = [];
 		foreach ( $readable as $index => $child ) {
-			$out[] = self::child_row( $child, $counts[ (int) $child->ID ] ?? 0, null !== $total ? $offset + $index + 1 : null, $total, $holders[ (int) $child->ID ], $names, self::states( $child ) );
+			$out[] = self::child_row( $child, $counts[ (int) $child->ID ] ?? 0, null !== $total ? $offset + $index + 1 : null, $total, $holders[ (int) $child->ID ], $names, self::states( $child ) ) + [ 'comments' => self::comments( $child, $pending ) ];
 		}
 		return $out;
+	}
+
+	/**
+	 * Returns the number of pending comments of each post.
+	 *
+	 * @param int[]  $ids  Post IDs.
+	 * @param string $type Post type name.
+	 * @return array<int,int> Counts keyed by post ID. Empty when the post type has no comments.
+	 */
+	private static function pending_comments( array $ids, string $type ): array {
+		if ( [] === $ids || ! post_type_supports( $type, 'comments' ) ) {
+			return [];
+		}
+		// get_pending_comments_num() isn't loaded in REST requests.
+		require_once ABSPATH . 'wp-admin/includes/comment.php';
+		return get_pending_comments_num( $ids );
+	}
+
+	/**
+	 * Returns the comment counts of a post for its Comments column. As in core,
+	 * a user who can't edit a password-protected post doesn't see them.
+	 *
+	 * @param WP_Post        $child   The child post.
+	 * @param array<int,int> $pending Result of pending_comments().
+	 * @return array{approved:int,pending:int}|null
+	 */
+	private static function comments( WP_Post $child, array $pending ): ?array {
+		$id = (int) $child->ID;
+		if ( post_password_required( $child ) && ! current_user_can( 'edit_post', $id ) ) {
+			return null;
+		}
+		return [
+			'approved' => (int) get_comments_number( $child ),
+			'pending'  => $pending[ $id ] ?? 0,
+		];
 	}
 
 	/**
@@ -480,6 +516,7 @@ final class Overview {
 			'children_capped' => $count > $cap,
 			// get_the_author_meta() would return the loop's author for an author ID of 0.
 			'author'          => $names[ (int) $child->post_author ] ?? '',
+			'author_id'       => (int) $child->post_author,
 			'states'          => $states,
 			'locked_by'       => $names[ $holder ] ?? null,
 			'date'            => self::date( $child ),

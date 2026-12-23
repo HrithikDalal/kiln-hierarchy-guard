@@ -66,12 +66,18 @@ function setupLink( doc, action ) {
 
 /**
  * Removes the "View redirects" button or CSV link from all notices about
- * changed URLs.
+ * changed URLs, with the dot after it.
  *
  * @param {Document} doc The document.
  */
 export function retireUrlsNotices( doc ) {
 	doc.querySelectorAll(
 		`.${ contract.CLASS_URLS } .${ contract.CLASS_VIEW_REDIRECTS }`
-	).forEach( ( link ) => link.remove() );
+	).forEach( ( link ) => {
+		const divider = link.nextElementSibling;
+		if ( divider?.classList.contains( contract.CLASS_DIVIDER ) ) {
+			divider.remove();
+		}
+		link.remove();
+	} );
 }
