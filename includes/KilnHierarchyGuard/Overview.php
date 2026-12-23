@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard;
 
+use Error;
 use KilnHierarchyGuard\Admin\List_Table;
 use KilnHierarchyGuard\Redirects\Providers;
 use KilnHierarchyGuard\Redirects\Server;
@@ -404,33 +405,31 @@ final class Overview {
 		$names = self::user_names( array_merge( array_map( static fn( WP_Post $post ): int => (int) $post->post_author, $posts ), $holders ) );
 		// A child the user may not read keeps its index, so its place among its siblings, unseen.
 		$readable = array_filter( $posts, static fn( WP_Post $post ): bool => self::readable( (int) $post->ID ) );
-		$states   = self::states( $readable );
 
 		$out = [];
 		foreach ( $readable as $index => $child ) {
-			$out[] = self::child_row( $child, $counts[ (int) $child->ID ] ?? 0, null !== $total ? $offset + $index + 1 : null, $total, $holders[ (int) $child->ID ], $names, $states[ $index ] );
+			$out[] = self::child_row( $child, $counts[ (int) $child->ID ] ?? 0, null !== $total ? $offset + $index + 1 : null, $total, $holders[ (int) $child->ID ], $names, self::states( $child ) );
 		}
 		return $out;
 	}
 
 	/**
-	 * Each child's post states, as text: core prints each as HTML; the
-	 * script sets text, so it gets the text the browser reads.
+	 * A child's post states, as text: core prints each as HTML; the script
+	 * sets text, so it gets the text the browser reads.
 	 *
-	 * @param array<int,WP_Post> $children Children, by index.
-	 * @return array<int,string[]> Their states, by the same index.
+	 * @param WP_Post $child The child.
+	 * @return string[]
 	 */
-	private static function states( array $children ): array {
-		// A display_post_states callback may ask for the screen, as on core's list. A REST request loads no screen
-		// code, so it is loaded here.
-		if ( ! function_exists( 'get_current_screen' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/screen.php';
-			// Null: a REST request has no screen, so a callback that asks for it gets null too.
-			$screen = get_current_screen();
-		}
-		// Core's get_post_states() lives with its list screens.
+	private static function states( WP_Post $child ): array {
+		// get_post_states() is part of wp-admin, which a REST request does not load.
 		require_once ABSPATH . 'wp-admin/includes/template.php';
-		return array_map( static fn( WP_Post $child ): array => array_values( array_map( static fn( $state ): string => self::text( wp_strip_all_tags( (string) $state ) ), (array) get_post_states( $child ) ) ), $children );
+		try {
+			$states = (array) get_post_states( $child );
+		} catch ( Error ) {
+			// Another plugin's display_post_states callback called a function a REST request does not have.
+			$states = [];
+		}
+		return array_values( array_map( static fn( $state ): string => self::text( wp_strip_all_tags( (string) $state ) ), $states ) );
 	}
 
 	/**

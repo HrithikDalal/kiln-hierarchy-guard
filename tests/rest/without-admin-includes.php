@@ -2,13 +2,14 @@
 /**
  * Loads WordPress as a REST request loads it, with no wp-admin code, and asks
  * the hierarchy route for a page's children while a display_post_states
- * callback asks for the screen. The route needs core's screen.php and
- * template.php there, which the PHPUnit bootstrap always loads, so only a
- * process of its own can tell whether the plugin loads them.
+ * callback calls get_current_screen() for one of them, a function wp-admin
+ * alone has. The route needs core's template.php there, which the PHPUnit
+ * bootstrap always loads, so only a process of its own can tell whether the
+ * plugin loads it.
  *
  * Usage: php without-admin-includes.php <WordPress root>
  * Prints "kiln-hierarchy-guard-rest-check: ok" and exits 0 when the route answers
- * with each child's states, else prints why and exits 1. WordPress's own
+ * with the other child's states and none for that one, else prints why and exits 1. WordPress's own
  * early exits during load (no wp-config.php, maintenance, wp_die()) exit 0
  * too, so the line is what tells a pass.
  * Every write is rolled back.
@@ -67,10 +68,15 @@ if ( [] === $kiln_hierarchy_guard_admins ) {
 wp_set_current_user( (int) $kiln_hierarchy_guard_admins[0] );
 add_filter(
 	'display_post_states',
-	static function ( array $states ): array {
-		$states['kiln-hierarchy-guard-check'] = null === get_current_screen() ? 'no screen' : 'a screen';
+	static function ( array $states, WP_Post $post ): array {
+		if ( 'Hierarchy Guard check screen' === $post->post_title ) {
+			get_current_screen();
+		}
+		$states['kiln-hierarchy-guard-check'] = 'checked';
 		return $states;
-	}
+	},
+	10,
+	2
 );
 
 global $wpdb;
@@ -83,16 +89,19 @@ try {
 			'post_status' => 'publish',
 		]
 	);
-	wp_insert_post(
-		[
-			'post_type'   => 'page',
-			'post_title'  => 'Hierarchy Guard check child',
-			'post_status' => 'publish',
-			'post_parent' => $kiln_hierarchy_guard_parent,
-		]
-	);
+	foreach ( [ 'Hierarchy Guard check child', 'Hierarchy Guard check screen' ] as $kiln_hierarchy_guard_title ) {
+		wp_insert_post(
+			[
+				'post_type'   => 'page',
+				'post_title'  => $kiln_hierarchy_guard_title,
+				'post_status' => 'publish',
+				'post_parent' => $kiln_hierarchy_guard_parent,
+			]
+		);
+	}
 	$kiln_hierarchy_guard_response = rest_do_request( new WP_REST_Request( 'GET', '/kiln-hierarchy-guard/v1/posts/' . $kiln_hierarchy_guard_parent . '/hierarchy' ) );
-	$kiln_hierarchy_guard_states   = $kiln_hierarchy_guard_response->get_data()['children'][0]['states'] ?? null;
+	$kiln_hierarchy_guard_states   = $kiln_hierarchy_guard_response->get_data()['children'] ?? [];
+	$kiln_hierarchy_guard_states   = array_column( $kiln_hierarchy_guard_states, 'states', 'title' );
 } catch ( Throwable $error ) {
 	$kiln_hierarchy_guard_error = get_class( $error ) . ': ' . $error->getMessage();
 } finally {
@@ -102,7 +111,10 @@ try {
 if ( isset( $kiln_hierarchy_guard_error ) ) {
 	kiln_hierarchy_guard_rest_check_fail( $kiln_hierarchy_guard_error );
 }
-if ( 200 !== $kiln_hierarchy_guard_response->get_status() || ! is_array( $kiln_hierarchy_guard_states ) || ! in_array( 'no screen', $kiln_hierarchy_guard_states, true ) ) {
+if ( 200 !== $kiln_hierarchy_guard_response->get_status() || [
+	'Hierarchy Guard check child'  => [ 'checked' ],
+	'Hierarchy Guard check screen' => [],
+] !== $kiln_hierarchy_guard_states ) {
 	kiln_hierarchy_guard_rest_check_fail( 'The route answered ' . $kiln_hierarchy_guard_response->get_status() . ' with the states ' . wp_json_encode( $kiln_hierarchy_guard_states ) . '.' );
 }
 echo "kiln-hierarchy-guard-rest-check: ok\n";

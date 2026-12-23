@@ -407,21 +407,27 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $reads );
 	}
 
-	public function test_a_post_state_callback_that_asks_for_the_screen_gets_no_screen_in_the_route(): void {
-		// A plugin's display_post_states callback, hooked everywhere, that reads the admin screen as core's list does.
-		// This bootstrap loads wp-admin's includes, so whether the route loads them itself is RestWithoutAdminTest's to check.
+	public function test_a_post_state_callback_that_fails_leaves_its_row_without_states(): void {
+		// As one that calls get_current_screen(), which a REST request does not have, on some pages only.
+		$team = $this->ids['team'];
 		add_filter(
 			'display_post_states',
-			static function ( array $states ): array {
-				$screen = get_current_screen();
-				return null === $screen ? $states + [ 'featured' => 'Featured' ] : $states;
-			}
+			static function ( array $states, \WP_Post $post ) use ( $team ): array {
+				if ( $team === $post->ID ) {
+					throw new \Error( 'Call to undefined function get_current_screen()' );
+				}
+				return $states + [ 'featured' => 'Featured' ];
+			},
+			10,
+			2
 		);
 
 		$response = $this->get( '/posts/' . $this->ids['about'] . '/hierarchy' );
 
 		$this->assertSame( 200, $response->get_status() );
-		$this->assertSame( [ 'Featured' ], $response->get_data()['children'][0]['states'] );
+		$children = array_column( $response->get_data()['children'], 'states', 'id' );
+		$this->assertSame( [], $children[ $team ] );
+		$this->assertSame( [ 'Featured' ], $children[ $this->ids['history'] ], 'The other rows keep theirs.' );
 	}
 
 	public function test_a_child_another_user_is_editing_says_who(): void {
