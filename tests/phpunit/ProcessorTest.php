@@ -1021,4 +1021,21 @@ final class ProcessorTest extends WP_UnitTestCase {
 		$this->assertSame( [], $this->queue->roots() );
 		$this->assertSame( $this->ids['company'], (int) get_post( $this->ids['team'] )->post_parent );
 	}
+
+	public function test_a_failed_read_is_tried_again_after_a_minute_but_not_for_long(): void {
+		// The failed step is reported with wp_trigger_error().
+		add_filter( 'wp_trigger_error_trigger_error', '__return_false' );
+		$run = function (): int {
+			wp_cache_flush();
+			wp_unschedule_hook( Queue::HOOK );
+			Harness::while_failing( static fn( string $query ): bool => str_starts_with( $query, 'SELECT ID FROM' ), fn() => $this->processor->handle() );
+			return (int) wp_next_scheduled( Queue::HOOK );
+		};
+
+		$this->assertEqualsWithDelta( time() + MINUTE_IN_SECONDS, $run(), 2 );
+
+		$this->age_job( time() - HOUR_IN_SECONDS, time() - Processor::STALE_AFTER - 5 );
+		$this->assertSame( 0, $run(), 'The watchdog tries a job that keeps failing.' );
+		$this->assertNotFalse( wp_next_scheduled( Queue::WATCHDOG ) );
+	}
 }
