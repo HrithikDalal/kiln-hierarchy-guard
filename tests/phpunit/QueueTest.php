@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace KilnHierarchyGuard\Tests;
 
 use KilnHierarchyGuard\Batch\Queue;
+use KilnHierarchyGuard\Plugin;
 use KilnHierarchyGuard\Trash\Operations;
 use WP_UnitTestCase;
 
@@ -130,6 +131,42 @@ final class QueueTest extends WP_UnitTestCase {
 		$this->assertNull( $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", Queue::job_option( 10 ) ) ) );
 		$this->assertNotNull( $this->queue->offered( 10 ), 'The offer beside it decodes, and stays.' );
 		$this->assertNotNull( $this->queue->load( 11 ) );
+	}
+
+	public function test_an_array_that_is_not_a_job_is_dropped(): void {
+		global $wpdb;
+		$wpdb->insert(
+			$wpdb->options,
+			[
+				'option_name'  => Queue::job_option( 10 ),
+				'option_value' => maybe_serialize( [ 'root' => 10 ] ),
+				'autoload'     => 'off',
+			]
+		);
+		$this->assertNull( $this->queue->load( 10 ) );
+
+		$this->queue->drop_unreadable( 10 );
+
+		$this->assertSame( [], $this->queue->roots() );
+	}
+
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_a_run_is_queued_on_each_site_that_the_request_switches_to(): void {
+		require_once __DIR__ . '/stubs/action-scheduler.php';
+		Action_Scheduler_Stub::$on = true;
+		$queue                     = Plugin::instance()->get( Queue::class );
+		$queue->schedule();
+		// The next site has no actions yet.
+		Action_Scheduler_Stub::$queued = [];
+
+		do_action( 'switch_blog', 2, 1, 'switch' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook.
+		$queue->schedule();
+
+		$this->assertSame( [ Queue::HOOK ], Action_Scheduler_Stub::$queued );
+		Action_Scheduler_Stub::reset();
 	}
 
 	public function test_overlapping_runs_write_and_delete_only_their_own_stepping_note(): void {

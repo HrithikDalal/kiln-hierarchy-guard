@@ -116,7 +116,7 @@ final class Queue {
 	 * @throws Read_Failed When the read failed.
 	 */
 	public function load( int $root_id ): ?array {
-		return $this->decode( $this->lookup( self::job_option( $root_id ) ) );
+		return $this->job( $this->lookup( self::job_option( $root_id ) ) );
 	}
 
 	/**
@@ -148,7 +148,7 @@ final class Queue {
 	 * @throws Read_Failed When the read failed.
 	 */
 	public function offered( int $root_id ): ?array {
-		return $this->decode( $this->lookup( self::offer_option( $root_id ) ) );
+		return $this->job( $this->lookup( self::offer_option( $root_id ) ) );
 	}
 
 	/**
@@ -219,7 +219,7 @@ final class Queue {
 			return null;
 		}
 
-		return 1 === $this->erase_unchanged( $name, $raw ) ? $this->decode( $raw ) : null;
+		return 1 === $this->erase_unchanged( $name, $raw ) ? $this->job( $raw ) : null;
 	}
 
 	/**
@@ -284,7 +284,7 @@ final class Queue {
 	}
 
 	/**
-	 * Deletes a page's job or offer if it can't be unserialized.
+	 * Deletes a page's job or offer if it can't be read as one.
 	 *
 	 * @param int $root_id ID of the page.
 	 */
@@ -293,7 +293,7 @@ final class Queue {
 
 		foreach ( [ self::job_option( $root_id ), self::offer_option( $root_id ) ] as $name ) {
 			$raw = $this->read( $name );
-			if ( null !== $raw && null === $this->decode( $raw ) ) {
+			if ( null !== $raw && null === $this->job( $raw ) ) {
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- delete_option() can't delete only an unchanged row, so a newer job could be lost.
 				$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", $name, $raw ) );
 			}
@@ -701,6 +701,17 @@ final class Queue {
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- delete_option() can't delete only an unchanged row, so a newer value could be lost.
 		return $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", $name, $raw ) );
+	}
+
+	/**
+	 * Unserializes a job or an offer. Returns null for anything else.
+	 *
+	 * @param string|null $raw Raw value.
+	 * @return array<string,mixed>|null
+	 */
+	private function job( ?string $raw ): ?array {
+		$job = $this->decode( $raw );
+		return isset( $job['type'], $job['user'] ) ? $job : null;
 	}
 
 	/**
