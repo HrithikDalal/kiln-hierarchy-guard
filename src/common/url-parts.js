@@ -13,6 +13,16 @@ function decodeSegment( segment ) {
 }
 
 /**
+ * Decodes each segment of a URL path for display.
+ *
+ * @param {string} path Path, such as /caf%C3%A9/.
+ * @return {string} Decoded path.
+ */
+export function decodePath( path ) {
+	return path.split( '/' ).map( decodeSegment ).join( '/' );
+}
+
+/**
  * Splits a URL path into decoded segments for display. The last character of
  * each segment is returned with the slash after it, so that a line never breaks
  * before a slash.

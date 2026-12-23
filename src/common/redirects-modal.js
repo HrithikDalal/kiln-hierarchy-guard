@@ -73,8 +73,17 @@ function introSentence( served, provider ) {
 }
 
 /**
- * Loads a page of redirects. When there are several pages, the displayed range
- * is announced to screen readers.
+ * Returns the text that is displayed when there are no redirects.
+ *
+ * @return {string} Sentence.
+ */
+function emptyText() {
+	return __( 'No old URL needs a redirect.', 'kiln-hierarchy-guard' );
+}
+
+/**
+ * Loads a page of redirects, and announces the displayed range to screen
+ * readers.
  *
  * @param {Object} source Object with the change ID.
  * @param {number} page   Page number.
@@ -96,9 +105,10 @@ function usePairsPage( source, page ) {
 				}
 				setData( result );
 				setLoading( false );
-				if ( result.pages > 1 ) {
-					speak( rangeLabel( result ), 'polite' );
-				}
+				speak(
+					result.total > 0 ? rangeLabel( result ) : emptyText(),
+					'polite'
+				);
 			} )
 			.catch( ( failure ) => {
 				if ( ! live ) {
@@ -202,11 +212,7 @@ function useCopyAll( source, setError ) {
  */
 function PairsTable( { data, loading } ) {
 	if ( ! data.total ) {
-		return (
-			<p>
-				{ __( 'No old URL needs a redirect.', 'kiln-hierarchy-guard' ) }
-			</p>
-		);
+		return <p>{ emptyText() }</p>;
 	}
 	return (
 		<table

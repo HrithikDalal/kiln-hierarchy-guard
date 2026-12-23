@@ -183,6 +183,20 @@ final class RedirectEditTest extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '#value="302"\s+checked=\'checked\'#', $html );
 	}
 
+	public function test_the_view_shows_a_page_s_url_decoded_and_a_custom_url_as_it_is(): void {
+		wp_update_post(
+			[
+				'ID'        => $this->ids['about'],
+				'post_name' => 'من-نحن',
+			]
+		);
+		$this->open();
+		$this->assertStringContainsString( '<code>' . home_url( '/company/من-نحن/' ) . '</code>', $this->view() );
+
+		$this->ledger->set_target( 'page', 'old-about', $this->ids['about'], 'https://example.org/?to=a%26b%E9', 0 );
+		$this->assertStringContainsString( '<code>https://example.org/?to=a%26b%E9</code>', $this->view() );
+	}
+
 	public function test_the_view_of_a_page_target_that_is_not_served_names_the_page_and_why(): void {
 		wp_update_post(
 			[

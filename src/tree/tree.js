@@ -447,6 +447,17 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 	};
 
 	/**
+	 * Displays and announces "Loading subpages…".
+	 *
+	 * @param {Node} node Node whose text is replaced.
+	 */
+	const sayLoading = ( node ) => {
+		const text = __( 'Loading subpages…', 'kiln-hierarchy-guard' );
+		node.textContent = text;
+		speak( text, 'polite' );
+	};
+
+	/**
 	 * Adds a "Loading subpages…" row below an opened row.
 	 *
 	 * @param {HTMLTableRowElement} row Opened row.
@@ -455,10 +466,7 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 	const addLoading = ( row ) => {
 		const status = addStatus( row );
 		status.row.setAttribute( 'aria-busy', 'true' );
-		status.cell.textContent = __(
-			'Loading subpages…',
-			'kiln-hierarchy-guard'
-		);
+		sayLoading( status.cell );
 		return status;
 	};
 
@@ -611,17 +619,14 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 			result.children_capped,
 			result.has_more
 		);
-		if ( result.has_more || result.children_capped ) {
-			// Announce the number of displayed subpages when there are more.
-			speak(
-				treeShownLine(
-					shownUnder( row ),
-					result.children_total,
-					result.children_capped
-				),
-				'polite'
-			);
-		}
+		speak(
+			treeShownLine(
+				shownUnder( row ),
+				result.children_total,
+				result.children_capped
+			),
+			'polite'
+		);
 		restoreFocus( first || notice || row, moveFocus || hadFocus, hadStop );
 	};
 
@@ -706,6 +711,11 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 		let status = reuse;
 		if ( status ) {
 			status.row.setAttribute( 'aria-busy', 'true' );
+			// The text beside the button: after "Show more", before "Try again".
+			sayLoading(
+				status.cell.querySelector( 'span:last-child' ) ||
+					status.cell.firstChild
+			);
 		} else {
 			status = addLoading( row );
 		}

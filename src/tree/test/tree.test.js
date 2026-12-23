@@ -897,16 +897,51 @@ describe( 'the tree grid', () => {
 		expect( tabStops() ).toEqual( [ 'post-4' ] );
 	} );
 
-	it( 'says how many are shown only when some are held back', async () => {
+	it( 'announces that subpages load and how many are shown', async () => {
 		const tree = bindTree( document, fetchChildren );
 		speak.mockClear();
 
-		await tree.toggle( row( 4 ) );
-		expect( speak ).not.toHaveBeenCalled();
+		const opened = tree.toggle( row( 4 ) );
+		expect( speak.mock.calls ).toEqual( [
+			[ 'Loading subpages…', 'polite' ],
+		] );
+		await opened;
+		expect( speak ).toHaveBeenCalledTimes( 2 );
+		expect( speak ).toHaveBeenLastCalledWith(
+			'3 of 3 subpages shown',
+			'polite'
+		);
 
 		await tree.toggle( row( 9 ) );
-		expect( speak ).toHaveBeenCalledWith(
+		expect( speak ).toHaveBeenLastCalledWith(
 			'50 of 128 subpages shown',
+			'polite'
+		);
+	} );
+
+	it( 'says that it loads while Show more and Try again load', async () => {
+		const tree = bindTree( document, fetchChildren );
+		await tree.toggle( row( 9 ) );
+		const more = document.querySelector( '.kiln-hierarchy-guard-more' );
+		fetchChildren.mockImplementationOnce( () =>
+			Promise.reject( new Error() )
+		);
+		speak.mockClear();
+
+		more.querySelector( 'button' ).click();
+		expect( more.textContent ).toBe( 'Show more · Loading subpages…' );
+		expect( speak.mock.calls ).toEqual( [
+			[ 'Loading subpages…', 'polite' ],
+		] );
+		await settle();
+
+		speak.mockClear();
+		more.querySelector( 'button' ).click();
+		expect( more.textContent ).toBe( 'Loading subpages… Try again' );
+		expect( speak ).toHaveBeenCalledWith( 'Loading subpages…', 'polite' );
+		await settle();
+		expect( speak ).toHaveBeenLastCalledWith(
+			'100 of 128 subpages shown',
 			'polite'
 		);
 	} );
