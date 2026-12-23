@@ -1,6 +1,6 @@
 <?php
 /**
- * Moves a post under a new parent.
+ * Moves posts to another parent.
  *
  * @package KilnHierarchyGuard
  */
@@ -17,19 +17,18 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Re-parents the way wp_delete_post() does: a direct update, so content is not
- * re-filtered and the modified date stays, then a cache clear. The slug is
- * made unique under the new parent first.
+ * Updates the parent directly in the database, as wp_delete_post() does, so
+ * that save hooks don't run and the modified date is kept.
  */
 final class Mover {
 
 	/**
-	 * Moves a post and makes its slug unique under the new parent.
+	 * Moves a post, with a slug that is unique under the new parent.
 	 *
-	 * @param int    $post_id        Post to move.
-	 * @param int    $new_parent_id  New parent, 0 for top level.
-	 * @param string $preferred_slug Slug to try instead of the current one, such as the one it had before an earlier move.
-	 * @param string $reserved_slug  A slug the move must not take under the new parent, such as the one a trashed parent will reclaim.
+	 * @param int    $post_id        Post ID.
+	 * @param int    $new_parent_id  ID of the new parent, 0 for the top level.
+	 * @param string $preferred_slug Slug to use instead of the current one, if it is free.
+	 * @param string $reserved_slug  Slug that must not be used under the new parent.
 	 * @return array{moved:bool,old_path:string,old_slug:string,slug:string,renamed:bool,recordable:bool}
 	 */
 	public function move( int $post_id, int $new_parent_id, string $preferred_slug = '', string $reserved_slug = '' ): array {
@@ -48,14 +47,14 @@ final class Mover {
 	}
 
 	/**
-	 * What moving a post would do, before anything is written: its old path
-	 * and slug, and the slug it takes, unique under the new parent.
+	 * Returns the old path and slug of a post and its slug under a new parent,
+	 * without changing anything.
 	 *
-	 * @param int    $post_id        Post to move.
-	 * @param int    $new_parent_id  New parent, 0 for top level.
-	 * @param string $preferred_slug Slug to try instead of the current one.
-	 * @param string $reserved_slug  A slug the move must not take under the new parent.
-	 * @return array{old_path:string,old_slug:string,slug:string,renamed:bool,recordable:bool}|null Null when there is no such post.
+	 * @param int    $post_id        Post ID.
+	 * @param int    $new_parent_id  ID of the new parent, 0 for the top level.
+	 * @param string $preferred_slug Slug to use instead of the current one, if it is free.
+	 * @param string $reserved_slug  Slug that must not be used under the new parent.
+	 * @return array{old_path:string,old_slug:string,slug:string,renamed:bool,recordable:bool}|null Null when the post doesn't exist.
 	 */
 	public function plan( int $post_id, int $new_parent_id, string $preferred_slug = '', string $reserved_slug = '' ): ?array {
 		$post = get_post( $post_id );
@@ -66,8 +65,7 @@ final class Mover {
 		$old_slug = (string) $post->post_name;
 		$slug     = '' !== $preferred_slug ? $preferred_slug : $old_slug;
 		if ( '' !== $slug ) {
-			// Core skips the uniqueness check for drafts and pending posts. A duplicate
-			// path would let an older draft hide a published page from visitors.
+			// Core doesn't make the slugs of drafts and pending posts unique, but a duplicate path can hide a published page.
 			$status  = in_array( $post->post_status, [ 'draft', 'pending' ], true ) ? 'publish' : (string) $post->post_status;
 			$reserve = static function ( $is_bad, $candidate, $post_type, $post_parent ) use ( $reserved_slug, $new_parent_id ) {
 				return (bool) $is_bad || ( '' !== $reserved_slug && (int) $post_parent === $new_parent_id && $candidate === $reserved_slug );
@@ -90,17 +88,17 @@ final class Mover {
 	}
 
 	/**
-	 * Moves a post with the slug plan() gave it.
+	 * Moves a post to a new parent with the slug from plan().
 	 *
-	 * @param int    $post_id       Post to move.
-	 * @param int    $new_parent_id New parent, 0 for top level.
-	 * @param string $slug          Its slug under the new parent.
-	 * @return bool Whether the update ran.
+	 * @param int    $post_id       Post ID.
+	 * @param int    $new_parent_id ID of the new parent, 0 for the top level.
+	 * @param string $slug          Slug under the new parent.
+	 * @return bool Whether the update succeeded.
 	 */
 	public function apply( int $post_id, int $new_parent_id, string $slug ): bool {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- wp_update_post() would run every save hook for each subpage; wp_delete_post() moves subpages the same way. The post cache is cleared next.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- wp_update_post() would run all save hooks for each subpage; wp_delete_post() moves subpages the same way.
 		$updated = $wpdb->update(
 			$wpdb->posts,
 			[
@@ -118,31 +116,29 @@ final class Mover {
 	}
 
 	/**
-	 * A post's parent as the database holds it, past any cache: after an
-	 * update whose cache clear threw, or ran while invalidation was
-	 * suspended.
+	 * Returns a post's parent from the database, without using the cache.
 	 *
-	 * @param int $post_id Post.
-	 * @return int The parent, 0 for top level or no such post.
+	 * @param int $post_id Post ID.
+	 * @return int ID of the parent, or 0 for the top level or a missing post.
 	 */
 	public function parent_of( int $post_id ): int {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_post() may answer from a cache that does not hold the update yet.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_post() can return a cached post from before the update.
 		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT post_parent FROM {$wpdb->posts} WHERE ID = %d", $post_id ) );
 	}
 
 	/**
-	 * Changes only the parent, for a post that sits in the trash.
+	 * Changes the parent of a trashed post and keeps its slug.
 	 *
-	 * @param int $post_id       Post to move.
-	 * @param int $new_parent_id New parent.
-	 * @return bool Whether the update ran.
+	 * @param int $post_id       Post ID.
+	 * @param int $new_parent_id ID of the new parent.
+	 * @return bool Whether the update succeeded.
 	 */
 	public function reparent( int $post_id, int $new_parent_id ): bool {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- wp_update_post() would run every save hook for each subpage; wp_delete_post() moves subpages the same way. The post cache is cleared next.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- wp_update_post() would run all save hooks for each subpage; wp_delete_post() moves subpages the same way.
 		$updated = $wpdb->update( $wpdb->posts, [ 'post_parent' => $new_parent_id ], [ 'ID' => $post_id ] );
 		if ( false === $updated ) {
 			self::report( $post_id );
@@ -153,10 +149,9 @@ final class Mover {
 	}
 
 	/**
-	 * Reports under WP_DEBUG a move the database refused, with its error;
-	 * the caller counts the post as left where it is.
+	 * Reports a failed update under WP_DEBUG.
 	 *
-	 * @param int $post_id Post that did not move.
+	 * @param int $post_id Post ID.
 	 */
 	private static function report( int $post_id ): void {
 		global $wpdb;
