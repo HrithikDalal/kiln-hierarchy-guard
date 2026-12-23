@@ -135,7 +135,7 @@ final class Ledger {
 			return false;
 		}
 		Recent_Records::add( (string) $post->post_type, [ $meta_id ] );
-		Edge_Purge::old_url( (string) $post->post_type, $old_path );
+		Edge_Purge::old_url( (string) $post->post_type, $old_path, $post_id );
 		self::bump();
 
 		return true;
@@ -271,7 +271,7 @@ final class Ledger {
 		if ( ! $this->delete_entry( $post_id, (string) $post->post_type, $old_path ) ) {
 			return false;
 		}
-		Edge_Purge::old_url( (string) $post->post_type, $old_path );
+		Edge_Purge::old_url( (string) $post->post_type, $old_path, $post_id );
 		self::bump();
 
 		return true;
@@ -410,7 +410,7 @@ final class Ledger {
 			return 0;
 		}
 		// The edge may have cached a redirect for this URL.
-		Edge_Purge::old_url( (string) $post->post_type, $path );
+		Edge_Purge::old_url( (string) $post->post_type, $path, $post_id );
 		self::bump();
 
 		return 1;
@@ -637,7 +637,7 @@ final class Ledger {
 			$saved = self::set_root_target( $post_type, $path, $target );
 		}
 
-		Edge_Purge::old_url( $post_type, $path );
+		Edge_Purge::old_url( $post_type, $path, $holder );
 		self::bump();
 		return $saved;
 	}
