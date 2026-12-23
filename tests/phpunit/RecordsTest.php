@@ -1060,6 +1060,9 @@ final class RecordsTest extends WP_UnitTestCase {
 			'its ID after index.php'      => [ '/index.php?page_id={id}', true ],
 			'its path and ID'             => [ '/company/about/history/?p={id}', true ],
 			'the front page'              => [ '/', true ],
+			'the front page with its ID'  => [ '/?s=x&page_id={id}', true ],
+			'a search'                    => [ '/?s=x', false ],
+			'a page as a query'           => [ '/?pagename=about', false ],
 			'its feed'                    => [ '/company/about/history/feed/', false ],
 			'its feed in a format'        => [ '/company/about/history/feed/atom/', false ],
 			'its embed'                   => [ '/company/about/history/embed/', false ],
@@ -1078,7 +1081,7 @@ final class RecordsTest extends WP_UnitTestCase {
 	 * @param bool   $attached Whether the record moves to the page.
 	 */
 	public function test_only_the_path_of_a_page_makes_it_the_target( string $path, bool $attached ): void {
-		if ( '/' === $path ) {
+		if ( in_array( $path, [ '/', '/?s=x&page_id={id}', '/?s=x', '/?pagename=about' ], true ) ) {
 			update_option( 'show_on_front', 'page' );
 			update_option( 'page_on_front', $this->ids['history'] );
 		}

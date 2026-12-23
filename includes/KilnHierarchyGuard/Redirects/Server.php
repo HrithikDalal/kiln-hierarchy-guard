@@ -747,7 +747,7 @@ final class Server {
 	/**
 	 * Checks whether the path of a URL is the path of the post that url_to_postid()
 	 * returned for it. The home URL is accepted too, with or without what front()
-	 * returns, because the post's ID can be in the query string, as in `?page_id=2`.
+	 * returns, unless it has a query string without the post's ID, as in `/?s=x`.
 	 *
 	 * @param string  $url  URL on this site.
 	 * @param WP_Post $post The post.
@@ -756,7 +756,13 @@ final class Server {
 	public static function is_url_of( string $url, WP_Post $post ): bool {
 		$front = self::front( (int) $post->ID );
 		$own   = ltrim( $front . '/' . Rules::request_path( (string) $post->post_type, Paths::uri( $post ) ), '/' );
-		return in_array( self::path_of( $url ), [ self::path_of( self::sample_link( $post ) ), $own, $front, '' ], true );
+		$path  = self::path_of( $url );
+		if ( $path === $own ) {
+			return true;
+		}
+		$query = (string) wp_parse_url( $url, PHP_URL_QUERY );
+		return in_array( $path, [ self::path_of( self::sample_link( $post ) ), $front, '' ], true )
+			&& ( '' === $query || 1 === preg_match( '/(?:^|&)(?:p|page_id)=' . $post->ID . '(?:&|$)/', $query ) );
 	}
 
 	/**
