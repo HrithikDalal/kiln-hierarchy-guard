@@ -7,23 +7,18 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock( '@wordpress/a11y', () => ( { speak: vi.fn() } ) );
 
 const total = { count: 2, capped: false };
+const about = {
+	id: 7,
+	title: 'About',
+	children: 2,
+	descendants: { count: 2, capped: false },
+	policy: 'reparent',
+	fallback: false,
+	denied: true,
+	denied_trash: true,
+};
 vi.mock( '../../common/api', () => ( {
-	trashPreview: () =>
-		Promise.resolve( {
-			more: 0,
-			total,
-			pages: [
-				{
-					id: 7,
-					title: 'About',
-					children: 2,
-					descendants: { count: 2, capped: false },
-					policy: 'reparent',
-					denied: true,
-					denied_trash: true,
-				},
-			],
-		} ),
+	trashPreview: () => Promise.resolve( { more: 0, total, pages: [ about ] } ),
 } ) );
 
 const { createElement, createRoot, flushSync } =
@@ -142,6 +137,48 @@ describe( 'the trash dialog’s Move to Trash', () => {
 		expect( speak ).not.toHaveBeenCalled();
 		root.unmount();
 	} );
+
+	it.each( [ true, null ] )(
+		'announces for several pages that too many subpages move up instead (fallback: %s)',
+		async ( fallback ) => {
+			about.fallback = fallback;
+			const host = window.document.createElement( 'div' );
+			window.document.body.appendChild( host );
+			const root = createRoot( host );
+			flushSync( () =>
+				root.render(
+					createElement( TrashDialog, {
+						ids: [ 7 ],
+						selectedIds: [ 7, 8 ],
+						selected: 2,
+						withChildren: 1,
+						title: '',
+						children: 0,
+						capped: false,
+						policy: 'reparent',
+						onCancel: () => {},
+						onConfirm: () => {},
+					} )
+				)
+			);
+			await settle();
+			speak.mockClear();
+
+			window.document
+				.querySelector( 'input[value="trash_children"]' )
+				.click();
+			await settle();
+
+			expect( speak.mock.calls ).toEqual( [
+				[
+					'A page with more than 1,000 subpages has them moved up instead. You can’t move some of the subpages to the Trash. They’ll stay where they are.',
+					'polite',
+				],
+			] );
+			root.unmount();
+			about.fallback = false;
+		}
+	);
 
 	it( 'trashes without asking when every subpage is selected too', async () => {
 		total.count = 0;

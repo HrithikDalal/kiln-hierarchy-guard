@@ -435,7 +435,7 @@ function movedUpTail( page, urlsChange ) {
  */
 export function bulkSentence( preview, policy, withChildren, cap, urlsChange ) {
 	const parents = Math.max( withChildren, preview.pages.length );
-	let out =
+	return [
 		sprintf(
 			/* translators: 1: number of selected pages with subpages, 2: number of subpages at every level, such as 19 or 1,000+. */
 			_n(
@@ -449,27 +449,39 @@ export function bulkSentence( preview, policy, withChildren, cap, urlsChange ) {
 				preview.total.count,
 				preview.total.capped || preview.more > 0
 			)
-		) +
-		' ' +
-		genericTail( policy, urlsChange );
+		),
+		genericTail( policy, urlsChange ),
+		bulkFallbackSentence( preview, policy, cap ),
+	]
+		.filter( Boolean )
+		.join( ' ' );
+}
+
+/**
+ * Returns the sentence about selected pages with too many subpages to trash.
+ *
+ * @param {Object} preview Trash preview.
+ * @param {string} policy  Trash policy.
+ * @param {number} cap     Count cap.
+ * @return {string} Sentence, or an empty string when it doesn't apply.
+ */
+export function bulkFallbackSentence( preview, policy, cap ) {
 	if (
-		contract.POLICY_TRASH_CHILDREN === policy &&
-		preview.pages.some( ( page ) => false !== page.fallback )
+		contract.POLICY_TRASH_CHILDREN !== policy ||
+		preview.pages.every( ( page ) => false === page.fallback )
 	) {
-		out +=
-			' ' +
-			sprintf(
-				/* translators: %s: the most subpages trashed together with a page, such as 1,000. */
-				_n(
-					'A page with more than %s subpage has them moved up instead.',
-					'A page with more than %s subpages has them moved up instead.',
-					cap,
-					'kiln-hierarchy-guard'
-				),
-				formatCount( cap )
-			);
+		return '';
 	}
-	return out;
+	return sprintf(
+		/* translators: %s: the most subpages trashed together with a page, such as 1,000. */
+		_n(
+			'A page with more than %s subpage has them moved up instead.',
+			'A page with more than %s subpages has them moved up instead.',
+			cap,
+			'kiln-hierarchy-guard'
+		),
+		formatCount( cap )
+	);
 }
 
 /**
