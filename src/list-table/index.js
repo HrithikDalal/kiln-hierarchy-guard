@@ -1,7 +1,5 @@
 /**
- * The list screen: the trash dialog, the Quick Edit and Bulk Edit warnings, the redirects
- * modal behind the URLs notice, the filter subtitle and the nudge. The Tree
- * view has a bundle of its own.
+ * Scripts for the list screen.
  */
 import domReady from '@wordpress/dom-ready';
 import { dismissNudge } from '../common/api';
@@ -16,8 +14,8 @@ import '../common/modal.scss';
 import './list-table.scss';
 
 /**
- * Moves the "Subpages of …" sentence beside the heading, the way core shows
- * search results, and the URLs notice under core's trash notice.
+ * Moves the "Subpages of" text next to the heading, and the notice about
+ * changed URLs below core's trash notice.
  */
 function arrangeHeader() {
 	const end = window.document.querySelector(
@@ -36,7 +34,8 @@ function arrangeHeader() {
 }
 
 /**
- * Turns the URLs notice's download link into the button that opens the modal.
+ * Replaces the CSV link in the notice about changed URLs with a button that
+ * opens the modal.
  */
 function bindViewRedirects() {
 	window.document
@@ -58,7 +57,7 @@ function bindViewRedirects() {
 }
 
 /**
- * Remembers that the nudge was dismissed.
+ * Stores that the setup notice was dismissed.
  */
 function bindNudge() {
 	window.document.addEventListener( 'click', ( event ) => {

@@ -1,22 +1,17 @@
 /**
- * The URLs notices on the list screen. Each offers the redirects of one
- * change, and a later change replaces it, so a new notice takes the earlier
- * notices' links to theirs.
+ * Notices about changed URLs on the list screen.
  */
 import contract from '../common/contract.json';
 import { noticeActions } from '../common/change-notice';
 
 /**
- * A URLs notice as the list screen prints one (Notices::urls_notice()),
- * built from the server's model of it (Notices::change_notice()): its
- * sentence, then the actions noticeActions() gives it, as the block
- * editor's notice offers them: "View redirects" as a button, "Set up
- * redirects" as a link set apart with a dot.
+ * Creates a notice about changed URLs, like the one that
+ * Notices::urls_notice() prints.
  *
  * @param {Document}                                                        doc    The document.
- * @param {{status: string, sentence: string, view: string, setup: string}} notice The notice.
- * @param {(() => void)|null}                                               onView Opens the change's redirects, or null when the change isn't known.
- * @return {HTMLElement} The notice.
+ * @param {{status: string, sentence: string, view: string, setup: string}} notice Notice.
+ * @param {(() => void)|null}                                               onView Opens the change's redirects, or null when the change is unknown.
+ * @return {HTMLElement} Notice element.
  */
 export function urlsNotice( doc, notice, onView ) {
 	const box = doc.createElement( 'div' );
@@ -35,11 +30,11 @@ export function urlsNotice( doc, notice, onView ) {
 }
 
 /**
- * A notice's action that opens the change's redirects, as a button.
+ * Creates the "View redirects" button of a notice.
  *
  * @param {Document}                             doc    The document.
  * @param {{label: string, onClick: () => void}} action The action.
- * @return {Array<string|HTMLElement>} What follows the sentence.
+ * @return {Array<string|HTMLElement>} Nodes to add after the sentence.
  */
 function viewButton( doc, action ) {
 	const button = doc.createElement( 'button' );
@@ -52,11 +47,11 @@ function viewButton( doc, action ) {
 }
 
 /**
- * A notice's action that leads elsewhere, as a link set apart with a dot.
+ * Creates the "Set up redirects" link of a notice, with a dot before it.
  *
  * @param {Document}                     doc    The document.
  * @param {{label: string, url: string}} action The action.
- * @return {Array<string|HTMLElement>} What follows the sentence.
+ * @return {Array<string|HTMLElement>} Nodes to add after the sentence.
  */
 function setupLink( doc, action ) {
 	const divider = doc.createElement( 'span' );
@@ -70,10 +65,8 @@ function setupLink( doc, action ) {
 }
 
 /**
- * Removes the link to its change's redirects from every URLs notice on the
- * screen: the View redirects button, or the CSV download it starts as.
- * What each notice says stays, with Set up redirects and its divider, so
- * it reads as the server's notice with no such link.
+ * Removes the "View redirects" button or CSV link from all notices about
+ * changed URLs.
  *
  * @param {Document} doc The document.
  */

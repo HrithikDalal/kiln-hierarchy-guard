@@ -1,6 +1,5 @@
 /**
- * What the trash dialog sends and shows, kept out of the component so it can
- * be tested.
+ * Data and texts of the trash dialog.
  */
 import config from '../common/config';
 import contract from '../common/contract.json';
@@ -13,8 +12,7 @@ import {
 } from '../common/copy';
 
 /**
- * The policies the dialog offers, in order: the ones the setting accepts,
- * as the contract mirrors them from PHP.
+ * Returns the trash policies in the order of the dialog.
  *
  * @return {string[]} Policies.
  */
@@ -23,10 +21,10 @@ export function policyOptions() {
 }
 
 /**
- * The only page with subpages, when one page was selected and previewed.
+ * Returns the page from the trash preview when only one page is selected.
  *
- * @param {Object|null} preview  The trash preview, or null.
- * @param {number}      selected Pages selected in all.
+ * @param {Object|null} preview  Trash preview, or null.
+ * @param {number}      selected Number of selected pages.
  * @return {Object|null} The page, or null.
  */
 export function singlePage( preview, selected ) {
@@ -36,13 +34,11 @@ export function singlePage( preview, selected ) {
 }
 
 /**
- * The policy the dialog opens with. One page opens at its own policy. A bulk
- * dialog opens at the policy every previewed page shares, when the server
- * previewed every selected page with subpages; otherwise at the site's
- * default.
+ * Returns the policy that is selected when the dialog opens: the page's own
+ * policy, the policy that all selected pages share, or the default policy.
  *
- * @param {Object} preview  The trash preview, with at least one page.
- * @param {number} selected Pages selected in all.
+ * @param {Object} preview  Trash preview with at least one page.
+ * @param {number} selected Number of selected pages.
  * @return {string} Policy.
  */
 export function openingPolicy( preview, selected ) {
@@ -56,13 +52,11 @@ export function openingPolicy( preview, selected ) {
 }
 
 /**
- * The row's Trash link with the policy the dialog states. The dialog always
- * sends it, so the server applies what the editor saw, even when it is the
- * page's own.
+ * Adds the selected policy to a row's Trash link.
  *
- * @param {string} href   The row's Trash link.
- * @param {string} policy The policy the dialog states.
- * @return {string} Link.
+ * @param {string} href   URL of the Trash link.
+ * @param {string} policy Selected policy.
+ * @return {string} URL.
  */
 export function linkWithChoice( href, policy ) {
 	const url = new window.URL( href );
@@ -71,13 +65,11 @@ export function linkWithChoice( href, policy ) {
 }
 
 /**
- * What the dialog reads from a row's Hierarchy cell: its direct subpages,
- * at most the cap, whether it has more, and the page's own trash policy,
- * which the server prints, filters included.
+ * Returns the data of a row's Hierarchy cell that the dialog needs.
  *
  * @param {Document} doc The document.
  * @param {number}   id  Post ID.
- * @return {{children: number, capped: boolean, policy: string}|null} Facts, or null without the cell.
+ * @return {{children: number, capped: boolean, policy: string}|null} Number of direct subpages up to the cap, whether there are more, and the page's trash policy. Null when the row has no Hierarchy cell.
  */
 export function rowFacts( doc, id ) {
 	const cell = doc.querySelector(
@@ -94,13 +86,11 @@ export function rowFacts( doc, id ) {
 }
 
 /**
- * The URLs an option's description shows for one page's first published
- * subpage: where it is now, and where the policy takes it, which the
- * server builds, core's trashed slug included for one that stays.
+ * Returns the example URLs for a policy's description.
  *
- * @param {string} policy Policy: reparent or keep, whose descriptions show URLs.
- * @param {Object} page   A page from the trash preview, with its example.
- * @return {{from: string, to: string}} URLs.
+ * @param {string} policy Trash policy, either reparent or keep.
+ * @param {Object} page   Page from the trash preview, with its example.
+ * @return {{from: string, to: string}} Current and new URL.
  */
 export function exampleOf( policy, page ) {
 	return {
@@ -113,13 +103,11 @@ export function exampleOf( policy, page ) {
 }
 
 /**
- * One option of the dialog: its label, its description, which may be
- * empty, as under plain permalinks, and then points to nothing, and
- * whether it can't be chosen: trashing one page's subpages too, past the
- * cap, moves them up instead.
+ * Returns the props of an option in the dialog. Trashing the subpages is
+ * unavailable when there are more than the cap.
  *
- * @param {string}      value  Policy.
- * @param {Object|null} single The only page with subpages, or null.
+ * @param {string}      value  Trash policy.
+ * @param {Object|null} single The only page with subpages, or null for several.
  * @param {number}      cap    Count cap.
  * @return {{id: string, label: string, description: string, describedBy: (string|undefined), unavailable: boolean}} Option.
  */
@@ -139,17 +127,18 @@ export function optionView( value, single, cap ) {
 }
 
 /**
- * The dialog's sentence: what trashing does under the policy.
+ * Returns the sentence for what trashing the selected pages does to their
+ * subpages.
  *
  * @param {Object}      args              Arguments.
- * @param {Object|null} args.preview      The trash preview, or null before it arrives or when it failed.
- * @param {string}      args.policy       The policy shown.
- * @param {number}      args.selected     Pages selected in all.
- * @param {number}      args.withChildren Selected pages with subpages.
- * @param {string}      args.title        The row's title, for a single page.
- * @param {number}      args.children     The row's direct subpages, for a single page, at most the cap.
- * @param {boolean}     args.capped       Whether the row has more than the cap.
- * @return {string} Sentence, or '' for a bulk selection not previewed.
+ * @param {Object|null} args.preview      Trash preview, or null while it loads or when it failed.
+ * @param {string}      args.policy       Selected policy.
+ * @param {number}      args.selected     Number of selected pages.
+ * @param {number}      args.withChildren Number of selected pages with subpages.
+ * @param {string}      args.title        Page title, for a single page.
+ * @param {number}      args.children     Number of direct subpages up to the cap, for a single page.
+ * @param {boolean}     args.capped       Whether there are more direct subpages than the cap.
+ * @return {string} Sentence, or an empty string for several pages without a preview.
  */
 export function dialogSentence( {
 	preview,
@@ -187,12 +176,12 @@ export function dialogSentence( {
 }
 
 /**
- * Whether to say that some subpages can't be moved or trashed. Leaving the
- * subpages where they are needs no rights over them.
+ * Checks whether to display the note about subpages that the user can't move or
+ * trash.
  *
- * @param {Object|null} preview The trash preview, or null.
- * @param {string}      policy  The policy chosen in the dialog.
- * @return {boolean} Whether the note applies.
+ * @param {Object|null} preview Trash preview, or null.
+ * @param {string}      policy  Selected policy.
+ * @return {boolean} Whether to display the note.
  */
 export function showsDenied( preview, policy ) {
 	return (
@@ -207,15 +196,13 @@ export function showsDenied( preview, policy ) {
 }
 
 /**
- * The Move to Trash button's state: it waits for the preview, or its
- * failure; once pressed it reads as busy and unavailable but stays
- * focusable, so the keyboard stays in the dialog while the trash runs, and
- * the dialog ignores another press.
+ * Returns the state of the "Move to Trash" button. While busy it uses
+ * aria-disabled instead of disabled, so that it keeps the focus.
  *
- * @param {Object|null} preview The preview, once it came.
+ * @param {Object|null} preview Trash preview, or null while it loads.
  * @param {boolean}     failed  Whether the preview failed.
- * @param {boolean}     busy    Whether the trash is on its way.
- * @return {{disabled: boolean, 'aria-disabled': (true|undefined), isBusy: boolean}} The button's props.
+ * @param {boolean}     busy    Whether the pages are being trashed.
+ * @return {{disabled: boolean, 'aria-disabled': (true|undefined), isBusy: boolean}} Props of the button.
  */
 export function confirmButton( preview, failed, busy ) {
 	return {
@@ -226,12 +213,11 @@ export function confirmButton( preview, failed, busy ) {
 }
 
 /**
- * A row's title, as the server names the page (Overview::title(), the
- * preview's own): its Hierarchy cell carries it.
+ * Returns a page's title from the Hierarchy cell of its row.
  *
  * @param {Document} doc The document.
  * @param {number}   id  Post ID.
- * @return {string} Title, or '' when the row is not on the screen.
+ * @return {string} Title, or an empty string when the page isn't in the list.
  */
 export function rowTitle( doc, id ) {
 	const cell = doc.querySelector(

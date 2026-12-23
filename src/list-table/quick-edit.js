@@ -1,8 +1,6 @@
 /**
- * The Quick Edit warning when the slug or parent of a published page with
- * subpages changes, and, after a save of any page whose URL it changes, the
- * redirects of the change the save recorded. The modal that shows them is
- * the caller's.
+ * Quick Edit warning about changed subpage URLs, and the notice about changed
+ * URLs after a save.
  */
 import { speak } from '@wordpress/a11y';
 import { fetchHierarchy, fetchPairs } from '../common/api';
@@ -13,10 +11,9 @@ import { speakAfterSave, warningText } from './quick-edit-words';
 import { retireUrlsNotices, urlsNotice } from './urls-notices';
 
 /**
- * What handles redirects for the list's type, used when the page's own
- * answer could not be loaded.
+ * Returns the redirect settings of the list's post type.
  *
- * @return {{served: boolean, provider: Object|null}} Redirects.
+ * @return {{served: boolean, provider: Object|null}} Whether old URLs are redirected, and the detected redirect plugin.
  */
 function siteRedirects() {
 	return {
@@ -26,14 +23,11 @@ function siteRedirects() {
 }
 
 /**
- * A row's Quick Edit fields, watched for a save that changes the page's URL,
- * or null when a save changes none, as its Hierarchy cell says, or core's
- * form lacks the Slug field or the save bar. The server shows such a save's
- * notice only in place (Change_Listener), whether or not the page has
- * subpages; the warning before it waits for the subpages counted.
+ * Returns the Quick Edit fields of a row, or null when a save doesn't change
+ * URLs or a field is missing.
  *
  * @param {Document} doc    The list screen.
- * @param {number}   postId The row.
+ * @param {number}   postId Post ID of the row.
  * @return {{cell: HTMLElement, slug: HTMLInputElement, parent: HTMLSelectElement|null, bar: Element}|null} Fields.
  */
 export function quickEditFields( doc, postId ) {
@@ -60,13 +54,12 @@ export function quickEditFields( doc, postId ) {
 }
 
 /**
- * The subpages the warning counts when the page's own count can't be
- * loaded: the row's Hierarchy cell holds its direct subpages, at most the
- * cap, which the server printed. The sentence counts subpages at every
- * level, so the direct count is given as a lower bound, "4+".
+ * Returns the number of subpages from the row's Hierarchy cell, used when the
+ * page's hierarchy can't be loaded. The cell has only the direct subpages, so
+ * the number counts as capped.
  *
  * @param {HTMLElement} cell The row's Hierarchy cell.
- * @return {{count: number, capped: boolean}} Subpages, at least this many.
+ * @return {{count: number, capped: boolean}} Number of subpages.
  */
 export function cellDescendants( cell ) {
 	return {
@@ -76,25 +69,23 @@ export function cellDescendants( cell ) {
 }
 
 /**
- * Whether the warning shows: the slug or parent is edited and the page has
- * subpages, by the count loaded.
+ * Checks whether to display the warning.
  *
- * @param {boolean}     edited      Whether the slug or parent differs from what it was when Quick Edit opened.
- * @param {Object|null} descendants The page's subpages, once known.
- * @return {boolean} Whether it shows.
+ * @param {boolean}     edited      Whether the slug or parent was changed.
+ * @param {Object|null} descendants Number of subpages, or null while it loads.
+ * @return {boolean} Whether to display the warning.
  */
 export function warningShown( edited, descendants ) {
 	return edited && !! descendants && descendants.count > 0;
 }
 
 /**
- * The row a jQuery Ajax request saved through core's Quick Edit, if its
- * Quick Edit is watched, and whether the save changed its slug or parent;
- * null for any other request.
+ * Returns the row that an Ajax request saved through Quick Edit, or null for
+ * other requests.
  *
- * @param {string|Object|undefined}                                                    data    The request's body.
- * @param {Map<number, {slug: string, parent: string, latest: string|null|undefined}>} watched Rows whose Quick Edit is open, with what they had.
- * @return {{id: number, changed: boolean, latest: string|null|undefined}|null} The row, and the page's latest change before the save.
+ * @param {string|Object|undefined}                                                    data    Body of the request.
+ * @param {Map<number, {slug: string, parent: string, latest: string|null|undefined}>} watched Rows with an open Quick Edit form, and their values from before the save.
+ * @return {{id: number, changed: boolean, latest: string|null|undefined}|null} Post ID, whether the slug or parent was changed, and the ID of the latest change before the save.
  */
 export function savedRow( data, watched ) {
 	if ( 'string' !== typeof data ) {
@@ -113,9 +104,9 @@ export function savedRow( data, watched ) {
 }
 
 /**
- * Hooks into core's Quick Edit.
+ * Adds the warning and the notice to core's Quick Edit.
  *
- * @param {Window}                                      win  The window.
+ * @param {Window}                                      win  Browser window.
  * @param {(source: Object, redirects: Object) => void} view Opens a change's redirects.
  */
 export default function bindQuickEdit( win, view ) {
@@ -127,23 +118,22 @@ export default function bindQuickEdit( win, view ) {
 	}
 
 	/**
-	 * Rows whose Quick Edit is open, with what they had when it opened and
-	 * the page's latest change before the save, once loaded.
+	 * Rows with an open Quick Edit form: their slug and parent from when it
+	 * opened, and the ID of the latest change.
 	 *
 	 * @type {Map<number, {slug: string, parent: string, latest: string|null|undefined}>}
 	 */
 	const watched = new Map();
 
 	/**
-	 * Prints and speaks a notice under the heading. The change it is about
-	 * replaced the one any earlier URLs notice offers, so those lose their
-	 * links. Core's notice script then adds a dismiss button: WordPress 6.6
-	 * listens for the first event, 6.7 and later for both.
+	 * Displays and announces a notice below the heading, and removes the links
+	 * from earlier notices. In WordPress 6.6, only the first event adds the
+	 * dismiss button.
 	 *
-	 * @param {Object}      notice    The server's notice, or the failure notice.
-	 * @param {Object|null} source    The change the button opens, or null.
-	 * @param {Object}      redirects The page's redirects, for the modal.
-	 * @param {number}      postId    The row Quick Edit saved.
+	 * @param {Object}      notice    Notice.
+	 * @param {Object|null} source    Object with the change ID, or null.
+	 * @param {Object}      redirects Whether old URLs are redirected, and the detected redirect plugin.
+	 * @param {number}      postId    ID of the saved post.
 	 */
 	const printNotice = ( notice, source, redirects, postId ) => {
 		const end = doc.querySelector( `.${ contract.CORE_HEADER_END }` );
@@ -166,22 +156,21 @@ export default function bindQuickEdit( win, view ) {
 	};
 
 	/**
-	 * Says the save changed URLs but their redirects could not be loaded.
+	 * Displays a warning that the redirects couldn't be loaded.
 	 *
-	 * @param {number}      postId    The row Quick Edit saved.
-	 * @param {Object|null} source    The change, or null when it is not known.
-	 * @param {Object}      redirects The page's redirects, or the type's when the page's failed to load.
+	 * @param {number}      postId    ID of the saved post.
+	 * @param {Object|null} source    Object with the change ID, or null when the change is unknown.
+	 * @param {Object}      redirects Whether old URLs are redirected, and the detected redirect plugin.
 	 */
 	const printFailure = ( postId, source, redirects = siteRedirects() ) =>
 		printNotice( failureNotice(), source, redirects, postId );
 
 	/**
-	 * Prints and speaks the server's notice for the change a save recorded,
-	 * which comes with the first page of its pairs.
+	 * Loads and displays the notice of a change.
 	 *
-	 * @param {number} postId    The row Quick Edit saved.
-	 * @param {string} change    The change.
-	 * @param {Object} redirects The page's redirects, from its hierarchy.
+	 * @param {number} postId    ID of the saved post.
+	 * @param {string} change    Change ID.
+	 * @param {Object} redirects Whether old URLs are redirected, and the detected redirect plugin.
 	 */
 	const announce = ( postId, change, redirects ) => {
 		const source = { change };
@@ -197,7 +186,7 @@ export default function bindQuickEdit( win, view ) {
 	/**
 	 * Adds the warning to a row's Quick Edit form.
 	 *
-	 * @param {number} postId Post being edited.
+	 * @param {number} postId Post ID.
 	 */
 	const attach = ( postId ) => {
 		const fields = quickEditFields( doc, postId );
@@ -226,7 +215,7 @@ export default function bindQuickEdit( win, view ) {
 				slug.value !== before.slug ||
 				( parent ? parent.value : '' ) !== before.parent;
 			if ( edited && ! requested ) {
-				// Ask for the count the first time it is needed, not on every open.
+				// Load the number of subpages on the first change.
 				requested = true;
 				fetchHierarchy( postId )
 					.then( ( data ) => {
@@ -238,7 +227,6 @@ export default function bindQuickEdit( win, view ) {
 						update();
 					} )
 					.catch( () => {
-						// The cell's count, which the server printed: the direct subpages, at most the cap.
 						descendants = cellDescendants( cell );
 						update();
 					} );

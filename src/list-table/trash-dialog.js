@@ -1,6 +1,5 @@
 /**
- * The trash dialog: one sentence under the page's policy, and the other two
- * policies behind "Other options".
+ * Dialog displayed before pages with subpages are trashed.
  */
 import { speak } from '@wordpress/a11y';
 import { Button, Modal, Notice, Spinner } from '@wordpress/components';
@@ -27,12 +26,12 @@ import {
 } from './trash-choice';
 
 /**
- * An option's description, with any example URLs in code.
+ * Description of an option, with example URLs in place of the placeholders.
  *
  * @param {Object}      props        Props.
- * @param {string}      props.text   The description or its template.
- * @param {string}      props.policy Policy.
- * @param {Object|null} props.page   The only page with subpages, or null.
+ * @param {string}      props.text   Description.
+ * @param {string}      props.policy Trash policy.
+ * @param {Object|null} props.page   The only page with subpages, or null for several.
  * @return {Element} Description.
  */
 function Description( { text, policy, page } ) {
@@ -47,14 +46,14 @@ function Description( { text, policy, page } ) {
 }
 
 /**
- * One policy, as a radio with its label and, when it has one, its description.
+ * Radio button for a trash policy, with its label and description.
  *
  * @param {Object}                   props          Props.
- * @param {string}                   props.value    Policy.
- * @param {string}                   props.policy   The policy chosen.
- * @param {Object|null}              props.single   The only page with subpages, or null.
- * @param {boolean}                  props.busy     Whether the trash is on its way.
- * @param {(policy: string) => void} props.onChoose Chooses the policy.
+ * @param {string}                   props.value    Trash policy.
+ * @param {string}                   props.policy   Selected policy.
+ * @param {Object|null}              props.single   The only page with subpages, or null for several.
+ * @param {boolean}                  props.busy     Whether the pages are being trashed.
+ * @param {(policy: string) => void} props.onChoose Selects the policy.
  * @return {Element} Option.
  */
 function Option( { value, policy, single, busy, onChoose } ) {
@@ -86,13 +85,13 @@ function Option( { value, policy, single, busy, onChoose } ) {
 }
 
 /**
- * "Change what happens to the subpages" and the policies it reveals.
+ * Toggle and list of trash policies.
  *
  * @param {Object}                   props          Props.
- * @param {string}                   props.policy   The policy chosen.
- * @param {Object|null}              props.single   The only page with subpages, or null.
- * @param {boolean}                  props.busy     Whether the trash is on its way.
- * @param {(policy: string) => void} props.onChoose Chooses a policy.
+ * @param {string}                   props.policy   Selected policy.
+ * @param {Object|null}              props.single   The only page with subpages, or null for several.
+ * @param {boolean}                  props.busy     Whether the pages are being trashed.
+ * @param {(policy: string) => void} props.onChoose Selects a policy.
  * @return {Element} Options.
  */
 function Options( { policy, single, busy, onChoose } ) {
@@ -139,13 +138,12 @@ function Options( { policy, single, busy, onChoose } ) {
 }
 
 /**
- * While the subpages are checked, a spinner; when they couldn't be, what
- * continuing does.
+ * Spinner while the subpages are being checked, or a warning when that failed.
  *
  * @param {Object}      props         Props.
- * @param {Object|null} props.preview The trash preview, or null.
+ * @param {Object|null} props.preview Trash preview, or null.
  * @param {boolean}     props.failed  Whether the preview failed.
- * @param {string}      props.policy  The policy stated.
+ * @param {string}      props.policy  Selected policy.
  * @param {boolean}     props.capped  Whether the row has more direct subpages than the cap.
  * @return {Element|null} Status.
  */
@@ -166,12 +164,12 @@ function Status( { preview, failed, policy, capped } ) {
 }
 
 /**
- * The preview of the pages the dialog opened with, asked for once.
+ * Loads the trash preview once.
  *
- * @param {number[]}                  ids      Selected pages with subpages.
- * @param {(preview: Object) => void} onArrive Called with the preview.
- * @param {() => void}                onGone   Called when no page has subpages any more.
- * @return {{preview: (Object|null), failed: boolean}} The preview and whether it failed.
+ * @param {number[]}                  ids      IDs of the selected pages with subpages.
+ * @param {(preview: Object) => void} onArrive Receives the preview.
+ * @param {() => void}                onGone   Called when none of the pages has subpages.
+ * @return {{preview: (Object|null), failed: boolean}} Preview, and whether it failed.
  */
 function usePreview( ids, onArrive, onGone ) {
 	const [ preview, setPreview ] = useState( null );
@@ -198,26 +196,26 @@ function usePreview( ids, onArrive, onGone ) {
 		return () => {
 			live = false;
 		};
-		// The dialog asks once, for the pages it opened with.
+		// Load the preview only when the dialog opens.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [] );
 	return { preview, failed };
 }
 
 /**
- * The dialog. It states one policy at a time and sends the one it states.
+ * Trash dialog.
  *
  * @param {Object}                   props              Props.
- * @param {number[]}                 props.ids          Selected pages with subpages, every one.
- * @param {number}                   props.selected     Pages selected in all.
- * @param {number}                   props.withChildren Selected pages with subpages, counted on the screen.
- * @param {string}                   props.title        The row's title, for a single page.
- * @param {number}                   props.children     The row's direct subpages, for a single page, at most the cap.
- * @param {boolean}                  props.capped       Whether the row has more than the cap.
- * @param {string}                   props.policy       The policy stated until the preview arrives: one row's own, or the site's for several.
+ * @param {number[]}                 props.ids          IDs of the selected pages with subpages.
+ * @param {number}                   props.selected     Number of selected pages.
+ * @param {number}                   props.withChildren Number of selected pages with subpages.
+ * @param {string}                   props.title        Page title, for a single page.
+ * @param {number}                   props.children     Number of direct subpages up to the cap, for a single page.
+ * @param {boolean}                  props.capped       Whether there are more direct subpages than the cap.
+ * @param {string}                   props.policy       Policy that is selected until the preview is loaded.
  * @param {() => void}               props.onCancel     Closes the dialog.
- * @param {(policy: string) => void} props.onConfirm    Trashes with the policy stated.
- * @return {Element} Modal.
+ * @param {(policy: string) => void} props.onConfirm    Trashes the pages with the selected policy.
+ * @return {Element} Dialog.
  */
 export default function TrashDialog( {
 	ids,
@@ -243,7 +241,7 @@ export default function TrashDialog( {
 			capped,
 		} );
 	const confirm = ( chosen ) => {
-		// The button stays focusable while busy, so a press then does nothing.
+		// The button isn't disabled while busy, so ignore clicks.
 		if ( busy ) {
 			return;
 		}
@@ -255,7 +253,6 @@ export default function TrashDialog( {
 		( result ) => {
 			const own = openingPolicy( result, selected );
 			setPolicy( own );
-			// Said once, when the preview arrives; each option reads its own description.
 			speak(
 				[
 					sentenceOf( result, own ),
@@ -266,7 +263,7 @@ export default function TrashDialog( {
 				'polite'
 			);
 		},
-		// The subpages are gone since the list loaded: nothing to ask.
+		// Trash the pages without asking when they have no subpages.
 		() => confirm( stated )
 	);
 	const sentence = sentenceOf( preview, policy );
