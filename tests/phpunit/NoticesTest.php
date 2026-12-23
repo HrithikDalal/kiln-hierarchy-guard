@@ -990,6 +990,8 @@ final class NoticesTest extends WP_UnitTestCase {
 			'left in place'              => [ Settings::POLICY_KEEP, [ 'home', 'news' ], ' Its 2 subpages stayed where they are, but their URLs changed.' ],
 			'trashed too'                => [ Settings::POLICY_TRASH_CHILDREN, [ 'home', 'news' ], ' Its 2 subpages stayed where they are, but their URLs changed.' ],
 			'trashed too, no posts page' => [ Settings::POLICY_TRASH_CHILDREN, [ 'home' ], ' 1 subpage stayed where it is.' ],
+			'left, with a page below'    => [ Settings::POLICY_KEEP, [ 'home', 'below' ], ' Its 1 subpage stayed where it is, but its URL changed.' ],
+			'trashed, with a page below' => [ Settings::POLICY_TRASH_CHILDREN, [ 'home', 'below' ], ' Its 1 subpage stayed where it is, but its URL changed.' ],
 		];
 	}
 
@@ -997,7 +999,7 @@ final class NoticesTest extends WP_UnitTestCase {
 	 * @dataProvider special_pages
 	 *
 	 * @param string   $policy Trash policy.
-	 * @param string[] $slugs  Slugs of the subpages.
+	 * @param string[] $slugs  Slugs of the subpages. The page "below" is a subpage of the front page.
 	 * @param string   $told   End of the message.
 	 */
 	public function test_a_posts_page_that_stays_is_told_with_its_changed_url( string $policy, array $slugs, string $told ): void {
@@ -1006,7 +1008,7 @@ final class NoticesTest extends WP_UnitTestCase {
 		$parent = $this->page( 'root' );
 		$pages  = [];
 		foreach ( $slugs as $slug ) {
-			$pages[ $slug ] = $this->page( $slug, $parent );
+			$pages[ $slug ] = $this->page( $slug, 'below' === $slug ? $pages['home'] : $parent );
 		}
 		update_option( 'show_on_front', 'page' );
 		update_option( 'page_on_front', $pages['home'] );
