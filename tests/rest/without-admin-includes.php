@@ -84,12 +84,15 @@ try {
 			'post_status' => 'publish',
 		]
 	);
-	foreach ( [ 'Hierarchy Guard check child', 'Hierarchy Guard check screen' ] as $kiln_hierarchy_guard_title ) {
+	foreach ( [
+		'Hierarchy Guard check child'  => 'publish',
+		'Hierarchy Guard check screen' => 'draft',
+	] as $kiln_hierarchy_guard_title => $kiln_hierarchy_guard_status ) {
 		wp_insert_post(
 			[
 				'post_type'   => 'page',
 				'post_title'  => $kiln_hierarchy_guard_title,
-				'post_status' => 'publish',
+				'post_status' => $kiln_hierarchy_guard_status,
 				'post_parent' => $kiln_hierarchy_guard_parent,
 			]
 		);
@@ -108,7 +111,7 @@ if ( isset( $kiln_hierarchy_guard_error ) ) {
 }
 if ( 200 !== $kiln_hierarchy_guard_response->get_status() || [
 	'Hierarchy Guard check child'  => [ 'checked' ],
-	'Hierarchy Guard check screen' => [],
+	'Hierarchy Guard check screen' => [ 'Draft' ],
 ] !== $kiln_hierarchy_guard_states ) {
 	kiln_hierarchy_guard_rest_check_fail( 'The route answered ' . $kiln_hierarchy_guard_response->get_status() . ' with the states ' . wp_json_encode( $kiln_hierarchy_guard_states ) . '.' );
 }
