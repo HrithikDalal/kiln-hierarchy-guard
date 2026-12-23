@@ -14,6 +14,7 @@ use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Read_Failed;
 use KilnHierarchyGuard\Settings;
+use WpOrg\Requests\Iri;
 use WP;
 use WP_Post;
 use WP_Rewrite;
@@ -295,7 +296,8 @@ final class Server {
 
 	/**
 	 * Returns the reason why a custom URL can't be the target of an old path: it is
-	 * the old URL itself or another recorded old URL.
+	 * the old URL itself or another recorded old URL. `.` and `..` segments are
+	 * resolved first, as browsers do.
 	 *
 	 * @param string        $type     Post type name.
 	 * @param string        $path     Normalized old path without the rewrite prefix.
@@ -304,6 +306,7 @@ final class Server {
 	 * @return string|null REFUSAL_LOOP, REFUSAL_CHAINED, or null.
 	 */
 	public static function url_refusal( string $type, string $path, string $url, ?Resolver $resolver = null ): ?string {
+		$url = '' === $url ? '' : (string) ( new Iri( $url ) )->uri;
 		if ( '' === $url || ! self::is_here( $url ) ) {
 			return null;
 		}

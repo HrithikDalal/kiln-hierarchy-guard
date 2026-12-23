@@ -381,8 +381,29 @@ final class Records {
 	 */
 	private static function page_at( string $url, string $post_type ): ?WP_Post {
 		$id   = url_to_postid( $url );
-		$page = $id > 0 ? get_post( $id ) : null;
+		$page = $id > 0 ? get_post( $id ) : self::unpublished_at( $url, $post_type );
 		return $page instanceof WP_Post && $page->post_type === $post_type ? $page : null;
+	}
+
+	/**
+	 * Returns the page whose path is that of a URL on this site. url_to_postid()
+	 * finds an unpublished page only by its ID.
+	 *
+	 * @param string $url       A URL.
+	 * @param string $post_type Post type name.
+	 * @return WP_Post|null
+	 */
+	private static function unpublished_at( string $url, string $post_type ): ?WP_Post {
+		if ( ! Paths::pretty() || ! Server::is_here( $url ) ) {
+			return null;
+		}
+		foreach ( Server::candidates( Server::request_path( $url ) ) as [ $type, $path ] ) {
+			$page = $type === $post_type && '' !== $path ? get_page_by_path( $path, OBJECT, $type ) : null;
+			if ( $page instanceof WP_Post ) {
+				return $page;
+			}
+		}
+		return null;
 	}
 
 	/**
