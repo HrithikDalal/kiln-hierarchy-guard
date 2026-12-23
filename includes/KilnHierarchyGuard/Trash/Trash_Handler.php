@@ -172,7 +172,11 @@ final class Trash_Handler {
 	 * @return int
 	 */
 	public static function moves_under( WP_Post $post ): int {
-		return self::trash_is_off() ? (int) $post->post_parent : self::trash_moved_under( $post );
+		if ( ! self::trash_is_off() ) {
+			return self::trash_moved_under( $post );
+		}
+		// The parent may not exist, for example after an import.
+		return $post->post_parent > 0 && get_post( $post->post_parent ) instanceof WP_Post ? (int) $post->post_parent : 0;
 	}
 
 	/**
