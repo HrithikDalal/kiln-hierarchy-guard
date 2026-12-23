@@ -1432,6 +1432,33 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertSame( Settings::POLICY_REPARENT, $data['policy'] );
 	}
 
+	public function test_the_trash_preview_counts_the_pages_that_stay_out_of_the_trash(): void {
+		$root = $this->page( 'root' );
+		$home = $this->page( 'home', $root );
+		$news = $this->page( 'news', $root );
+		$this->page( 'archive', $news );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $home );
+		update_option( 'page_for_posts', $news );
+		$previewed = fn(): array => $this->preview( [ 'ids' => [ $root ] ] )->get_data()['pages'][0];
+
+		$page = $previewed();
+		$this->assertSame( 3, $page['descendants']['count'] );
+		$this->assertSame( 3, $page['staying'], 'The page below the posts page stays too.' );
+		$this->assertTrue( $page['denied_trash'] );
+		$this->assertFalse( $page['denied'], 'They can be moved up.' );
+		$this->assertSame( '/root/news/', $page['example']['from'], 'The URL of the front page never changes.' );
+
+		$this->page( 'staff', $this->page( 'people', $root ) );
+		$page = $previewed();
+		$this->assertSame( 5, $page['descendants']['count'] );
+		$this->assertSame( 3, $page['staying'] );
+
+		$about = $this->preview( [ 'ids' => [ $this->ids['about'] ] ] )->get_data()['pages'][0];
+		$this->assertSame( 0, $about['staying'] );
+		$this->assertFalse( $about['denied_trash'] );
+	}
+
 	public function test_the_kept_example_follows_core_s_trashed_slug(): void {
 		$long = $this->page( str_repeat( 'b', 200 ), $this->ids['company'] );
 		$this->page( 'kid', $long );

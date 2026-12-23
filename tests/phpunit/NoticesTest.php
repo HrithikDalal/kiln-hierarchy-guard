@@ -974,6 +974,44 @@ final class NoticesTest extends WP_UnitTestCase {
 		}
 	}
 
+	/**
+	 * Trash policies, the pages below the trashed page, and what the message says.
+	 *
+	 * @return array<string,array{0:string,1:string[],2:string}>
+	 */
+	public static function special_pages(): array {
+		return [
+			'left in place'              => [ Settings::POLICY_KEEP, [ 'home', 'news' ], ' Its 2 subpages stayed where they are, but their URLs changed.' ],
+			'trashed too'                => [ Settings::POLICY_TRASH_CHILDREN, [ 'home', 'news' ], ' Its 2 subpages stayed where they are, but their URLs changed.' ],
+			'trashed too, no posts page' => [ Settings::POLICY_TRASH_CHILDREN, [ 'home' ], ' 1 subpage stayed where it is.' ],
+		];
+	}
+
+	/**
+	 * @dataProvider special_pages
+	 *
+	 * @param string   $policy Trash policy.
+	 * @param string[] $slugs  Slugs of the subpages.
+	 * @param string   $told   End of the message.
+	 */
+	public function test_a_posts_page_that_stays_is_told_with_its_changed_url( string $policy, array $slugs, string $told ): void {
+		update_option( Settings::OPTION, [ 'trash_policy' => $policy ] );
+		$this->set_permalink_structure( '/%postname%/' );
+		$parent = $this->page( 'root' );
+		$pages  = [];
+		foreach ( $slugs as $slug ) {
+			$pages[ $slug ] = $this->page( $slug, $parent );
+		}
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $pages['home'] );
+		update_option( 'page_for_posts', $pages['news'] ?? 0 );
+		Harness::new_request();
+
+		wp_trash_post( $parent );
+
+		$this->assertStringEndsWith( $told, $this->landed( 'trashed', $parent ) );
+	}
+
 	public function test_one_page_of_several_in_core_s_message_is_never_called_it(): void {
 		$restored = $this->change( 'restore', [ $this->about( [ 'counts' => [ 'restored' => 2 ] ] ) ] );
 		wp_update_post(

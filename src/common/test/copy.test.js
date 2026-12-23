@@ -193,6 +193,19 @@ describe( 'the trash dialog', () => {
 		);
 	} );
 
+	it( 'leaves the front page and posts page out of what goes to the Trash', () => {
+		expect( optionLabel( 'trash_children', { ...team, staying: 1 } ) ).toBe(
+			'Trash all 2 subpages too'
+		);
+		const none = { ...team, staying: 3 };
+		expect( optionLabel( 'trash_children', none ) ).toBe(
+			'Trash subpages too'
+		);
+		expect( trashSentence( none, 'trash_children', 1000, true ) ).toBe(
+			'“Team” has 2 subpages directly under it, 3 in all.'
+		);
+	} );
+
 	it( 'shows a capped direct count with a plus', () => {
 		expect(
 			initialSentence(

@@ -567,7 +567,7 @@ final class Operations {
 
 		$with                     = self::trashed_together( (int) $job['root'], $under );
 		$core                     = Request::core_ids();
-		$special                  = array_values( array_filter( array_map( 'intval', [ get_option( 'page_on_front' ), get_option( 'page_for_posts' ), get_option( 'wp_page_for_privacy_policy' ) ] ) ) );
+		$special                  = self::special_ids();
 		$now_trashed              = [];
 		$walk['stack'][ $top ][1] = max( [ (int) $walk['stack'][ $top ][1], ...$kids['marked'] ] );
 		foreach ( $kids['live'] as $kid ) {
@@ -591,6 +591,25 @@ final class Operations {
 			$walk['stack'][] = [ $parent_id, 0 ];
 		}
 		return [ $job, $walk ];
+	}
+
+	/**
+	 * Returns the IDs of the front page, posts page and privacy policy page, which
+	 * aren't trashed with their parent.
+	 *
+	 * @return int[]
+	 */
+	public static function special_ids(): array {
+		return array_values( array_filter( array_map( 'intval', [ get_option( 'page_on_front' ), get_option( 'page_for_posts' ), get_option( 'wp_page_for_privacy_policy' ) ] ) ) );
+	}
+
+	/**
+	 * Returns the ID of the front page, whose URL never changes.
+	 *
+	 * @return int 0 when the front page shows the latest posts.
+	 */
+	public static function front_page_id(): int {
+		return 'page' === get_option( 'show_on_front' ) ? (int) get_option( 'page_on_front' ) : 0;
 	}
 
 	/**

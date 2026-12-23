@@ -306,9 +306,9 @@ final class Trash_Handler {
 	}
 
 	/**
-	 * Checks whether trashing a page changed the URLs of all its subpages. They
-	 * contain the page's slug, which core changes. Returns false when a subpage is
-	 * the front page, whose URL has no slug, or when one isn't published.
+	 * Checks whether trashing a page changed the URLs of its subpages. They contain
+	 * the page's slug, which core changes. Returns false when the only subpage is
+	 * the front page, whose URL has no slug, or when a subpage isn't published.
 	 *
 	 * @param int    $post_id   ID of the trashed page.
 	 * @param string $post_type Post type name.
@@ -320,11 +320,9 @@ final class Trash_Handler {
 		if ( ! $post instanceof WP_Post || Paths::url( $post_type, $before ) === Paths::url( $post_type, Paths::uri( $post ) ) ) {
 			return false;
 		}
-		if ( 'page' === get_option( 'show_on_front' ) && wp_get_post_parent_id( (int) get_option( 'page_on_front' ) ) === $post_id ) {
-			return false;
-		}
 		try {
-			return ! Subtree::has_unpublished_children( $post_id, $post_type );
+			return [] !== array_diff( Subtree::live_children( $post_id, $post_type, 2 ), [ Operations::front_page_id() ] )
+				&& ! Subtree::has_unpublished_children( $post_id, $post_type );
 		} catch ( Read_Failed ) {
 			return false;
 		}
@@ -698,6 +696,25 @@ final class Trash_Handler {
 	}
 
 	/**
+	 * Checks whether a job that trashes the subpages of a page leaves the posts page
+	 * or privacy policy page at a changed URL.
+	 *
+	 * @param array<string,mixed> $job The job.
+	 * @return bool
+	 */
+	private static function leaves_changed_urls( array $job ): bool {
+		if ( Operations::TYPE_TRASH !== $job['type'] || ! Paths::pretty() ) {
+			return false;
+		}
+		foreach ( array_diff( Operations::special_ids(), [ Operations::front_page_id() ] ) as $page ) {
+			if ( 'publish' === get_post_status( $page ) && in_array( (int) $job['root'], get_post_ancestors( $page ), true ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Records a job in the user's change log. Cleanups aren't recorded.
 	 *
 	 * @param array<string,mixed> $job     The job.
@@ -723,6 +740,7 @@ final class Trash_Handler {
 				'counts'   => (array) $job['counts'],
 				'kept_ids' => (array) $job['kept_ids'],
 				'urls'     => (array) $job['urls'],
+				'new_urls' => self::leaves_changed_urls( $job ),
 				'job'      => $running,
 			]
 		);

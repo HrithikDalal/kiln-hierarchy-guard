@@ -256,17 +256,18 @@ final class Subtree {
 	 * @param int[]  $excluded  IDs of posts that aren't counted. Their descendants are.
 	 * @param string $post_type Post type name.
 	 * @param int    $cap       Stop counting past this number.
+	 * @param int[]  $left_out  IDs of posts that aren't counted, like their descendants.
 	 * @return int The count, or $cap + 1 when there are more.
 	 * @throws Read_Failed When a query failed.
 	 */
-	public static function count_live_below( array $root_ids, array $excluded, string $post_type, int $cap ): int {
+	public static function count_live_below( array $root_ids, array $excluded, string $post_type, int $cap, array $left_out = [] ): int {
 		global $wpdb;
 
 		$cap   = max( 1, $cap );
 		$count = 0;
 		$level = $root_ids;
 		$skip  = array_fill_keys( $excluded, true );
-		$seen  = array_fill_keys( $root_ids, true );
+		$seen  = array_fill_keys( array_merge( $root_ids, $left_out ), true );
 		$depth = 0;
 
 		while ( [] !== $level && $count <= $cap && $depth < self::WALK_DEPTH ) {
