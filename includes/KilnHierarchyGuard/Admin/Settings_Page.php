@@ -384,7 +384,7 @@ final class Settings_Page {
 		$off = esc_html__( 'Built-in redirects are off, so these redirects aren’t served.', 'kiln-hierarchy-guard' );
 		/* translators: %s: URL of the Built-in redirects field on the Settings tab. */
 		$on = sprintf( __( 'Turn on built-in redirects in the <a href="%s">Settings tab</a>.', 'kiln-hierarchy-guard' ), esc_url( self::redirects_url() ) );
-		return $off . ' ' . $on;
+		return $off . ' ' . wp_kses( $on, [ 'a' => [ 'href' => [] ] ] );
 	}
 
 	/**
@@ -396,7 +396,7 @@ final class Settings_Page {
 		$plain = esc_html__( 'Built-in redirects need a permalink structure other than Plain, so these redirects aren’t served.', 'kiln-hierarchy-guard' );
 		/* translators: %s: URL of Settings › Permalinks. */
 		$choose = sprintf( __( 'Choose one in <a href="%s">Permalink settings</a>.', 'kiln-hierarchy-guard' ), esc_url( admin_url( 'options-permalink.php' ) ) );
-		return $plain . ' ' . $choose;
+		return $plain . ' ' . wp_kses( $choose, [ 'a' => [ 'href' => [] ] ] );
 	}
 
 	/**
