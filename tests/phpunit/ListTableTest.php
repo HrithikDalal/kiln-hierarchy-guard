@@ -809,7 +809,7 @@ final class ListTableTest extends WP_UnitTestCase {
 		$cell = $this->cell( $this->ids['team'] );
 
 		$this->assertStringNotContainsString( 'Parent:', $cell, 'The indent shows the parent.' );
-		$this->assertStringContainsString( '<a class="kiln-hierarchy-guard-toggle" href="' . esc_url( $this->tree->place_url( 'page', $this->ids['team'] ) ) . '"><span class="dashicons dashicons-arrow-right-alt2" aria-hidden="true"></span><span class="screen-reader-text">Show the subpages of “Team”</span></a>', $cell, 'Without JavaScript the toggle reloads the view opened at the page.' );
+		$this->assertStringContainsString( '<a class="kiln-hierarchy-guard-toggle" href="' . esc_url( $this->tree->place_url( 'page', $this->ids['team'] ) ) . '"><span class="dashicons dashicons-arrow-right-alt2" aria-hidden="true"></span><span class="screen-reader-text">Show the subpages of “Team”</span></a><a', $cell, 'Without JavaScript the toggle reloads the view opened at the page.' );
 		$this->assertStringContainsString( 'aria-label="View the 1 subpage of “Team”">1 subpage</a>', $cell );
 		$this->assertStringContainsString( 'class="kiln-hierarchy-guard-cell" data-children="1" data-capped="0" data-urls-change="0" data-policy="reparent" data-title="Team" data-level="2" data-parent="' . $this->ids['about'] . '" data-page="1" data-position="2" data-setsize="2"', $cell );
 	}

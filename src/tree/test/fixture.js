@@ -22,10 +22,10 @@ const ROW = {
  * Returns the toggle link that the server prints in the Hierarchy cell.
  *
  * @param {Object} row Row.
- * @return {string} Markup of the link and the separator.
+ * @return {string} Markup of the link.
  */
 function toggleLink( row ) {
-	return `<a class="kiln-hierarchy-guard-toggle" href="edit.php?post_type=page&kiln_hierarchy_guard_view=tree&kiln_hierarchy_guard_open=${ row.id }"><span class="dashicons dashicons-arrow-right-alt2" aria-hidden="true"></span><span class="screen-reader-text">Show the subpages of “${ row.title }”</span></a><span aria-hidden="true"> · </span>`;
+	return `<a class="kiln-hierarchy-guard-toggle" href="edit.php?post_type=page&kiln_hierarchy_guard_view=tree&kiln_hierarchy_guard_open=${ row.id }"><span class="dashicons dashicons-arrow-right-alt2" aria-hidden="true"></span><span class="screen-reader-text">Show the subpages of “${ row.title }”</span></a>`;
 }
 
 /**
