@@ -15,6 +15,7 @@ use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Read_Failed;
 use KilnHierarchyGuard\Root_List;
 use KilnHierarchyGuard\Settings;
+use KilnHierarchyGuard\Write_Failed;
 use WP_UnitTestCase;
 
 /**
@@ -125,6 +126,46 @@ final class RootListTest extends WP_UnitTestCase {
 			],
 			$this->stored( Root_List::TARGETS )
 		);
+	}
+
+	public function test_a_root_override_saved_while_its_entry_is_deleted_is_not_kept(): void {
+		$this->ledger->record_root( 'page', 'one' );
+		$this->ledger->record_root( 'page', 'two' );
+		// Another request deletes the entry just before the override is stored.
+		$delete = function ( string $sql ): string {
+			if ( 1 === preg_match( '/^\s*INSERT\b/i', $sql ) && str_contains( $sql, Root_List::TARGETS ) ) {
+				$this->store( Root_List::OPTION, [ 'page' => [ 'two' ] ] );
+			}
+			return $sql;
+		};
+		add_filter( 'query', $delete );
+		$saved = $this->ledger->set_target( 'page', 'one', 0, 'https://example.org/', 0 );
+		remove_filter( 'query', $delete );
+
+		$this->assertFalse( $saved );
+		$this->assertNull( $this->stored( Root_List::TARGETS ) );
+	}
+
+	public function test_a_new_root_entry_never_uses_an_override_left_over_from_a_deleted_one(): void {
+		$this->ledger->record_root( 'page', 'one' );
+		$this->ledger->set_target( 'page', 'one', 0, 'https://example.org/stale/', 0 );
+		$fails = static fn( string $sql ): bool => 1 === preg_match( '/^\s*(?:UPDATE|DELETE)\b/i', $sql ) && str_contains( $sql, Root_List::TARGETS );
+		// The failed removal is reported with a warning.
+		add_filter( 'wp_trigger_error_trigger_error', '__return_false' );
+		Harness::while_failing( $fails, fn() => $this->ledger->forget_root( 'page', 'one' ) );
+		$this->assertNotNull( Root_List::target( 'page', 'one' ), 'Precondition: the override could not be removed.' );
+
+		$failed = false;
+		try {
+			Harness::while_failing( $fails, fn() => $this->ledger->record_root( 'page', 'one' ) );
+		} catch ( Write_Failed ) {
+			$failed = true;
+		}
+		$this->assertTrue( $failed, 'It still can’t be removed.' );
+		$this->assertFalse( Root_List::holds( 'page', 'one' ), 'So no entry is added.' );
+
+		$this->assertTrue( $this->ledger->record_root( 'page', 'one' ) );
+		$this->assertNull( Root_List::target( 'page', 'one' ) );
 	}
 
 	public function test_a_write_that_lands_between_the_read_and_the_write_is_kept(): void {

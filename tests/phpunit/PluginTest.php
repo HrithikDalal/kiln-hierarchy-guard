@@ -415,6 +415,7 @@ final class PluginTest extends WP_UnitTestCase {
 				'Root_List::add Option_Writer::apply Root_List::OPTION'              => 1,
 				'Root_List::any Option_Writer::stored Root_List::OPTION'             => 1,
 				'Root_List::drop_targets Option_Writer::apply Root_List::TARGETS'    => 1,
+				'Root_List::holds_now Option_Writer::apply Root_List::OPTION'    => 1,
 				'Root_List::lookup_paths self::looked_up Root_List::OPTION'          => 1,
 				'Root_List::lookup_target self::looked_up Root_List::TARGETS'        => 1,
 				'Root_List::paths Option_Writer::stored Root_List::OPTION'           => 1,
@@ -948,7 +949,7 @@ final class PluginTest extends WP_UnitTestCase {
 		$this->assertSame(
 			[
 				'KilnHierarchyGuard/Compat/Yoast.php'     => 2,
-				'KilnHierarchyGuard/Ledger.php'           => 5,
+				'KilnHierarchyGuard/Ledger.php'           => 4,
 				'KilnHierarchyGuard/Trash/Operations.php' => 2,
 			],
 			$wrapped,

@@ -124,6 +124,10 @@ final class Ledger {
 		if ( metadata_exists( 'post', $post_id, $key ) ) {
 			return false;
 		}
+		// An override without an entry is left over from an entry that was deleted.
+		if ( ! self::delete_target( $post_id, self::target_key( (string) $post->post_type, $old_path ) ) ) {
+			return false;
+		}
 
 		$meta_id = Meta_Guard::writing( static fn() => add_post_meta( $post_id, $key, $old_path, true ) );
 		if ( ! is_int( $meta_id ) ) {
@@ -629,7 +633,7 @@ final class Ledger {
 		$target = Overrides::to_store( $url, $code );
 
 		if ( $holder > 0 ) {
-			$saved = self::set_post_target( $holder, self::target_key( $post_type, $path ), $target );
+			$saved = self::set_post_target( $holder, $post_type, $path, $target );
 		} else {
 			$saved = self::set_root_target( $post_type, $path, $target );
 		}
@@ -643,18 +647,39 @@ final class Ledger {
 	 * Stores or removes a post's override and verifies the result. The meta
 	 * functions also return false when the value is unchanged.
 	 *
-	 * @param int                             $holder ID of the post that holds the record.
-	 * @param string                          $key    The override's meta key.
-	 * @param array{url:string,code:int}|null $target Override to store, or null to remove it.
+	 * @param int                             $holder    ID of the post that holds the record.
+	 * @param string                          $post_type Post type name.
+	 * @param string                          $path      Normalized path.
+	 * @param array{url:string,code:int}|null $target    Override to store, or null to remove it.
 	 * @return bool
 	 */
-	private static function set_post_target( int $holder, string $key, ?array $target ): bool {
+	private static function set_post_target( int $holder, string $post_type, string $path, ?array $target ): bool {
+		$key = self::target_key( $post_type, $path );
 		if ( null === $target ) {
-			Meta_Guard::writing( static fn() => delete_post_meta( $holder, $key ) );
-			return ! metadata_exists( 'post', $holder, $key );
+			return self::delete_target( $holder, $key );
 		}
 		Meta_Guard::writing( static fn() => update_post_meta( $holder, $key, $target ) );
+		// Another request may have deleted the entry before the override was stored.
+		wp_cache_delete( $holder, 'post_meta' );
+		if ( ! metadata_exists( 'post', $holder, self::key( $post_type, $path ) ) ) {
+			self::delete_target( $holder, $key );
+			return false;
+		}
 		return get_post_meta( $holder, $key, true ) === $target;
+	}
+
+	/**
+	 * Deletes a post's override if it has one.
+	 *
+	 * @param int    $post_id Post ID.
+	 * @param string $key     The override's meta key.
+	 * @return bool Whether the post has no override now.
+	 */
+	private static function delete_target( int $post_id, string $key ): bool {
+		if ( metadata_exists( 'post', $post_id, $key ) ) {
+			Meta_Guard::writing( static fn() => delete_post_meta( $post_id, $key ) );
+		}
+		return ! metadata_exists( 'post', $post_id, $key );
 	}
 
 	/**
@@ -668,12 +693,11 @@ final class Ledger {
 	 */
 	private static function set_root_target( string $post_type, string $path, ?array $target ): bool {
 		try {
-			Root_List::set_target( $post_type, $path, $target );
+			return Root_List::set_target( $post_type, $path, $target );
 		} catch ( Write_Failed $e ) {
 			Option_Writer::report( __METHOD__, $e );
 			return false;
 		}
-		return true;
 	}
 
 	/**
@@ -783,15 +807,13 @@ final class Ledger {
 	 * @return bool Whether the entry was deleted.
 	 */
 	private function delete_entry( int $post_id, string $post_type, string $path ): bool {
-		$key      = self::key( $post_type, $path );
-		$target   = self::target_key( $post_type, $path );
-		$override = metadata_exists( 'post', $post_id, $target );
+		$key = self::key( $post_type, $path );
 		if ( ! Meta_Guard::writing( static fn() => delete_post_meta( $post_id, $key ) ) ) {
 			return false;
 		}
-		if ( $override ) {
-			Meta_Guard::writing( static fn() => delete_post_meta( $post_id, $target ) );
-		}
+		// Another request may have just stored an override that isn't in the cache.
+		wp_cache_delete( $post_id, 'post_meta' );
+		self::delete_target( $post_id, self::target_key( $post_type, $path ) );
 		return true;
 	}
 
