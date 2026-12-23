@@ -1,6 +1,6 @@
 <?php
 /**
- * Turns core post hooks into ledger writes.
+ * Listens for post changes and records old URLs.
  *
  * @package KilnHierarchyGuard
  */
@@ -20,9 +20,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Records URL changes. Every handler returns as early and as cheaply as it
- * can. A save that records an old path is also the current user's latest
- * change, so the redirects it needs can be offered right after it.
+ * Records old paths in the ledger when posts are moved, renamed, published,
+ * trashed or deleted.
  */
 final class Change_Listener {
 
@@ -34,31 +33,29 @@ final class Change_Listener {
 	private Ledger $ledger;
 
 	/**
-	 * The change log the redirects a save needs are offered from.
+	 * Change log.
 	 *
 	 * @var Change_Log
 	 */
 	private Change_Log $log;
 
 	/**
-	 * Posts a status change took into or out of the trash in this request, by
-	 * ID: core's trash hooks that follow it have nothing left to drop.
+	 * IDs of posts whose status change in this request already cleared the cached
+	 * lookups.
 	 *
 	 * @var array<int,true>
 	 */
 	private array $crossed = [];
 
 	/**
-	 * The path every page of this request's Bulk Edit had before its first
-	 * save, by ID, with the selection it was read for.
+	 * Selected page IDs of the current Bulk Edit and their paths before it.
 	 *
 	 * @var array{ids:int[],paths:array<int,string>}|null
 	 */
 	private ?array $bulk = null;
 
 	/**
-	 * REST route callbacks running now: a save inside one is the block
-	 * editor's, or another REST client's.
+	 * Number of REST route callbacks currently running.
 	 *
 	 * @var int
 	 */
@@ -89,7 +86,7 @@ final class Change_Listener {
 	}
 
 	/**
-	 * A REST route callback is about to run.
+	 * Counts a REST route callback that is about to run.
 	 *
 	 * @param mixed $response The response so far, unchanged.
 	 * @return mixed
@@ -100,7 +97,7 @@ final class Change_Listener {
 	}
 
 	/**
-	 * A REST route callback has run.
+	 * Counts down a REST route callback that has finished.
 	 *
 	 * @param mixed $response The response, unchanged.
 	 * @return mixed
@@ -111,14 +108,8 @@ final class Change_Listener {
 	}
 
 	/**
-	 * Records the old path of a post whose slug or parent changed, and, once
-	 * the ledger holds that path on the post, the save as the current user's
-	 * latest change: the post at its old path under its new parent. With no
-	 * user, as in cron, nothing is shown. In a Bulk Edit the old path is the
-	 * one the page had before the request, as a parent saved before its
-	 * subpage would otherwise give the subpage a path it had only inside it.
-	 * The change says where the save was made; a screen that shows it in
-	 * place, the block editor's or Quick Edit's, records it as shown.
+	 * Records a post's old path when its slug or parent changes, and logs the save
+	 * as the current user's latest change.
 	 *
 	 * @param int     $post_id Post ID.
 	 * @param WP_Post $after   Post after the update.
@@ -131,13 +122,13 @@ final class Change_Listener {
 		if ( $after->post_name === $before->post_name && (int) $after->post_parent === (int) $before->post_parent ) {
 			return;
 		}
-		// Read at the request's first save that moved anything, before any check that may skip it.
+		// Must run on the first changed page, before any check that returns early.
 		$bulk_path = $this->bulk_path( $post_id, $before );
 		if ( 'trash' === $before->post_status || 'trash' === $after->post_status ) {
 			return;
 		}
 		if ( 'publish' === $before->post_status ) {
-			// A published page moved or renamed onto a path takes it; a page being published takes it in on_status_changed().
+			// Remove other entries for the path this page now uses.
 			$this->ledger->claim( $after );
 		}
 		if ( ! Paths::is_recordable( $before ) ) {
@@ -148,7 +139,7 @@ final class Change_Listener {
 		$this->ledger->record( $post_id, $path );
 		$this->ledger->prune( $post_id );
 
-		// Only an old path the ledger now holds on the post is redirected to it; anything else is no change to offer.
+		// Log the change only when the ledger holds the old path.
 		$user = get_current_user_id();
 		if ( $user > 0 && $this->ledger->holds( $post_id, $path ) ) {
 			$origin = $this->origin();
@@ -170,10 +161,7 @@ final class Change_Listener {
 	}
 
 	/**
-	 * Where a save is being made: inside a REST route, as the block editor
-	 * saves; the Pages list's Quick Edit, which core saves on its own Ajax
-	 * action, or Bulk Edit; the classic editor's form, whose action core
-	 * announces before it saves; or anywhere else.
+	 * Returns where the current save was made.
 	 *
 	 * @return string One of the Change_Log::ORIGIN_ constants.
 	 */
@@ -188,10 +176,9 @@ final class Change_Listener {
 	}
 
 	/**
-	 * In a Bulk Edit, the path a page had before the request. At its first
-	 * save that changed a slug or parent nothing else has moved yet, so every
-	 * selected page's path is read then, the saved page's from before its
-	 * save, in one query per level. Outside a Bulk Edit, null at no cost.
+	 * Returns a page's path from before the current Bulk Edit, or null outside one.
+	 * All selected pages are read at the first save, because saving a parent
+	 * changes its subpages' paths.
 	 *
 	 * @param int     $post_id Post ID.
 	 * @param WP_Post $before  Post before the update.
@@ -221,8 +208,8 @@ final class Change_Listener {
 	}
 
 	/**
-	 * Before core re-parents a deleted post's children, records the paths they
-	 * used to live under on their new parent, or in the root list.
+	 * Records the paths of a post about to be deleted on its parent, or in the root
+	 * list, where core moves its children.
 	 *
 	 * @param int     $post_id Post ID.
 	 * @param WP_Post $post    Post being deleted.
@@ -238,10 +225,7 @@ final class Change_Listener {
 			return;
 		}
 
-		// A subpage trashed together with its parent: a page it was carried to
-		// could be deleted next, so each of its own subpages keeps its URL from
-		// before the trash itself. Only the trash-the-subpages policy makes such
-		// a row, and only for a subtree within the count cap.
+		// A page trashed with its subpages: each subpage records its own old path, because the new parent could be deleted next.
 		if ( Markers::has_trashed_row( $post_id ) ) {
 			$this->record_on_children( $post_id, (string) $post->post_type );
 			return;
@@ -261,19 +245,17 @@ final class Change_Listener {
 	}
 
 	/**
-	 * Records each direct child's path from before the trash on the child,
-	 * for a child that was published then: one in the trash by the status
-	 * core kept from before its trash.
+	 * Records the pre-trash path of each direct child that was published.
 	 *
-	 * @param int    $post_id   The post being deleted.
-	 * @param string $post_type Its post type.
+	 * @param int    $post_id   ID of the post being deleted.
+	 * @param string $post_type Post type name.
 	 */
 	private function record_on_children( int $post_id, string $post_type ): void {
 		$ids = Subtree::children_in_any_status( $post_id, $post_type, Subtree::count_cap() );
 
 		Ledger::deferred(
 			function () use ( $ids ): void {
-				// Primes posts and their meta a hundred at a time, so no one query reads the whole cap.
+				// Prime the post and meta caches 100 posts at a time.
 				foreach ( array_chunk( $ids, 100 ) as $chunk ) {
 					_prime_post_caches( $chunk, false, true );
 					foreach ( $chunk as $id ) {
@@ -292,12 +274,8 @@ final class Change_Listener {
 	}
 
 	/**
-	 * A page that was not published is published: it takes its path from
-	 * whatever page recorded it (Ledger::claim()). Or a post went into or out
-	 * of the trash by a status change, as wp_update_post(), WP-CLI's `post
-	 * update` and the REST API make it with no wp_trash_post() or
-	 * wp_untrash_post(): see on_holder_changed(). Core's own trash and restore
-	 * make the same change first.
+	 * Removes other entries for a post's path when it is published, and clears
+	 * cached lookups when it enters or leaves the trash.
 	 *
 	 * @param string  $new_status New status.
 	 * @param string  $old_status Old status.
@@ -308,7 +286,6 @@ final class Change_Listener {
 			return;
 		}
 		if ( 'publish' === $new_status ) {
-			// A page published, or published again, takes its path.
 			$this->ledger->claim( $post );
 		}
 		if ( 'trash' !== $new_status && 'trash' !== $old_status ) {
@@ -319,10 +296,8 @@ final class Change_Listener {
 	}
 
 	/**
-	 * A post that holds ledger entries went to the trash or came back: the
-	 * ledger's cached lookups may name it, or a holder it hid, so they are
-	 * dropped. Trashing a page with no subpages writes nothing to the ledger.
-	 * When the status change before this hook dropped them, nothing is left to do.
+	 * Clears cached lookups when a post is trashed or restored, unless
+	 * on_status_changed() already did.
 	 *
 	 * @param int $post_id Post ID.
 	 */
@@ -338,7 +313,7 @@ final class Change_Listener {
 	}
 
 	/**
-	 * Drops the ledger's cached lookups when a supported post holds any entry.
+	 * Clears the ledger's cached lookups if a supported post has entries.
 	 *
 	 * @param int    $post_id   Post ID.
 	 * @param string $post_type Post type name.
@@ -350,8 +325,7 @@ final class Change_Listener {
 	}
 
 	/**
-	 * Whether a post has at least one child of the same type, in any status:
-	 * core re-parents trashed and auto-draft children too.
+	 * Checks whether a post has a child of the same type in any status.
 	 *
 	 * @param int    $post_id   Post ID.
 	 * @param string $post_type Post type name.

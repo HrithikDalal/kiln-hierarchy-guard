@@ -1,6 +1,6 @@
 <?php
 /**
- * A ledger read the database failed.
+ * Exception for a failed database read.
  *
  * @package KilnHierarchyGuard
  */
@@ -16,9 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Thrown by a read the old-URL lookup or a change's redirect list needs
- * when its query failed, so no caller reads the failure as "nothing
- * there". Database_Read::rows() tells the two apart.
+ * Thrown when a query fails, to distinguish the failure from an empty result.
  */
 final class Read_Failed extends RuntimeException {
 }

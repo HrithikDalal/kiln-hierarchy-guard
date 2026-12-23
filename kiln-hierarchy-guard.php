@@ -27,8 +27,7 @@ define( 'KILN_HIERARCHY_GUARD_FILE', __FILE__ );
 define( 'KILN_HIERARCHY_GUARD_DIR', __DIR__ );
 
 /*
- * PSR-4 autoloader for the plugin's own classes. The plugin has no runtime
- * Composer dependencies, so vendor/autoload.php is only needed for tests.
+ * PSR-4 autoloader for the plugin's classes.
  */
 spl_autoload_register(
 	static function ( string $class_name ): void {

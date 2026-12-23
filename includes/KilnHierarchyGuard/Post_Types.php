@@ -14,20 +14,20 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The hierarchical post types the plugin acts on. Memoised per request.
+ * Provides the hierarchical post types the plugin supports, cached per request.
  */
 final class Post_Types {
 
 	/**
-	 * Memoised list.
+	 * Cached list of supported types.
 	 *
 	 * @var string[]|null
 	 */
 	private static ?array $cache = null;
 
 	/**
-	 * The post types the Settings tab offers, and the only ones a save keeps:
-	 * every public hierarchical type.
+	 * Returns the post types offered on the Settings tab: all public hierarchical
+	 * types.
 	 *
 	 * @return string[]
 	 */
@@ -44,8 +44,8 @@ final class Post_Types {
 	}
 
 	/**
-	 * Supported post type names: the types chosen on the Settings tab, then
-	 * the kiln_hierarchy_guard_post_types filter.
+	 * Returns the supported post types after the kiln_hierarchy_guard_post_types
+	 * filter.
 	 *
 	 * @return string[]
 	 */
@@ -69,8 +69,8 @@ final class Post_Types {
 	}
 
 	/**
-	 * The types chosen on the Settings tab that are still registered, before
-	 * the filter: every candidate while every type is ticked.
+	 * Returns the registered post types selected on the Settings tab, before the
+	 * filter.
 	 *
 	 * @return string[]
 	 */
@@ -81,7 +81,7 @@ final class Post_Types {
 	}
 
 	/**
-	 * Whether a post type is supported.
+	 * Checks whether a post type is supported.
 	 *
 	 * @param string $type Post type name.
 	 * @return bool
@@ -91,12 +91,11 @@ final class Post_Types {
 	}
 
 	/**
-	 * One of a post type's own labels, as it registered them, such as
-	 * all_items or parent_item_colon, or the fallback when it has none.
+	 * Returns one of a post type's labels, or the fallback when it isn't set.
 	 *
 	 * @param string $type     Post type name.
-	 * @param string $label    Label key.
-	 * @param string $fallback Label for a type without one.
+	 * @param string $label    Label key, such as all_items.
+	 * @param string $fallback Text to use when the label is missing.
 	 * @return string
 	 */
 	public static function label( string $type, string $label, string $fallback ): string {
@@ -106,7 +105,7 @@ final class Post_Types {
 	}
 
 	/**
-	 * Clears the memoised list. Hooked to post type registration and settings saves.
+	 * Clears the cached list.
 	 */
 	public static function reset(): void {
 		self::$cache = null;
