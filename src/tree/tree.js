@@ -1,7 +1,6 @@
 /**
- * The Tree view on core's list table: tree grid roles and arrow keys on
- * core's own rows, the toggles as core button-link buttons, subpages 50 at
- * a time with "Show more", and "Collapse all", which needs no request.
+ * Tree grid on core's list table, with toggles, keyboard navigation, and
+ * subpages that are loaded in pages.
  */
 import { speak } from '@wordpress/a11y';
 import { __, isRTL } from '@wordpress/i18n';
@@ -22,16 +21,15 @@ const RIGHT = 'dashicons-arrow-right-alt2';
 const LEFT = 'dashicons-arrow-left-alt2';
 
 /**
- * The closed toggle's arrow, pointing along the line toward the title.
+ * Returns the icon of a closed toggle for the text direction.
  *
  * @return {string} Dashicon class.
  */
 const closed = () => ( isRTL() ? LEFT : RIGHT );
 
 /**
- * A row's level, from 1: a page row's aria-level, or for a status row, which
- * assistive technology doesn't count among the pages, its data-level plus 1,
- * since it counts from 0 as the row's class does.
+ * Returns the level of a row, from 1. Status rows have no aria-level, so that
+ * they aren't announced as pages; their data-level starts at 0.
  *
  * @param {HTMLTableRowElement} row Row.
  * @return {number} Level.
@@ -46,7 +44,7 @@ export function levelOf( row ) {
 }
 
 /**
- * The page a row shows, or 0 for a status row.
+ * Returns the post ID of a row, or 0 for a status row.
  *
  * @param {HTMLTableRowElement} row Row.
  * @return {number} Post ID.
@@ -58,7 +56,7 @@ function idOf( row ) {
 }
 
 /**
- * The rows under a row, down to the next row at its level or above.
+ * Returns all rows below a row that belong to it.
  *
  * @param {HTMLTableRowElement} row Row.
  * @return {HTMLTableRowElement[]} Rows.
@@ -77,10 +75,10 @@ export function descendantsOf( row ) {
 }
 
 /**
- * The row of a row's parent page, or null at the top level.
+ * Returns the row of the parent page, or null at the top level.
  *
  * @param {HTMLTableRowElement} row Row.
- * @return {HTMLTableRowElement|null} Row.
+ * @return {HTMLTableRowElement|null} Row, or null.
  */
 export function parentOf( row ) {
 	const level = levelOf( row );
@@ -97,8 +95,7 @@ export function parentOf( row ) {
 }
 
 /**
- * A row's title, as the server names the page (Overview::title()): its
- * Hierarchy cell carries it, a loaded row's from the route.
+ * Returns the page title from a row's Hierarchy cell.
  *
  * @param {HTMLTableRowElement} row Row.
  * @return {string} Title.
@@ -109,13 +106,13 @@ function titleOf( row ) {
 }
 
 /**
- * The tree row a key was pressed on, when the tree handles it: on the row
- * itself, its toggle or its status row, without Alt, Control or Command,
- * which are the browser's (Alt+Left is Back).
+ * Returns the row for a key press on a row, its toggle or its status row. Null
+ * for other elements, and for keys pressed with Alt, Control or Command, which
+ * browsers use.
  *
- * @param {KeyboardEvent}           event The key.
- * @param {HTMLTableSectionElement} body  The tree's body.
- * @return {HTMLTableRowElement|null} Row.
+ * @param {KeyboardEvent}           event Keyboard event.
+ * @param {HTMLTableSectionElement} body  Table body.
+ * @return {HTMLTableRowElement|null} Row, or null.
  */
 function keyRow( event, body ) {
 	if ( event.altKey || event.ctrlKey || event.metaKey ) {
@@ -133,17 +130,14 @@ function keyRow( event, body ) {
 }
 
 /**
- * What a key does on a tree row, as a tree grid's keys do: Down and Up move
- * to the next and previous rows, Home and End to the first and last; Right
- * opens a closed row or moves into an open one's first subpage; Left
- * closes an open row or moves to its parent. Right to left, the arrows
- * swap, as the toggle's arrow does.
+ * Returns the action of a key in the tree grid. The left and right arrows are
+ * swapped in right-to-left languages.
  *
- * @param {string}      key        The key.
- * @param {boolean}     rtl        Whether the page reads right to left.
- * @param {string|null} expanded   The row's aria-expanded: 'true', 'false', or null without subpages.
- * @param {boolean}     childBelow Whether the next row is one of its subpages.
- * @return {string} The action: next, previous, first, last, expand, child, collapse, parent or stay; '' for a key the tree leaves alone.
+ * @param {string}      key        Key.
+ * @param {boolean}     rtl        Whether the text direction is right to left.
+ * @param {string|null} expanded   Value of the row's aria-expanded attribute, or null without subpages.
+ * @param {boolean}     childBelow Whether the next row is a subpage of the row.
+ * @return {string} next, previous, first, last, expand, child, collapse, parent or stay. An empty string for other keys.
  */
 export function keyAction( key, rtl, expanded, childBelow ) {
 	const mirrored = { ArrowLeft: 'ArrowRight', ArrowRight: 'ArrowLeft' };
@@ -158,12 +152,12 @@ export function keyAction( key, rtl, expanded, childBelow ) {
 }
 
 /**
- * What Right and Left do on a tree row, as read left to right.
+ * Returns the action of the left and right arrow keys, for left-to-right text.
  *
- * @param {string}      key        The key, the arrows already swapped right to left.
- * @param {string|null} expanded   The row's aria-expanded.
- * @param {boolean}     childBelow Whether the next row is one of its subpages.
- * @return {string} The action, or '' for another key.
+ * @param {string}      key        Key.
+ * @param {string|null} expanded   Value of the row's aria-expanded attribute, or null without subpages.
+ * @param {boolean}     childBelow Whether the next row is a subpage of the row.
+ * @return {string} Action, or an empty string for other keys.
  */
 function sideways( key, expanded, childBelow ) {
 	if ( 'ArrowRight' === key ) {
@@ -179,30 +173,29 @@ function sideways( key, expanded, childBelow ) {
 }
 
 /**
- * Sets up the Tree view on a list table.
+ * Creates the tree grid on a list table.
  *
  * @param {Object}                                        args               Arguments.
- * @param {HTMLTableSectionElement}                       args.body          Core's #the-list.
- * @param {HTMLElement}                                   args.data          The view's element, with its type and place.
- * @param {number}                                        args.cap           The count cap.
+ * @param {HTMLTableSectionElement}                       args.body          Table body.
+ * @param {HTMLElement}                                   args.data          Element with the view's post type and URL in data attributes.
+ * @param {number}                                        args.cap           Count cap.
  * @param {(id: number, page: number) => Promise<Object>} args.fetchChildren Loads one page of a page's subpages.
- * @return {Object} The tree's actions, for the toggles, keys and tests.
+ * @return {Object} Functions of the tree, or null when the table has no pages.
  */
 export function createTree( { body, data, cap, fetchChildren } ) {
 	const doc = body.ownerDocument;
-	// The load in progress under each opened row: its promise, status row, page and open.
+	// Running request of each opened row.
 	const pending = new Map();
-	// How many times each row has closed, so a load knows the open it was for.
+	// Number of times each row was closed.
 	const opens = new WeakMap();
 	let template = null;
 
-	// Children rather than rows and cells, which not every DOM keeps live.
 	const rows = () =>
 		Array.from( body.children ).filter( ( node ) => 'TR' === node.tagName );
 	const isTreeRow = ( row ) => idOf( row ) > 0;
 
 	/**
-	 * Makes a row the one Tab reaches.
+	 * Makes a row the only one that the Tab key reaches.
 	 *
 	 * @param {HTMLTableRowElement} row Row.
 	 */
@@ -212,9 +205,9 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 		);
 
 	/**
-	 * Moves the keyboard to a row, which becomes the one Tab reaches.
+	 * Moves the focus to a row.
 	 *
-	 * @param {HTMLTableRowElement|null} row Row.
+	 * @param {HTMLTableRowElement|null} row Row, or null.
 	 */
 	const focus = ( row ) => {
 		if ( ! row ) {
@@ -239,7 +232,7 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 	};
 
 	/**
-	 * Puts a toggle button before a row's title.
+	 * Adds a toggle button before a row's title.
 	 *
 	 * @param {HTMLTableRowElement} row  Row.
 	 * @param {boolean}             open Whether the row is open.
@@ -257,17 +250,16 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 		icon.setAttribute( 'aria-hidden', 'true' );
 		button.appendChild( icon );
 		button.addEventListener( 'click', () => toggle( row ) );
-		// Inside core's title line, a block, so the toggle sits on it.
 		const heading = cell.querySelector( 'strong' ) || cell;
 		heading.insertBefore( button, heading.firstChild );
 		setOpen( row, open );
 	};
 
 	/**
-	 * The direct subpages of a row on the screen.
+	 * Counts the displayed direct subpages of a row.
 	 *
 	 * @param {HTMLTableRowElement} row Row.
-	 * @return {number} Count.
+	 * @return {number} Number of subpages.
 	 */
 	const shownUnder = ( row ) =>
 		descendantsOf( row ).filter(
@@ -276,7 +268,7 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 		).length;
 
 	/**
-	 * The row after which a row's next subpages go.
+	 * Returns the last row that belongs to a row, or the row itself.
 	 *
 	 * @param {HTMLTableRowElement} row Row.
 	 * @return {HTMLTableRowElement} Row.
@@ -287,13 +279,12 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 	};
 
 	/**
-	 * Adds a row under an opened row that is not a page.
+	 * Adds a status row below an opened row.
 	 *
-	 * @param {HTMLTableRowElement} row The opened row.
-	 * @return {{row: HTMLTableRowElement, cell: HTMLTableCellElement}} The status row.
+	 * @param {HTMLTableRowElement} row Opened row.
+	 * @return {{row: HTMLTableRowElement, cell: HTMLTableCellElement}} The status row and its cell.
 	 */
 	const addStatus = ( row ) => {
-		// At its subpages' level, from 0, but with no aria-level, so it isn't read as one of them.
 		const status = statusRow( template, idOf( row ), levelOf( row ) );
 		status.row.setAttribute( 'tabindex', '-1' );
 		lastOf( row ).after( status.row );
@@ -301,11 +292,10 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 	};
 
 	/**
-	 * An opened row's own notice that the user can't view its subpages, not
-	 * one an opened subpage of it has.
+	 * Returns the "You can't view these subpages" notice of an opened row.
 	 *
-	 * @param {HTMLTableRowElement} row The opened row.
-	 * @return {HTMLTableRowElement|undefined} The notice, if any.
+	 * @param {HTMLTableRowElement} row Opened row.
+	 * @return {HTMLTableRowElement|undefined} Row of the notice, if any.
 	 */
 	const noticeOf = ( row ) =>
 		descendantsOf( row ).find(
@@ -315,12 +305,11 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 		);
 
 	/**
-	 * Says under an opened row that the user can't view its subpages: those
-	 * on the page loaded, when none of them is readable. One such row is
-	 * enough, however many pages bring none.
+	 * Adds the "You can't view these subpages" notice below an opened row,
+	 * unless it exists.
 	 *
-	 * @param {HTMLTableRowElement} row The opened row.
-	 * @return {HTMLTableRowElement} The row that says so.
+	 * @param {HTMLTableRowElement} row Opened row.
+	 * @return {HTMLTableRowElement} Row of the notice.
 	 */
 	const addHidden = ( row ) => {
 		const said = noticeOf( row );
@@ -337,14 +326,14 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 	};
 
 	/**
-	 * "Show more" under an opened row, or the cap's sentence past it. While
-	 * the next page loads the row stays, busy, so the keyboard stays on it.
+	 * Adds a "Show more" row below an opened row, or a sentence about the cap
+	 * when there are no more pages.
 	 *
-	 * @param {HTMLTableRowElement} row     The opened row.
-	 * @param {number}              next    The next page of its subpages.
-	 * @param {number}              total   Its subpages, at most the cap.
-	 * @param {boolean}             capped  Whether more than the cap exist.
-	 * @param {boolean}             hasMore Whether a next page exists.
+	 * @param {HTMLTableRowElement} row     Opened row.
+	 * @param {number}              next    Next page number.
+	 * @param {number}              total   Number of subpages up to the cap.
+	 * @param {boolean}             capped  Whether there are more subpages than the cap.
+	 * @param {boolean}             hasMore Whether there is a next page.
 	 */
 	const addMore = ( row, next, total, capped, hasMore ) => {
 		if ( hasMore ) {
@@ -384,20 +373,17 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 	};
 
 	/**
-	 * Says a load failed, in its status row, with a button to try again
-	 * without closing the row. A failed first page gives the keyboard back
-	 * to the toggle, just above. A failed "Show more" makes "Try again" the
-	 * row Tab reaches, and moves the keyboard there only if it was still on
-	 * the "Show more" row, or had been nowhere since the load started, as
-	 * after a click in a browser that doesn't focus buttons.
+	 * Displays an error with a "Try again" button in a status row. The focus
+	 * moves only if it is still where the request started.
 	 *
-	 * @param {HTMLTableRowElement}                                    row     The opened row.
-	 * @param {number}                                                 page    The page that failed.
-	 * @param {{row: HTMLTableRowElement, cell: HTMLTableCellElement}} status  Its status row.
-	 * @param {Element|null}                                           started The element that had the keyboard when the load started.
+	 * @param {HTMLTableRowElement}                                    row     Opened row.
+	 * @param {number}                                                 page    Page number of the request.
+	 * @param {{row: HTMLTableRowElement, cell: HTMLTableCellElement}} status  The status row and its cell.
+	 * @param {Element|null}                                           started Element that had the focus when the request started.
 	 */
 	const failed = ( row, page, status, started = null ) => {
-		// Still where the load started: on its status row, or with the keyboard nowhere then and now.
+		// Clicking a button doesn't focus it in every browser, so the focus can
+		// be on the body.
 		const atStatus =
 			status.row.contains( doc.activeElement ) ||
 			( doc.activeElement === doc.body && started === doc.body );
@@ -427,7 +413,6 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 			'assertive'
 		);
 		if ( page > 1 ) {
-			// Tab reaches Try again; the keyboard moves there only if it hadn't left the Show more row.
 			setTabStop( status.row );
 			if ( atStatus ) {
 				retry.focus();
@@ -441,7 +426,7 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 	};
 
 	/**
-	 * Gives a row its place in the tree grid.
+	 * Sets the ARIA attributes for a row's position in the tree grid.
 	 *
 	 * @param {HTMLTableRowElement} row Row.
 	 */
@@ -462,10 +447,10 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 	};
 
 	/**
-	 * Says under an opened row that its subpages are loading.
+	 * Adds a "Loading subpages…" row below an opened row.
 	 *
-	 * @param {HTMLTableRowElement} row The opened row.
-	 * @return {{row: HTMLTableRowElement, cell: HTMLTableCellElement}} The status row.
+	 * @param {HTMLTableRowElement} row Opened row.
+	 * @return {{row: HTMLTableRowElement, cell: HTMLTableCellElement}} The status row and its cell.
 	 */
 	const addLoading = ( row ) => {
 		const status = addStatus( row );
@@ -478,12 +463,11 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 	};
 
 	/**
-	 * Puts a row's live count of subpages, from a load, in its Hierarchy
-	 * cell: its data, the count's text and the count link's name.
+	 * Updates the number of subpages in a row's Hierarchy cell.
 	 *
 	 * @param {HTMLTableRowElement} row    The row.
-	 * @param {number}              total  Its subpages, at most the cap.
-	 * @param {boolean}             capped Whether more than the cap exist.
+	 * @param {number}              total  Number of subpages up to the cap.
+	 * @param {boolean}             capped Whether there are more subpages than the cap.
 	 */
 	const recount = ( row, total, capped ) => {
 		const cell = row.querySelector( `.${ contract.CLASS_CELL }` );
@@ -505,10 +489,10 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 	};
 
 	/**
-	 * Takes the toggle off a row.
+	 * Removes the toggle of a row.
 	 *
 	 * @param {HTMLTableRowElement} row The row.
-	 * @return {boolean} Whether the toggle had the keyboard.
+	 * @return {boolean} Whether the toggle had the focus.
 	 */
 	const dropToggle = ( row ) => {
 		const button = row.querySelector( `button.${ contract.CLASS_TOGGLE }` );
@@ -521,9 +505,8 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 	};
 
 	/**
-	 * Takes "View subpages" out of a row's actions, as it would lead to an
-	 * empty subtree, with the separator before it when it was the last
-	 * action, as core leaves none after the last.
+	 * Removes the "View subpages" row action, and the separator before it when
+	 * it is the last action.
 	 *
 	 * @param {HTMLTableRowElement} row The row.
 	 */
@@ -549,10 +532,9 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 	};
 
 	/**
-	 * Writes a Hierarchy cell as the server prints it for a page without
-	 * subpages: its data, and "No subpages".
+	 * Changes a Hierarchy cell to "No subpages".
 	 *
-	 * @param {HTMLElement|null} cell The cell, if the row has one.
+	 * @param {HTMLElement|null} cell Cell, or null.
 	 */
 	const emptyCell = ( cell ) => {
 		if ( ! cell ) {
@@ -571,12 +553,12 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 	};
 
 	/**
-	 * Gives a row the keyboard, or the tab stop, that a row removed under it
-	 * or its own toggle held.
+	 * Moves the focus or the tab stop to a row, after the element that had it
+	 * was removed.
 	 *
 	 * @param {HTMLTableRowElement} row      The row.
-	 * @param {boolean}             hadFocus Whether the keyboard was lost.
-	 * @param {boolean}             hadStop  Whether the tab stop was lost.
+	 * @param {boolean}             hadFocus Whether the removed element had the focus.
+	 * @param {boolean}             hadStop  Whether the removed element was the tab stop.
 	 */
 	const restoreFocus = ( row, hadFocus, hadStop ) => {
 		if ( hadFocus ) {
@@ -587,13 +569,11 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 	};
 
 	/**
-	 * Shows a row whose subpages have all gone since the screen loaded as a
-	 * page without any: no toggle, no "View subpages", and the cell's "No
-	 * subpages" as the server prints it.
+	 * Changes a row to a page without subpages.
 	 *
 	 * @param {HTMLTableRowElement} row      The row.
-	 * @param {boolean}             hadFocus Whether a row removed under it had the keyboard.
-	 * @param {boolean}             hadStop  Whether a row removed under it was the one Tab reached.
+	 * @param {boolean}             hadFocus Whether a removed row had the focus.
+	 * @param {boolean}             hadStop  Whether a removed row was the tab stop.
 	 */
 	const showEmpty = ( row, hadFocus, hadStop ) => {
 		const lost = dropToggle( row ) || hadFocus;
@@ -603,18 +583,14 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 	};
 
 	/**
-	 * Puts one loaded page of a row's subpages under it, in place of its
-	 * status row, which hands them the keyboard or the tab stop it held. The
-	 * pages are the route's, by offset, as core's list pages: a subpage
-	 * already listed under the row is not listed again, and the cell takes
-	 * the route's count, so a page past every subpage left just ends the
-	 * list. Collapsing and reopening the row shows its subpages as they are.
+	 * Replaces a status row with a loaded page of subpages, and updates the
+	 * number of subpages.
 	 *
-	 * @param {HTMLTableRowElement}                                    row       The opened row.
-	 * @param {number}                                                 page      Page of its subpages, from 1.
-	 * @param {Object}                                                 result    The route's answer.
-	 * @param {{row: HTMLTableRowElement, cell: HTMLTableCellElement}} status    Its status row.
-	 * @param {boolean}                                                moveFocus Whether the first new row takes the keyboard.
+	 * @param {HTMLTableRowElement}                                    row       Opened row.
+	 * @param {number}                                                 page      Page number.
+	 * @param {Object}                                                 result    Response of the REST route.
+	 * @param {{row: HTMLTableRowElement, cell: HTMLTableCellElement}} status    The status row and its cell.
+	 * @param {boolean}                                                moveFocus Whether to move the focus to the first new row.
 	 */
 	const show = ( row, page, result, status, moveFocus ) => {
 		const hadFocus = status.row.contains( doc.activeElement );
@@ -636,7 +612,7 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 			result.has_more
 		);
 		if ( result.has_more || result.children_capped ) {
-			// Said only when some are held back; a row opened in full needs no count.
+			// Announce the number of displayed subpages when there are more.
 			speak(
 				treeShownLine(
 					shownUnder( row ),
@@ -650,13 +626,13 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 	};
 
 	/**
-	 * Puts a loaded page's subpages under a row, after those already shown;
-	 * a subpage already listed under the row is not listed again.
+	 * Adds loaded subpages below a row. Subpages that are already displayed are
+	 * skipped.
 	 *
-	 * @param {HTMLTableRowElement} row    The opened row.
-	 * @param {number}              page   Page of its subpages, from 1.
-	 * @param {Object}              result The route's answer.
-	 * @return {HTMLTableRowElement|null} The first row put, or null.
+	 * @param {HTMLTableRowElement} row    Opened row.
+	 * @param {number}              page   Page number.
+	 * @param {Object}              result Response of the REST route.
+	 * @return {HTMLTableRowElement|null} The first new row, or null.
 	 */
 	const insertRows = ( row, page, result ) => {
 		const listed = new Set(
@@ -667,16 +643,13 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 		let first = null;
 		result.children.forEach( ( child ) => {
 			if ( listed.has( `${ contract.CORE_ROW_ID }${ child.id }` ) ) {
-				// Already shown: a page added since moved it onto this page too.
 				return;
 			}
 			const node = childRow( template, child, {
 				level: levelOf( row ),
 				parent: id,
-				// The name core's "Child of" gives the row, from the route: none for an untitled page, "0" for one titled 0.
 				parentTitle: result.child_of,
 				page,
-				// The server's place, so a page reads the same opened either way; none past the cap.
 				position: child.position,
 				setsize: child.setsize,
 				place: data.dataset.place,
@@ -694,16 +667,14 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 	};
 
 	/**
-	 * Says, once, under a row whose subpages exist but none on this page the
-	 * user may read, that some can't be shown, until a page brings some.
-	 * None left past the rows shown means subpages were deleted since, and
-	 * the list just ends.
+	 * Adds or removes the "You can't view these subpages" notice. No notice is
+	 * added when the page is past the last subpage.
 	 *
-	 * @param {HTMLTableRowElement}      row    The opened row.
-	 * @param {number}                   page   Page of its subpages, from 1.
-	 * @param {Object}                   result The route's answer.
-	 * @param {HTMLTableRowElement|null} first  The first row the page put.
-	 * @return {HTMLTableRowElement|null} The notice row, when one was added.
+	 * @param {HTMLTableRowElement}      row    Opened row.
+	 * @param {number}                   page   Page number.
+	 * @param {Object}                   result Response of the REST route.
+	 * @param {HTMLTableRowElement|null} first  The first new row, or null.
+	 * @return {HTMLTableRowElement|null} Row of the notice, or null.
 	 */
 	const noteHidden = ( row, page, result, first ) => {
 		if ( first ) {
@@ -719,14 +690,14 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 	};
 
 	/**
-	 * Loads one page of a row's subpages under it. While it loads the row has
-	 * no second load; the promise settles once what it loaded is shown.
+	 * Loads one page of a row's subpages. While a request is running, its
+	 * promise is returned instead.
 	 *
-	 * @param {HTMLTableRowElement}                                         row       The opened row.
-	 * @param {number}                                                      page      Page of its subpages, from 1.
-	 * @param {boolean}                                                     moveFocus Whether the first new row takes the keyboard.
-	 * @param {{row: HTMLTableRowElement, cell: HTMLTableCellElement}|null} reuse     The Show more or failure row to keep while it loads.
-	 * @return {Promise<void>} Done.
+	 * @param {HTMLTableRowElement}                                         row       Opened row.
+	 * @param {number}                                                      page      Page number.
+	 * @param {boolean}                                                     moveFocus Whether to move the focus to the first new row.
+	 * @param {{row: HTMLTableRowElement, cell: HTMLTableCellElement}|null} reuse     Status row to reuse while loading, or null.
+	 * @return {Promise<void>} Resolves when the subpages are displayed.
 	 */
 	const load = ( row, page, moveFocus = false, reuse = null ) => {
 		if ( pending.has( row ) ) {
@@ -742,7 +713,6 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 			status,
 			page,
 			open: opens.get( row ) || 0,
-			// Where the keyboard was, so a failure can tell whether the user has moved on.
 			started: doc.activeElement,
 		};
 		let request;
@@ -760,13 +730,14 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 	};
 
 	/**
-	 * Shows what a load brought, if the row still wants it.
+	 * Displays the result of a request, unless the row was closed in the
+	 * meantime.
 	 *
-	 * @param {HTMLTableRowElement} row       The opened row.
-	 * @param {Object}              entry     The load: its status row, page, open and where the keyboard was.
-	 * @param {Object|null}         result    The route's answer, or null when it failed.
-	 * @param {boolean}             moveFocus Whether the first new row takes the keyboard.
-	 * @return {Promise<void>|undefined} A fresh load, when one was needed.
+	 * @param {HTMLTableRowElement} row       Opened row.
+	 * @param {Object}              entry     The request: its status row, page number, the row's close count, and the element that had the focus.
+	 * @param {Object|null}         result    Response of the REST route, or null when the request failed.
+	 * @param {boolean}             moveFocus Whether to move the focus to the first new row.
+	 * @return {Promise<void>|undefined} Promise of a new request, if one was started.
 	 */
 	const settle = ( row, entry, result, moveFocus ) => {
 		pending.delete( row );
@@ -775,12 +746,13 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 			! row.isConnected ||
 			'true' !== row.getAttribute( 'aria-expanded' )
 		) {
-			// Closed while it loaded, or gone with a closed parent.
+			// The row was closed or removed.
 			status.row.remove();
 			return;
 		}
 		if ( entry.open !== ( opens.get( row ) || 0 ) && page > 1 ) {
-			// Closed and opened again while a later page loaded: the new open starts at the first.
+			// The row was closed and opened while a later page was loading, so
+			// start with the first page.
 			return load(
 				row,
 				1,
@@ -802,7 +774,7 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 		}
 		setOpen( row, true );
 		if ( entry ) {
-			// Opened again before the last open's load came back: it waits for that one.
+			// Wait for the request that is already running.
 			entry.status = addLoading( row );
 			return entry.promise;
 		}
@@ -826,7 +798,6 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 		if ( lost ) {
 			focus( row );
 		} else if ( held ) {
-			// The row that Tab reached is gone: the closed row takes it.
 			setTabStop( row );
 		}
 	};
@@ -851,7 +822,7 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 		}
 	};
 
-	// The rows core printed, with the levels the server opened.
+	// Rows printed by the server.
 	rows().forEach( ( row ) => {
 		place( row );
 		template = template || ( isTreeRow( row ) ? row : null );
@@ -875,10 +846,9 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 		}
 	} );
 	/**
-	 * Takes a part the server printed in an opened row's cell out of it,
-	 * with the separator before it.
+	 * Removes an element from a Hierarchy cell, and the separator before it.
 	 *
-	 * @param {Element} part The part.
+	 * @param {Element} part Element.
 	 */
 	const takeOut = ( part ) => {
 		const separator = part.previousElementSibling;
@@ -888,7 +858,8 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 		part.remove();
 	};
 
-	// The sentence on subpages the user can't view, "Show more" and the cap's sentence, printed in an opened row's cell, become rows under it.
+	// Move the notice, "Show more" and the sentence about the cap from the
+	// cells of opened rows into rows of their own.
 	rows()
 		.filter( ( row ) => 'true' === row.getAttribute( 'aria-expanded' ) )
 		.forEach( ( row ) => {
@@ -930,7 +901,7 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 		}
 	} );
 
-	// What each key's action does to the row it was pressed on.
+	// Function for each keyboard action.
 	const moves = {
 		next: ( row ) => focus( row.nextElementSibling ),
 		previous: ( row ) => focus( row.previousElementSibling ),
