@@ -875,6 +875,7 @@ describe( 'the tree grid', () => {
 
 		await tree.toggle( row( 4 ) );
 
+		expect( speak ).toHaveBeenLastCalledWith( 'No subpages', 'polite' );
 		expect( rows().map( ( item ) => item.id ) ).toEqual( [
 			'post-4',
 			'post-8',

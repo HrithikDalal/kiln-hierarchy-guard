@@ -252,29 +252,26 @@ export default function TrashDialog( {
 		setBusy( true );
 		onConfirm( chosen );
 	};
-	const announce = ( result, chosen ) =>
-		speak(
-			[
-				sentenceOf( result, chosen ),
-				showsDenied( result, chosen ) ? deniedSentence( chosen ) : '',
-			]
-				.filter( Boolean )
-				.join( ' ' ),
-			'polite'
-		);
+	const deniedOf = ( result, chosen ) =>
+		showsDenied( result, chosen ) ? deniedSentence( chosen ) : '';
 	const { preview, failed } = usePreview(
 		ids,
 		selectedIds,
 		( result ) => {
 			const own = openingPolicy( result, selected );
 			setPolicy( own );
-			announce( result, own );
+			speak(
+				[ sentenceOf( result, own ), deniedOf( result, own ) ]
+					.filter( Boolean )
+					.join( ' ' ),
+				'polite'
+			);
 		},
 		// Trash the pages without asking when there is nothing to choose.
 		() => confirm( stated )
 	);
 	const sentence = sentenceOf( preview, policy );
-	const denied = showsDenied( preview, policy );
+	const denied = deniedOf( preview, policy );
 	const closable = ! busy;
 
 	return (
@@ -290,7 +287,7 @@ export default function TrashDialog( {
 		>
 			<div id="kiln-hierarchy-guard-trash-sentence">
 				{ sentence && <p>{ sentence }</p> }
-				{ denied && <p>{ deniedSentence( policy ) }</p> }
+				{ denied && <p>{ denied }</p> }
 			</div>
 			<Status
 				preview={ preview }
@@ -305,7 +302,11 @@ export default function TrashDialog( {
 					busy={ busy }
 					onChoose={ ( chosen ) => {
 						setPolicy( chosen );
-						announce( preview, chosen );
+						// Screen readers already read the option's label and description.
+						const note = deniedOf( preview, chosen );
+						if ( note ) {
+							speak( note, 'polite' );
+						}
 					} }
 				/>
 			) }
