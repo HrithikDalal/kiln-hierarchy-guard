@@ -356,31 +356,29 @@ final class Redirect_Edit {
 			wp_die( esc_html__( 'Sorry, you are not allowed to change redirects.', 'kiln-hierarchy-guard' ), 403 );
 		}
 		// sanitize_text_field() would remove percent-encoded characters.
-		$typed = isset( $_POST['target'] ) && is_string( $_POST['target'] ) ? trim( (string) filter_var( wp_unslash( $_POST['target'] ), FILTER_SANITIZE_SPECIAL_CHARS ) ) : '';
+		$typed = isset( $_POST['target'] ) && is_string( $_POST['target'] ) ? wp_strip_all_tags( wp_unslash( $_POST['target'] ) ) : '';
 		$url   = isset( $_POST['target'] ) && is_string( $_POST['target'] ) ? esc_url_raw( wp_unslash( $_POST['target'] ), [ 'http', 'https' ] ) : '';
-		// Remove trailing spaces, which esc_url_raw() encodes.
-		$url    = (string) preg_replace( '/(%20)+$/', '', $url );
-		$refuse = self::alters( $typed, $url );
+		// Tags make the two differ, because esc_url_raw() removes only their < and >.
+		$refuse = self::differs( $typed, $url );
 		// Null keeps the record's current code.
 		$code = isset( $_POST['code'] ) ? Overrides::code( absint( wp_unslash( $_POST['code'] ) ) ) : null;
 
-		return $this->saved( $this->records->save( $id, $refuse ? '' : $url, $code, $refuse ), $id, $typed, $code );
+		return $this->saved( $this->records->save( $id, $refuse ? '' : esc_url_raw( $typed, [ 'http', 'https' ] ), $code, $refuse ), $id, $typed, $code );
 	}
 
 	/**
 	 * Checks whether esc_url_raw() changed the meaning of a target. It returns an
-	 * empty string for other schemes, adds http:// to plain text, and removes < and
-	 * >.
+	 * empty string for other schemes, adds http:// to plain text, and removes
+	 * characters that aren't allowed in a URL. The case of the scheme, trailing
+	 * spaces, and encoded spaces and brackets are ignored.
 	 *
-	 * @param string $typed Target as typed, HTML-escaped.
+	 * @param string $typed Target as typed.
 	 * @param string $url   Result of esc_url_raw().
 	 * @return bool
 	 */
-	private static function alters( string $typed, string $url ): bool {
-		if ( '' === $url ) {
-			return '' !== $typed;
-		}
-		return 1 !== preg_match( '#^(/|https?://)#i', $typed ) || 1 === preg_match( '/&#6[02];/', $typed );
+	private static function differs( string $typed, string $url ): bool {
+		$plain = static fn( string $value ): string => rtrim( str_ireplace( [ '%20', '%5B', '%5D' ], [ ' ', '[', ']' ], $value ) );
+		return 0 !== strcasecmp( $plain( $typed ), $plain( $url ) );
 	}
 
 	/**
@@ -389,7 +387,7 @@ final class Redirect_Edit {
 	 *
 	 * @param true|WP_Error|null $result Result of Records::save().
 	 * @param string             $id     Record ID.
-	 * @param string             $typed  Target as typed, HTML-escaped.
+	 * @param string             $typed  Target as typed.
 	 * @param int|null           $code   Submitted code, or null when invalid.
 	 * @return string|null URL to redirect to, or null to display the form again.
 	 */
@@ -401,7 +399,8 @@ final class Redirect_Edit {
 			add_settings_error( Settings::GROUP, $result->get_error_code(), esc_html( $result->get_error_message() ), 'error' );
 			$this->refused = [
 				'id'      => $id,
-				'url'     => $typed,
+				// esc_attr() alone would leave the & of a typed &lt; as it is.
+				'url'     => esc_textarea( $typed ),
 				'code'    => $code,
 				'message' => (string) $result->get_error_message(),
 				'invalid' => [ 'invalid' => true ] === $result->get_error_data(),
