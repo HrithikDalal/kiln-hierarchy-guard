@@ -1039,6 +1039,59 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		}
 	}
 
+	/**
+	 * What is typed or pasted into the search box, and the search it is.
+	 *
+	 * @return array<string,array{0:mixed,1:string}>
+	 */
+	public static function searches(): array {
+		return [
+			'a path copied from the address bar' => [ '/caf%C3%A9/', '/café/' ],
+			'lower-case octets'                  => [ '/caf%c3%a9/', '/café/' ],
+			'plain'                              => [ '/café/', '/café/' ],
+			'a plus sign'                        => [ 'a+b', 'a+b' ],
+			'a literal percent sign'             => [ '100% wool', '100% wool' ],
+			'an encoded percent sign'            => [ '100%25 wool', '100% wool' ],
+			'encoded twice'                      => [ '/caf%25C3%25A9/', '/caf/' ],
+			'tags'                               => [ '<b>about</b><script>x</script>', 'about' ],
+			'encoded tags'                       => [ '%3Cb%3Eabout%3C%2Fb%3E%3Cscript%3Ex%3C%2Fscript%3E', 'about' ],
+			'octets that are no text'            => [ 'about%FF', '' ],
+			'a list'                             => [ [ 'about' ], '' ],
+		];
+	}
+
+	/**
+	 * @dataProvider searches
+	 *
+	 * @param mixed  $typed  What the request holds.
+	 * @param string $search The search.
+	 */
+	public function test_a_search_is_decoded_and_its_links_bring_the_same_one_back( $typed, string $search ): void {
+		$this->ask_list( [ 's' => $typed ] );
+		$this->assertSame( $search, Redirects_Table::search() );
+
+		$link = add_query_arg( Redirects_Table::list_args(), 'https://example.org/' );
+		parse_str( (string) wp_parse_url( $link, PHP_URL_QUERY ), $followed );
+		$this->ask_list( [ 's' => $followed['s'] ?? '' ] );
+		$this->assertSame( $search, Redirects_Table::search(), 'The link brings it back.' );
+
+		$this->ask_list( [ 's' => $search ] );
+		$this->assertSame( $search, Redirects_Table::search(), 'So does the search box, sent again.' );
+	}
+
+	public function test_an_address_pasted_as_the_browser_copies_it_finds_its_redirect(): void {
+		$this->recorded( $this->ids['about'], Paths::normalize( 'café/équipe' ) );
+		$this->recorded( $this->ids['team'], 'other' );
+
+		foreach ( [ '/caf%C3%A9/%C3%A9quipe/', home_url( '/caf%C3%A9/%C3%A9quipe/' ) ] as $pasted ) {
+			$this->ask_list( [ 's' => $pasted ] );
+			$html = $this->rendered();
+
+			$this->assertStringContainsString( '<span class="code">/café/équipe/</span>', $html, $pasted );
+			$this->assertStringNotContainsString( '/other/', $html, $pasted );
+		}
+	}
+
 	public function test_the_search_box_and_the_links_carry_the_search_as_sanitized(): void {
 		$this->recorded( $this->ids['about'], Paths::normalize( 'café/équipe' ) );
 		$this->recorded( $this->ids['team'], 'other' );
