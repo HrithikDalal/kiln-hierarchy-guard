@@ -550,7 +550,8 @@ final class PluginTest extends WP_UnitTestCase {
 				"Operations::step_restore 'trash'"         => 1,
 				"Operations::step_trash_children 'trash'"  => 1,
 				"Operations::trash_child 'trash'"          => 1,
-				"Operations::untrash_child 'trash'"        => 3,
+				"Operations::trash_level 'trash'"          => 1,
+				"Operations::untrash_child 'trash'"        => 1,
 				// Core's post status.
 				"Overview::lock_holder 'trash'"            => 1,
 				"Overview::ref 'trash'"                    => 1,
@@ -575,6 +576,7 @@ final class PluginTest extends WP_UnitTestCase {
 				"Rules::holder_base 'trash'"               => 1,
 				// Core's post status.
 				"Subtree::NOT_LIVE 'trash'"                => 1,
+				"Subtree::trashed_above 'trash'"           => 1,
 				"Trash_Handler::on_transition 'trash'"     => 2,
 				// Query argument of the Tree view.
 				"Tree_View::VIEW 'tree'"                   => 1,
