@@ -958,6 +958,8 @@ final class RecordsTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_link_to_a_page_that_is_not_published_is_refused_and_the_record_stays(): void {
+		// url_to_postid() finds unpublished pages by path for users who can edit them.
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
 		update_option( Settings::OPTION, [ 'serve_redirects' => true ] );
 		$this->ledger->record( $this->ids['about'], 'old-about' );
 		$this->ledger->record( $this->ids['history'], 'shared-old' );
@@ -979,6 +981,8 @@ final class RecordsTest extends WP_UnitTestCase {
 			'a local path'        => '/soon',
 			'a draft subpage'     => home_url( '/company/later/' ),
 			'with a query string' => home_url( '/soon/?utm=1#top' ),
+			'with dot segments'   => home_url( '/x/../soon/' ),
+			'encoded dots'        => '/x/%2e%2e/soon/',
 		];
 		foreach ( $links as $label => $link ) {
 			$result = $this->records->save( $record['id'], $link, 0 );
@@ -1013,6 +1017,71 @@ final class RecordsTest extends WP_UnitTestCase {
 			$this->assertTrue( $this->records->save( $id, home_url( $path ), 0 ), $path );
 			$this->assertSame( home_url( $path ), Records::target_url( $this->records->find( $id ) ) );
 		}
+	}
+
+	public function test_an_archive_at_the_path_of_a_draft_is_kept_as_a_custom_url(): void {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+		register_post_type(
+			'hg_event',
+			[
+				'public'      => true,
+				'has_archive' => 'events',
+				'rewrite'     => [ 'slug' => 'event' ],
+			]
+		);
+		flush_rewrite_rules();
+		$this->page( 'events', 0, 'draft' );
+		$this->ledger->record( $this->ids['about'], 'old-about' );
+		$id = Records::id( $this->ids['about'], 'page', 'old-about' );
+
+		$result = $this->records->save( $id, '/events/', 0 );
+		unregister_post_type( 'hg_event' );
+
+		$this->assertTrue( $result );
+		$this->assertSame( home_url( '/events/' ), Records::target_url( $this->records->find( $id ) ) );
+	}
+
+	/**
+	 * Home URLs with non-ASCII characters, and the same URL encoded as browsers
+	 * copy it.
+	 *
+	 * @return array<string,array{string,string}>
+	 */
+	public static function non_ascii_homes(): array {
+		return [
+			'in the host'            => [ 'http://bücher.example', 'http://bücher.example' ],
+			'in the folder'          => [ 'http://example.org/日本', 'http://example.org/%E6%97%A5%E6%9C%AC' ],
+			'in the folder, encoded' => [ 'http://example.org/%E6%97%A5%E6%9C%AC', 'http://example.org/%E6%97%A5%E6%9C%AC' ],
+		];
+	}
+
+	/**
+	 * @dataProvider non_ascii_homes
+	 *
+	 * @param string $home   Home URL.
+	 * @param string $copied The home URL as copied from a browser.
+	 */
+	public function test_an_old_url_is_refused_as_a_target_when_the_home_url_has_non_ascii_characters( string $home, string $copied ): void {
+		$this->ledger->record( $this->ids['about'], 'old-a' );
+		$this->ledger->record( $this->ids['team'], 'old-b' );
+		$id     = Records::id( $this->ids['about'], 'page', 'old-a' );
+		$filter = static fn(): string => $home;
+		add_filter( 'pre_option_home', $filter );
+
+		$own   = [];
+		$other = [];
+		foreach ( [ '', $home, $copied ] as $start ) {
+			foreach ( [ '/', '/x/../' ] as $dots ) {
+				$own[ $start . $dots ]   = $this->error( $this->records->save( $id, $start . $dots . 'old-a/', 0 ) );
+				$other[ $start . $dots ] = $this->error( $this->records->save( $id, $start . $dots . 'old-b/', 0 ) );
+			}
+		}
+		$elsewhere = $this->error( $this->records->save( $id, '/elsewhere/', 0 ) );
+		remove_filter( 'pre_option_home', $filter );
+
+		$this->assertSame( array_fill_keys( array_keys( $own ), 'That URL is the old URL itself.' ), $own );
+		$this->assertSame( array_fill_keys( array_keys( $other ), 'That URL is another old URL this plugin recorded.' ), $other );
+		$this->assertSame( '', $elsewhere );
 	}
 
 	public function test_a_target_whose_dot_segments_lead_to_an_old_url_is_refused(): void {

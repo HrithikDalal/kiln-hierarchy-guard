@@ -296,8 +296,7 @@ final class Server {
 
 	/**
 	 * Returns the reason why a custom URL can't be the target of an old path: it is
-	 * the old URL itself or another recorded old URL. `.` and `..` segments are
-	 * resolved first, as browsers do.
+	 * the old URL itself or another recorded old URL.
 	 *
 	 * @param string        $type     Post type name.
 	 * @param string        $path     Normalized old path without the rewrite prefix.
@@ -306,14 +305,27 @@ final class Server {
 	 * @return string|null REFUSAL_LOOP, REFUSAL_CHAINED, or null.
 	 */
 	public static function url_refusal( string $type, string $path, string $url, ?Resolver $resolver = null ): ?string {
-		$url = '' === $url ? '' : (string) ( new Iri( $url ) )->uri;
-		if ( '' === $url || ! self::is_here( $url ) ) {
+		$url = self::resolved( $url );
+		if ( ! self::is_here( $url ) ) {
 			return null;
 		}
 		if ( self::same_path( $url, self::old_url( $type, $path ) ) ) {
 			return self::REFUSAL_LOOP;
 		}
 		return self::redirected( $resolver ?? new Resolver( new Ledger() ), $url ) ? self::REFUSAL_CHAINED : null;
+	}
+
+	/**
+	 * Resolves the `.` and `..` segments of a URL, as browsers do. Non-ASCII
+	 * characters are percent-encoded, unless the home URL contains them as they are.
+	 *
+	 * @param string $url URL, or an empty string.
+	 * @return string
+	 */
+	public static function resolved( string $url ): string {
+		$iri     = new Iri( $url );
+		$encoded = (string) $iri->uri;
+		return self::is_here( $encoded ) ? $encoded : (string) $iri->iri;
 	}
 
 	/**
