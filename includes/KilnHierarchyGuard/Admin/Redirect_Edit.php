@@ -21,7 +21,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Displays the edit form for a recorded redirect, and handles saving, deleting
  * and bulk deleting. Each action checks its nonce and the
- * Settings_Page::CAPABILITY capability, and then redirects to the list.
+ * Settings_Page::CAPABILITY capability. Saving and deleting then redirect to
+ * the list; a rejected save displays the form again.
  */
 final class Redirect_Edit {
 

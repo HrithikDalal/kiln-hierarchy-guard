@@ -427,7 +427,7 @@ final class Queue {
 		$now   = time();
 		$token = $now + self::LOCK_TTL;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- add_option() overwrites an existing row; WP_Upgrader::create_lock() uses INSERT IGNORE too.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- add_option() can overwrite a row that another request has just added; WP_Upgrader::create_lock() uses INSERT IGNORE too.
 		$inserted                     = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'off' )", $name, (string) $token ) );
 		$this->taken_over[ $root_id ] = false;
 		if ( 1 === $inserted ) {

@@ -166,7 +166,7 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 		$this->assertCount( 1, self::rebuild_events() );
 		if ( null !== $reports ) {
 			$this->assertCount( 1, $reports );
-			$this->assertStringStartsWith( 'KilnHierarchyGuard\\Recent_Records::write(): The list of the newest redirects on the Redirects tab could not be saved, so it will be rebuilt on the next cron run: kiln_hierarchy_guard_recent_records could not be written: ', $reports[0] );
+			$this->assertStringStartsWith( 'KilnHierarchyGuard\\Recent_Records::write(): The list of the newest redirects on the Redirects tab could not be saved, so it will be rebuilt on the next cron run: kiln_hierarchy_guard_recent_records could not be updated: ', $reports[0] );
 			$this->assertStringContainsString( "'", $reports[0], 'The database error reads as text in the log, its quotes as they are.' );
 			$this->assertStringNotContainsString( '&#039;', $reports[0] );
 		}

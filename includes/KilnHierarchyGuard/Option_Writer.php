@@ -170,7 +170,7 @@ final class Option_Writer {
 	private static function stop_on_error( string $option ): void {
 		global $wpdb;
 
-		throw new Write_Failed( esc_html( $option . ' could not be written: ' . (string) $wpdb->last_error ) );
+		throw new Write_Failed( esc_html( $option . ' could not be updated: ' . (string) $wpdb->last_error ) );
 	}
 
 	/**

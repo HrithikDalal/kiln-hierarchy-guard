@@ -173,7 +173,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 				if ( $about === $from ) {
 					$scheduled = $queue->is_scheduled();
 					// Throws an escaped message, like Option_Writer.
-					throw new \RuntimeException( esc_html( "kiln_hierarchy_guard_root_paths could not be written: Table 'wp.x' doesn't exist" ) );
+					throw new \RuntimeException( esc_html( "kiln_hierarchy_guard_root_paths could not be updated: Table 'wp.x' doesn't exist" ) );
 				}
 			},
 			10,
@@ -188,7 +188,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 		$this->assertFalse( $this->queue->is_scheduled(), 'The failed root waits for the watchdog, not the next page load.' );
 		$this->assertNotFalse( wp_next_scheduled( Queue::WATCHDOG ) );
 		if ( null !== $reports ) {
-			$this->assertSame( [ "KilnHierarchyGuard\\Batch\\Processor::step_root(): The background job for post {$about} failed: kiln_hierarchy_guard_root_paths could not be written: Table 'wp.x' doesn't exist" ], $reports, 'The log reads the message as text.' );
+			$this->assertSame( [ "KilnHierarchyGuard\\Batch\\Processor::step_root(): The background job for post {$about} failed: kiln_hierarchy_guard_root_paths could not be updated: Table 'wp.x' doesn't exist" ], $reports, 'The log reads the message as text.' );
 		}
 	}
 
