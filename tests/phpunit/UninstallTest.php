@@ -58,6 +58,7 @@ final class UninstallTest extends WP_UnitTestCase {
 		Action_Scheduler_Stub::reset();
 		Action_Scheduler_Stub::$on = true;
 		as_enqueue_async_action( Queue::HOOK );
+		update_option( 'schema-ActionScheduler_StoreSchema', '7.0.1' );
 
 		$this->uninstall();
 
@@ -67,6 +68,21 @@ final class UninstallTest extends WP_UnitTestCase {
 		$this->assertFalse( metadata_exists( 'user', $seeded['user'], Notices::NUDGE_META ) );
 		$this->assertFalse( metadata_exists( 'user', $other, Notices::NUDGE_META ), 'For every user.' );
 		$this->assertSame( 'wp496_privacy', get_user_meta( $other, 'dismissed_wp_pointers', true ), 'Core’s own user meta stays.' );
+		Action_Scheduler_Stub::reset();
+	}
+
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_deleting_the_plugin_leaves_action_scheduler_alone_on_a_site_without_its_tables(): void {
+		require_once __DIR__ . '/stubs/action-scheduler.php';
+		Action_Scheduler_Stub::reset();
+		Action_Scheduler_Stub::$on = true;
+
+		$this->uninstall();
+
+		$this->assertSame( [], Action_Scheduler_Stub::$unscheduled );
 		Action_Scheduler_Stub::reset();
 	}
 

@@ -64,7 +64,8 @@ function kiln_hierarchy_guard_uninstall_site(): void {
 	wp_unschedule_hook( 'kiln_hierarchy_guard_watchdog' );
 	wp_unschedule_hook( 'kiln_hierarchy_guard_rebuild_recent' );
 	wp_unschedule_hook( 'kiln_hierarchy_guard_yoast_rebuild' );
-	if ( function_exists( 'as_unschedule_all_actions' ) ) {
+	// Action Scheduler stores this option on each site where it created its tables.
+	if ( function_exists( 'as_unschedule_all_actions' ) && false !== get_option( 'schema-ActionScheduler_StoreSchema' ) ) {
 		as_unschedule_all_actions( '', [], 'kiln-hierarchy-guard' );
 	}
 }
