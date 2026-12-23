@@ -276,8 +276,11 @@ final class Redirect_Edit {
 			return;
 		}
 		if ( ! Records::is_top_level( $record ) ) {
+			$url = Records::target_url( $record );
+			// Decode only the page's own URL. In a custom URL, %26 and & can differ.
+			$url = '' === ( $record['target']['url'] ?? '' ) ? rawurldecode( $url ) : $url;
 			/* translators: %s: where the redirect points now, a URL such as https://example.org/about/team/. */
-			printf( esc_html__( 'This redirect now points to %s.', 'kiln-hierarchy-guard' ), '<code>' . esc_html( Records::target_url( $record ) ) . '</code>' );
+			printf( esc_html__( 'This redirect now points to %s.', 'kiln-hierarchy-guard' ), '<code>' . esc_html( $url ) . '</code>' );
 			return;
 		}
 		$example = trailingslashit( (string) $record['old'] ) . 'example/';

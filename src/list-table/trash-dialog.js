@@ -252,21 +252,23 @@ export default function TrashDialog( {
 		setBusy( true );
 		onConfirm( chosen );
 	};
+	const announce = ( result, chosen ) =>
+		speak(
+			[
+				sentenceOf( result, chosen ),
+				showsDenied( result, chosen ) ? deniedSentence( chosen ) : '',
+			]
+				.filter( Boolean )
+				.join( ' ' ),
+			'polite'
+		);
 	const { preview, failed } = usePreview(
 		ids,
 		selectedIds,
 		( result ) => {
 			const own = openingPolicy( result, selected );
 			setPolicy( own );
-			speak(
-				[
-					sentenceOf( result, own ),
-					showsDenied( result, own ) ? deniedSentence( own ) : '',
-				]
-					.filter( Boolean )
-					.join( ' ' ),
-				'polite'
-			);
+			announce( result, own );
 		},
 		// Trash the pages without asking when there is nothing to choose.
 		() => confirm( stated )
@@ -301,7 +303,10 @@ export default function TrashDialog( {
 					policy={ policy }
 					single={ singlePage( preview, selected ) }
 					busy={ busy }
-					onChoose={ setPolicy }
+					onChoose={ ( chosen ) => {
+						setPolicy( chosen );
+						announce( preview, chosen );
+					} }
 				/>
 			) }
 			<div className="kiln-hierarchy-guard-modal__actions">

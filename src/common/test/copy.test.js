@@ -108,6 +108,11 @@ describe( 'counts', () => {
 			// Not a valid language tag, so the language and region are used.
 			config.locale = 'es-ES-ao90';
 			expect( formatCount( 1000 ) ).toBe( '1.000' );
+			// PHP writes Western digits in every locale.
+			for ( const locale of [ 'fa-IR', 'bn-BD', 'mr-IN' ] ) {
+				config.locale = locale;
+				expect( formatCount( 1234 ), `${ locale }` ).toBe( '1,234' );
+			}
 		} finally {
 			config.locale = 'en-US';
 		}
@@ -566,6 +571,18 @@ describe( 'warnings and outcomes', () => {
 		expect( unresolvedSentence( { old: '/about/', reason: 'none' } ) ).toBe(
 			'/about/ has no new URL.'
 		);
+	} );
+
+	it( 'shows an encoded old URL decoded, as in the table', () => {
+		for ( const reason of [ 'trash', 'in_use', 'unpublished', 'none' ] ) {
+			expect(
+				unresolvedSentence( { old: '/caf%C3%A9/%d9%85/', reason } ),
+				`${ reason }`
+			).toMatch( /^\/café\/م\/ / );
+		}
+		expect(
+			unresolvedSentence( { old: '/100%/a%2Fb/', reason: 'none' } )
+		).toBe( '/100%/a/b/ has no new URL.' );
 	} );
 
 	it( 'warns in development of a reason it has no words for', () => {

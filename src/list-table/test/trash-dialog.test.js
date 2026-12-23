@@ -4,6 +4,8 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 
+vi.mock( '@wordpress/a11y', () => ( { speak: vi.fn() } ) );
+
 const total = { count: 2, capped: false };
 vi.mock( '../../common/api', () => ( {
 	trashPreview: () =>
@@ -17,6 +19,8 @@ vi.mock( '../../common/api', () => ( {
 					children: 2,
 					descendants: { count: 2, capped: false },
 					policy: 'reparent',
+					denied: true,
+					denied_trash: true,
 				},
 			],
 		} ),
@@ -24,6 +28,7 @@ vi.mock( '../../common/api', () => ( {
 
 const { createElement, createRoot, flushSync } =
 	await import( '@wordpress/element' );
+const { speak } = await import( '@wordpress/a11y' );
 const { default: config } = await import( '../../common/config' );
 const { default: TrashDialog } = await import( '../trash-dialog' );
 
@@ -87,6 +92,48 @@ describe( 'the trash dialog’s Move to Trash', () => {
 		await settle();
 
 		expect( onConfirm ).toHaveBeenCalledTimes( 1 );
+		root.unmount();
+	} );
+
+	it( 'announces the note about subpages the user can’t change for the chosen option', async () => {
+		const host = window.document.createElement( 'div' );
+		window.document.body.appendChild( host );
+		const root = createRoot( host );
+		flushSync( () =>
+			root.render(
+				createElement( TrashDialog, {
+					ids: [ 7 ],
+					selectedIds: [ 7 ],
+					selected: 1,
+					withChildren: 1,
+					title: 'About',
+					children: 2,
+					capped: false,
+					policy: 'reparent',
+					onCancel: () => {},
+					onConfirm: () => {},
+				} )
+			)
+		);
+		await settle();
+		speak.mockClear();
+
+		window.document
+			.querySelector( 'input[value="trash_children"]' )
+			.click();
+		await settle();
+
+		const shown = Array.from(
+			window.document.querySelectorAll(
+				'#kiln-hierarchy-guard-trash-sentence p'
+			)
+		).map( ( line ) => line.textContent );
+		expect( shown ).toHaveLength( 2 );
+		expect( shown[ 1 ] ).toBe(
+			'You can’t move some of the subpages to the Trash. They’ll stay where they are.'
+		);
+		expect( speak ).toHaveBeenCalledTimes( 1 );
+		expect( speak ).toHaveBeenCalledWith( shown.join( ' ' ), 'polite' );
 		root.unmount();
 	} );
 

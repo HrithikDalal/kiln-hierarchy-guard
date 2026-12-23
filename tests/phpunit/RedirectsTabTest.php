@@ -881,6 +881,18 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$this->assertSame( 'These redirects no longer exist.', $this->kept_notice()['message'] );
 	}
 
+	public function test_the_url_of_the_target_page_is_shown_decoded(): void {
+		$this->recorded( $this->ids['about'], 'old-about' );
+		wp_update_post(
+			[
+				'ID'        => $this->ids['about'],
+				'post_name' => 'من-نحن',
+			]
+		);
+
+		$this->assertStringContainsString( '<br><span dir="ltr">/company/من-نحن/</span>', $this->rendered() );
+	}
+
 	public function test_a_search_for_a_full_url_finds_the_old_url_it_names(): void {
 		$this->recorded( $this->ids['about'], Paths::normalize( 'café/équipe' ) );
 		$this->recorded( $this->ids['team'], 'other' );

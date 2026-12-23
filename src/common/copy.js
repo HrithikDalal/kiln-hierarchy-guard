@@ -4,6 +4,9 @@
 import { __, _n, _x, sprintf } from '@wordpress/i18n';
 import config from './config';
 import contract from './contract.json';
+import { decodePath } from './url-parts';
+
+const NUMBER_FORMAT = { useGrouping: true, numberingSystem: 'latn' };
 
 /**
  * Formats a number for the user's locale, like number_format_i18n() in PHP.
@@ -20,16 +23,12 @@ function formatNumber( count ) {
 		: [];
 	for ( const tag of tags ) {
 		try {
-			return new Intl.NumberFormat( tag, { useGrouping: true } ).format(
-				count
-			);
+			return new Intl.NumberFormat( tag, NUMBER_FORMAT ).format( count );
 		} catch {
 			// Try the next tag.
 		}
 	}
-	return new Intl.NumberFormat( undefined, { useGrouping: true } ).format(
-		count
-	);
+	return new Intl.NumberFormat( undefined, NUMBER_FORMAT ).format( count );
 }
 
 /**
@@ -781,6 +780,7 @@ export function shownImportNotes( data, provider ) {
  * @return {string} Sentence.
  */
 export function unresolvedSentence( row, lower = false ) {
+	const old = decodePath( row.old );
 	switch ( row.reason ) {
 		case contract.REASON_TRASH:
 			return lower
@@ -790,7 +790,7 @@ export function unresolvedSentence( row, lower = false ) {
 							'%s is in the trash, so it has no new URL.',
 							'kiln-hierarchy-guard'
 						),
-						row.old
+						old
 					)
 				: sprintf(
 						/* translators: %s: an old URL. */
@@ -798,7 +798,7 @@ export function unresolvedSentence( row, lower = false ) {
 							'%s is in the Trash, so it has no new URL.',
 							'kiln-hierarchy-guard'
 						),
-						row.old
+						old
 					);
 		case contract.REASON_IN_USE:
 			return sprintf(
@@ -807,7 +807,7 @@ export function unresolvedSentence( row, lower = false ) {
 					'%s shows other content now, so it needs no redirect.',
 					'kiln-hierarchy-guard'
 				),
-				row.old
+				old
 			);
 		case contract.REASON_UNPUBLISHED:
 			return sprintf(
@@ -816,10 +816,10 @@ export function unresolvedSentence( row, lower = false ) {
 					'%s leads to a page that isn’t published.',
 					'kiln-hierarchy-guard'
 				),
-				row.old
+				old
 			);
 		case contract.REASON_NONE:
-			return noNewUrl( row.old );
+			return noNewUrl( old );
 	}
 	// Removed from the production build.
 	if ( globalThis.SCRIPT_DEBUG ) {
@@ -828,7 +828,7 @@ export function unresolvedSentence( row, lower = false ) {
 			`Hierarchy Guard has no sentence for the reason "${ row.reason }".`
 		);
 	}
-	return noNewUrl( row.old );
+	return noNewUrl( old );
 }
 
 /**
