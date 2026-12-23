@@ -843,59 +843,226 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Values with characters that aren't allowed in a URL, the stored URL, and the
-	 * value shown after a refused save.
+	 * Values of the URL field, and what a save stores: true for the URL as typed,
+	 * the URL if it is written differently, a page slug in braces, or null when the
+	 * save is refused.
 	 *
-	 * @return array<string,array{string,string|null,string|null}>
+	 * @return array<string,array{string,bool|string|null}>
 	 */
-	public static function marked_up_targets(): array {
-		return [
-			'a script in a URL'              => [ 'https://example.org/<script>alert(1)</script>x', null, 'https://example.org/x' ],
-			'a tag in a path'                => [ '/careers/<b>web</b>/', null, '/careers/web/' ],
-			'a control character in a URL'   => [ "https://example.org/a\x01b\x7F/", null, "https://example.org/a\x01b\x7F/" ],
-			'a tab around a path'            => [ "\t/careers/?team=web \t", '/careers/?team=web', null ],
-			'spaces around a URL'            => [ '  https://example.org/a%20 ', 'https://example.org/a%20', null ],
-			'a tab in a path'                => [ "/careers\t/web/", null, "/careers\t/web/" ],
-			'braces in a path'               => [ '/files/{id}/', null, '/files/{id}/' ],
-			'a double quote in a path'       => [ '/files/"a"/', null, '/files/"a"/' ],
-			'a backslash in a path'          => [ '/files\\0a/', null, '/files\\0a/' ],
-			'a caret and a backtick'         => [ '/files/^a`/', null, '/files/^a`/' ],
-			'an encoded line break'          => [ '/files/%0Aa/', null, '/files/%0Aa/' ],
-			'other scripts'                  => [ '/日本/?q=é&amp;x=1&y=%C3%A9', '/日本/?q=é&amp;x=1&y=%C3%A9', null ],
-			'a stray < in a URL'             => [ 'https://example.org/search?q=a<b', null, 'https://example.org/search?q=a' ],
-			'a stray > in a URL'             => [ 'https://example.org/search?q=a>b', null, 'https://example.org/search?q=a>b' ],
-			'an encoded < is kept as typed'  => [ 'https://example.org/search?q=a%3Cb', 'https://example.org/search?q=a%3Cb', null ],
-			'an entity < is kept as typed'   => [ 'https://example.org/search?q=a&lt;b', 'https://example.org/search?q=a&lt;b', null ],
-			'a tag in a URL refused'         => [ 'ftp://<b>example.org</b>/', null, 'ftp://example.org/' ],
-			'encoded characters are kept'    => [ 'ftp://example.org/caf%C3%A9/?a=1&amp;b="2"', null, 'ftp://example.org/caf%C3%A9/?a=1&amp;b="2"' ],
-			'a control character refused'    => [ "javascript:\x01alert(1)", null, "javascript:\x01alert(1)" ],
-			'tags alone are refused'         => [ '<b></b>', null, '' ],
-			'a script alone is refused'      => [ '<script>alert(1)</script>', null, '' ],
-			'control characters are refused' => [ "\x01\x02", null, "\x01\x02" ],
+	public static function targets(): array {
+		$as_typed = [
+			// Paths, queries and fragments.
+			'https://jobs.example/',
+			'https://jobs.example/a/b/',
+			'http://jobs.example/a.html',
+			'https://jobs.example',
+			'/some/path/',
+			'/some/path',
+			'/some/path/?a=1&b=2',
+			'/careers/?team=web',
+			'https://jobs.example/x#frag',
+			'/x/#frag',
+			'https://jobs.example/#/route/1?x=1',
+			'https://jobs.example/x#:~:text=hello',
+			'https://jobs.example?x=1',
+			'https://jobs.example/x?',
+			'https://jobs.example/x#',
+			'https://jobs.example/a//b/',
+			'/a//b/',
+			'/a/./b/',
+			'/a/../b/',
+			'/Mixed/Case/?A=B',
+			'https://jobs.example/' . str_repeat( 'abcdefghi/', 800 ) . '?q=' . str_repeat( 'x', 2000 ),
+			// Hosts, ports, users and passwords.
+			'https://Jobs.EXAMPLE/X/',
+			'https://bücher.example/x',
+			'https://xn--bcher-kva.example/x',
+			'https://пример.рф/путь/',
+			'https://jobs.example:8443/x',
+			'https://jobs.example:80/x',
+			'http://localhost:8080/x',
+			'https://user:pass@jobs.example/x',
+			'https://user@jobs.example/x',
+			'https://us%40er@jobs.example/',
+			// Ampersands and character references.
+			'/x/?a=1&amp;b=2',
+			'https://jobs.example/?a=1&amp;b=2',
+			'/x/?q=&lt;b&gt;',
+			'https://jobs.example/search?q=a&lt;b',
+			'/x/?q=&#039;a',
+			'/x/?q=&quot;a',
+			'/x/?q=&copy=1',
+			'/x/?a=1&notit=2',
+			'https://jobs.example/x&colon;y',
+			// Encoded characters.
+			'https://jobs.example/?a=x%26y',
+			'/caf%C3%A9/',
+			'/caf%c3%a9/x',
+			'https://jobs.example/?q=%E9',
+			'https://jobs.example/?a%5B%5D=1',
+			'/a%20b/',
+			'https://jobs.example/?u=https%3A%2F%2Fother.example%2F',
+			'/100%/',
+			'/100%25/',
+			'/a%2Fb/',
+			'/a%2fb/',
+			'/x/?q=%3Cb%3E',
+			'https://jobs.example/search?q=a%3Cb',
+			'https://jobs.example/?q=%22a%22',
+			'https://jobs.example/?q=a%00b',
+			// Other scripts, and characters that are allowed in a URL.
+			'/café/',
+			'/日本/語/',
+			'/日本/?q=é&amp;x=1&y=%C3%A9',
+			'/من-نحن/',
+			'/emoji/😀/',
+			"/o'neil/",
+			"https://jobs.example/?q=o'n",
+			'/a|b/',
+			'https://jobs.example/?f=a|b',
+			'/a,b;c/',
+			'/a(b)c*d!/',
+			'/~user/$x@y+z=1/',
+			'https://jobs.example/a:b',
+			'https://jobs.example/?t=12:30',
+			'/a:b/',
+			'/?x=a:b',
+			'https://jobs.example/?u=https://other.example/?a=1&b=2',
+			'https://jobs.example/?q=a+b',
+			// Invisible characters.
+			"/a\u{200b}/",
+			"/a/\u{200b}",
+			"/a/\u{a0}",
+			"/a\u{202e}b/",
+			"/a/\u{2028}",
 		];
+		$refused  = [
+			// Not a path, and not http or https.
+			'ftp://jobs.example/',
+			'ftp://<b>jobs.example</b>/',
+			'ftp://jobs.example/caf%C3%A9/?a=1&amp;b="2"',
+			'javascript:alert(1)',
+			"javascript:\x01alert(1)",
+			'JaVaScRiPt:alert(1)',
+			'data:text/html,x',
+			'mailto:a@jobs.example',
+			'jobs.example/x',
+			'some words',
+			'www.jobs.example',
+			'//jobs.example/x',
+			'?a=1',
+			'#x',
+			'https://',
+			'https:///x',
+			'http:/jobs.example',
+			'https//jobs.example',
+			"\u{a0}/a/",
+			"\u{feff}/a/",
+			// Characters that aren't allowed in a URL.
+			'/a<b/',
+			'/a>b/',
+			'/<b>x</b>/',
+			'/careers/<b>web</b>/',
+			'/<script>alert(1)</script>/',
+			'https://jobs.example/<script>alert(1)</script>x',
+			'https://jobs.example/search?q=a<b',
+			'https://jobs.example/search?q=a>b',
+			'<https://jobs.example/page/>',
+			'<b></b>',
+			'<script>alert(1)</script>',
+			'/files/{id}/',
+			'/a"b/',
+			'/files/"a"/',
+			'/a\\b/',
+			'/files\\0a/',
+			'/a^b/',
+			'/a`b/',
+			'/leaf-x/<',
+			'/leaf-x<',
+			'/leaf-x/<>',
+			'/leaf<>-x/',
+			'https://jobs.example/a<',
+			'https://jobs.example/?q=<',
+			'/x/?q=%3Cb%3E<',
+			'/a/<!---->',
+			'/a/<?php ?>',
+			'/a/>',
+			'/a/"',
+			// Control characters.
+			"/a\0b/",
+			"/a/\0",
+			"/a/\x01",
+			"\x0b/a/",
+			"/a/\x0b",
+			"/a\tb/",
+			"https://jobs.example/a\x01b\x7F/",
+			"\x01\x02",
+			// Valid, but esc_url_raw() changes them or wp_validate_redirect() rejects them.
+			'/a%0ab/',
+			'/x/?a=%0Db',
+			'https://jobs.example/?a=b;//c',
+			'https://[::1]/x',
+		];
+		$targets  = array_fill_keys( $as_typed, true ) + array_fill_keys( $refused, null ) + [
+			// Brackets and spaces are encoded.
+			'https://jobs.example/?a[]=1&a[]=2'     => 'https://jobs.example/?a%5B%5D=1&a%5B%5D=2',
+			'/x/?f[a][b]=1'                         => '/x/?f%5Ba%5D%5Bb%5D=1',
+			'https://jobs.example/a[1]/'            => 'https://jobs.example/a%5B1%5D/',
+			'https://jobs.example/?a%5B%5D=1&b[]=2' => 'https://jobs.example/?a%5B%5D=1&b%5B%5D=2',
+			'https://jobs.example/x#a[1]'           => 'https://jobs.example/x#a%5B1%5D',
+			'/a b/'                                 => '/a%20b/',
+			'https://jobs.example/?q=a b'           => 'https://jobs.example/?q=a%20b',
+			// Spaces, tabs and line breaks around the target are removed.
+			"\t/tab/"                               => '/tab/',
+			"/tab/\t"                               => '/tab/',
+			"\t/careers/?team=web \t"               => '/careers/?team=web',
+			'  /sp/  '                              => '/sp/',
+			"https://jobs.example/x \t "            => 'https://jobs.example/x',
+			'  https://jobs.example/a%20 '          => 'https://jobs.example/a%20',
+			"\r\n/crlf/\r\n"                        => '/crlf/',
+			'HTTPS://jobs.example/x'                => 'https://jobs.example/x',
+			// Pages of this site.
+			'/company/about/history/'               => '{history}',
+			' /company/about/history/ '             => '{history}',
+			'{home}/company/about/history/'         => '{history}',
+			'/x/../company/about/history/'          => '{history}',
+			'/company/about/history/?a=1'           => '{history}',
+			'/company/about/history/#top'           => '{history}',
+		];
+		$sets     = [];
+		foreach ( $targets as $typed => $stored ) {
+			$sets[ addcslashes( substr( $typed, 0, 60 ), "\0..\37\177" ) ] = [ $typed, $stored ];
+		}
+		return $sets;
 	}
 
 	/**
-	 * @dataProvider marked_up_targets
+	 * @dataProvider targets
 	 *
-	 * @param string      $typed  Value of the URL field.
-	 * @param string|null $stored Stored URL, or null when the save is refused.
-	 * @param string|null $shown  Value shown after a refused save, or null.
+	 * @param string           $typed  Value of the URL field.
+	 * @param bool|string|null $stored What the save stores, see targets().
 	 */
-	public function test_a_target_that_would_lose_characters_is_refused_and_shown_without_tags( string $typed, ?string $stored, ?string $shown ): void {
+	public function test_a_target_is_saved_as_typed_or_refused_and_shown_as_typed( string $typed, $stored ): void {
+		$home  = untrailingslashit( home_url() );
+		$typed = str_replace( '{home}', $home, $typed );
 		$this->submit( $typed, '302' );
 
 		$back = $this->edit->handle();
 
-		if ( null !== $stored ) {
-			$this->assertNotNull( $back );
-			$this->assertSame( str_starts_with( $stored, '/' ) ? untrailingslashit( home_url() ) . $stored : $stored, Records::target_url( $this->records->find( $this->id ) ?? [] ) );
+		if ( null === $stored ) {
+			$this->assertNull( $back, 'Refused, not kept as an empty field would be.' );
+			$this->assertSame( [ Records::ERROR_NOT_HTTP ], array_column( get_settings_errors( Settings::GROUP ), 'code' ) );
+			$this->assertNull( $this->ledger->target( 'page', 'old-about', $this->ids['about'] ), 'Nothing is saved.' );
+			$this->assertSame( $typed, $this->field() );
 			return;
 		}
-		$this->assertNull( $back, 'Refused, not kept as an empty field would be.' );
-		$this->assertSame( [ Records::ERROR_NOT_HTTP ], array_column( get_settings_errors( Settings::GROUP ), 'code' ) );
-		$this->assertNull( $this->ledger->target( 'page', 'old-about', $this->ids['about'] ), 'Nothing is saved.' );
-		$this->assertSame( $shown, $this->field() );
+		$this->assertSame( 'Redirect updated.', $this->said() );
+		if ( '{history}' === $stored ) {
+			$this->assertSame( [ 'old-about' ], $this->ledger->paths_for( $this->ids['history'] ) );
+			return;
+		}
+		$url = true === $stored ? $typed : $stored;
+		$this->assertSame( str_starts_with( $url, '/' ) ? $home . $url : $url, Records::target_url( $this->records->find( $this->id ) ?? [] ) );
 	}
 
 	/**
