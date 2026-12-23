@@ -95,7 +95,7 @@ final class Overview {
 			],
 			// One of Settings::POLICIES, or null without subpages.
 			'trash_outcome' => $outcome,
-			'trash_note'    => null !== $outcome ? self::trash_note( $outcome, $subpages, $all, Trash_Handler::moves_under( $post ) ) : '',
+			'trash_note'    => null !== $outcome ? self::trash_note( $outcome, $subpages, $all, $post ) : '',
 			'list_url'      => List_Table::filter_url( $type, $id ),
 		];
 	}
@@ -107,10 +107,10 @@ final class Overview {
 	 * @param string                                                  $outcome  One of Settings::POLICIES.
 	 * @param array{children_total:int,children_capped:bool}          $subpages Direct subpage count.
 	 * @param array{count:int,capped:bool}                            $all      Count of subpages at all levels.
-	 * @param int                                                     $to       ID of the page the subpages move under, or 0.
+	 * @param WP_Post                                                 $post     The page.
 	 * @return string
 	 */
-	private static function trash_note( string $outcome, array $subpages, array $all, int $to ): string {
+	private static function trash_note( string $outcome, array $subpages, array $all, WP_Post $post ): string {
 		$children = (int) $subpages['children_total'];
 		$direct   = Subtree::format_count( $children, (bool) $subpages['children_capped'] );
 		return match ( $outcome ) {
@@ -118,8 +118,26 @@ final class Overview {
 			Settings::POLICY_TRASH_CHILDREN => sprintf( _n( 'Trashing this page moves its %s subpage to the Trash too.', 'Trashing this page moves its %s subpages to the Trash too.', $all['count'], 'kiln-hierarchy-guard' ), Subtree::format_count( $all['count'], $all['capped'] ) ),
 			/* translators: %s: number of direct subpages. */
 			Settings::POLICY_KEEP           => sprintf( _n( 'Trashing this page leaves its %s subpage where it is.', 'Trashing this page leaves its %s subpages where they are.', $children, 'kiln-hierarchy-guard' ), $direct ),
-			Settings::POLICY_REPARENT       => Trash_Handler::trash_is_off() ? self::deleted_note( $children, $direct, $to ) : self::moved_note( $children, $direct, $to ),
+			Settings::POLICY_REPARENT       => self::reparent_note( $children, $direct, $post ),
 		};
+	}
+
+	/**
+	 * Returns the note for a page whose direct subpages move, or an empty string
+	 * when the page they move under can't be read.
+	 *
+	 * @param int     $children Number of direct subpages.
+	 * @param string  $direct   The number, formatted.
+	 * @param WP_Post $post     The page.
+	 * @return string
+	 */
+	private static function reparent_note( int $children, string $direct, WP_Post $post ): string {
+		try {
+			$to = Trash_Handler::moves_under( $post );
+		} catch ( Read_Failed ) {
+			return '';
+		}
+		return Trash_Handler::trash_is_off() ? self::deleted_note( $children, $direct, $to ) : self::moved_note( $children, $direct, $to );
 	}
 
 	/**

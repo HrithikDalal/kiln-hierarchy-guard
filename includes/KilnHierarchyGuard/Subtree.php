@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard;
 
+use Generator;
 use WP_Post;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -54,12 +55,45 @@ final class Subtree {
 	 *
 	 * @param int $post_id Post ID.
 	 * @return string The status, or an empty string when the post does not exist.
+	 * @throws Read_Failed When the query failed.
 	 */
 	public static function status( int $post_id ): string {
 		global $wpdb;
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_post_status() can return a stale cached status when another request changed the post.
-		return (string) $wpdb->get_var( $wpdb->prepare( "SELECT post_status FROM {$wpdb->posts} WHERE ID = %d", $post_id ) );
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT post_status FROM {$wpdb->posts} WHERE ID = %d", $post_id ) );
+
+		return Ledger::looked_up( $answered, static fn( array $rows ): string => (string) ( $rows[0]['post_status'] ?? '' ) );
+	}
+
+	/**
+	 * Returns a post, or null when it doesn't exist. get_post() returns null for a
+	 * failed read too.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return WP_Post|null
+	 * @throws Read_Failed When the post exists but could not be read.
+	 */
+	public static function post( int $post_id ): ?WP_Post {
+		if ( $post_id <= 0 ) {
+			return null;
+		}
+		$post = get_post( $post_id );
+		if ( null === $post && '' !== self::status( $post_id ) ) {
+			throw new Read_Failed( 'A post could not be read.' );
+		}
+		return $post;
+	}
+
+	/**
+	 * Loads posts from the database into the cache, replacing copies that may be out
+	 * of date.
+	 *
+	 * @param int[] $ids Post IDs.
+	 */
+	public static function reload( array $ids ): void {
+		wp_cache_delete_multiple( $ids, 'posts' );
+		_prime_post_caches( $ids, false, false );
 	}
 
 	/**
@@ -68,6 +102,7 @@ final class Subtree {
 	 * @param int    $parent_id Parent post ID.
 	 * @param string $post_type Post type name.
 	 * @return bool
+	 * @throws Read_Failed When the query failed.
 	 */
 	public static function has_live_children( int $parent_id, string $post_type ): bool {
 		return [] !== self::live_children( $parent_id, $post_type, 1 );
@@ -81,6 +116,7 @@ final class Subtree {
 	 * @param int    $limit     Maximum IDs to return.
 	 * @param int    $after_id  Return only IDs above this one.
 	 * @return int[]
+	 * @throws Read_Failed When the query failed.
 	 */
 	public static function live_children( int $parent_id, string $post_type, int $limit, int $after_id = 0 ): array {
 		global $wpdb;
@@ -90,14 +126,14 @@ final class Subtree {
 		}
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query can't page by ID; batches change these rows, so the result can't be cached.
-		$ids = $wpdb->get_col(
+		$answered = $wpdb->query(
 			$wpdb->prepare(
 				"SELECT ID FROM {$wpdb->posts} WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( " . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' ) AND ID > %d ORDER BY ID ASC LIMIT %d',
 				array_merge( [ $parent_id, $post_type ], self::NOT_LIVE, [ $after_id, $limit ] )
 			)
 		);
 
-		return array_map( 'intval', $ids );
+		return Ledger::looked_up( $answered, static fn( array $rows ): array => array_map( 'intval', array_column( $rows, 'ID' ) ) );
 	}
 
 	/**
@@ -111,6 +147,7 @@ final class Subtree {
 	 * @param int    $after_id  Return only IDs above this one.
 	 * @param string $marker    Meta key of the operation's marker.
 	 * @return array{live:int[],marked:int[]}
+	 * @throws Read_Failed When the query failed.
 	 */
 	public static function children_to_trash( int $parent_id, string $post_type, int $limit, int $after_id, string $marker ): array {
 		global $wpdb;
@@ -124,14 +161,13 @@ final class Subtree {
 		}
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query can't page by ID or match a status or a meta key; batches change these rows, so the result can't be cached.
-		$rows = $wpdb->get_results(
+		$answered = $wpdb->query(
 			$wpdb->prepare(
 				"SELECT ID, post_status FROM {$wpdb->posts} WHERE post_parent = %d AND post_type = %s AND ID > %d AND ( post_status NOT IN ( " . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . " ) OR ( post_status = 'trash' AND EXISTS ( SELECT 1 FROM {$wpdb->postmeta} WHERE post_id = {$wpdb->posts}.ID AND meta_key = %s ) ) ) ORDER BY ID ASC LIMIT %d",
 				array_merge( [ $parent_id, $post_type, $after_id ], self::NOT_LIVE, [ $marker, $limit ] )
-			),
-			ARRAY_A
+			)
 		);
-		foreach ( (array) $rows as $row ) {
+		foreach ( Ledger::looked_up( $answered, static fn( array $rows ): array => $rows ) as $row ) {
 			$kids[ self::is_live( (string) $row['post_status'] ) ? 'live' : 'marked' ][] = (int) $row['ID'];
 		}
 		return $kids;
@@ -215,6 +251,7 @@ final class Subtree {
 	 * @param int[]  $ids       Post IDs.
 	 * @param string $post_type Post type name.
 	 * @return int[]
+	 * @throws Read_Failed When the query failed.
 	 */
 	public static function with_live_children( array $ids, string $post_type ): array {
 		global $wpdb;
@@ -225,14 +262,14 @@ final class Subtree {
 		}
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WordPress has no function that finds which of several posts have children.
-		$parents = $wpdb->get_col(
+		$answered = $wpdb->query(
 			$wpdb->prepare(
 				"SELECT DISTINCT post_parent FROM {$wpdb->posts} WHERE post_parent IN ( " . implode( ', ', array_fill( 0, count( $ids ), '%d' ) ) . ' ) AND post_type = %s AND post_status NOT IN ( ' . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' )',
 				array_merge( $ids, [ $post_type ], self::NOT_LIVE )
 			)
 		);
 
-		$parents = array_map( 'intval', $parents );
+		$parents = Ledger::looked_up( $answered, static fn( array $rows ): array => array_map( 'intval', array_column( $rows, 'post_parent' ) ) );
 		return array_values( array_filter( $ids, static fn( int $id ): bool => in_array( $id, $parents, true ) ) );
 	}
 
@@ -241,14 +278,34 @@ final class Subtree {
 	 *
 	 * @param WP_Post $post Post object.
 	 * @return int
+	 * @throws Read_Failed When a read failed.
 	 */
 	public static function nearest_live_ancestor( WP_Post $post ): int {
-		foreach ( get_post_ancestors( $post ) as $ancestor_id ) {
-			if ( self::is_live( self::status( (int) $ancestor_id ) ) ) {
-				return (int) $ancestor_id;
+		foreach ( self::ancestors( $post ) as $ancestor_id => $status ) {
+			if ( self::is_live( $status ) ) {
+				return $ancestor_id;
 			}
 		}
 		return 0;
+	}
+
+	/**
+	 * Yields the statuses of a post's ancestors, closest first. Stops at a missing
+	 * post and at a loop in the parent data.
+	 *
+	 * @param WP_Post $post Post object.
+	 * @return Generator<int,string> Statuses from the database, keyed by post ID.
+	 * @throws Read_Failed When a read failed.
+	 */
+	public static function ancestors( WP_Post $post ): Generator {
+		$seen = [ (int) $post->ID => true ];
+		$id   = (int) $post->post_parent;
+		while ( $id > 0 && ! isset( $seen[ $id ] ) ) {
+			$seen[ $id ] = true;
+			yield $id => self::status( $id );
+			$above = self::post( $id );
+			$id    = null !== $above ? (int) $above->post_parent : 0;
+		}
 	}
 
 	/**

@@ -18,6 +18,8 @@ use WP_UnitTestCase;
  */
 final class QueueTest extends WP_UnitTestCase {
 
+	use Error_Reports;
+
 	private Queue $queue;
 
 	public function set_up(): void {
@@ -318,5 +320,21 @@ final class QueueTest extends WP_UnitTestCase {
 
 		$this->assertSame( 0, $this->queue->extend( 10, $renewed ), 'A run whose lock was taken over learns it.' );
 		$this->assertGreaterThan( $other, $this->queue->extend( 10, $other ) );
+	}
+
+	public function test_a_job_that_cannot_be_saved_is_reported(): void {
+		$job = Operations::new_job( Operations::TYPE_REPARENT, 42, 'page', 0 );
+
+		$reports = $this->reports(
+			function () use ( $job, &$saved ): void {
+				$saved = Harness::while_failing( static fn( string $query ): bool => str_starts_with( $query, 'INSERT INTO' ) && str_contains( $query, Queue::job_option( 42 ) ), fn() => $this->queue->save( $job ) );
+			}
+		);
+
+		$this->assertFalse( $saved );
+		if ( null !== $reports ) {
+			$this->assertCount( 1, $reports );
+			$this->assertStringStartsWith( 'KilnHierarchyGuard\\Batch\\Queue::write(): The background job for post 42 failed: ', $reports[0] );
+		}
 	}
 }

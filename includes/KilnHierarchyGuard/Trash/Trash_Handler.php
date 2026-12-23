@@ -12,10 +12,14 @@ namespace KilnHierarchyGuard\Trash;
 use KilnHierarchyGuard\Batch\CLI_Command;
 use KilnHierarchyGuard\Batch\Queue;
 use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Option_Writer;
 use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Read_Failed;
 use KilnHierarchyGuard\Settings;
 use KilnHierarchyGuard\Subtree;
+use KilnHierarchyGuard\Write_Failed;
+use RuntimeException;
 use WP_Post;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -170,6 +174,7 @@ final class Trash_Handler {
 	 *
 	 * @param WP_Post $post The page being trashed or deleted.
 	 * @return int
+	 * @throws Read_Failed When the ancestors could not be read.
 	 */
 	public static function moves_under( WP_Post $post ): int {
 		if ( ! self::trash_is_off() ) {
@@ -185,6 +190,7 @@ final class Trash_Handler {
 	 *
 	 * @param WP_Post $post The trashed page.
 	 * @return int
+	 * @throws Read_Failed When the ancestors could not be read.
 	 */
 	public static function trash_moved_under( WP_Post $post ): int {
 		return Subtree::nearest_live_ancestor( $post );
@@ -206,7 +212,7 @@ final class Trash_Handler {
 			return;
 		}
 		$type = (string) $post->post_type;
-		if ( ! Subtree::has_live_children( $id, $type ) ) {
+		if ( ! self::may_have_subpages( $id, $type ) ) {
 			$this->log->retire( get_current_user_id(), Change_Log::ACTION_TRASH );
 			return;
 		}
@@ -227,7 +233,7 @@ final class Trash_Handler {
 		$this->snapshots[ $id ] = [
 			'policy'    => $applied['policy'],
 			'fallback'  => $applied['fallback'],
-			'to'        => self::moves_under( $post ),
+			'to'        => self::first_target( $post ),
 			'paths'     => $paths,
 			'post_type' => $type,
 			'urls'      => [
@@ -235,6 +241,37 @@ final class Trash_Handler {
 				'capped' => $descendants > $cap,
 			],
 		];
+	}
+
+	/**
+	 * Checks whether a page has live subpages. Returns true when the read failed, so
+	 * that a job checks again.
+	 *
+	 * @param int    $post_id   ID of the page.
+	 * @param string $post_type Post type name.
+	 * @return bool
+	 */
+	private static function may_have_subpages( int $post_id, string $post_type ): bool {
+		try {
+			return Subtree::has_live_children( $post_id, $post_type );
+		} catch ( Read_Failed ) {
+			return true;
+		}
+	}
+
+	/**
+	 * Returns the result of moves_under(), or the page's parent when the read failed.
+	 * A job replaces a target that isn't live before it moves subpages.
+	 *
+	 * @param WP_Post $post The page being trashed.
+	 * @return int
+	 */
+	private static function first_target( WP_Post $post ): int {
+		try {
+			return self::moves_under( $post );
+		} catch ( Read_Failed ) {
+			return (int) $post->post_parent;
+		}
 	}
 
 	/**
@@ -351,11 +388,11 @@ final class Trash_Handler {
 		if ( ! $post instanceof WP_Post || ! Post_Types::is_supported( (string) $post->post_type ) ) {
 			return;
 		}
-		if ( [] !== Markers::rows( Markers::moved_key( $id ), 1 ) ) {
+		if ( self::may_have_moved( $id ) ) {
 			$this->dispatch( Operations::new_job( Operations::TYPE_CLEANUP, $id, (string) $post->post_type, 0 ) );
 			return;
 		}
-		if ( null === $this->queue->load( $id ) && null === $this->queue->offered( $id ) ) {
+		if ( ! $this->queue->has( $id ) ) {
 			return;
 		}
 		$token = $this->queue->lock( $id );
@@ -366,6 +403,21 @@ final class Trash_Handler {
 		$this->queue->delete( $id );
 		$this->queue->discard_offer( $id );
 		$this->queue->unlock( $id, $token );
+	}
+
+	/**
+	 * Checks whether subpages were moved when a page was trashed. Returns true when
+	 * the read failed, so that a job checks again.
+	 *
+	 * @param int $root_id ID of the page.
+	 * @return bool
+	 */
+	private static function may_have_moved( int $root_id ): bool {
+		try {
+			return [] !== Markers::rows( Markers::moved_key( $root_id ), 1 );
+		} catch ( Read_Failed ) {
+			return true;
+		}
 	}
 
 	/**
@@ -486,20 +538,27 @@ final class Trash_Handler {
 
 	/**
 	 * Starts the restore of a page's subpages, or finishes it immediately when
-	 * there are none. If another process holds the lock, the job is always queued.
+	 * there are none. If another process holds the lock or the database fails, the
+	 * job is always queued.
 	 *
 	 * @param int    $root_id ID of the restored page.
 	 * @param string $type    Post type of the page.
 	 * @param bool   $inline  Whether to run the first step in this request.
 	 */
 	private function start_restore( int $root_id, string $type, bool $inline ): void {
-		$size = $this->end_if_nothing_to_restore( $root_id, $type );
-		if ( 0 === $size ) {
-			$this->log->retire( get_current_user_id(), Change_Log::ACTION_RESTORE );
-			return;
+		try {
+			$size = $this->end_if_nothing_to_restore( $root_id, $type );
+			if ( 0 === $size ) {
+				$this->log->retire( get_current_user_id(), Change_Log::ACTION_RESTORE );
+				return;
+			}
+			$total = $size ?? Markers::count( $root_id, Subtree::count_cap() );
+		} catch ( Read_Failed | Write_Failed ) {
+			// The job counts the subpages itself.
+			$total = 0;
 		}
 		// dispatch() takes the lock again.
-		$this->dispatch( Operations::new_job( Operations::TYPE_RESTORE, $root_id, $type, get_current_user_id(), [ 'total' => $size ?? Markers::count( $root_id, Subtree::count_cap() ) ] ), $inline );
+		$this->dispatch( Operations::new_job( Operations::TYPE_RESTORE, $root_id, $type, get_current_user_id(), [ 'total' => $total ] ), $inline );
 	}
 
 	/**
@@ -509,6 +568,8 @@ final class Trash_Handler {
 	 * @param int    $root_id ID of the restored page.
 	 * @param string $type    Post type of the page.
 	 * @return int|null Number of subpages, up to the cap, or null when another process holds the lock.
+	 * @throws Read_Failed When the subpages could not be counted.
+	 * @throws Write_Failed When a recorded URL could not be removed.
 	 */
 	private function end_if_nothing_to_restore( int $root_id, string $type ): ?int {
 		$token = $this->queue->lock( $root_id );
@@ -528,7 +589,8 @@ final class Trash_Handler {
 
 	/**
 	 * Runs the first step of a job and queues the rest. If another process is
-	 * working on the page, the job is offered to that process.
+	 * working on the page, the job is offered to that process. If the database
+	 * fails, the whole job is queued.
 	 *
 	 * @param array<string,mixed> $job    The job.
 	 * @param bool                $inline Whether to run the first step in this request.
@@ -545,11 +607,13 @@ final class Trash_Handler {
 		}
 
 		$running = true;
+		$ready   = false;
 		try {
 			$this->supersede( $root );
 			// Save the job first, so that it can be continued if the step fails.
 			$job['change'] = $this->summarize( $job, true );
 			$job           = Operations::with_baseline( $job );
+			$ready         = true;
 			$this->queue->save( $job );
 
 			$job           = $this->step_inline( $job, $inline );
@@ -560,14 +624,42 @@ final class Trash_Handler {
 			} else {
 				$this->queue->delete( $root );
 			}
+		} catch ( Read_Failed | Write_Failed $e ) {
+			$this->postpone( $job, $ready, $e );
 		} finally {
 			$this->queue->unlock( $root, $token );
 			// Schedule after unlocking, so that the next run can get the lock.
-			if ( $running || null !== $this->queue->offered( $root ) ) {
+			if ( $running || $this->queue->has_offer( $root ) ) {
 				$this->queue->schedule();
 			}
 		}
 		$this->cli( self::cli_lines( $job, $running ) );
+	}
+
+	/**
+	 * Queues a job whose first step failed, and reports the error. The caller must
+	 * hold the page's lock.
+	 *
+	 * @param array<string,mixed> $job   The job from before the step.
+	 * @param bool                $ready Whether with_baseline() was applied. An offer gets it when it is processed.
+	 * @param RuntimeException    $error The error.
+	 */
+	private function postpone( array $job, bool $ready, RuntimeException $error ): void {
+		if ( $ready ) {
+			$this->queue->save( $job );
+		} else {
+			$job['change'] = $this->summarize( $job, true );
+			$this->queue->offer( $job );
+		}
+		wp_trigger_error(
+			__METHOD__,
+			sprintf(
+				/* translators: 1: post ID, 2: the error's message. */
+				__( 'The background job for post %1$d failed: %2$s', 'kiln-hierarchy-guard' ),
+				(int) $job['root'],
+				Option_Writer::text( $error )
+			)
+		);
 	}
 
 	/**

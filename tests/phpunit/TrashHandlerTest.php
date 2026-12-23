@@ -1501,4 +1501,15 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 
 		$this->assertSame( [], $locks );
 	}
+
+	public function test_a_failed_write_to_the_root_list_does_not_stop_a_trash(): void {
+		add_filter( 'wp_trigger_error_trigger_error', '__return_false' );
+		$writes = static fn( string $query ): bool => ! str_starts_with( $query, 'SELECT' ) && str_contains( $query, "'" . Root_List::OPTION . "'" );
+
+		$trashed = Harness::while_failing( $writes, fn() => wp_trash_post( $this->ids['company'] ) );
+
+		$this->assertInstanceOf( \WP_Post::class, $trashed );
+		$this->assertSame( 'trash', get_post_status( $this->ids['company'] ) );
+		$this->assertSame( 0, (int) get_post( $this->ids['about'] )->post_parent );
+	}
 }

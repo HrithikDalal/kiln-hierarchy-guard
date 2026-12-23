@@ -11,9 +11,11 @@ namespace KilnHierarchyGuard\Batch;
 
 use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Option_Writer;
+use KilnHierarchyGuard\Read_Failed;
 use KilnHierarchyGuard\Subtree;
 use KilnHierarchyGuard\Trash\Change_Log;
 use KilnHierarchyGuard\Trash\Operations;
+use KilnHierarchyGuard\Write_Failed;
 use Throwable;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -144,23 +146,28 @@ final class Processor {
 		$busy    = [];
 		$this->queue->forget_queued();
 		$this->queue->schedule();
-		do {
-			$roots = array_diff( $this->queue->roots( self::ROOTS_PER_READ + count( $passed ) ), $passed );
-			foreach ( $roots as $root_id ) {
-				// Without a time limit in PHP, the first page is always processed.
-				$left = $this->left( $limit, $start );
-				if ( $this->out_of_time( $start, 0 ) || ( $strict && $left < 1 ) ) {
-					$this->time_stop( $carried );
-					return;
+		try {
+			do {
+				$roots = array_diff( $this->queue->roots( self::ROOTS_PER_READ + count( $passed ) ), $passed );
+				foreach ( $roots as $root_id ) {
+					// Without a time limit in PHP, the first page is always processed.
+					$left = $this->left( $limit, $start );
+					if ( $this->out_of_time( $start, 0 ) || ( $strict && $left < 1 ) ) {
+						$this->stop_early( $carried );
+						return;
+					}
+					$strict   = true;
+					$passed[] = $root_id;
+					$this->queue->mark_stepping( $root_id, $carried );
+					$this->step_root( $root_id, max( 1, $left ), $skip, $busy );
 				}
-				$strict   = true;
-				$passed[] = $root_id;
-				$this->queue->mark_stepping( $root_id, $carried );
-				$this->step_root( $root_id, max( 1, $left ), $skip, $busy );
-			}
-		} while ( [] !== $roots );
+			} while ( [] !== $roots );
 
-		$this->wind_up( $skip, $busy );
+			$this->wind_up( $skip, $busy );
+		} catch ( Read_Failed ) {
+			// The queue can't be read, so jobs may be left.
+			$this->stop_early( $carried );
+		}
 	}
 
 	/**
@@ -179,7 +186,7 @@ final class Processor {
 	 * there are jobs.
 	 */
 	private function spent(): void {
-		if ( [] === $this->queue->roots( 1 ) ) {
+		if ( ! $this->queue->has_any() ) {
 			$this->queue->unschedule();
 			return;
 		}
@@ -188,11 +195,11 @@ final class Processor {
 	}
 
 	/**
-	 * Ends a run whose time is up and schedules the next one.
+	 * Ends a run that can't go through the whole queue and schedules the next one.
 	 *
 	 * @param int[] $carried IDs of pages skipped by earlier runs.
 	 */
-	private function time_stop( array $carried ): void {
+	private function stop_early( array $carried ): void {
 		$this->queue->mark_stepping( 0, $carried );
 		$this->queue->forget_queued();
 		$this->queue->schedule();
@@ -240,6 +247,7 @@ final class Processor {
 	 *
 	 * @param int[] $skip IDs of skipped pages.
 	 * @param int[] $busy IDs of the skipped pages that were locked.
+	 * @throws Read_Failed When the queue could not be read.
 	 */
 	private function wind_up( array $skip, array $busy ): void {
 		$this->queue->end_stepping();
@@ -297,7 +305,7 @@ final class Processor {
 		}
 
 		// Schedule after unlocking, so that the next run can get the lock.
-		if ( null !== $job || null !== $this->queue->offered( $root_id ) ) {
+		if ( null !== $job || $this->queue->has_offer( $root_id ) ) {
 			$this->queue->schedule();
 		}
 		if ( null !== $job ) {
@@ -399,10 +407,8 @@ final class Processor {
 	public function watchdog(): void {
 		$now   = time();
 		$stale = [];
-		foreach ( $this->queue->roots() as $root_id ) {
-			$job   = $this->queue->load( $root_id );
-			$offer = $this->queue->offered( $root_id );
-			match ( self::verdict( $root_id, $job, $offer, $now ) ) {
+		foreach ( $this->all_roots() as $root_id ) {
+			match ( $this->verdict( $root_id, $now ) ) {
 				self::UNREADABLE => $this->queue->drop_unreadable( $root_id ),
 				self::DROP       => $this->drop( $root_id ),
 				self::STALE      => $stale[] = $root_id,
@@ -410,8 +416,22 @@ final class Processor {
 			};
 		}
 		$this->restart( $stale );
-		if ( [] !== $this->queue->roots( 1 ) ) {
+		if ( $this->queue->has_any() ) {
 			self::schedule_watchdog();
+		}
+	}
+
+	/**
+	 * Returns the IDs of the pages in the queue, or an empty array when it can't be
+	 * read.
+	 *
+	 * @return int[]
+	 */
+	private function all_roots(): array {
+		try {
+			return $this->queue->roots();
+		} catch ( Read_Failed ) {
+			return [];
 		}
 	}
 
@@ -431,15 +451,32 @@ final class Processor {
 	}
 
 	/**
-	 * Returns what the watchdog should do with a page's job.
+	 * Returns what the watchdog should do with a page's job. After a failed read the
+	 * job waits for the next check.
+	 *
+	 * @param int $root_id ID of the page.
+	 * @param int $now     Current timestamp.
+	 * @return string UNREADABLE, DROP, STALE or WAITING.
+	 */
+	private function verdict( int $root_id, int $now ): string {
+		try {
+			return self::judge( $root_id, $this->queue->load( $root_id ), $this->queue->offered( $root_id ), $now );
+		} catch ( Read_Failed ) {
+			return self::WAITING;
+		}
+	}
+
+	/**
+	 * Returns the verdict on a job and an offer.
 	 *
 	 * @param int                      $root_id ID of the page.
 	 * @param array<string,mixed>|null $job     The page's job.
 	 * @param array<string,mixed>|null $offer   The page's offered job.
 	 * @param int                      $now     Current timestamp.
 	 * @return string UNREADABLE, DROP, STALE or WAITING.
+	 * @throws Read_Failed When the page's status could not be read.
 	 */
-	private static function verdict( int $root_id, ?array $job, ?array $offer, int $now ): string {
+	private static function judge( int $root_id, ?array $job, ?array $offer, int $now ): string {
 		$any = $job ?? $offer;
 		if ( null === $any ) {
 			return self::UNREADABLE;
@@ -493,7 +530,7 @@ final class Processor {
 	 * Schedules the watchdog on activation if there are unfinished jobs.
 	 */
 	public static function activate(): void {
-		if ( [] !== ( new Queue() )->roots( 1 ) ) {
+		if ( ( new Queue() )->has_any() ) {
 			self::schedule_watchdog();
 		}
 	}
@@ -511,25 +548,36 @@ final class Processor {
 	}
 
 	/**
-	 * Returns the job to process next. A waiting offer replaces the current job.
+	 * Returns the job to process next. A waiting offer replaces the current job, and
+	 * is deleted only after it was saved as the job.
 	 *
 	 * @param int                      $root_id ID of the page.
 	 * @param array<string,mixed>|null $current The job processed so far in this run.
 	 * @return array<string,mixed>|null
+	 * @throws Read_Failed When the job or the offer could not be read.
+	 * @throws Write_Failed When the offer could not be saved as the job or deleted.
 	 */
 	private function adopt( int $root_id, ?array $current ): ?array {
-		$offer = $this->queue->take_offer( $root_id );
+		$job   = $current ?? $this->queue->load( $root_id );
+		$offer = $this->queue->offered( $root_id );
 		if ( null === $offer ) {
-			return $current ?? $this->queue->load( $root_id );
+			return $job;
+		}
+		if ( null !== $job && $offer['id'] === $job['id'] ) {
+			// An earlier run saved the offer as the job, but didn't delete the offer.
+			$this->queue->drop_offer( $offer );
+			return $job;
 		}
 
-		$replaced = $current ?? $this->queue->load( $root_id );
-		if ( null !== $replaced ) {
-			$this->log->update( $replaced, false );
+		$next = Operations::with_baseline( $offer );
+		if ( ! $this->queue->save( $next ) ) {
+			throw new Write_Failed( 'The job could not be saved.' );
 		}
-		$offer = Operations::with_baseline( $offer );
-		$this->queue->save( $offer );
-		return $offer;
+		$this->queue->drop_offer( $offer );
+		if ( null !== $job ) {
+			$this->log->update( $job, false );
+		}
+		return $next;
 	}
 
 	/**

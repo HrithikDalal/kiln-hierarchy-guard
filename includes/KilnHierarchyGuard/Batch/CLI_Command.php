@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace KilnHierarchyGuard\Batch;
 
 use KilnHierarchyGuard\Option_Writer;
+use KilnHierarchyGuard\Read_Failed;
 use KilnHierarchyGuard\Trash\Operations;
 use KilnHierarchyGuard\Trash\Trash_Handler;
 use Throwable;
@@ -87,8 +88,14 @@ final class CLI_Command {
 	 * @param array<string,string> $assoc_args Options.
 	 */
 	public function process_jobs( array $args, array $assoc_args ): void {
-		$ran    = $this->drain_all( self::pause( $assoc_args['sleep'] ?? '250' ) );
-		$busy   = count( array_filter( $ran['busy'], fn( int $root_id ): bool => null !== $this->queue->load( $root_id ) || null !== $this->queue->offered( $root_id ) ) );
+		$pause = self::pause( $assoc_args['sleep'] ?? '250' );
+		try {
+			$ran = $this->drain_all( $pause );
+		} catch ( Read_Failed $e ) {
+			\WP_CLI::error( Option_Writer::text( $e ) );
+			return;
+		}
+		$busy   = count( array_filter( $ran['busy'], fn( int $root_id ): bool => $this->queue->has( $root_id ) ) );
 		$failed = count( $ran['failed'] );
 		if ( 0 === $busy && 0 === $failed && [] === $ran['queued'] ) {
 			\WP_CLI::success( self::summary( $ran['processed'], [] !== $ran['busy'] ) );
@@ -137,6 +144,7 @@ final class CLI_Command {
 	 *
 	 * @param int $pause Pause between batches, in milliseconds.
 	 * @return array{processed:int,busy:int[],idle:int[],failed:int[],queued:int[]} Number of finished jobs, and the IDs of the pages that were skipped.
+	 * @throws Read_Failed When the queue could not be read.
 	 */
 	private function drain_all( int $pause ): array {
 		$ran = [
