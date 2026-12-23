@@ -18,6 +18,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Every failure does, the ones the database names in $wpdb->last_error and
  * the ones it doesn't, as a connection gone away that core can't make
  * again once template_redirect has begun, or a connection never made.
+ * $wpdb->get_results() answers an empty list for all of them, the same as
+ * for no rows.
  */
 final class Database_Read {
 
