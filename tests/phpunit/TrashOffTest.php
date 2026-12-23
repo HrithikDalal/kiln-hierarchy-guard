@@ -244,4 +244,21 @@ final class TrashOffTest extends WP_UnitTestCase {
 			$this->assertStringContainsString( '<p class="description">Deleting this page permanently moves its 2 subpages under “Company”.</p>', $html, $policy );
 		}
 	}
+
+	public function test_with_the_trash_off_the_preview_of_a_page_whose_parent_does_not_exist_works(): void {
+		global $wpdb;
+		$this->assertSame( 0, EMPTY_TRASH_DAYS, 'Precondition: this process runs with the Trash turned off.' );
+		$this->set_permalink_structure( '/%postname%/' );
+		$ids = $this->make_tree();
+		$wpdb->update( $wpdb->posts, [ 'post_parent' => 999999 ], [ 'ID' => $ids['about'] ] );
+		clean_post_cache( $ids['about'] );
+		$request = new \WP_REST_Request( 'POST', '/kiln-hierarchy-guard/v1/trash-preview' );
+		$request->set_body_params( [ 'ids' => [ $ids['about'] ] ] );
+
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertNull( $response->get_data()['pages'][0]['to'], 'The subpages move to the top level.' );
+		$this->assertSame( '/team/', $response->get_data()['pages'][0]['example']['to'] );
+	}
 }
