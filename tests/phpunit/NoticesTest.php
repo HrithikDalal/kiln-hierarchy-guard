@@ -411,6 +411,42 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->assertSame( '1 page restored from the Trash.', $this->landed( 'untrashed', $leaf ) );
 	}
 
+	/**
+	 * Core's hooks in which another plugin can restore a page.
+	 *
+	 * @return array<string,array{string}>
+	 */
+	public static function restore_hooks(): array {
+		return [
+			'before the restore' => [ 'untrash_post' ],
+			'after the restore'  => [ 'untrashed_post' ],
+		];
+	}
+
+	/**
+	 * @dataProvider restore_hooks
+	 *
+	 * @param string $hook Hook in which the other plugin restores its page.
+	 */
+	public function test_a_restore_is_explained_when_another_plugin_restores_a_second_page( string $hook ): void {
+		$leaf   = $this->page( 'contact' );
+		$about  = $this->ids['about'];
+		$follow = static function ( $post_id ) use ( $leaf, $about ): void {
+			if ( $about === (int) $post_id ) {
+				doing_action( 'trashed_post' ) ? wp_trash_post( $leaf ) : wp_untrash_post( $leaf );
+			}
+		};
+		add_action( 'trashed_post', $follow );
+		add_action( $hook, $follow );
+
+		wp_trash_post( $about );
+		$this->assertSame( '“About” moved to the Trash. 2 subpages moved up under “Company”.', $this->landed( 'trashed', $about ) );
+
+		wp_untrash_post( $about );
+		$this->assertSame( 'draft', get_post_status( $leaf ), 'Precondition: both pages are restored.' );
+		$this->assertStringStartsWith( '“About” restored from the Trash. 2 subpages moved back under “About”.', $this->landed( 'untrashed', $about ) );
+	}
+
 	public function test_a_change_of_more_pages_than_core_counts_is_left_alone(): void {
 		$this->change(
 			'trash',

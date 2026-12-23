@@ -135,14 +135,15 @@ final class Notices {
 	}
 
 	/**
-	 * Stores the ID of a page that was restored. Subpages restored with it aren't
-	 * stored.
+	 * Stores the ID of a page that was restored. Subpages restored with it, and
+	 * pages that another plugin restores while a page is restored, aren't stored.
 	 *
 	 * @param mixed $post_id ID of the restored post.
 	 */
 	public function on_restored( $post_id ): void {
-		$id = (int) $post_id;
-		if ( ! Guard::covers( $id ) && Post_Types::is_supported( (string) get_post_type( $id ) ) ) {
+		$id     = (int) $post_id;
+		$nested = doing_action( 'untrash_post' ) || ( array_count_values( $GLOBALS['wp_current_filter'] )['untrashed_post'] ?? 0 ) > 1;
+		if ( ! $nested && ! Guard::covers( $id ) && Post_Types::is_supported( (string) get_post_type( $id ) ) ) {
 			$this->restored[] = $id;
 		}
 	}
