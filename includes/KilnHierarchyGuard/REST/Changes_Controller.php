@@ -1,6 +1,6 @@
 <?php
 /**
- * The REST route about the current user's last change.
+ * REST route for the current user's last change.
  *
  * @package KilnHierarchyGuard
  */
@@ -26,10 +26,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Backs the "View redirects" link of the outcome notice, after a trash or a
- * save that changed URLs, and its CSV download (Csv_Download). A change is
- * the current user's own and lives for thirty minutes, so nothing another
- * user wrote is read.
+ * Returns the redirects of a trash or save, for the "View redirects" modal and
+ * the CSV download. Users can read only their own latest change, for as long as
+ * it is stored.
  */
 final class Changes_Controller {
 
@@ -41,14 +40,14 @@ final class Changes_Controller {
 	private Change_Log $log;
 
 	/**
-	 * Pairs.
+	 * Builds the redirect list.
 	 *
 	 * @var Pairs
 	 */
 	private Pairs $pairs;
 
 	/**
-	 * Notices.
+	 * Admin notices.
 	 *
 	 * @var Notices
 	 */
@@ -58,8 +57,8 @@ final class Changes_Controller {
 	 * Constructor.
 	 *
 	 * @param Change_Log $log     Change log.
-	 * @param Pairs      $pairs   Pairs.
-	 * @param Notices    $notices The notices, whose model of a change's notice the pairs carry.
+	 * @param Pairs      $pairs   Builds the redirect list.
+	 * @param Notices    $notices Admin notices.
 	 */
 	public function __construct( Change_Log $log, Pairs $pairs, Notices $notices ) {
 		$this->log     = $log;
@@ -108,10 +107,8 @@ final class Changes_Controller {
 	}
 
 	/**
-	 * Whether the user may ask for a change: one who may edit posts of a
-	 * supported type (can_edit_some()), or one who has made a change, as one
-	 * who saved a page through a grant for that page alone. collected()
-	 * answers any change but the user's latest as gone.
+	 * Checks whether the user can edit posts of a supported type or has made a
+	 * change. collected() checks that the change is the user's own.
 	 *
 	 * @return bool
 	 */
@@ -120,9 +117,7 @@ final class Changes_Controller {
 	}
 
 	/**
-	 * Whether the user may edit posts of a supported type: every change
-	 * comes from a save or a trash of one. A change of another user's
-	 * still answers as gone.
+	 * Checks whether the user can edit posts of a supported type.
 	 *
 	 * @return bool
 	 */
@@ -137,9 +132,8 @@ final class Changes_Controller {
 	}
 
 	/**
-	 * GET /changes/{id}/pairs: one page of pairs, the change's notice as
-	 * Notices::change_notice() words it, which the scripts show, and the
-	 * URL its CSV downloads from.
+	 * Returns one page of a change's redirects, with its notice and CSV download
+	 * URL.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response|WP_Error
@@ -157,12 +151,8 @@ final class Changes_Controller {
 	}
 
 	/**
-	 * The pairs of the current user's change with this ID. When the change is
-	 * gone, the message says a later change replaced it only when the user
-	 * has one; a change that expired, or that the cache dropped, has nothing
-	 * newer. Its list is gone too once a page it lists redirects for is
-	 * deleted for good: the page a save moved or renamed, or a trashed parent
-	 * whose subpages moved up.
+	 * Returns the redirects of the current user's change, or an error when the
+	 * change has been replaced, has expired or belongs to a deleted page.
 	 *
 	 * @param string $change_id Change ID.
 	 * @return array<string,mixed>|WP_Error
@@ -188,7 +178,7 @@ final class Changes_Controller {
 		try {
 			$collected = $this->pairs->collect_change( $change );
 		} catch ( Read_Failed ) {
-			// A ledger read failed: the scripts say the redirects couldn't be loaded, in their own words, and the next request builds the list again.
+			// The script displays its own message for this error.
 			return new WP_Error( 'kiln_hierarchy_guard_unreadable', '', [ 'status' => 503 ] );
 		}
 		if ( ! empty( $collected['gone'] ) ) {
@@ -199,9 +189,9 @@ final class Changes_Controller {
 	}
 
 	/**
-	 * The answer for redirects that are no longer available, and why.
+	 * Returns the error for redirects that are no longer available.
 	 *
-	 * @param string $why What happened to them.
+	 * @param string $why Reason, added to the message.
 	 * @return WP_Error
 	 */
 	private static function gone( string $why ): WP_Error {
