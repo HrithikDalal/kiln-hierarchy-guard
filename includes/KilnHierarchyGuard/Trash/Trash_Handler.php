@@ -308,7 +308,8 @@ final class Trash_Handler {
 	/**
 	 * Checks whether trashing a page changed the URLs of its subpages. They contain
 	 * the page's slug, which core changes. Returns false when the only subpage is
-	 * the front page, whose URL has no slug, or when a subpage isn't published.
+	 * the front page, whose URL has no slug, and it has no published subpages, or
+	 * when a subpage isn't published.
 	 *
 	 * @param int    $post_id   ID of the trashed page.
 	 * @param string $post_type Post type name.
@@ -321,11 +322,24 @@ final class Trash_Handler {
 			return false;
 		}
 		try {
-			return [] !== array_diff( Subtree::live_children( $post_id, $post_type, 2 ), [ Operations::front_page_id() ] )
-				&& ! Subtree::has_unpublished_children( $post_id, $post_type );
+			$children = Subtree::live_children( $post_id, $post_type, 2 );
+			$changed  = [] !== array_diff( $children, [ Operations::front_page_id() ] ) || ( [] !== $children && self::front_page_has_subpages() );
+			return $changed && ! Subtree::has_unpublished_children( $post_id, $post_type );
 		} catch ( Read_Failed ) {
 			return false;
 		}
+	}
+
+	/**
+	 * Checks whether the front page has subpages and all of them are published.
+	 * Their URLs contain the slugs of the pages above the front page.
+	 *
+	 * @return bool
+	 * @throws Read_Failed When the subpages could not be read.
+	 */
+	private static function front_page_has_subpages(): bool {
+		$id = Operations::front_page_id();
+		return $id > 0 && Subtree::has_live_children( $id, 'page' ) && ! Subtree::has_unpublished_children( $id, 'page' );
 	}
 
 	/**
@@ -696,8 +710,8 @@ final class Trash_Handler {
 	}
 
 	/**
-	 * Checks whether a job that trashes the subpages of a page leaves the posts page
-	 * or privacy policy page at a changed URL.
+	 * Checks whether a job that trashes the subpages of a page leaves the posts
+	 * page, the privacy policy page or a page below the front page at a changed URL.
 	 *
 	 * @param array<string,mixed> $job The job.
 	 * @return bool
@@ -706,12 +720,12 @@ final class Trash_Handler {
 		if ( Operations::TYPE_TRASH !== $job['type'] || ! Paths::pretty() ) {
 			return false;
 		}
-		foreach ( array_diff( Operations::special_ids(), [ Operations::front_page_id() ] ) as $page ) {
-			if ( 'publish' === get_post_status( $page ) && in_array( (int) $job['root'], get_post_ancestors( $page ), true ) ) {
-				return true;
-			}
+		$left = array_filter( Operations::special_ids(), static fn( int $page ): bool => 'publish' === get_post_status( $page ) && in_array( (int) $job['root'], get_post_ancestors( $page ), true ) );
+		try {
+			return [] !== array_diff( $left, [ Operations::front_page_id() ] ) || ( [] !== $left && self::front_page_has_subpages() );
+		} catch ( Read_Failed ) {
+			return false;
 		}
-		return false;
 	}
 
 	/**
