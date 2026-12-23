@@ -454,7 +454,7 @@ final class CLICommandTest extends WP_UnitTestCase {
 
 		$this->assertSame(
 			[
-				"Warning: Page {$bad}: its job failed, so it is left for the next run: Unhandled match case 'trash_childrn'",
+				"Warning: Page {$bad}: its job failed, so it is left for the next run: " . Harness::unhandled_match( 'trash_childrn' ),
 				"Moved 1 subpage of page {$good} to the top level.",
 				'Processed 1 job.',
 				'Error: 1 job failed.',
@@ -468,7 +468,7 @@ final class CLICommandTest extends WP_UnitTestCase {
 		$this->assertTrue( $this->halts( $command ) );
 		$this->assertSame(
 			[
-				"Warning: Page {$bad}: its job failed, so it is left for the next run: Unhandled match case 'trash_childrn'",
+				"Warning: Page {$bad}: its job failed, so it is left for the next run: " . Harness::unhandled_match( 'trash_childrn' ),
 				'Processed 0 jobs.',
 				'Error: 1 job failed.',
 			],
@@ -517,8 +517,8 @@ final class CLICommandTest extends WP_UnitTestCase {
 		$this->assertTrue( $this->halts( $command ) );
 		$this->assertSame(
 			[
-				"Warning: Page {$roots[0]}: its job failed, so it is left for the next run: Unhandled match case 'trash_childrn'",
-				"Warning: Page {$roots[1]}: its job failed, so it is left for the next run: Unhandled match case 'trash_childrn'",
+				"Warning: Page {$roots[0]}: its job failed, so it is left for the next run: " . Harness::unhandled_match( 'trash_childrn' ),
+				"Warning: Page {$roots[1]}: its job failed, so it is left for the next run: " . Harness::unhandled_match( 'trash_childrn' ),
 				"Page {$roots[2]}: skipped, another process is working on it.",
 				'Processed 0 jobs.',
 				'Warning: 1 job is still queued because another process is working on it; run this command again once it finishes.',

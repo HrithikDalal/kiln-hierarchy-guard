@@ -137,7 +137,7 @@ final class EdgePurgeTest extends WP_UnitTestCase {
 		$GLOBALS['kiln_hierarchy_guard_purged']            = [];
 		$GLOBALS['kiln_hierarchy_guard_purged_deprecated'] = [];
 		$purged = new \ReflectionProperty( Edge_Purge::class, 'purged' );
-		$purged->setAccessible( true );
+		Harness::open( $purged );
 		$purged->setValue( null, [] );
 	}
 }

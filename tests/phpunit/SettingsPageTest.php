@@ -40,7 +40,7 @@ final class SettingsPageTest extends WP_UnitTestCase {
 		unset( $GLOBALS['wp_settings_sections'][ Settings_Page::SLUG ], $GLOBALS['wp_settings_fields'][ Settings_Page::SLUG ], $GLOBALS['submenu']['options-general.php'], $GLOBALS['_registered_pages'], $GLOBALS['_parent_pages'], $GLOBALS['admin_page_hooks']['options-general.php'] );
 		// Reset the screen that add_pages() stores.
 		$screen = new \ReflectionProperty( Settings_Page::class, 'redirects_screen' );
-		$screen->setAccessible( true );
+		Harness::open( $screen );
 		$screen->setValue( null, '' );
 		$this->set_permalink_structure( '' );
 		parent::tear_down();

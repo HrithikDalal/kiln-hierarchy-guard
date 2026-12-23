@@ -13,6 +13,7 @@ use KilnHierarchyGuard\Export\Csv;
 use KilnHierarchyGuard\Trash\Change_Log;
 use KilnHierarchyGuard\Trash\Operations;
 use KilnHierarchyGuard\Trash\Trash_Handler;
+use ReflectionMethod;
 use ReflectionProperty;
 
 /**
@@ -196,7 +197,36 @@ final class Harness {
 	 */
 	private static function set( string $class_name, ?object $instance, string $property, $value ): void {
 		$reflection = new ReflectionProperty( $class_name, $property );
-		$reflection->setAccessible( true );
+		self::open( $reflection );
 		$reflection->setValue( $instance, $value );
+	}
+
+	/**
+	 * Makes a private property or method accessible in PHP 8.0. Later versions
+	 * don't need it, and PHP 8.5 deprecates the call.
+	 *
+	 * @param ReflectionProperty|ReflectionMethod $member Property or method.
+	 */
+	public static function open( $member ): void {
+		if ( PHP_VERSION_ID < 80100 ) {
+			$member->setAccessible( true );
+		}
+	}
+
+	/**
+	 * Returns PHP's error message for a match expression without an arm for a
+	 * value. The wording depends on the PHP version.
+	 *
+	 * @param string $value Value.
+	 * @return string
+	 */
+	public static function unhandled_match( string $value ): string {
+		try {
+			return match ( $value ) {
+				'' => '',
+			};
+		} catch ( \UnhandledMatchError $e ) {
+			return $e->getMessage();
+		}
 	}
 }

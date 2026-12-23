@@ -236,6 +236,8 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 		$break = static function ( string $query ) use ( $wpdb, $team ): string {
 			return str_starts_with( $query, "UPDATE `{$wpdb->posts}`" ) && str_ends_with( $query, "`ID` = {$team}" ) ? "UPDATE `{$wpdb->posts}` SET no_such_column = 1 WHERE `ID` = {$team}" : $query;
 		};
+		// The failed update is reported with wp_trigger_error().
+		add_filter( 'wp_trigger_error_trigger_error', '__return_false' );
 		add_filter( 'query', $break );
 		$suppressed = $wpdb->suppress_errors();
 		Harness::new_request();
