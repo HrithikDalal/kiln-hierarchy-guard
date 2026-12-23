@@ -100,6 +100,7 @@ function Options( { policy, single, busy, onChoose } ) {
 		<>
 			<Button
 				variant="link"
+				className="kiln-hierarchy-guard-dialog__toggle"
 				icon={ expanded ? chevronUp : chevronDown }
 				iconPosition="right"
 				aria-expanded={ expanded }

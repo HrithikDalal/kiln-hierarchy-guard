@@ -1,6 +1,11 @@
 // Layout only. Colors and type come from the admin styles.
 .kiln-hierarchy-guard-dialog {
 
+	// Align the button's text with the text above it.
+	&__toggle.components-button {
+		margin-inline-start: -12px;
+	}
+
 	&__options {
 		margin: 12px 0 0;
 	}
@@ -39,6 +44,16 @@
 	flex-basis: 100%;
 	box-sizing: border-box;
 	margin: 0 0 8px;
+
+	p {
+		margin: 2px 0;
+	}
+}
+
+// As tall as the Filter button beside it.
+.tablenav .kiln-hierarchy-guard-collapse {
+	display: inline-block;
+	line-height: 32px;
 }
 
 // Core sets fixed widths for the Author and Date columns too.
@@ -94,9 +109,13 @@ $deep: '[class*="level-"]';
 	.column-title .kiln-hierarchy-guard-toggle {
 		display: inline-block;
 		width: 24px;
-		margin-inline-start: -24px;
+		margin-inline: -28px 4px;
 		vertical-align: top;
 		text-decoration: none;
+	}
+
+	.column-kiln_hierarchy_guard .kiln-hierarchy-guard-toggle {
+		margin-inline-end: 4px;
 	}
 }
 
@@ -104,6 +123,13 @@ $deep: '[class*="level-"]';
 @media screen and (max-width: 782px) {
 
 	.kiln-hierarchy-guard-tree-view #the-list {
+
+		// Give each cell its own line. Core does so from the third cell on, because
+		// its rows start with a checkbox cell.
+		.column-title,
+		.column-title ~ td {
+			flex-basis: 100%;
+		}
 
 		@for $level from 1 through 20 {
 			.level-#{$level} .column-title,
