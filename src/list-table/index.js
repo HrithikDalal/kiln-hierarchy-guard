@@ -62,10 +62,11 @@ function bindViewRedirects() {
  */
 function bindNudge() {
 	window.document.addEventListener( 'click', ( event ) => {
-		if (
-			event.target.closest( `.${ contract.CLASS_NUDGE } .notice-dismiss` )
-		) {
-			dismissNudge().catch( () => {} );
+		const nudge = event.target.closest( `.${ contract.CLASS_NUDGE }` );
+		if ( nudge && event.target.closest( '.notice-dismiss' ) ) {
+			dismissNudge( nudge.getAttribute( contract.DATA_NONCE ) ).catch(
+				() => {}
+			);
 		}
 	} );
 }

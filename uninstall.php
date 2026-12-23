@@ -2,7 +2,7 @@
 /**
  * Removes what the plugin stores when it is deleted: on each site, its
  * options, job rows, change transients, post meta, scheduled events and
- * Action Scheduler actions; and its pointer from users' dismissed pointers.
+ * Action Scheduler actions; and which users dismissed its nudge.
  *
  * Under an external object cache, change transients live only in the cache,
  * where they can't be listed; they expire within 35 minutes.
@@ -83,15 +83,7 @@ spl_autoload_register(
 	};
 
 	// User meta is shared by every site of a network, so once.
-	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Only the users who dismissed the nudge, read once at uninstall.
-	$dismissed = $wpdb->get_results( $wpdb->prepare( "SELECT user_id, meta_value FROM {$wpdb->usermeta} WHERE meta_key = 'dismissed_wp_pointers' AND meta_value LIKE %s", '%' . $wpdb->esc_like( Notices::NUDGE_POINTER ) . '%' ) );
-	foreach ( $dismissed as $row ) {
-		$pointers = explode( ',', (string) $row->meta_value );
-		$kept     = array_diff( $pointers, [ Notices::NUDGE_POINTER ] );
-		if ( $kept !== $pointers ) {
-			update_user_meta( (int) $row->user_id, 'dismissed_wp_pointers', implode( ',', $kept ) );
-		}
-	}
+	delete_metadata( 'user', 0, Notices::NUDGE_META, '', true );
 
 	if ( ! is_multisite() ) {
 		$site();
