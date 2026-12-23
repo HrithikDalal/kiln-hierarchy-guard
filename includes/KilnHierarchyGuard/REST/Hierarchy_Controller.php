@@ -1,6 +1,6 @@
 <?php
 /**
- * REST routes about one post's hierarchy.
+ * REST routes for a post's hierarchy.
  *
  * @package KilnHierarchyGuard
  */
@@ -27,9 +27,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Backs the editor panel, the Quick Edit warning, the trash dialog and the
- * Tree view's subpages, 50 at a time with tree=1. Every route is read-only
- * and needs edit rights on the post it reads.
+ * Provides data for the editor panel, Quick Edit, the trash dialog and the Tree
+ * view. All routes are read-only.
  */
 final class Hierarchy_Controller {
 
@@ -37,7 +36,7 @@ final class Hierarchy_Controller {
 	public const MAX_PREVIEW = 50;
 
 	/**
-	 * Overview builder.
+	 * Builds the hierarchy summary.
 	 *
 	 * @var Overview
 	 */
@@ -46,7 +45,7 @@ final class Hierarchy_Controller {
 	/**
 	 * Constructor.
 	 *
-	 * @param Overview $overview Overview builder.
+	 * @param Overview $overview Builds the hierarchy summary.
 	 */
 	public function __construct( Overview $overview ) {
 		$this->overview = $overview;
@@ -89,7 +88,7 @@ final class Hierarchy_Controller {
 						'maximum' => Overview::MAX_CHILDREN_PER_PAGE,
 						'default' => Overview::CHILDREN_PER_PAGE,
 					],
-					// The Tree view reads only the subpages, without the editor panel's fields.
+					// Returns only the subpages, for the Tree view.
 					'tree'              => [
 						'type'    => 'boolean',
 						'default' => false,
@@ -102,7 +101,7 @@ final class Hierarchy_Controller {
 			self::NAMESPACE,
 			'/trash-preview',
 			[
-				// A POST, as the dialog sends it: a whole screen of IDs is too long for a URL. It only reads.
+				// POST, because the list of IDs can be too long for a URL.
 				'methods'             => WP_REST_Server::CREATABLE,
 				'callback'            => [ $this, 'trash_preview' ],
 				'permission_callback' => [ $this, 'can_trash_some' ],
@@ -113,7 +112,7 @@ final class Hierarchy_Controller {
 							'type'    => 'integer',
 							'minimum' => 1,
 						],
-						// A list screen shows at most 999 rows, every one sent; the preview reads the first 50 and counts the rest in more.
+						// List screens display up to 999 rows. Only the first MAX_PREVIEW IDs are read.
 						'maxItems' => 1000,
 						'required' => true,
 					],
@@ -123,8 +122,8 @@ final class Hierarchy_Controller {
 	}
 
 	/**
-	 * Whether the current user may trash posts of some supported type: the
-	 * preview answers only those who can, and checks each page it reads.
+	 * Checks whether the user can delete posts of a supported type. Each post is
+	 * checked separately in trash_preview().
 	 *
 	 * @return bool
 	 */
@@ -139,7 +138,7 @@ final class Hierarchy_Controller {
 	}
 
 	/**
-	 * Whether the current user may edit the requested post of a supported type.
+	 * Checks whether the user can edit the requested post.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return true|WP_Error
@@ -156,8 +155,8 @@ final class Hierarchy_Controller {
 	}
 
 	/**
-	 * GET /posts/{id}/hierarchy: the editor panel's summary, or with tree=1
-	 * only one page of the subpages.
+	 * Returns the hierarchy summary of a post, or only one page of its subpages
+	 * when `tree` is set.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response
@@ -171,7 +170,7 @@ final class Hierarchy_Controller {
 	}
 
 	/**
-	 * POST /trash-preview: what trashing each of the given pages would do to its subpages.
+	 * Returns what trashing the given pages would do to their subpages.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response
@@ -184,7 +183,7 @@ final class Hierarchy_Controller {
 		$pages  = [];
 		$total  = 0;
 		$capped = $more > 0;
-		// The trash moves at most one batch inline across every page it trashes; check no more.
+		// One batch is moved per request, so only as many subpages are checked.
 		$checks = Operations::threshold();
 
 		_prime_post_caches( $ids, false, false );
@@ -199,7 +198,7 @@ final class Hierarchy_Controller {
 				continue;
 			}
 
-			// Every page shares one budget, so a large selection stays one capped walk.
+			// All pages share the count cap, which limits the total number of posts read.
 			$budget      = max( 1, $cap - $total );
 			$descendants = Subtree::count_live_descendants( $id, $type, $budget );
 			$total      += min( $descendants, $budget );
@@ -223,13 +222,13 @@ final class Hierarchy_Controller {
 	}
 
 	/**
-	 * The preview of one page with subpages.
+	 * Returns the preview of one page.
 	 *
-	 * @param WP_Post $post        Page.
-	 * @param int     $children    Live children, up to the cap plus one.
-	 * @param int     $descendants Live descendants, up to the budget plus one.
-	 * @param int     $budget      The cap the descendants were counted against.
-	 * @param int     $checks      Capability checks left for this request; reduced here.
+	 * @param WP_Post $post        The page.
+	 * @param int     $children    Number of subpages, up to the cap plus one.
+	 * @param int     $descendants Number of descendants, up to the budget plus one.
+	 * @param int     $budget      Maximum number of descendants counted.
+	 * @param int     $checks      Remaining number of subpages to check, by reference.
 	 * @return array<string,mixed>
 	 */
 	private function preview_page( WP_Post $post, int $children, int $descendants, int $budget, int &$checks ): array {
@@ -238,7 +237,7 @@ final class Hierarchy_Controller {
 		$to   = Trash_Handler::moves_under( $post );
 		$path = Paths::url( $type, Paths::untrashed_uri( $post ) );
 
-		// The trash leaves a subpage the user can't edit (moving) or delete (trashing) where it is.
+		// Subpages that the user can't edit or delete stay where they are.
 		$checked = $checks > 0 ? Subtree::live_children( $id, $type, $checks ) : [];
 		$checks -= count( $checked );
 		_prime_post_caches( $checked, false, false );
@@ -260,13 +259,12 @@ final class Hierarchy_Controller {
 	}
 
 	/**
-	 * Whether trashing the subpages too would move them up instead, past the
-	 * cap, whatever the page's own policy, as the dialog offers each policy;
-	 * null when the page was counted against what was left of the shared
-	 * budget, so only a full cap can tell.
+	 * Checks whether the page has too many descendants to trash them, so they would
+	 * be moved up instead. Returns null when the count stopped at a budget below
+	 * the cap.
 	 *
-	 * @param int $descendants Live descendants, up to the budget plus one.
-	 * @param int $budget      The cap the descendants were counted against.
+	 * @param int $descendants Number of descendants, up to the budget plus one.
+	 * @param int $budget      Maximum number of descendants counted.
 	 * @return bool|null
 	 */
 	private static function fallback( int $descendants, int $budget ): ?bool {
@@ -277,9 +275,9 @@ final class Hierarchy_Controller {
 	}
 
 	/**
-	 * Whether the user can't edit, or can't delete, any of the subpages checked.
+	 * Checks whether there are subpages that the user can't edit or can't delete.
 	 *
-	 * @param int[] $checked Subpages checked.
+	 * @param int[] $checked IDs of the subpages to check.
 	 * @return array{denied:bool,denied_trash:bool}
 	 */
 	private static function denied( array $checked ): array {
@@ -295,14 +293,12 @@ final class Hierarchy_Controller {
 	}
 
 	/**
-	 * What a URL change looks like, on the first published subpage: a draft
-	 * has no URL to change. The subpage's URL now, where moving up takes
-	 * it, and where it stays while the page is in the Trash, under core's
-	 * trashed slug.
+	 * Returns example URLs for the first published subpage: its current URL, its
+	 * URL after moving up, and its URL while the page is in the Trash.
 	 *
-	 * @param WP_Post $post    Page.
-	 * @param int     $to      The page its subpages would move under, or 0.
-	 * @param int[]   $checked Subpages checked, the ones looked at first.
+	 * @param WP_Post $post    The page.
+	 * @param int     $to      ID of the page that the subpages would move under, or 0.
+	 * @param int[]   $checked IDs of the subpages to look at first.
 	 * @return array{from:string,to:string,kept:string}|null
 	 */
 	private static function example( WP_Post $post, int $to, array $checked ): ?array {
