@@ -638,8 +638,6 @@ final class Operations {
 
 		// Add the markers before trashing, so that an interrupted trash can still be restored.
 		if ( ! Markers::add_trashed( $kid, $with, Markers::encode_trashed( $post ) ) ) {
-			// Some of the markers may be saved.
-			Markers::clear_trashed_rows( $kid );
 			return self::trashed( $this->keep( $job, $kid, false ), 0, false );
 		}
 		try {
@@ -702,6 +700,10 @@ final class Operations {
 	 */
 	private function step_restore( array $job, int $moves, int $calls ): array {
 		if ( in_array( Subtree::status( (int) $job['root'] ), [ '', 'trash' ], true ) ) {
+			// The page was trashed again before all its subpages were moved back.
+			if ( self::PHASE_MOVED === $job['phase'] ) {
+				$job['counts']['left'] += Markers::tally( Markers::moved_key( (int) $job['root'] ), (int) $job['cursor'] );
+			}
 			$job['finished'] = true;
 			return $job;
 		}
@@ -779,7 +781,7 @@ final class Operations {
 
 	/**
 	 * Moves one subpage back and counts it. A subpage that the user can't edit is
-	 * left where it is.
+	 * left where it is, and so is one that is now above the restored page.
 	 *
 	 * @param array<string,mixed>                                         $job   The job.
 	 * @param int                                                         $id    Subpage ID.
@@ -791,7 +793,7 @@ final class Operations {
 		if ( null === $post ) {
 			return self::row( $job, false, false );
 		}
-		if ( ! $this->can( (int) $job['user'], 'edit_post', $id ) ) {
+		if ( ! $this->can( (int) $job['user'], 'edit_post', $id ) || in_array( $id, get_post_ancestors( (int) $job['root'] ), true ) ) {
 			return $this->leave( $job, $id, $moved, false );
 		}
 		if ( (int) $post->post_parent !== $moved['to'] ) {
@@ -976,7 +978,7 @@ final class Operations {
 		update_postmeta_cache( array_column( $rows, 'post_id' ) );
 
 		foreach ( $rows as $row ) {
-			$count = $this->untrash_child( $job, $row['post_id'], $core, $room );
+			$count = $this->untrash_child( $job, $row, $core, $room );
 			if ( null === $count ) {
 				break;
 			}
@@ -986,10 +988,7 @@ final class Operations {
 			}
 			if ( 'restored' === $count ) {
 				$restored[] = $row['post_id'];
-				$before     = Markers::decode_trashed( $row['value'] );
-				if ( null !== $before ) {
-					$this->mover->reset_slug( $row['post_id'], $before['slug'] );
-				}
+				$this->mover->reset_slug( $row['post_id'], Markers::decode_trashed( $row['value'] )['slug'] );
 			}
 		}
 
@@ -1006,14 +1005,15 @@ final class Operations {
 	 * trashed with a parent too. It stays in the Trash while a page above it does, and
 	 * is restored together with that page.
 	 *
-	 * @param array<string,mixed> $job  The job.
-	 * @param int                 $id   Subpage ID.
-	 * @param int[]               $core IDs that core restores in this request.
-	 * @param int                 $room Remaining number of wp_untrash_post() calls, by reference.
+	 * @param array<string,mixed>                          $job  The job.
+	 * @param array{meta_id:int,post_id:int,value:string} $row  Marker of the subpage.
+	 * @param int[]                                        $core IDs that core restores in this request.
+	 * @param int                                          $room Remaining number of wp_untrash_post() calls, by reference.
 	 * @return string|null Count that the subpage belongs to, '' for none, or null when the limit was reached first.
 	 * @throws Read_Failed When a read failed.
 	 */
-	private function untrash_child( array $job, int $id, array $core, int &$room ): ?string {
+	private function untrash_child( array $job, array $row, array $core, int &$room ): ?string {
+		$id = $row['post_id'];
 		Subtree::reload( [ $id ] );
 		$post = Subtree::post( $id );
 		if ( null === $post ) {
@@ -1027,7 +1027,7 @@ final class Operations {
 		$path = [ $id, ...Subtree::trashed_above( $post, (int) $job['root'] ) ];
 		if ( [] !== array_intersect( $path, $core ) ) {
 			// Core is about to restore this page or one above it in the same bulk action.
-			self::mark_for_above( $post );
+			self::mark_for_above( $post, $row['value'] );
 			return '';
 		}
 		foreach ( array_reverse( $path ) as $page_id ) {
@@ -1036,7 +1036,7 @@ final class Operations {
 				return null;
 			}
 			if ( ! $back ) {
-				self::mark_for_above( $post );
+				self::mark_for_above( $post, $row['value'] );
 				return 'left';
 			}
 		}
@@ -1074,8 +1074,8 @@ final class Operations {
 
 	/**
 	 * Checks whether the job restores a page above a subpage, and hasn't left it in
-	 * the Trash yet. A page that was trashed with another page gets a marker for this
-	 * job. A page that was trashed by itself has no marker.
+	 * the Trash yet. A page that was trashed by itself or with another page has no
+	 * marker for this job.
 	 *
 	 * @param array<string,mixed> $job     The job.
 	 * @param int                 $page_id ID of the page.
@@ -1083,26 +1083,21 @@ final class Operations {
 	 * @throws Read_Failed When a read failed.
 	 */
 	private static function turn_follows( array $job, int $page_id ): bool {
-		$root = (int) $job['root'];
-		$with = Markers::trashed_with( $page_id );
-		if ( isset( $with[ $root ] ) ) {
-			return $with[ $root ]['meta_id'] > (int) $job['cursor'];
-		}
-		return [] !== $with && Markers::add_trashed( $page_id, [ $root ], reset( $with )['value'] );
+		return ( Markers::trashed_with( $page_id )[ (int) $job['root'] ] ?? 0 ) > (int) $job['cursor'];
 	}
 
 	/**
 	 * Marks a subpage that stays in the Trash for each trashed page above it, so that
 	 * restoring one of these pages brings it back.
 	 *
-	 * @param WP_Post $post The subpage.
+	 * @param WP_Post $post  The subpage.
+	 * @param string  $value Value of its other markers.
 	 * @throws Read_Failed When a read failed.
 	 * @throws Write_Failed When a marker could not be saved.
 	 */
-	private static function mark_for_above( WP_Post $post ): void {
-		$above = Subtree::trashed_above( $post );
-		$with  = Markers::trashed_with( (int) $post->ID );
-		if ( ! Markers::add_trashed( (int) $post->ID, array_values( array_diff( $above, array_keys( $with ) ) ), (string) ( reset( $with )['value'] ?? '' ) ) ) {
+	private static function mark_for_above( WP_Post $post, string $value ): void {
+		$above = array_diff( Subtree::trashed_above( $post ), array_keys( Markers::trashed_with( (int) $post->ID ) ) );
+		if ( ! Markers::add_trashed( (int) $post->ID, array_values( $above ), $value ) ) {
 			throw new Write_Failed( 'A marker could not be saved.' );
 		}
 	}

@@ -331,7 +331,7 @@ final class OperationsTrashTest extends WP_UnitTestCase {
 	public function test_a_subpage_whose_marker_cannot_be_saved_is_not_trashed(): void {
 		$history = $this->ids['history'];
 		$key     = Markers::trashed_key( $this->ids['about'] );
-		$marker  = static fn( string $query ): bool => str_starts_with( $query, 'INSERT INTO' ) && str_contains( $query, $key ) && str_contains( $query, "({$history}, " );
+		$marker  = static fn( string $query ): bool => str_starts_with( $query, 'INSERT INTO' ) && str_contains( $query, "SELECT {$history}, CONCAT" );
 
 		$job = Harness::while_failing( $marker, fn(): array => Harness::run_job( $this->operations, $this->job() ) );
 

@@ -10,7 +10,6 @@ declare( strict_types=1 );
 namespace KilnHierarchyGuard\Trash;
 
 use KilnHierarchyGuard\Ledger;
-use KilnHierarchyGuard\Meta_Guard;
 use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Read_Failed;
 use KilnHierarchyGuard\Subtree;
@@ -172,7 +171,7 @@ final class Mover {
 		}
 		if ( $this->apply( $post_id, $parent, $plan ) ) {
 			foreach ( [ '_wp_desired_post_slug', '_wp_trash_meta_status', '_wp_trash_meta_time' ] as $key ) {
-				Meta_Guard::writing( static fn() => delete_post_meta( $post_id, $key ) );
+				delete_post_meta( $post_id, $key );
 			}
 		}
 	}
