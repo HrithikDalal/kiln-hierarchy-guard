@@ -349,6 +349,7 @@ final class PluginTest extends WP_UnitTestCase {
 				"Subtree::NOT_LIVE 'auto-draft'",
 				"Subtree::NOT_LIVE 'inherit'",
 				// Queries for posts that are neither in the Trash nor in an internal status, in file order.
+				'Subtree::has_unpublished_children  WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( ',
 				'Subtree::live_children  WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( ',
 				'Subtree::children_to_trash  WHERE post_parent = %d AND post_type = %s AND ID > %d AND ( post_status NOT IN ( ',
 				'Subtree::count_live_children  WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( ',
@@ -537,6 +538,7 @@ final class PluginTest extends WP_UnitTestCase {
 				// Array key.
 				"Mover::move 'moved'"                      => 2,
 				// Core's request argument for its trash message.
+				"Notices::core_message 'trashed'"          => 1,
 				"Notices::core_slot 'trashed'"             => 1,
 				"Notices::first_sentence 'trashed'"        => 1,
 				// Core's screen base of the Pages list.

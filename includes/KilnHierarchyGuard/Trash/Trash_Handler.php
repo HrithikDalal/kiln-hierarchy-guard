@@ -236,6 +236,7 @@ final class Trash_Handler {
 			'to'        => self::first_target( $post ),
 			'paths'     => $paths,
 			'post_type' => $type,
+			'uri'       => Paths::uri( $post ),
 			'urls'      => [
 				'count'  => min( $descendants, $cap ),
 				'capped' => $descendants > $cap,
@@ -299,11 +300,12 @@ final class Trash_Handler {
 				Change_Log::ACTION_TRASH,
 				$post_type,
 				[
-					'root'   => $id,
-					'to'     => (int) $snapshot['to'],
-					'policy' => Settings::POLICY_KEEP,
-					'counts' => [ 'kept' => $kept ],
-					'urls'   => $snapshot['urls'],
+					'root'     => $id,
+					'to'       => (int) $snapshot['to'],
+					'policy'   => Settings::POLICY_KEEP,
+					'counts'   => [ 'kept' => $kept ],
+					'urls'     => $snapshot['urls'],
+					'new_urls' => self::changes_urls( $id, $post_type, (string) $snapshot['uri'] ),
 				]
 			);
 			$this->cli( [ self::left_line( $kept, $id ) ] );
@@ -326,6 +328,28 @@ final class Trash_Handler {
 		);
 
 		$this->dispatch( $job );
+	}
+
+	/**
+	 * Checks whether trashing a page changed the URLs of all its subpages. They
+	 * contain the page's slug, which core changes. Only published subpages have
+	 * such a URL.
+	 *
+	 * @param int    $post_id   ID of the trashed page.
+	 * @param string $post_type Post type name.
+	 * @param string $before    The page's path before it was trashed.
+	 * @return bool
+	 */
+	private static function changes_urls( int $post_id, string $post_type, string $before ): bool {
+		$post = get_post( $post_id );
+		if ( ! $post instanceof WP_Post || Paths::url( $post_type, $before ) === Paths::url( $post_type, Paths::uri( $post ) ) ) {
+			return false;
+		}
+		try {
+			return ! Subtree::has_unpublished_children( $post_id, $post_type );
+		} catch ( Read_Failed ) {
+			return false;
+		}
 	}
 
 	/**
