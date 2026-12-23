@@ -274,8 +274,9 @@ final class Hierarchy_Controller {
 		$trashed  = self::count_trashed( $id, $type, $descendants, $budget, $selected );
 		$fallback = self::fallback( $descendants, $budget );
 
-		$denied                 = self::denied( $checked );
-		$denied['denied_trash'] = $denied['denied_trash'] || ( $trashed < $descendants && true !== $fallback );
+		$denied = self::denied( $checked );
+		// With too many subpages to trash, they move up instead, which needs only the permission to edit them.
+		$denied['denied_trash'] = true === $fallback ? $denied['denied'] : ( $denied['denied_trash'] || $trashed < $descendants );
 
 		return [
 			'id'          => $id,

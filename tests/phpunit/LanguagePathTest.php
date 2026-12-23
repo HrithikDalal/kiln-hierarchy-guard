@@ -248,6 +248,17 @@ final class LanguagePathTest extends WP_UnitTestCase {
 		$this->assertSame( [], $found( '/fr/old-1/' ) );
 	}
 
+	public function test_a_search_for_an_older_record_works_with_index_php_in_the_url(): void {
+		$this->set_permalink_structure( '/index.php/%postname%/' );
+		$ledger = new Ledger();
+		foreach ( [ 'old-1', 'old-2' ] as $path ) {
+			$ledger->record( $this->ids['about'], $path );
+		}
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 1 );
+
+		$this->assertSame( [ '/index.php/old-1/' ], array_column( ( new Records( new Ledger() ) )->page( '', '/index.php/old-1/', 1 )['rows'], 'old' ) );
+	}
+
 	public function test_the_status_filter_gets_the_path_with_the_language_in_the_window_too(): void {
 		$this->put_in_front( 'de', $this->ids );
 		$paths = [];

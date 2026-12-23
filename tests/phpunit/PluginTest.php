@@ -579,6 +579,7 @@ final class PluginTest extends WP_UnitTestCase {
 				// Core's post status.
 				"Subtree::NOT_LIVE 'trash'"                => 1,
 				"Subtree::trashed_above 'trash'"           => 1,
+				"Trash_Handler::leaves_changed_urls 'trash'" => 1,
 				"Trash_Handler::on_transition 'trash'"     => 2,
 				// Query argument of the Tree view.
 				"Tree_View::VIEW 'tree'"                   => 1,

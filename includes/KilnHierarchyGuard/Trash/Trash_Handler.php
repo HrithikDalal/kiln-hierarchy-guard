@@ -307,9 +307,9 @@ final class Trash_Handler {
 
 	/**
 	 * Checks whether trashing a page changed the URLs of its subpages. They contain
-	 * the page's slug, which core changes. Returns false when the only subpage is
-	 * the front page, whose URL has no slug, and it has no published subpages, or
-	 * when a subpage isn't published.
+	 * the page's slug, which core changes. Returns false when a subpage isn't
+	 * published. The front page's URL has no slug: if it is the only subpage, its
+	 * own subpages are checked instead.
 	 *
 	 * @param int    $post_id   ID of the trashed page.
 	 * @param string $post_type Post type name.
@@ -712,6 +712,7 @@ final class Trash_Handler {
 	/**
 	 * Checks whether a job that trashes the subpages of a page leaves the posts
 	 * page, the privacy policy page or a page below the front page at a changed URL.
+	 * Returns false when one of the pages that stay isn't published.
 	 *
 	 * @param array<string,mixed> $job The job.
 	 * @return bool
@@ -720,7 +721,10 @@ final class Trash_Handler {
 		if ( Operations::TYPE_TRASH !== $job['type'] || ! Paths::pretty() ) {
 			return false;
 		}
-		$left = array_filter( Operations::special_ids(), static fn( int $page ): bool => 'publish' === get_post_status( $page ) && in_array( (int) $job['root'], get_post_ancestors( $page ), true ) );
+		$left = array_filter( Operations::special_ids(), static fn( int $page ): bool => 'trash' !== get_post_status( $page ) && in_array( (int) $job['root'], get_post_ancestors( $page ), true ) );
+		if ( [] !== array_filter( $left, static fn( int $page ): bool => 'publish' !== get_post_status( $page ) ) ) {
+			return false;
+		}
 		try {
 			return [] !== array_diff( $left, [ Operations::front_page_id() ] ) || ( [] !== $left && self::front_page_has_subpages() );
 		} catch ( Read_Failed ) {

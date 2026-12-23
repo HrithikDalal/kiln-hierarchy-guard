@@ -740,7 +740,7 @@ final class Server {
 	 * @param string $url URL on this site.
 	 * @return string
 	 */
-	private static function path_of( string $url ): string {
+	public static function path_of( string $url ): string {
 		return Paths::normalize( (string) preg_replace( '#^/index\.php(?:/|$)#', '', (string) strtok( Paths::relative( $url ), '?' ) ) );
 	}
 

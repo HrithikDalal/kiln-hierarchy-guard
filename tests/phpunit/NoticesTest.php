@@ -1020,6 +1020,27 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->assertStringEndsWith( $told, $this->landed( 'trashed', $parent ) );
 	}
 
+	public function test_a_draft_that_stays_next_to_the_posts_page_isn_t_told_to_have_a_changed_url(): void {
+		update_option( Settings::OPTION, [ 'trash_policy' => Settings::POLICY_TRASH_CHILDREN ] );
+		$this->set_permalink_structure( '/%postname%/' );
+		$parent  = $this->page( 'root' );
+		$privacy = $this->page( 'privacy', $parent );
+		wp_update_post(
+			[
+				'ID'          => $privacy,
+				'post_status' => 'draft',
+			]
+		);
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_for_posts', $this->page( 'news', $parent ) );
+		update_option( 'wp_page_for_privacy_policy', $privacy );
+		Harness::new_request();
+
+		wp_trash_post( $parent );
+
+		$this->assertStringEndsWith( ' 2 subpages stayed where they are.', $this->landed( 'trashed', $parent ) );
+	}
+
 	public function test_one_page_of_several_in_core_s_message_is_never_called_it(): void {
 		$restored = $this->change( 'restore', [ $this->about( [ 'counts' => [ 'restored' => 2 ] ] ) ] );
 		wp_update_post(

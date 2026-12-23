@@ -37,7 +37,7 @@ final class EdgePurgeTest extends WP_UnitTestCase {
 	 */
 	public function test_a_request_purges_an_old_url_once(): void {
 		require_once __DIR__ . '/stubs/vip.php';
-		$this->forget_purges();
+		self::forget_purges();
 
 		Edge_Purge::old_url( 'page', 'old-about' );
 		Edge_Purge::old_url( 'page', 'old-about' );
@@ -52,7 +52,7 @@ final class EdgePurgeTest extends WP_UnitTestCase {
 	 */
 	public function test_a_vip_site_with_only_the_deprecated_purge_function_still_purges(): void {
 		require_once __DIR__ . '/stubs/vip-deprecated.php';
-		$this->forget_purges();
+		self::forget_purges();
 
 		Edge_Purge::old_url( 'page', 'old-about' );
 
@@ -66,7 +66,7 @@ final class EdgePurgeTest extends WP_UnitTestCase {
 	 */
 	public function test_a_request_purges_at_most_fifty_old_urls_so_vip_keeps_its_own(): void {
 		require_once __DIR__ . '/stubs/vip.php';
-		$this->forget_purges();
+		self::forget_purges();
 
 		for ( $i = 1; $i <= 60; $i++ ) {
 			Edge_Purge::old_url( 'page', "old-{$i}" );
@@ -82,7 +82,7 @@ final class EdgePurgeTest extends WP_UnitTestCase {
 	 */
 	public function test_the_root_path_is_never_purged(): void {
 		require_once __DIR__ . '/stubs/vip.php';
-		$this->forget_purges();
+		self::forget_purges();
 
 		Edge_Purge::old_url( 'page', '' );
 
@@ -124,7 +124,7 @@ final class EdgePurgeTest extends WP_UnitTestCase {
 				]
 			);
 		}
-		$this->forget_purges();
+		self::forget_purges();
 
 		Edge_Purge::old_url( null !== $type ? 'hg_docs' : 'page', 'old-about' );
 
@@ -151,18 +151,24 @@ final class EdgePurgeTest extends WP_UnitTestCase {
 				'record'     => static fn() => $ledger->record( $page, 'company' ),
 				'set_target' => static fn() => $ledger->set_target( 'page', 'company', $page, '', 302 ),
 				'forget'     => static fn() => $ledger->forget( $page, 'company' ),
+				'claim'      => static function () use ( $ledger, $page ): void {
+					$other = self::factory()->post->create( [ 'post_type' => 'page' ] );
+					$ledger->record( $other, 'firma' );
+					self::forget_purges();
+					$ledger->claim( get_post( $page ) );
+				},
 			] as $name => $change
 		) {
-			$this->forget_purges();
+			self::forget_purges();
 			$change();
-			$this->assertSame( [ home_url( '/de/company/' ) ], $GLOBALS['kiln_hierarchy_guard_purged'], $name );
+			$this->assertSame( [ home_url( 'claim' === $name ? '/de/firma/' : '/de/company/' ) ], $GLOBALS['kiln_hierarchy_guard_purged'], $name );
 		}
 	}
 
 	/**
 	 * Clears the purged URLs and the calls recorded by the stubs.
 	 */
-	private function forget_purges(): void {
+	private static function forget_purges(): void {
 		$GLOBALS['kiln_hierarchy_guard_purged']            = [];
 		$GLOBALS['kiln_hierarchy_guard_purged_deprecated'] = [];
 		$purged = new \ReflectionProperty( Edge_Purge::class, 'purged' );

@@ -1616,6 +1616,11 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 
 		$this->assertFalse( $page['denied'], 'Team can be moved.' );
 		$this->assertTrue( $page['denied_trash'], 'Team can’t be trashed.' );
+
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 1 );
+		$capped = $this->preview( [ 'ids' => [ $this->ids['about'] ] ] )->get_data()['pages'][0];
+		$this->assertTrue( $capped['fallback'] );
+		$this->assertFalse( $capped['denied_trash'], 'Too many to trash, so Team moves up.' );
 	}
 
 	public function test_the_trash_preview_reports_pages_past_its_limit(): void {
