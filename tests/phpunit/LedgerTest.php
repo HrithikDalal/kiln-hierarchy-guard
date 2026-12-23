@@ -15,6 +15,7 @@ use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Read_Failed;
 use KilnHierarchyGuard\Recent_Records;
+use KilnHierarchyGuard\Redirects\Overrides;
 use KilnHierarchyGuard\Root_List;
 use KilnHierarchyGuard\Settings;
 use WP_UnitTestCase;
@@ -412,7 +413,82 @@ final class LedgerTest extends WP_UnitTestCase {
 
 		$this->assertTrue( $this->ledger->set_target( 'page', 'old-about', $this->about, '', 0 ) );
 		$this->assertTrue( $this->ledger->set_target( 'page', 'old-about', $this->about, '', 0 ), 'Nothing to remove: none is stored, as asked.' );
+		$this->ledger->record_root( 'page', 'section' );
 		$this->assertTrue( $this->ledger->set_target( 'page', 'section', 0, '', 302 ), 'A root-list entry\'s override.' );
+	}
+
+	/**
+	 * Returns the number of override rows of About in the database.
+	 *
+	 * @return int
+	 */
+	private function stored_targets(): int {
+		global $wpdb;
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key LIKE %s", $this->about, $wpdb->esc_like( Ledger::TARGET_PREFIX ) . '%' ) );
+	}
+
+	public function test_an_override_saved_while_its_entry_is_deleted_is_not_kept(): void {
+		global $wpdb;
+		$this->ledger->record( $this->about, 'old-about' );
+		$this->ledger->paths_for( $this->about );
+		// Another request deletes the entry just before the override is stored.
+		$delete = function ( $check, $post_id, $key ) use ( $wpdb ) {
+			if ( Ledger::target_key( 'page', 'old-about' ) === $key ) {
+				$wpdb->delete(
+					$wpdb->postmeta,
+					[
+						'post_id'  => $post_id,
+						'meta_key' => Ledger::key( 'page', 'old-about' ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Test data.
+					]
+				);
+			}
+			return $check;
+		};
+		add_filter( 'update_post_metadata', $delete, 20, 3 );
+		$saved = $this->ledger->set_target( 'page', 'old-about', $this->about, 'https://example.org/new/', 0 );
+		remove_filter( 'update_post_metadata', $delete, 20 );
+
+		$this->assertFalse( $saved );
+		$this->assertSame( 0, $this->stored_targets() );
+	}
+
+	public function test_an_override_stored_while_its_entry_is_deleted_goes_with_it(): void {
+		global $wpdb;
+		$this->ledger->record( $this->about, 'old-about' );
+		// Another request stores an override just before the entry is deleted.
+		$store = function ( $check, $post_id, $key ) use ( $wpdb ) {
+			if ( Ledger::key( 'page', 'old-about' ) === $key ) {
+				$wpdb->insert(
+					$wpdb->postmeta,
+					[
+						'post_id'    => $post_id,
+						'meta_key'   => Ledger::target_key( 'page', 'old-about' ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Test data.
+						'meta_value' => maybe_serialize( Overrides::to_store( 'https://example.org/new/', 0 ) ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Test data.
+					]
+				);
+			}
+			return $check;
+		};
+		add_filter( 'delete_post_metadata', $store, 20, 3 );
+		$deleted = $this->ledger->forget( $this->about, 'old-about' );
+		remove_filter( 'delete_post_metadata', $store, 20 );
+
+		$this->assertTrue( $deleted );
+		$this->assertSame( 0, $this->stored_targets() );
+	}
+
+	public function test_a_new_entry_never_uses_an_override_left_over_from_a_deleted_one(): void {
+		$this->ledger->record( $this->about, 'old-about' );
+		$this->ledger->set_target( 'page', 'old-about', $this->about, 'https://example.org/stale/', 0 );
+		$refuse = static fn( $check, $object_id, $meta_key ) => str_starts_with( (string) $meta_key, Ledger::TARGET_PREFIX ) ? false : $check;
+		add_filter( 'delete_post_metadata', $refuse, 20, 3 );
+		$this->ledger->forget( $this->about, 'old-about' );
+		$this->assertSame( 1, $this->stored_targets(), 'Precondition: the override could not be removed.' );
+		$this->assertFalse( $this->ledger->record( $this->about, 'old-about' ), 'It still can’t be removed.' );
+		remove_filter( 'delete_post_metadata', $refuse, 20 );
+
+		$this->assertTrue( $this->ledger->record( $this->about, 'old-about' ) );
+		$this->assertNull( $this->ledger->target( 'page', 'old-about', $this->about ) );
 	}
 
 	public function test_a_read_of_an_override_that_fails_is_reported_and_not_kept(): void {

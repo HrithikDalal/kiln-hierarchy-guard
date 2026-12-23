@@ -131,14 +131,19 @@ final class Root_List {
 
 	/**
 	 * Adds a path to the end of its post type's list. Above CAP entries, the oldest
-	 * are removed with their overrides.
+	 * are removed with their overrides. An override left over from an earlier entry
+	 * for the path is removed first.
 	 *
 	 * @param string $post_type Post type name.
 	 * @param string $path      Normalized path.
 	 * @return string[]|null Removed paths, oldest first; null when the path was already in the list.
-	 * @throws Write_Failed When the list could not be saved.
+	 * @throws Write_Failed When the list or the overrides could not be saved.
 	 */
 	public static function add( string $post_type, string $path ): ?array {
+		if ( self::holds_now( $post_type, $path ) ) {
+			return null;
+		}
+		self::set_target( $post_type, $path, null );
 		$evicted = null;
 		Option_Writer::apply(
 			self::OPTION,
@@ -188,14 +193,16 @@ final class Root_List {
 	}
 
 	/**
-	 * Sets the override of a root-list entry, or removes it when null.
+	 * Sets the override of a root-list entry, or removes it when null. An override
+	 * whose entry was deleted by another request isn't kept.
 	 *
 	 * @param string                            $post_type Post type name.
 	 * @param string                            $path      Normalized path.
 	 * @param array{url:string,code:int}|null $target    The override to store, or null.
+	 * @return bool False when the list doesn't have the path.
 	 * @throws Write_Failed When the overrides could not be saved.
 	 */
-	public static function set_target( string $post_type, string $path, ?array $target ): void {
+	public static function set_target( string $post_type, string $path, ?array $target ): bool {
 		Option_Writer::apply(
 			self::TARGETS,
 			static function ( array $all ) use ( $post_type, $path, $target ): array {
@@ -209,6 +216,23 @@ final class Root_List {
 				return self::without_empty( $all );
 			}
 		);
+		if ( null === $target || self::holds_now( $post_type, $path ) ) {
+			return true;
+		}
+		self::set_target( $post_type, $path, null );
+		return false;
+	}
+
+	/**
+	 * Checks whether the list in the database has a path.
+	 *
+	 * @param string $post_type Post type name.
+	 * @param string $path      Normalized path.
+	 * @return bool
+	 * @throws Write_Failed On a database error.
+	 */
+	private static function holds_now( string $post_type, string $path ): bool {
+		return in_array( $path, self::of_type( Option_Writer::apply( self::OPTION, static fn( array $all ): array => $all ), $post_type ), true );
 	}
 
 	/**
