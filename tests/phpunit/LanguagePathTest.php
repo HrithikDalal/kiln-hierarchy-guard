@@ -219,21 +219,17 @@ final class LanguagePathTest extends WP_UnitTestCase {
 		$this->assertSame( Records::ERROR_UNPUBLISHED, $records->save( Records::id( $this->ids['about'], 'page', 'old-about' ), '/?page_id=' . $draft, 301 )->get_error_code() );
 	}
 
-	public function test_a_request_without_a_language_never_goes_to_a_page_with_one(): void {
+	public function test_an_old_url_from_before_the_languages_were_added_still_redirects(): void {
 		$german = $this->page( 'ueber' );
-		$this->page( 'team', $german );
-		$this->put_in_front( 'de', [ $german, (int) url_to_postid( home_url( '/ueber/team/' ) ) ] );
+		$team   = $this->page( 'team', $german );
 		$ledger = new Ledger();
 		$ledger->record( $german, 'alt' );
-		$ledger->record( $this->ids['about'], 'old-about' );
+		$this->put_in_front( 'de', [ $german, $team ] );
 
-		$this->assertNull( $this->sent( '/alt/' ) );
-		$this->assertNull( $this->sent( '/alt/team/' ) );
+		$this->assertSame( home_url( '/de/ueber/' ), $this->sent( '/alt/' ) );
+		$this->assertSame( home_url( '/de/ueber/team/' ), $this->sent( '/alt/team/' ) );
 		$this->assertSame( home_url( '/de/ueber/team/' ), $this->sent( '/de/alt/team/' ) );
-		$this->assertSame( home_url( '/company/about/' ), $this->sent( '/old-about/' ), 'A page without a language.' );
-
-		$ledger->set_target( 'page', 'alt', $german, 'https://example.org/', 301 );
-		$this->assertNull( $this->sent( '/alt/' ), 'A custom URL.' );
+		$this->assertNull( $this->sent( '/fr/alt/team/' ) );
 	}
 
 	public function test_a_search_for_an_older_record_needs_its_language(): void {
