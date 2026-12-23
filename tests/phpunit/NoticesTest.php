@@ -876,6 +876,23 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->assertStringEndsWith( $changed ? ' Its 2 subpages stayed where they are, but their URLs changed.' : ' Its 2 subpages stayed where they are.', $this->landed( 'trashed', 1 ) );
 	}
 
+	public function test_a_front_page_left_in_place_is_told_without_a_changed_url(): void {
+		update_option( Settings::OPTION, [ 'trash_policy' => Settings::POLICY_KEEP ] );
+		$this->set_permalink_structure( '/%postname%/' );
+		$parent = $this->page( 'contact' );
+		$child  = $this->page( 'offices', $parent );
+		update_option( 'page_on_front', $child );
+
+		foreach ( [ 'page', 'posts' ] as $front ) {
+			update_option( 'show_on_front', $front );
+			Harness::new_request();
+			wp_trash_post( $parent );
+			$this->assertStringEndsWith( 'page' === $front ? ' Its 1 subpage stayed where it is.' : ' Its 1 subpage stayed where it is, but its URL changed.', $this->landed( 'trashed', 1 ), $front );
+			wp_untrash_post( $parent );
+			wp_publish_post( $parent );
+		}
+	}
+
 	public function test_one_page_of_several_in_core_s_message_is_never_called_it(): void {
 		$restored = $this->change( 'restore', [ $this->about( [ 'counts' => [ 'restored' => 2 ] ] ) ] );
 		wp_update_post(

@@ -175,7 +175,7 @@ final class CLICommandTest extends WP_UnitTestCase {
 			'negative'             => [ '-5', null ],
 			'an exponent'          => [ '1e9', null ],
 			'empty'                => [ '', null ],
-			'a bare flag'          => [ true, null ],
+			'--no-sleep'           => [ false, null ],
 			'a fraction'           => [ '2.5', null ],
 			'a number and letters' => [ '250ms', null ],
 		];
