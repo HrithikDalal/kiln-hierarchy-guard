@@ -646,7 +646,7 @@ final class Processor {
 	 * @return float
 	 */
 	public static function box_start( int $max, float $now ): float {
-		$request = isset( $_SERVER['REQUEST_TIME_FLOAT'] ) ? (float) filter_var( wp_unslash( $_SERVER['REQUEST_TIME_FLOAT'] ), FILTER_VALIDATE_FLOAT ) : 0.0;
+		$request = isset( $_SERVER['REQUEST_TIME_FLOAT'] ) ? (float) $_SERVER['REQUEST_TIME_FLOAT'] : 0.0;
 		if ( $max > 0 && $request > 0 && $request <= $now ) {
 			return $request;
 		}

@@ -543,7 +543,6 @@ final class Trash_Handler {
 			$lines[] = sprintf( 'Restored %s of page %d from the trash.', CLI_Command::subpages( (int) $counts['restored'] ), $root );
 		}
 		if ( (int) $counts['left'] > 0 ) {
-			// The message doesn't give a reason, because subpages can be left for several.
 			$left    = (int) $counts['left'];
 			$lines[] = sprintf( 'Could not bring back %s of page %d; %s where %s.', CLI_Command::subpages( $left ), $root, 1 === $left ? 'it is' : 'they are', 1 === $left ? 'it was' : 'they were' );
 		}
