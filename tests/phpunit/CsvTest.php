@@ -165,6 +165,19 @@ final class CsvTest extends WP_UnitTestCase {
 		);
 	}
 
+	public function test_only_simple_301_gets_decoded_urls(): void {
+		$pair = [
+			'old' => '/%c3%bcber/%d9%81%d8%b1%d9%8a%d9%82/',
+			'new' => '/%d9%81%d8%b1%d9%8a%d9%82/',
+		];
+
+		$this->assertSame( "request,destination\n/über/فريق/,/فريق/\n", Harness::csv( 'simple-301', [ $pair ] ) );
+		foreach ( array_diff( array_keys( Csv::LAYOUTS ), [ 'simple-301' ] ) as $layout ) {
+			$this->assertStringContainsString( $pair['old'], Harness::csv( $layout, [ $pair ] ), $layout );
+			$this->assertStringContainsString( $pair['new'], Harness::csv( $layout, [ $pair ] ), $layout );
+		}
+	}
+
 	public function test_a_cell_with_a_comma_or_a_quote_reads_back_as_it_was(): void {
 		$file = Harness::csv(
 			'simple-301',
