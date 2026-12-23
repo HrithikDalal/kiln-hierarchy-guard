@@ -5,6 +5,8 @@
 import { addQueryArgs } from '@wordpress/url';
 import {
 	childOfLabel,
+	commentLabels,
+	formatCount,
 	lockedLabel,
 	subpagesLabel,
 	treeRowLabels,
@@ -352,14 +354,124 @@ function hierarchyContent( doc, child, context, labels ) {
 			)
 		);
 	} else {
-		const dash = el( doc, 'span', '', '—' );
-		dash.setAttribute( 'aria-hidden', 'true' );
-		cell.appendChild( dash );
-		cell.appendChild(
-			el( doc, 'span', 'screen-reader-text', labels.noSubpages )
-		);
+		cell.appendChild( dashWithText( doc, labels.noSubpages ) );
 	}
 	return cell;
+}
+
+/**
+ * Creates a dash with a text for screen readers.
+ *
+ * @param {Document} doc  The document.
+ * @param {string}   text Text for screen readers.
+ * @return {DocumentFragment} Content.
+ */
+function dashWithText( doc, text ) {
+	const out = doc.createDocumentFragment();
+	const dash = el( doc, 'span', '', '—' );
+	dash.setAttribute( 'aria-hidden', 'true' );
+	out.append( dash, el( doc, 'span', 'screen-reader-text', text ) );
+	return out;
+}
+
+/**
+ * Creates the content of the Author cell, with core's markup.
+ *
+ * @param {Document}              doc     The document.
+ * @param {Object}                child   Subpage from the REST route.
+ * @param {Object}                context Position of the row; see childRow().
+ * @param {Object<string,string>} labels  Labels from treeRowLabels().
+ * @return {Node} Content.
+ */
+function authorContent( doc, child, context, labels ) {
+	return child.author
+		? link(
+				doc,
+				addQueryArgs( 'edit.php', {
+					post_type: context.type,
+					author: child.author_id,
+				} ),
+				child.author
+			)
+		: dashWithText( doc, labels.noAuthor );
+}
+
+/**
+ * Creates one of the two bubbles in the Comments cell. It is a link to the
+ * comments when there are any.
+ *
+ * @param {Document} doc    The document.
+ * @param {number}   id     Post ID.
+ * @param {string}   kind   "approved" or "pending".
+ * @param {string}   status Comment status in the link.
+ * @param {number}   count  Number of comments.
+ * @param {string}   text   Text for screen readers.
+ * @return {HTMLElement} Bubble.
+ */
+function commentBubble( doc, id, kind, status, count, text ) {
+	const none = 'approved' === kind ? 'no-comments' : 'no-pending';
+	const bubble = count
+		? link(
+				doc,
+				addQueryArgs( 'edit-comments.php', {
+					p: id,
+					comment_status: status,
+				} ),
+				''
+			)
+		: el( doc, 'span' );
+	const name = count || 'pending' === kind ? ` post-com-count-${ kind }` : '';
+	bubble.className = `post-com-count${ name }${
+		count ? '' : ` post-com-count-${ none }`
+	}`;
+	const number = el(
+		doc,
+		'span',
+		count
+			? `comment-count-${ kind }`
+			: `comment-count comment-count-${ none }`,
+		formatCount( count )
+	);
+	number.setAttribute( 'aria-hidden', 'true' );
+	bubble.append( number, el( doc, 'span', 'screen-reader-text', text ) );
+	return bubble;
+}
+
+/**
+ * Creates the content of the Comments cell, with core's markup.
+ *
+ * @param {Document} doc   The document.
+ * @param {Object}   child Subpage from the REST route.
+ * @return {HTMLElement} Content.
+ */
+function commentsContent( doc, child ) {
+	const box = el( doc, 'div', 'post-com-count-wrapper' );
+	if ( ! child.comments ) {
+		return box;
+	}
+	const { approved, pending } = child.comments;
+	const text = commentLabels( approved, pending );
+	box.append(
+		approved || pending
+			? commentBubble(
+					doc,
+					child.id,
+					'approved',
+					'approved',
+					approved,
+					text.approved
+				)
+			: dashWithText( doc, text.approved ),
+		commentBubble(
+			doc,
+			child.id,
+			'pending',
+			'moderated',
+			pending,
+			text.pending
+		)
+	);
+	return box;
 }
 
 /**
@@ -378,16 +490,9 @@ function fill( doc, cell, column, child, context, labels ) {
 	} else if ( contract.COLUMN_HIERARCHY === column ) {
 		cell.appendChild( hierarchyContent( doc, child, context, labels ) );
 	} else if ( 'author' === column ) {
-		if ( child.author ) {
-			cell.textContent = child.author;
-		} else {
-			const dash = el( doc, 'span', '', '—' );
-			dash.setAttribute( 'aria-hidden', 'true' );
-			cell.appendChild( dash );
-			cell.appendChild(
-				el( doc, 'span', 'screen-reader-text', labels.noAuthor )
-			);
-		}
+		cell.appendChild( authorContent( doc, child, context, labels ) );
+	} else if ( 'comments' === column ) {
+		cell.appendChild( commentsContent( doc, child ) );
 	} else if ( 'date' === column && child.date ) {
 		cell.appendChild(
 			child.date.missed

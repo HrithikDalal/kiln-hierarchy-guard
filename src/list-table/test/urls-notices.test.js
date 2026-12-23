@@ -12,7 +12,7 @@ const settings =
 	'/wp-admin/options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-redirects';
 
 describe( 'the URLs notices a later change replaced', () => {
-	it( 'lose the links to their redirects and keep the rest, so each reads as the server’s notice with no such link', () => {
+	it( 'lose the links to their redirects and the dot after them, and keep the rest', () => {
 		// One notice as printed by the server, and one created by the script.
 		window.document.body.innerHTML = `<div class="notice kiln-hierarchy-guard-urls"><p>3 old URLs may now show “Page not found”. <a href="/csv" class="kiln-hierarchy-guard-view-redirects" download>Download redirects (CSV)</a><span class="kiln-hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="${ settings }">Set up redirects</a></p></div>
 			<div class="notice kiln-hierarchy-guard-urls"><p>1 old URL may now show “Page not found”. <button type="button" class="button-link kiln-hierarchy-guard-view-redirects">View redirects</button><span class="kiln-hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="${ settings }">Set up redirects</a></p></div>`;
@@ -27,8 +27,8 @@ describe( 'the URLs notices a later change replaced', () => {
 				( text ) => text.innerHTML
 			)
 		).toEqual( [
-			`3 old URLs may now show “Page not found”. <span class="kiln-hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="${ settings }">Set up redirects</a>`,
-			`1 old URL may now show “Page not found”. <span class="kiln-hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="${ settings }">Set up redirects</a>`,
+			`3 old URLs may now show “Page not found”.  <a href="${ settings }">Set up redirects</a>`,
+			`1 old URL may now show “Page not found”.  <a href="${ settings }">Set up redirects</a>`,
 		] );
 	} );
 

@@ -136,6 +136,8 @@ export function child( id, title, overrides = {} ) {
 		children_count: 0,
 		children_capped: false,
 		author: 'Priya',
+		author_id: 9,
+		comments: { approved: 0, pending: 0 },
 		// A published page has no states.
 		states: [],
 		locked_by: null,

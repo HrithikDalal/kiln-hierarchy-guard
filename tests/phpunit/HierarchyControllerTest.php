@@ -446,6 +446,42 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertSame( [ 'Featured' ], $response->get_data()['children'][0]['states'] );
 	}
 
+	public function test_children_have_the_author_and_the_comment_counts_of_their_rows(): void {
+		$author = self::factory()->user->create( [ 'role' => 'editor' ] );
+		wp_update_post(
+			[
+				'ID'          => $this->ids['team'],
+				'post_author' => $author,
+			]
+		);
+		foreach ( [ '1', '1', '0', 'spam' ] as $approved ) {
+			self::factory()->comment->create(
+				[
+					'comment_post_ID'  => $this->ids['team'],
+					'comment_approved' => $approved,
+				]
+			);
+		}
+
+		$children = array_column( $this->get( '/posts/' . $this->ids['about'] . '/hierarchy' )->get_data()['children'], null, 'id' );
+
+		$this->assertSame( $author, $children[ $this->ids['team'] ]['author_id'] );
+		$this->assertSame(
+			[
+				'approved' => 2,
+				'pending'  => 1,
+			],
+			$children[ $this->ids['team'] ]['comments']
+		);
+		$this->assertSame(
+			[
+				'approved' => 0,
+				'pending'  => 0,
+			],
+			$children[ $this->ids['history'] ]['comments']
+		);
+	}
+
 	public function test_a_child_another_user_is_editing_says_who(): void {
 		$other = self::factory()->user->create(
 			[

@@ -1008,6 +1008,60 @@ export function treeRowLabels( title ) {
 }
 
 /**
+ * Returns the screen reader text of a loaded subpage's Comments cell, worded
+ * like core's.
+ *
+ * @param {number} approved Number of approved comments.
+ * @param {number} pending  Number of pending comments.
+ * @return {{approved: string, pending: string}} Text for each count.
+ */
+export function commentLabels( approved, pending ) {
+	const none = __( 'No comments', 'kiln-hierarchy-guard' );
+	if ( ! approved && ! pending ) {
+		return { approved: none, pending: none };
+	}
+	if ( ! pending ) {
+		return {
+			approved: sprintf(
+				/* translators: %s: number of comments. */
+				_n(
+					'%s comment',
+					'%s comments',
+					approved,
+					'kiln-hierarchy-guard'
+				),
+				formatCount( approved )
+			),
+			pending: __( 'No pending comments', 'kiln-hierarchy-guard' ),
+		};
+	}
+	return {
+		approved: approved
+			? sprintf(
+					/* translators: %s: number of comments. */
+					_n(
+						'%s approved comment',
+						'%s approved comments',
+						approved,
+						'kiln-hierarchy-guard'
+					),
+					formatCount( approved )
+				)
+			: __( 'No approved comments', 'kiln-hierarchy-guard' ),
+		pending: sprintf(
+			/* translators: %s: number of comments. */
+			_n(
+				'%s pending comment',
+				'%s pending comments',
+				pending,
+				'kiln-hierarchy-guard'
+			),
+			formatCount( pending )
+		),
+	};
+}
+
+/**
  * Returns the label of a count link, such as "View the 3 subpages of “About”".
  *
  * @param {number}  count  Number of subpages.
