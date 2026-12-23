@@ -1,6 +1,6 @@
 <?php
 /**
- * The CSV download of a change's redirects.
+ * Tests for the CSV download.
  *
  * @package KilnHierarchyGuard
  */
@@ -30,7 +30,7 @@ final class CsvDownloadTest extends WP_UnitTestCase {
 	use Trash_Fixtures;
 
 	/**
-	 * Page IDs.
+	 * Page IDs, keyed by slug.
 	 *
 	 * @var array<string,int>
 	 */
@@ -63,12 +63,11 @@ final class CsvDownloadTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Follows a download URL, as a click on it would, and gives how it
-	 * ended: 'sent' once every check passed and the file starts, or what the
-	 * request died with.
+	 * Requests a download URL. Returns "sent" when the file is sent, or the error
+	 * message.
 	 *
 	 * @param string              $url  Download URL.
-	 * @param array<string,mixed> $with Arguments that differ from the URL's; null for one left out.
+	 * @param array<string,mixed> $with Arguments to override, or null to remove one.
 	 * @return string
 	 */
 	private function follow( string $url, array $with = [] ): string {
@@ -80,7 +79,7 @@ final class CsvDownloadTest extends WP_UnitTestCase {
 		try {
 			Plugin::instance()->get( Csv_Download::class )->send();
 		} catch ( Warning $started ) {
-			// The file starts with its headers, and PHPUnit has printed by now.
+			// PHPUnit has already printed output, so sending the headers fails.
 			$this->assertStringContainsString( 'headers already sent', $started->getMessage() );
 			return 'sent';
 		} catch ( WPDieException $stopped ) {
@@ -90,7 +89,7 @@ final class CsvDownloadTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The file of the current user's latest change, in a layout.
+	 * Returns the CSV file of the current user's latest change.
 	 *
 	 * @param string $layout Layout.
 	 * @return string
@@ -141,7 +140,7 @@ final class CsvDownloadTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Changes and layouts the links never name, and how each ends.
+	 * Invalid arguments, and whether a file is sent.
 	 *
 	 * @return array<string,array{0:array<string,mixed>,1:bool}>
 	 */
@@ -160,8 +159,8 @@ final class CsvDownloadTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider crafted_downloads
 	 *
-	 * @param array<string,mixed> $with Arguments that differ from the link's.
-	 * @param bool                $sent Whether a file is sent: the generic one for a layout it doesn't know.
+	 * @param array<string,mixed> $with Arguments to override.
+	 * @param bool                $sent Whether a file is sent.
 	 */
 	public function test_a_crafted_download_sends_the_user_s_own_change_or_nothing( array $with, bool $sent ): void {
 		$ended = $this->follow( Csv_Download::url( $this->change_id, 'generic' ), $with );
@@ -171,7 +170,7 @@ final class CsvDownloadTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Each layout's first two lines.
+	 * First two lines of each layout.
 	 *
 	 * @return array<string,array{0:string,1:string}>
 	 */
@@ -188,7 +187,7 @@ final class CsvDownloadTest extends WP_UnitTestCase {
 	 * @dataProvider layouts
 	 *
 	 * @param string $layout Layout.
-	 * @param string $start  The file's first two lines.
+	 * @param string $start  First two lines of the file.
 	 */
 	public function test_each_layout_s_file_of_a_trash( string $layout, string $start ): void {
 		$this->assertStringStartsWith( $start, $this->file( $layout ) );

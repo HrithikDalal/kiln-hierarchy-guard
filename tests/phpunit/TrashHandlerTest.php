@@ -1,6 +1,6 @@
 <?php
 /**
- * The trash flow end to end through core's APIs.
+ * Tests for trashing and restoring pages with subpages.
  *
  * @package KilnHierarchyGuard
  */
@@ -36,7 +36,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	use Trash_Fixtures;
 
 	/**
-	 * Page IDs.
+	 * Page IDs, keyed by slug.
 	 *
 	 * @var array<string,int>
 	 */
@@ -79,7 +79,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The handler the plugin registered.
+	 * Returns the plugin's registered handler.
 	 */
 	private function handler(): Trash_Handler {
 		$handler = Harness::handler();
@@ -90,24 +90,23 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Notices like the plugin's.
+	 * Creates a Notices instance.
 	 */
 	private function notices(): Notices {
 		return new Notices( $this->log, $this->queue, new Pairs(), new Providers() );
 	}
 
 	/**
-	 * A processor like the plugin's.
+	 * Creates a Processor instance.
 	 */
 	private function processor(): Processor {
 		return new Processor( $this->queue, new Operations( $this->ledger, new Mover() ), $this->log );
 	}
 
 	/**
-	 * Restores a page as core's Undo link does: edit.php gives it the status
-	 * it had before the trash.
+	 * Restores a page with its previous status, like core's Undo link.
 	 *
-	 * @param int $post_id Trashed page.
+	 * @param int $post_id Page ID.
 	 */
 	private function core_undo( int $post_id ): void {
 		add_filter( 'wp_untrash_post_status', 'wp_untrash_post_set_previous_status', 10, 3 );
@@ -119,18 +118,18 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Uses a fixed policy for the rest of the test.
+	 * Sets the trash policy for the rest of the test.
 	 *
-	 * @param string $policy Policy.
+	 * @param string $policy Trash policy.
 	 */
 	private function policy( string $policy ): void {
 		add_filter( 'kiln_hierarchy_guard_trash_policy', static fn(): string => $policy );
 	}
 
 	/**
-	 * Adds subpages under about.
+	 * Adds subpages to about.
 	 *
-	 * @param string[] $slugs Slugs.
+	 * @param string[] $slugs Slugs of the subpages.
 	 */
 	private function more_subpages( array $slugs ): void {
 		foreach ( $slugs as $slug ) {
@@ -139,7 +138,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The current user's change summary.
+	 * Returns the administrator's latest change.
 	 *
 	 * @return array<string,mixed>
 	 */
@@ -148,10 +147,10 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Adds a top-level page that keeps its subpages where they are when it is trashed.
+	 * Adds a top-level page with subpages and the "keep" policy.
 	 *
 	 * @param string   $slug     Slug.
-	 * @param string[] $subpages Its subpages' slugs.
+	 * @param string[] $subpages Slugs of the subpages.
 	 * @return int Page ID.
 	 */
 	private function keep_policy_page( string $slug, array $subpages ): int {
@@ -169,7 +168,8 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * How many old URLs the user's stored change lists, as a later request reads it.
+	 * Returns the number of redirects for the stored change, as read in another
+	 * process.
 	 *
 	 * @return int
 	 */
@@ -183,12 +183,12 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Runs core's bulk loop the way edit.php does, failing where core would
-	 * wp_die(), unless the test names that page: there the loop stops.
+	 * Trashes or restores pages in a loop, like core's bulk actions, and fails
+	 * where core would call wp_die().
 	 *
-	 * @param string   $action  trash, untrash or undo.
-	 * @param int[]    $ids     Selected IDs.
-	 * @param int|null $dies_at The page core stops at with wp_die(), or null for none.
+	 * @param string   $action  One of trash, untrash or undo.
+	 * @param int[]    $ids     IDs of the selected pages.
+	 * @param int|null $dies_at ID of the page where core is expected to call wp_die(), or null.
 	 */
 	private function core_bulk( string $action, array $ids, ?int $dies_at = null ): void {
 		$undo = 'undo' === $action;
@@ -214,7 +214,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_subpage_listed_after_a_page_trashed_meanwhile_moves_up_with_the_others(): void {
-		// Another editor trashed history after this list loaded; it still lists about, history, team.
+		// Another user trashed history after the list was loaded, so it is still in the selection.
 		wp_trash_post( $this->ids['history'] );
 		$this->assertSame( 'trash', get_post_status( $this->ids['history'] ), 'Precondition.' );
 
@@ -226,8 +226,8 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Trashes about, then restores it with team's move back refused, so
-	 * team stays under company and keeps its row for a later restore.
+	 * Trashes and restores about while the query that moves team back fails. Team
+	 * stays under company and keeps its marker.
 	 */
 	private function restore_leaving_team_behind(): void {
 		global $wpdb;
@@ -259,7 +259,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 
 	public function test_a_trash_counts_a_subpage_whose_older_row_it_replaces(): void {
 		$this->restore_leaving_team_behind();
-		// The editor puts team back under about by hand; its row from the first trash stays.
+		// Move team back to about manually. Its marker from the first trash stays.
 		wp_update_post(
 			[
 				'ID'          => $this->ids['team'],
@@ -292,14 +292,14 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 		$this->untrash_raw( $this->ids['about'] );
 		$careers = $this->page( 'careers', $this->ids['about'] );
 		$this->assertCount( 2, Markers::rows( Markers::moved_key( $this->ids['about'] ), 10 ), 'Precondition: the first trash’s rows wait for its restore.' );
-		// A restore run holds the lock, mid-step.
+		// Another process is restoring the subpages.
 		$token = $this->queue->lock( $this->ids['about'] );
 		Harness::new_request();
 		Harness::fresh_budget( $this->handler() );
 
 		wp_trash_post( $this->ids['about'] );
 		$this->assertNotNull( $this->queue->offered( $this->ids['about'] ), 'Precondition: the trash is left as an offer.' );
-		// The restore's step moves team and history back and deletes their rows, then frees the lock.
+		// The restore moves team and history back, deletes their markers, and releases the lock.
 		$mover = new Mover();
 		foreach ( [ $this->ids['team'], $this->ids['history'] ] as $id ) {
 			$mover->move( $id, $this->ids['about'] );
@@ -537,9 +537,9 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Adds numbered subpages under about until it has this many descendants.
+	 * Adds subpages to about until it has the given number of descendants.
 	 *
-	 * @param int $descendants Descendants about ends up with.
+	 * @param int $descendants Number of descendants.
 	 */
 	private function fill_about( int $descendants ): void {
 		for ( $i = 3; $i < $descendants; $i++ ) {
@@ -548,9 +548,9 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Asserts the trash or restore of about finished inline: no queued job and no work said to be left.
+	 * Asserts that no work for about is left in the queue.
 	 *
-	 * @param string $message What was done.
+	 * @param string $message Assertion message.
 	 */
 	private function assert_finished_inline( string $message ): void {
 		$this->assertNull( $this->queue->load( $this->ids['about'] ), $message );
@@ -657,7 +657,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 		$this->more_subpages( [ 'a', 'b', 'c' ] );
 		wp_trash_post( $this->ids['about'] );
 
-		// A real Undo is a new request with a fresh budget.
+		// Undo is a new request with a new budget.
 		Harness::fresh_budget( $this->handler() );
 		$this->core_undo( $this->ids['about'] );
 		$this->assertSame( 5, Subtree::count_live_children( $this->ids['about'], 'page', 10 ), 'The inline restore already brought back the two that moved.' );
@@ -698,7 +698,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 		$this->core_undo( $this->ids['about'] );
 		$this->assertSame( 2, $this->queue->offered( $this->ids['about'] )['total'], 'Precondition: offered with the two marks counted without the lock.' );
 
-		// The holder's step goes on meanwhile: one more subpage moves up under Company, with its mark.
+		// The process with the lock moves another subpage up.
 		$moved = $this->ids[ $left[0] ];
 		$wpdb->update( $wpdb->posts, [ 'post_parent' => $this->ids['company'] ], [ 'ID' => $moved ] );
 		clean_post_cache( $moved );
@@ -717,7 +717,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	public function test_a_background_run_before_the_trash_request_ends_keeps_what_it_did(): void {
 		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 2 );
 		$this->more_subpages( [ 'a', 'b', 'c' ] );
-		// The user's change from an earlier request.
+		// Record a change in an earlier request.
 		wp_update_post(
 			[
 				'ID'        => $this->page( 'older' ),
@@ -727,7 +727,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 		Harness::new_request();
 
 		wp_trash_post( $this->ids['about'] );
-		// Cron runs the job in another process while the trash request is still finishing.
+		// Run the job in another process before the trash request ends.
 		$seen = $this->in_another_process(
 			function (): string {
 				$change = (array) $this->log->latest( $this->admin );
@@ -751,9 +751,9 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 		$this->more_subpages( [ 'a', 'b', 'c' ] );
 		$services = $this->keep_policy_page( 'services', [ 'design' ] );
 
-		// A bulk trash: about's job is queued, then services is recorded...
+		// The job of about is queued before services is trashed.
 		$this->core_bulk( 'trash', [ $this->ids['about'], $services ] );
-		// ...and about's run finishes in another process before the request ends.
+		// Finish the job in another process before the request ends.
 		$this->in_another_process( fn() => $this->processor()->run( $this->ids['about'] ) );
 		Harness::new_request();
 
@@ -769,14 +769,14 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	public function test_a_restore_handed_to_a_running_batch_keeps_what_that_batch_did(): void {
 		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 1 );
 		wp_trash_post( $this->ids['about'] );
-		// The Undo is a new request, while a run holds the lock.
+		// Undo is a new request, and another process has the lock.
 		Harness::new_request();
 		Harness::fresh_budget( $this->handler() );
 		$token = $this->queue->lock( $this->ids['about'] );
 
 		$this->core_undo( $this->ids['about'] );
 		$this->assertSame( Operations::TYPE_RESTORE, $this->queue->offered( $this->ids['about'] )['type'], 'Precondition: the restore is offered to the run.' );
-		// The run adopts the offer and finishes it before the Undo request ends.
+		// The other process finishes the restore before the request ends.
 		$this->in_another_process(
 			function () use ( $token ): void {
 				$this->queue->unlock( $this->ids['about'], $token );
@@ -793,7 +793,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_run_that_finishes_before_a_bulk_trash_ends_keeps_its_root_after_a_later_one(): void {
-		// About's job is queued, services is recorded after it, and about's run finishes in another process before the request ends.
+		// The job of about finishes in another process before the request ends.
 		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 2 );
 		$this->more_subpages( [ 'a', 'b', 'c' ] );
 		$services = $this->keep_policy_page( 'services', [ 'design' ] );
@@ -813,7 +813,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_run_that_finishes_between_two_job_roots_of_a_bulk_trash_keeps_its_root(): void {
-		// About's run finishes in another process while the request trashes careers, which queues a job too.
+		// The job of about finishes in another process while the request trashes careers.
 		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 2 );
 		$this->more_subpages( [ 'a', 'b', 'c' ] );
 		$careers = $this->page( 'careers' );
@@ -849,7 +849,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_cron_process_that_runs_two_jobs_keeps_a_root_the_request_wrote_in_between(): void {
-		// One cron process, keeping its cache across its runs, finishes about's job, the request ends, then the same process runs careers' job.
+		// One process runs the job of about before the request ends, and the job of careers after it.
 		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 2 );
 		$this->more_subpages( [ 'a', 'b', 'c' ] );
 		$careers = $this->page( 'careers' );
@@ -918,7 +918,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 		Harness::new_request();
 		Harness::fresh_budget( $this->handler() );
 
-		// One request: a trash on site B that queues a job, then a save on the main site.
+		// In one request, trash a page on the second site and save a page on the main site.
 		switch_to_blog( $site );
 		wp_trash_post( $parent );
 		$queued = null !== ( new Queue() )->load( $parent );
@@ -932,7 +932,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 		Harness::new_request();
 		$this->assertTrue( $queued, 'Precondition: the trash queued a job on site B.' );
 
-		// Site B's cron finishes the job.
+		// Finish the job on the second site.
 		$run    = static fn() => ( new Processor( new Queue(), new Operations( new Ledger(), new Mover() ), new Change_Log() ) )->run( $parent );
 		$record = fn() => get_transient( Change_Log::job_key( $this->admin, $parent ) );
 		switch_to_blog( $site );
@@ -1015,8 +1015,8 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Trashes About under Move up, then deletes for good the two subpages
-	 * it moved up, so no mark is left for its restore to take back.
+	 * Trashes about, and then permanently deletes the subpages that moved up, so
+	 * that no markers are left.
 	 */
 	private function trash_about_and_delete_what_it_moved(): void {
 		$this->policy( Settings::POLICY_REPARENT );
@@ -1086,7 +1086,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Trashes about under the trash-the-subpages policy while the user may not delete leadership.
+	 * Trashes about and its subpages as a user who can't delete leadership.
 	 */
 	private function trash_about_keeping_leadership(): void {
 		$this->policy( Settings::POLICY_TRASH_CHILDREN );
@@ -1105,7 +1105,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	public function test_empty_trash_keeps_the_url_of_a_subpage_the_user_could_not_trash(): void {
 		$this->trash_about_keeping_leadership();
 
-		// Child first: team, then about.
+		// Delete the subpage before its parent.
 		wp_delete_post( $this->ids['team'], true );
 		wp_delete_post( $this->ids['about'], true );
 
@@ -1185,9 +1185,9 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Moves company under a new top-level org: org › company › about › { team › leadership, history }.
+	 * Moves company to a new top-level page.
 	 *
-	 * @return int Org.
+	 * @return int ID of the new page.
 	 */
 	private function company_under_org(): int {
 		$org = $this->page( 'org' );
@@ -1201,7 +1201,8 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Gives about an older URL of its own: company/about-us.
+	 * Changes the slug of about to about-us and back, so that company/about-us is
+	 * recorded.
 	 */
 	private function about_was_about_us(): void {
 		foreach ( [ 'about-us', 'about' ] as $slug ) {
@@ -1217,7 +1218,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	/**
 	 * Renames a page.
 	 *
-	 * @param int    $id   Page.
+	 * @param int    $id   Page ID.
 	 * @param string $slug New slug.
 	 */
 	private function rename_page( int $id, string $slug ): void {
@@ -1282,7 +1283,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * What each policy does around a cap of 2.
+	 * Policies and the policy that is applied when the cap is 2.
 	 *
 	 * @return array<string,array{string,int,string,bool}>
 	 */
@@ -1302,10 +1303,10 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider policies_at_the_cap
 	 *
-	 * @param string $policy      Policy.
-	 * @param int    $descendants Live descendants.
-	 * @param string $applied     The policy that applies.
-	 * @param bool   $fallback    Whether the cap made the subpages move up.
+	 * @param string $policy      Trash policy.
+	 * @param int    $descendants Number of descendants.
+	 * @param string $applied     Applied policy.
+	 * @param bool   $fallback    Whether the subpages move up because of the cap.
 	 */
 	public function test_what_trashing_does_is_the_policy_except_past_the_cap( string $policy, int $descendants, string $applied, bool $fallback ): void {
 		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 2 );

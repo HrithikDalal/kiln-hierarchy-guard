@@ -1,6 +1,6 @@
 <?php
 /**
- * Old and new URL pairs.
+ * Tests for the pairs of old and new URLs.
  *
  * @package KilnHierarchyGuard
  */
@@ -39,7 +39,7 @@ final class PairsTest extends WP_UnitTestCase {
 	use Trash_Fixtures;
 
 	/**
-	 * Page IDs.
+	 * Page IDs, keyed by slug.
 	 *
 	 * @var array<string,int>
 	 */
@@ -52,7 +52,7 @@ final class PairsTest extends WP_UnitTestCase {
 	private Change_Log $log;
 
 	/**
-	 * Core's extra top rules as the test found them.
+	 * Rewrite rules before the test.
 	 *
 	 * @var array<string,string>
 	 */
@@ -77,26 +77,26 @@ final class PairsTest extends WP_UnitTestCase {
 
 	public function tear_down(): void {
 		global $wp_rewrite;
-		// A flush keeps a registered type's rules among the extra top rules, past its unregistering: they would reach the next test.
+		// Flushed rules of a post type remain after it is unregistered.
 		$wp_rewrite->extra_rules_top = $this->rules_top;
 		$this->set_permalink_structure( '' );
-		// The test base keeps post types registered between tests; this one's would reach the next class.
+		// WP_UnitTestCase doesn't unregister post types.
 		unregister_post_type( 'hg_docs' );
 		parent::tear_down();
 	}
 
 	/**
-	 * Old and new URLs of collected pairs.
+	 * Returns the pairs as "old -> new" lines.
 	 *
 	 * @param array<string,mixed> $collected Collected pairs.
-	 * @return array<int,string> "old -> new" lines.
+	 * @return array<int,string> Lines.
 	 */
 	private function lines( array $collected ): array {
 		return array_map( static fn( array $pair ): string => $pair['old'] . ' -> ' . $pair['new'], $this->pairs->page( $collected, 1, 100 )['pairs'] );
 	}
 
 	/**
-	 * Asserts that every collected pair leads where the resolver sends its old path.
+	 * Asserts that the resolver finds the listed page for each old path.
 	 *
 	 * @param array<string,mixed> $collected Collected pairs.
 	 */
@@ -109,7 +109,7 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The pairs of the admin's last change.
+	 * Returns the pairs of the administrator's latest change.
 	 *
 	 * @return array<string,mixed>
 	 */
@@ -118,10 +118,9 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Saves a page as the admin, in a request of its own, and returns the
-	 * change the save recorded.
+	 * Saves a page and returns the recorded change.
 	 *
-	 * @param int                 $post_id Page.
+	 * @param int                 $post_id Page ID.
 	 * @param array<string,mixed> $fields  Fields to save.
 	 * @return array<string,mixed>
 	 */
@@ -135,9 +134,9 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Renames a page as the admin, in a request of its own, and returns the change.
+	 * Renames a page and returns the recorded change.
 	 *
-	 * @param int    $post_id Page.
+	 * @param int    $post_id Page ID.
 	 * @param string $slug    New slug.
 	 * @return array<string,mixed>
 	 */
@@ -146,8 +145,7 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The two reads of the pages under a page a save moved: their IDs, then
-	 * their rows in the list's order.
+	 * The two queries for subpages: the IDs, and the rows in order.
 	 *
 	 * @return array<string,array{0:callable}>
 	 */
@@ -161,7 +159,7 @@ final class PairsTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider children_reads
 	 *
-	 * @param callable $read Whether a query fails.
+	 * @param callable $read Checks whether a query should fail.
 	 */
 	public function test_a_list_whose_read_of_the_subpages_fails_is_neither_built_nor_kept( callable $read ): void {
 		$change = $this->rename( $this->ids['about'], 'about-us' );
@@ -239,7 +237,7 @@ final class PairsTest extends WP_UnitTestCase {
 	public function test_one_parent_deleted_for_good_among_others_in_the_trash_makes_the_list_gone(): void {
 		$sibling = $this->page( 'careers', $this->ids['company'] );
 		$this->page( 'jobs', $sibling );
-		// One request, one change with two roots.
+		// Trash both pages in the same request, so that they are one change.
 		wp_trash_post( $this->ids['about'] );
 		wp_trash_post( $sibling );
 		$change = $this->log->latest( $this->admin );
@@ -287,7 +285,7 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_parent_deleted_for_good_that_moved_nothing_leaves_the_others_listed(): void {
-		// Parent first, in one bulk action: p's job skips its only child c, which the same action trashes next, so it moves nothing.
+		// Page p has no subpages to move, because its only subpage is in the same bulk action.
 		$p   = $this->page( 'p', $this->ids['company'] );
 		$c   = $this->page( 'c', $p );
 		$ids = [ $this->ids['about'], $p, $c ];
@@ -325,7 +323,7 @@ final class PairsTest extends WP_UnitTestCase {
 		$change = $this->rename( $careers, 'join-us' );
 		$this->assertSame( [ '/company/careers/ -> /company/join-us/', '/company/careers/jobs/ -> /company/join-us/jobs/' ], $this->lines( $this->pairs->collect_change( $change ) ), 'Precondition.' );
 
-		// Another admin trashes it, which records no change for this one, then deletes it for good.
+		// Another administrator's action isn't recorded as a change of this one.
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
 		Harness::new_request();
 		wp_trash_post( $careers );
@@ -342,8 +340,7 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The one block a reparent trash of about leaves while about is in the
-	 * Trash: its old path, and its two subpages moved up under company.
+	 * Returns the block for trashing About with its subpages moved up.
 	 *
 	 * @return array<int,array<string,mixed>>
 	 */
@@ -443,7 +440,7 @@ final class PairsTest extends WP_UnitTestCase {
 		$this->rename( $this->ids['company'], 'old-co' );
 		$x     = $this->page( 'x' );
 		$about = $this->page( 'about', $x );
-		// Team now holds company/about/team, and the old About still holds company/about.
+		// Team has the record for company/about/team, and the old About for company/about.
 		$this->save(
 			$this->ids['team'],
 			[
@@ -483,7 +480,7 @@ final class PairsTest extends WP_UnitTestCase {
 		);
 		$this->rename( $x, 'company' );
 		$change = $this->rename( $x, 'corp' );
-		// Another page takes /company/ and leaves it: it is now the newest holder of the block's own old path.
+		// Another page takes /company/ and is then renamed.
 		$this->rename( $this->page( 'company' ), 'company2' );
 
 		$collected = $this->pairs->collect_change( $change );
@@ -503,7 +500,7 @@ final class PairsTest extends WP_UnitTestCase {
 
 	public function test_an_old_subpage_url_another_page_s_record_sends_to_a_url_is_listed_with_that_url(): void {
 		$change = $this->rename( $this->ids['about'], 'about-us' );
-		// Afterwards, pages take /company/about/ and /company/about/team/ and leave them.
+		// Other pages take both old paths and are then renamed.
 		$taker = $this->page( 'about', $this->ids['company'] );
 		$team2 = $this->page( 'team', $taker );
 		$this->rename( $team2, 'team2' );
@@ -540,7 +537,7 @@ final class PairsTest extends WP_UnitTestCase {
 
 	public function test_a_saved_page_s_old_url_another_page_s_record_sends_to_a_url_is_listed_with_that_url(): void {
 		$change = $this->rename( $this->ids['about'], 'about-us' );
-		// Afterwards, a page takes /company/about/ and leaves it, and an administrator sends its record to a URL.
+		// Another page takes the old path, is renamed, and gets a custom redirect URL.
 		$taker = $this->page( 'about', $this->ids['company'] );
 		$this->rename( $taker, 'about-y' );
 		$records = new Records( new Ledger() );
@@ -554,10 +551,10 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Sends an old path's record to a URL, as the Redirects tab's Edit does.
+	 * Adds a custom redirect URL to the record of an old path.
 	 *
-	 * @param string $path Normalized old path.
-	 * @param string $url  URL.
+	 * @param string $path Normalized path.
+	 * @param string $url  Redirect URL.
 	 */
 	private function send_to_url( string $path, string $url ): void {
 		$holder = ( new Ledger() )->find( 'page', $path );
@@ -566,10 +563,11 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A change's list and its unresolved rows, and where the server sends one old path.
+	 * Returns the pairs and unresolved rows of a change, and the redirect target of
+	 * a path.
 	 *
-	 * @param array<string,mixed> $change A change.
-	 * @param string              $path   Normalized old path asked about.
+	 * @param array<string,mixed> $change Change.
+	 * @param string              $path   Normalized path.
 	 * @return array{lines:string[],unresolved:array<int,array{old:string,reason:string}>,served:string}
 	 */
 	private function listed_and_served( array $change, string $path ): array {
@@ -719,11 +717,10 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Team's trash moves Leadership up under About; then each step runs in a
-	 * request of its own, as the admin. Returns where a logged-out request
-	 * for Team's old URL and for Leadership's old URL below it is sent.
+	 * Trashes Team, which moves Leadership up to About, and runs each step in a new
+	 * request. Returns the redirects for the old URLs of Team and Leadership.
 	 *
-	 * @param string[] $steps Each one of: trash or delete about or leadership, trash or restore company, restore team.
+	 * @param string[] $steps Steps, such as "trash about", "delete about", "restore company" or "restore team".
 	 * @return array{team:?array,leadership:?array}
 	 */
 	private function restored_after_its_parent( array $steps ): array {
@@ -747,7 +744,8 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * What a restored Team's old URL and Leadership's old URL below it must get.
+	 * Returns the expected redirects for the old URLs of the restored Team and of
+	 * Leadership.
 	 *
 	 * @return array{team:array,leadership:array}
 	 */
@@ -954,7 +952,7 @@ final class PairsTest extends WP_UnitTestCase {
 
 	public function test_a_subpage_two_roots_moved_is_listed_from_the_root_it_left_whatever_order_its_markers_are_read_in(): void {
 		global $wpdb;
-		// b's marker is written first, and in the first round its key sorts first too, so the row of the root the kid did not leave comes back first whether the markers are read as written or by key.
+		// Run both orders of the marker keys. The marker of b is always written first.
 		$rounds = [
 			'b sorts first' => true,
 			'b sorts last'  => false,
@@ -989,7 +987,7 @@ final class PairsTest extends WP_UnitTestCase {
 			( new Ledger() )->record( $kid, $old );
 			$this->trash_raw( $a );
 			$this->trash_raw( $b );
-			// A trash of a, then b, in one bulk action: b's marker is written first here.
+			// Markers of a bulk action that trashed a and then b.
 			$now = time();
 			Markers::add( $kid, Markers::moved_key( $b ), Markers::encode_moved( $this->ids['company'], $slug . '-kid', $slug . '-kid', $now ) );
 			Markers::add( $kid, Markers::moved_key( $a ), Markers::encode_moved( $b, $slug . '-kid', $slug . '-kid', $now ) );
@@ -1021,7 +1019,7 @@ final class PairsTest extends WP_UnitTestCase {
 	public function test_an_old_subpage_url_a_live_page_uses_under_a_hidden_page_is_not_listed(): void {
 		wp_trash_post( $this->ids['about'] );
 		$change = $this->log->latest( $this->admin );
-		// A new draft about, with a published team under it: /company/about/team/ works again.
+		// A published page under a draft uses company/about/team.
 		$draft = $this->page( 'about', $this->ids['company'], 'draft' );
 		$this->page( 'team', $draft );
 
@@ -1040,10 +1038,11 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Queries a cold collect of a bulk trash costs, for roots that each have a subpage.
+	 * Returns the number of queries for collecting a bulk trash. Each root page has
+	 * one subpage.
 	 *
 	 * @param string $prefix Slug prefix.
-	 * @param int    $roots  How many roots.
+	 * @param int    $roots  Number of root pages.
 	 * @return int
 	 */
 	private function queries_to_collect_bulk( string $prefix, int $roots ): int {
@@ -1066,7 +1065,7 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_trash_lists_a_subpage_moved_in_and_renamed_at_the_url_it_had_until_the_trash(): void {
-		// Careers lived under Company, moved under about, and was renamed jobs there.
+		// Careers was moved from Company to About, and then renamed to jobs.
 		$careers = $this->page( 'careers', $this->ids['company'] );
 		wp_update_post(
 			[
@@ -1143,15 +1142,11 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Queries a cold collect costs for a chain of nested roots, trashed child
-	 * first in one bulk action and then all but the first deleted for good.
-	 * The first one moved its subpage up under the next, and every root above
-	 * it kept its subpages, so none of the deleted ones had a redirect to
-	 * list; as each was deleted, core moved the subpage up again, through
-	 * all of them.
+	 * Returns the number of queries for collecting a bulk trash of nested pages.
+	 * All root pages but the first are then permanently deleted.
 	 *
 	 * @param string $prefix Slug prefix.
-	 * @param int    $length How many roots.
+	 * @param int    $length Number of root pages.
 	 * @return int
 	 */
 	private function queries_to_collect_chain( string $prefix, int $length ): int {
@@ -1163,7 +1158,7 @@ final class PairsTest extends WP_UnitTestCase {
 			$chain[] = $parent;
 		}
 		$kid = $this->page( $prefix . '-kid', $parent );
-		// A subpage of its own under each root above the first, so each is a root of the trash too.
+		// Add another subpage to each page above the first, so that each is a root page of the trash.
 		foreach ( array_slice( $chain, 0, -1 ) as $id ) {
 			$this->page( $prefix . '-leaf-' . $id, $id );
 		}
@@ -1197,8 +1192,8 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Where a logged-out request for an old path is redirected, by the Server
-	 * on a real main query; an empty string when it is not.
+	 * Requests a path as a logged-out visitor and returns the path of the redirect
+	 * target, or an empty string.
 	 *
 	 * @param string $path Normalized path.
 	 * @return string
@@ -1209,7 +1204,7 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The Server's redirect for a logged-out request for an old path, on a real main query.
+	 * Requests a path as a logged-out visitor and returns the redirect.
 	 *
 	 * @param string $path Normalized path.
 	 * @return array{url:string,status:int}|null
@@ -1226,11 +1221,11 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Each listed pair with the status the CSV gives it, and the status a
-	 * request for its old URL gets from the Server.
+	 * Returns the status code of each pair in the CSV file and in the server's
+	 * response.
 	 *
 	 * @param array<string,mixed> $collected Collected pairs.
-	 * @return array<string,array{0:int,1:int}> CSV status and served status, by "old -> new" line.
+	 * @return array<string,array{0:int,1:int}> Both status codes, keyed by "old -> new" line.
 	 */
 	private function statuses( array $collected ): array {
 		$out = [];
@@ -1242,9 +1237,8 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Switches the permalink structure, with core's category and tag rules for
-	 * it, as a site has them from init on: the test bootstrap registered the
-	 * taxonomies under plain permalinks, which gives them no rewrite rules.
+	 * Sets the permalink structure and registers the built-in taxonomies again,
+	 * because their rewrite rules depend on it.
 	 *
 	 * @param string $structure Permalink structure.
 	 */
@@ -1272,7 +1266,7 @@ final class PairsTest extends WP_UnitTestCase {
 				]
 			);
 		}
-		// The category archive lives under /category/; a blog post at one segment; an attachment at the last of two.
+		// A category archive, a blog post with one path segment, and an attachment at the second of two segments.
 		self::factory()->category->create(
 			[
 				'slug' => 'news',
@@ -1379,7 +1373,7 @@ final class PairsTest extends WP_UnitTestCase {
 
 	public function test_saves_in_one_request_list_every_page_they_moved(): void {
 		Harness::new_request();
-		// One request, as a bulk edit makes it.
+		// One request, like a bulk edit.
 		foreach ( [ 'team', 'history' ] as $page ) {
 			wp_update_post(
 				[
@@ -1404,7 +1398,7 @@ final class PairsTest extends WP_UnitTestCase {
 	public function test_a_bulk_edit_of_a_parent_and_its_subpage_lists_their_urls_from_before_it(): void {
 		Harness::new_request();
 
-		// The Pages list shows about above team, so core saves about first.
+		// Core saves the pages in the order of the list, so About is first.
 		$this->bulk_edit( [ $this->ids['about'], $this->ids['team'] ], 0 );
 		$collected = $this->last_change();
 
@@ -1433,7 +1427,7 @@ final class PairsTest extends WP_UnitTestCase {
 			'A rename nothing can undo.'
 		);
 
-		// The trash moved team up; restoring about would move it back.
+		// Restoring About would move Team back.
 		Harness::new_request();
 		wp_trash_post( $this->ids['about'] );
 		$this->assertSame(
@@ -1447,7 +1441,7 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_pair_through_an_old_path_a_page_in_the_trash_holds_is_temporary(): void {
-		// An earlier page left /promo/ and went to the trash, keeping its claim on it.
+		// The first page left this path and is in the Trash.
 		$earlier = $this->page( 'promo' );
 		$this->rename( $earlier, 'promo-old' );
 		wp_trash_post( $earlier );
@@ -1595,7 +1589,7 @@ final class PairsTest extends WP_UnitTestCase {
 			'The list stops at the cap, in its order: X\'s own old URL is served but past the cap, so it is not listed.'
 		);
 
-		// Afterwards a new page takes /company/x/.
+		// A new page takes the old path of x.
 		$this->page( 'x', $this->ids['company'] );
 
 		$this->assertSame(
@@ -1626,7 +1620,7 @@ final class PairsTest extends WP_UnitTestCase {
 		foreach ( [ 'auto-draft', 'inherit' ] as $status ) {
 			$wpdb->update( $wpdb->posts, [ 'post_status' => $status ], [ 'ID' => $this->ids['team'] ] );
 			clean_post_cache( $this->ids['team'] );
-			// The cached list does not know of the change.
+			// Clear the cached list.
 			wp_cache_flush();
 
 			$this->assertSame(
@@ -1660,7 +1654,7 @@ final class PairsTest extends WP_UnitTestCase {
 
 		remove_filter( 'kiln_hierarchy_guard_count_cap', $four );
 		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 3 );
-		// The cached list does not know of the cap.
+		// Clear the cached list.
 		wp_cache_flush();
 
 		$this->assertSame(
@@ -1767,7 +1761,7 @@ final class PairsTest extends WP_UnitTestCase {
 
 	public function test_a_subpage_moved_and_renamed_in_one_save_is_listed_at_the_url_it_had(): void {
 		$this->rename( $this->ids['about'], 'about-us' );
-		// One save, as Quick Edit makes it: a new parent and a new slug.
+		// Change the parent and the slug in one save, like Quick Edit.
 		$change = $this->save(
 			$this->ids['team'],
 			[
@@ -1805,11 +1799,12 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Queries a cold collect of a rename costs, for a page with subpages.
+	 * Returns the number of queries for collecting a rename of a page with
+	 * subpages.
 	 *
-	 * @param string $slug     The page's old slug.
-	 * @param int    $subpages How many subpages it has.
-	 * @param bool   $hidden   Whether a private page takes the old slug, so the page there is hidden.
+	 * @param string $slug     Old slug of the page.
+	 * @param int    $subpages Number of subpages.
+	 * @param bool   $hidden   Whether a private page takes the old slug.
 	 * @return int
 	 */
 	private function queries_to_collect_save( string $slug, int $subpages, bool $hidden = false ): int {
@@ -1831,13 +1826,13 @@ final class PairsTest extends WP_UnitTestCase {
 
 	public function test_with_two_pages_at_one_path_the_pairs_follow_the_one_core_finds(): void {
 		$services = $this->page( 'services', $this->ids['company'] );
-		// Core leaves a draft's slug as it is, so the draft sits at the same path.
+		// Core allows a draft to have the slug of a published page.
 		$draft = $this->page( 'services', $this->ids['company'], 'draft' );
 
 		$collected = $this->pairs->collect_change( $this->rename( $this->ids['company'], 'company-new' ) );
 
 		$this->assertSame( 'company-new/services', Paths::uri( get_post( $services ) ) );
-		// Up to WordPress 7.1 get_page_by_path() finds the draft, the later of the two; from 7.2 it finds the published page first.
+		// get_page_by_path() returns the draft before WordPress 7.2, and the published page since then.
 		$found = get_page_by_path( 'company-new/services', OBJECT, [ 'page' ] );
 		$found = $found instanceof WP_Post ? $found->ID : 0;
 		$this->assertContains( $found, [ $services, $draft ], 'Precondition: core finds one of the two.' );
@@ -1879,7 +1874,7 @@ final class PairsTest extends WP_UnitTestCase {
 		$change   = $this->rename( $services, 'offers' );
 		$this->assertSame( [ '/company/services/ -> /company/offers/' ], $this->lines( $this->pairs->collect_change( $change ) ), 'Before the attachment, the old URL is listed.' );
 		$this->assertSame( '/company/offers/', $this->served_on_request( 'company/services' ), 'And served.' );
-		// WordPress serves /anything/services/ as this attachment, wherever it is attached.
+		// WordPress displays an attachment at any parent path that ends with its slug.
 		self::factory()->attachment->create(
 			[
 				'post_name'      => 'services',
@@ -1895,8 +1890,8 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * What a logged-out request for a path shows, on a real main query: the
-	 * type and slug of the post shown there, or an empty string for a 404.
+	 * Requests a path as a logged-out visitor and returns the type and slug of the
+	 * displayed post, or an empty string for a 404.
 	 *
 	 * @param string $path Normalized path.
 	 * @return string
@@ -1912,10 +1907,11 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A change's list, its unresolved rows, and what a request for one old path shows.
+	 * Returns the pairs and unresolved rows of a change, and the displayed post for
+	 * a path.
 	 *
-	 * @param array<string,mixed> $change A change.
-	 * @param string              $path   Normalized old path asked about.
+	 * @param array<string,mixed> $change Change.
+	 * @param string              $path   Normalized path.
 	 * @return array{lines:string[],unresolved:array<int,array{old:string,reason:string}>,shown:string}
 	 */
 	private function listed_and_shown( array $change, string $path ): array {
@@ -1966,7 +1962,7 @@ final class PairsTest extends WP_UnitTestCase {
 				'post_name'   => 'offers',
 			]
 		);
-		// WordPress serves /anything/services/ as this attachment, wherever it is attached.
+		// WordPress displays an attachment at any parent path that ends with its slug.
 		self::factory()->attachment->create(
 			[
 				'post_name'      => 'services',
@@ -2216,11 +2212,12 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A hierarchical type at /docs/, its doc Guide renamed Handbook, and a page
-	 * Docs with a subpage Guide, Docs renamed Documentation in the change returned.
+	 * Creates a page and a doc with the same old URL. Registers a post type at
+	 * /docs/, renames its Guide post to Handbook, and renames the Docs page, which
+	 * has a Guide subpage.
 	 *
-	 * @param bool $flush Whether the site's rewrite rules have the type's yet.
-	 * @return array<string,mixed> The change that renamed Docs.
+	 * @param bool $flush Whether to flush the rewrite rules.
+	 * @return array<string,mixed> Change that renamed the Docs page.
 	 */
 	private function docs_beside_pages( bool $flush ): array {
 		global $wp_rewrite;
@@ -2279,9 +2276,9 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A change's lines, unresolved rows, and each pair's CSV status beside the one a request gets.
+	 * Returns the pairs, unresolved rows and status codes of a change.
 	 *
-	 * @param array<string,mixed> $change A change.
+	 * @param array<string,mixed> $change Change.
 	 * @return array{lines:string[],unresolved:array<int,array{old:string,reason:string}>,statuses:array<string,array{0:int,1:int}>}
 	 */
 	private function listed_with_statuses( array $change ): array {
@@ -2294,7 +2291,7 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_change_s_own_old_url_another_type_redirects_is_listed_as_that_type_s_record_sends_it(): void {
-		// No rule for the type yet: /docs/… is a 404, and the server tries the type whose prefix starts it first.
+		// Without flushed rules, /docs/ URLs are 404s. The server checks the post type with this prefix first.
 		register_post_type(
 			'hg_docs',
 			[
@@ -2307,7 +2304,7 @@ final class PairsTest extends WP_UnitTestCase {
 		$records = new Records( new Ledger() );
 		$docs    = $this->page( 'docs' );
 
-		// A chosen 302 on the other type's record.
+		// The doc has a custom 302.
 		$doc = self::factory()->post->create(
 			[
 				'post_type' => 'hg_docs',
@@ -2323,7 +2320,7 @@ final class PairsTest extends WP_UnitTestCase {
 		$this->assertTrue( $records->save( Records::id( $doc, 'hg_docs', 'guide' ), '', 302 ) );
 		$chosen = $this->rename( $this->page( 'guide', $docs ), 'guide2' );
 
-		// The other type's automatic 302: its page moved up by a trash a restore could undo.
+		// The doc moved up when its parent was trashed, so its redirect is an automatic 302.
 		$set = self::factory()->post->create(
 			[
 				'post_type' => 'hg_docs',
@@ -2341,7 +2338,7 @@ final class PairsTest extends WP_UnitTestCase {
 		wp_trash_post( $set );
 		$automatic = $this->rename( $this->page( 'part', $this->page( 'set', $docs ) ), 'part2' );
 
-		// A URL target on the other type's record.
+		// The doc has a custom redirect URL.
 		$manual = self::factory()->post->create(
 			[
 				'post_type' => 'hg_docs',
@@ -2357,7 +2354,7 @@ final class PairsTest extends WP_UnitTestCase {
 		$this->assertTrue( $records->save( Records::id( $manual, 'hg_docs', 'manual' ), 'https://elsewhere.test/d/', null ) );
 		$url = $this->rename( $this->page( 'manual', $docs ), 'manual-page' );
 
-		// The page's own record sends its old URL to a URL, but the other type's record answers first.
+		// The page has a custom redirect URL, but the doc's record is used first.
 		$tip = self::factory()->post->create(
 			[
 				'post_type' => 'hg_docs',
@@ -2410,7 +2407,7 @@ final class PairsTest extends WP_UnitTestCase {
 
 	public function test_a_custom_type_s_own_old_url_a_type_tried_after_it_redirects_is_listed_as_that_type_s_record_sends_it(): void {
 		global $wp_rewrite;
-		// The type's rule takes /docs/guide/, which shows no doc: a 404, and the server tries the type, then pages.
+		// The post type's rule matches the URL, but no doc has it. The server checks the post type and then pages.
 		register_post_type(
 			'hg_docs',
 			[
@@ -2448,7 +2445,7 @@ final class PairsTest extends WP_UnitTestCase {
 			'The type tried after it decides where the server sends it, and the list says the same.'
 		);
 
-		// The deciding record's override is the one the server sends with: a chosen 302, then a URL target.
+		// The override of the page's record is used: first a custom 302, then a redirect URL.
 		$records = new Records( new Ledger() );
 		$page    = Records::id( $manual, 'page', 'docs/guide' );
 		$this->assertTrue( $records->save( $page, '', 302 ) );
@@ -2469,14 +2466,14 @@ final class PairsTest extends WP_UnitTestCase {
 		$company = $this->ids['company'];
 		for ( $i = 1; $i <= Batch_Resolver::FALLBACKS; $i++ ) {
 			$this->page( 'a' . $i, $company );
-			// A draft keeps its slug: two pages at one path, and core's own lookup says which it finds.
+			// Core allows a draft to have the slug of a published page.
 			$this->page( 'a' . $i, $company, 'draft' );
 		}
 		$draft = $this->page( 'kid', 0, 'draft' );
 		$kid   = $this->page( 'kid', $company );
 		$this->rename( $kid, 'kid-moved' );
 		$this->page( 'kid', $company );
-		// company/kid then has two pages too: the draft, then the published one.
+		// Two pages have the path company/kid.
 		wp_update_post(
 			[
 				'ID'          => $draft,
@@ -2501,11 +2498,11 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Queries a cold collect costs for a renamed page with About › Team ›
-	 * Leadership below it and a chain of pages below that.
+	 * Returns the number of queries for collecting a rename of a page with a deep
+	 * subtree.
 	 *
-	 * @param string $slug  The page's old slug.
-	 * @param int    $below How many pages the chain below Leadership has.
+	 * @param string $slug  Old slug of the page.
+	 * @param int    $below Number of nested pages under Leadership.
 	 * @return int
 	 */
 	private function queries_to_collect_deep( string $slug, int $below ): int {

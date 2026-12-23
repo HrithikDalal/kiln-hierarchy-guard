@@ -1,6 +1,6 @@
 <?php
 /**
- * Reading core's bulk selection.
+ * Tests for reading core's bulk selection.
  *
  * @package KilnHierarchyGuard
  */
@@ -20,7 +20,7 @@ final class RequestTest extends WP_UnitTestCase {
 	use Trash_Fixtures;
 
 	/**
-	 * Page IDs.
+	 * Page IDs, keyed by slug.
 	 *
 	 * @var array<string,int>
 	 */
@@ -50,10 +50,8 @@ final class RequestTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Selections core's list never sends, each with the IDs core's loop acts
-	 * on: {slug} stands for that page's ID, and the selection goes in the
-	 * post field unless the ids field is named. The pages named next are in
-	 * the Trash when core's loop starts.
+	 * Unusual selections and the pages that core processes. {slug} is replaced by
+	 * the ID of that page.
 	 *
 	 * @return array<string,array{mixed,string,mixed,string[],string[]}>
 	 */
@@ -84,11 +82,11 @@ final class RequestTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider crafted_selections
 	 *
-	 * @param mixed    $action   The action field.
-	 * @param string   $field    post or ids.
-	 * @param mixed    $value    The selection.
-	 * @param string[] $expected Slugs of the pages core's loop acts on, in order.
-	 * @param string[] $trashed  Slugs of the pages in the Trash when the loop starts.
+	 * @param mixed    $action   Value of the action field.
+	 * @param string   $field    Name of the field: post or ids.
+	 * @param mixed    $value    Selection.
+	 * @param string[] $expected Slugs of the pages that core processes, in order.
+	 * @param string[] $trashed  Slugs of the pages that are already in the Trash.
 	 */
 	public function test_a_crafted_selection_names_only_the_pages_core_acts_on( $action, string $field, $value, array $expected, array $trashed = [] ): void {
 		foreach ( $trashed as $slug ) {
@@ -115,7 +113,7 @@ final class RequestTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Requests whose bulk-posts nonce core would refuse.
+	 * Nonces that core refuses.
 	 *
 	 * @return array<string,array{string|null}>
 	 */
@@ -131,7 +129,7 @@ final class RequestTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider refused_nonces
 	 *
-	 * @param string|null $nonce The nonce, or the action to make one for.
+	 * @param string|null $nonce Nonce, or the action to create one for.
 	 */
 	public function test_a_selection_without_core_s_nonce_is_not_read( ?string $nonce ): void {
 		foreach ( [ 'trash', 'edit' ] as $action ) {
@@ -146,7 +144,7 @@ final class RequestTest extends WP_UnitTestCase {
 	}
 
 	public function test_an_empty_value_is_read_as_core_reads_it_through_get_post(): void {
-		// Core's get_post() reads an empty value as the current global post, and its untrash restores that post.
+		// For an empty ID, get_post() returns the global post, which core then restores.
 		$this->trash_raw( $this->ids['history'] );
 		$this->trash_raw( $this->ids['about'] );
 		$GLOBALS['post'] = get_post( $this->ids['history'] );

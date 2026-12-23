@@ -1,6 +1,6 @@
 <?php
 /**
- * The trash-subtree step.
+ * Tests for trashing subpages.
  *
  * @package KilnHierarchyGuard
  */
@@ -24,7 +24,7 @@ final class OperationsTrashTest extends WP_UnitTestCase {
 	use Trash_Fixtures;
 
 	/**
-	 * Page IDs.
+	 * Page IDs, keyed by slug.
 	 *
 	 * @var array<string,int>
 	 */
@@ -46,9 +46,9 @@ final class OperationsTrashTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A job trashing about's subtree.
+	 * Returns a job that trashes the subpages of About.
 	 *
-	 * @param int $user_id Triggering user.
+	 * @param int $user_id ID of the user who started the job.
 	 * @return array<string,mixed>
 	 */
 	private function job( int $user_id = 0 ): array {
@@ -167,7 +167,7 @@ final class OperationsTrashTest extends WP_UnitTestCase {
 			$this->assertSame( [ 'trash', 'trash', 'publish' ], [ get_post_status( $t1 ), get_post_status( $t2 ), get_post_status( $t3 ) ], 'Precondition: t1 and t2 trashed, t3 not reached.' );
 		}
 
-		// The retry starts from the job as it was saved before the step.
+		// Run the job as it was saved before the failed step.
 		$done = Harness::run_job( $this->operations, $job );
 
 		$this->assertSame( 'trash', get_post_status( $t3 ), 'Under t1 and t2, which hold no live subpage of their own, the walk still goes.' );

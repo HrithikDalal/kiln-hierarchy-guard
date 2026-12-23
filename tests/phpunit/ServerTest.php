@@ -1,6 +1,6 @@
 <?php
 /**
- * Serving redirects on 404s.
+ * Tests for redirecting 404s.
  *
  * @package KilnHierarchyGuard
  */
@@ -96,8 +96,8 @@ final class ServerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Where maybe_redirect() sends the current request, or null when it lets
-	 * the 404 stand.
+	 * Returns the location that maybe_redirect() sends for the current request, or
+	 * null.
 	 *
 	 * @return string|null
 	 */
@@ -153,8 +153,8 @@ final class ServerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * In a process of its own, where nothing is printed before the test, so
-	 * core sends headers.
+	 * Runs in a separate process, because core sends headers only when nothing has
+	 * been printed.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
@@ -334,7 +334,7 @@ final class ServerTest extends WP_UnitTestCase {
 			]
 		);
 		$this->go_to( '/company/about/team/?utm_source=x' );
-		// A rewritten QUERY_STRING, as nginx's `/index.php?q=$uri&$args` produces.
+		// QUERY_STRING as set by the nginx rule `/index.php?q=$uri&$args`.
 		$_SERVER['QUERY_STRING'] = 'q=/company/about/team/&utm_source=x';
 
 		$this->assertTrue( is_404() );
@@ -342,9 +342,8 @@ final class ServerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Query strings a link never carries: what a filter on the redirect URL
-	 * sees of each, read through esc_url_raw(), and what the redirect sends,
-	 * after wp_validate_redirect().
+	 * Query strings, the value that a filter on the redirect URL receives, and the
+	 * value in the sent redirect.
 	 *
 	 * @return array<string,array{0:string,1:string,2:string}>
 	 */
@@ -362,9 +361,9 @@ final class ServerTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider crafted_queries
 	 *
-	 * @param string $query The request's query string.
-	 * @param string $seen  What a filter on the redirect URL sees of it.
-	 * @param string $sent  What the redirect carries over.
+	 * @param string $query Query string of the request.
+	 * @param string $seen  Query string that the filter receives.
+	 * @param string $sent  Query string of the sent redirect.
 	 */
 	public function test_a_crafted_query_string_is_carried_over_only_as_url_characters( string $query, string $seen, string $sent ): void {
 		wp_update_post(
@@ -433,8 +432,7 @@ final class ServerTest extends WP_UnitTestCase {
 	}
 
 	public function test_two_segment_old_url_redirects(): void {
-		// Two segments match core's post-attachment rule, so the 404 carries
-		// attachment=design rather than a pagename. The path must still resolve.
+		// Core's rule for attachments matches paths with two segments, so the query has the attachment variable and not pagename.
 		$services = self::factory()->post->create(
 			[
 				'post_type' => 'page',
@@ -613,7 +611,7 @@ final class ServerTest extends WP_UnitTestCase {
 		$this->go_to( '/index.php/x/about/3/' );
 		$this->assertTrue( is_404() );
 
-		// A server that passes PATH_INFO: core then fills $wp->request without index.php.
+		// With PATH_INFO, core removes index.php from $wp->request.
 		$_SERVER['REQUEST_URI'] = '/index.php/x/about/3/';
 		$_SERVER['PATH_INFO']   = '/x/about/3/';
 		$GLOBALS['wp']->parse_request();
@@ -623,11 +621,10 @@ final class ServerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Builds the case where a ledger entry equals a page's current path: about
-	 * moves from x to y, x is renamed, then y takes x's old slug. A 404 under
-	 * about (an excess page number) then resolves to about's own URL.
+	 * Creates a page whose old path is the same as its current path: moves about
+	 * from x to y, renames x, and gives its slug to y.
 	 *
-	 * @return int The about page ID.
+	 * @return int ID of the about page.
 	 */
 	private function page_whose_old_path_is_its_current_path(): int {
 		$x     = self::factory()->post->create(
@@ -672,7 +669,7 @@ final class ServerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The Server instance the plugin registered, found through the hook table.
+	 * Returns the plugin's registered Server instance.
 	 */
 	private function server_from_plugin(): Server {
 		global $wp_filter;
@@ -687,7 +684,7 @@ final class ServerTest extends WP_UnitTestCase {
 	public function test_a_redirect_a_restore_can_undo_is_a_302(): void {
 		global $wpdb;
 
-		// What the trash flow leaves: about in the trash, team moved up with its marker, the alias, and about's own path.
+		// The same data as after the trash of about: team is under company with a marker, company has an alias, and about has a record of its own path.
 		add_filter( 'kiln_hierarchy_guard_trash_policy', static fn(): string => Settings::POLICY_KEEP );
 		wp_trash_post( $this->about );
 		$wpdb->update( $wpdb->posts, [ 'post_parent' => $this->company ], [ 'ID' => $this->team ] );
@@ -708,7 +705,7 @@ final class ServerTest extends WP_UnitTestCase {
 		$ledger = new Ledger();
 		$ledger->record( $this->team, 'old/team' );
 		$ledger->record_root( 'page', 'old' );
-		// The page the root list would lead /old/team/ to, were the longer prefix passed over.
+		// The root list alone would lead /old/team/ to this page.
 		self::factory()->post->create(
 			[
 				'post_type' => 'page',
@@ -720,7 +717,7 @@ final class ServerTest extends WP_UnitTestCase {
 		$this->go_to( '/old/team/' );
 		$this->assertNull( Harness::while_failing( $seek, [ $this->server, 'target_for_current_request' ] ), 'A lookup that failed sends nothing: WordPress\'s own 404 stands.' );
 
-		// Asked again on the same cache: go_to() would empty it.
+		// Don't call go_to() here, because it flushes the cache.
 		$this->assertSame(
 			[
 				'url'    => home_url( '/company/about/team/' ),
@@ -742,7 +739,7 @@ final class ServerTest extends WP_UnitTestCase {
 		$this->go_to( '/old-offers/' );
 		$this->assertNull( Harness::while_failing( $read, [ $this->server, 'target_for_current_request' ] ), 'Not the holder page with a 301: the record\'s URL and code were never read.' );
 
-		// Asked again on the same cache: go_to() would empty it.
+		// Don't call go_to() here, because it flushes the cache.
 		$this->assertSame(
 			[
 				'url'    => 'https://shop.example.com/sale/',
@@ -757,7 +754,7 @@ final class ServerTest extends WP_UnitTestCase {
 	public function test_a_request_whose_check_for_a_holder_in_the_trash_fails_sends_nothing(): void {
 		global $wpdb;
 
-		// A trashed page held /old-x/ and its subpages moved up: the root list answers, and a restore could undo it.
+		// The page of /old-x/ is in the Trash, and the root list has the same path. Restoring the page would undo the redirect.
 		$ledger = new Ledger();
 		$gone   = self::factory()->post->create(
 			[
@@ -784,8 +781,7 @@ final class ServerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The reads that tell whether an exact old path a page in the trash
-	 * holds is left alone.
+	 * Queries that check whether a page in the Trash has the record of a path.
 	 *
 	 * @return array<string,array{0:callable}>
 	 */
@@ -799,12 +795,12 @@ final class ServerTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider failing_trash_reads
 	 *
-	 * @param callable $read Whether a query fails.
+	 * @param callable $read Checks whether a query should fail.
 	 */
 	public function test_a_request_whose_read_of_the_trash_s_hold_fails_sends_nothing( callable $read ): void {
 		global $wpdb;
 
-		// About held /old-path/, then a page now in the trash took it: the old URL is left alone while a restore could take it back.
+		// The newest record of /old-path/ belongs to a page in the Trash, so the URL isn't redirected.
 		$ledger = new Ledger();
 		$ledger->record( $this->about, 'old-path' );
 		$gone = self::factory()->post->create(
@@ -837,8 +833,7 @@ final class ServerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Whether a query reads an option's row, as get_option() and the
-	 * plugin's own reads of it do.
+	 * Returns a function that checks whether a query reads an option.
 	 *
 	 * @param string $option Option name.
 	 */
@@ -849,7 +844,7 @@ final class ServerTest extends WP_UnitTestCase {
 	public function test_a_request_whose_root_list_read_fails_sends_nothing_and_keeps_nothing(): void {
 		( new Ledger() )->record_root( 'page', 'old' );
 		$this->go_to( '/old/company/' );
-		// A cold cache, as another server or an eviction leaves it.
+		// Remove the option from the cache.
 		wp_cache_delete( Root_List::OPTION, 'options' );
 
 		$this->assertNull( Harness::while_failing( self::reads_option( Root_List::OPTION ), [ $this->server, 'target_for_current_request' ] ) );
@@ -888,12 +883,12 @@ final class ServerTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_request_whose_read_of_the_moved_markers_fails_sends_nothing_and_keeps_nothing(): void {
-		// Team sits where a trash moved it, and About, which could take it back, exists.
+		// Restoring About could move Team back.
 		( new Ledger() )->record( $this->team, 'old-team' );
 		Markers::add( $this->team, Markers::moved_key( $this->about ), Markers::encode_moved( $this->about, 'team', 'team', time() ) );
 		$this->go_to( '/old-team/' );
 		$this->assertSame( 302, $this->server->target_for_current_request()['status'], 'Precondition: a restore could still move it back.' );
-		// A cold cache, as another server or an eviction leaves it.
+		// Remove the markers from the cache.
 		wp_cache_delete( $this->team, 'post_meta' );
 		$meta = static fn( string $query ): bool => 1 === preg_match( '/FROM \S*postmeta WHERE post_id IN \(/', $query );
 
@@ -1043,7 +1038,7 @@ final class ServerTest extends WP_UnitTestCase {
 		$port = wp_parse_url( home_url(), PHP_URL_PORT );
 		$this->go_to( '/old-about/' );
 
-		// The other scheme, and the home URL's own port written out.
+		// The same URL with HTTPS, and with an explicit port.
 		foreach ( [ set_url_scheme( home_url( '/old-about/' ), 'https' ), 'http://' . $host . ':' . ( $port ?? 80 ) . '/old-about/' ] as $url ) {
 			$ledger->set_target( 'page', 'old-about', $this->about, $url, 0 );
 			$this->assertNull( $this->server->target_for_current_request(), $url . ' is this site: that would loop.' );
@@ -1092,7 +1087,7 @@ final class ServerTest extends WP_UnitTestCase {
 		}
 		$post = self::factory()->post->create();
 
-		// url_to_postid() reads ?p=, ?page_id= and ?attachment_id= first: the visitor's query must not count as content at the target.
+		// url_to_postid() uses the p, page_id and attachment_id arguments before the path.
 		foreach ( [ '?p=' . $post, '?page_id=' . $this->about ] as $query ) {
 			foreach ( [ '/old-a/', '/old-b/' ] as $old ) {
 				$this->go_to( $old . $query );
@@ -1110,7 +1105,7 @@ final class ServerTest extends WP_UnitTestCase {
 		$ledger->set_target( 'page', 'old-about', $this->about, home_url( '/company/about/team/' ), 0 );
 		$this->assertSame( home_url( '/company/about/team/' ), $this->server->target_for_current_request()['url'] ?? null );
 
-		// A blog post now shows at a path a page's record still holds: the post wins there, so it is no loop.
+		// A blog post uses a path that a page has a record of, so the target isn't redirected.
 		self::factory()->post->create( [ 'post_name' => 'news' ] );
 		$ledger->record( $this->team, 'news' );
 		$ledger->set_target( 'page', 'old-about', $this->about, home_url( '/news/' ), 0 );
@@ -1187,7 +1182,7 @@ final class ServerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Registers a hierarchical type at /docs/.
+	 * Registers a hierarchical post type at /docs/.
 	 */
 	private function register_docs(): void {
 		register_post_type(

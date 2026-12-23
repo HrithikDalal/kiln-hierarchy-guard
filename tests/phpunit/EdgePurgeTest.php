@@ -1,6 +1,6 @@
 <?php
 /**
- * Purging old URLs from WordPress VIP's edge cache.
+ * Tests for purging old URLs from the edge cache of WordPress VIP.
  *
  * @package KilnHierarchyGuard
  */
@@ -13,8 +13,8 @@ use KilnHierarchyGuard\Edge_Purge;
 use WP_UnitTestCase;
 
 /**
- * Each test runs in a process of its own, so VIP's functions exist for it
- * alone.
+ * Each test runs in a separate process, because it loads stubs of VIP's
+ * functions.
  *
  * @covers \KilnHierarchyGuard\Edge_Purge
  */
@@ -89,10 +89,9 @@ final class EdgePurgeTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Each old URL is purged where visitors reach it, as the post type's
-	 * permalinks build it.
+	 * Permalink structures and post types, with the URLs that are purged.
 	 *
-	 * @return array<string,array{0:string,1:array<string,mixed>|null,2:string[]}> The permalink structure, the type registered (null for pages), the URLs purged.
+	 * @return array<string,array{0:string,1:array<string,mixed>|null,2:string[]}> Permalink structure, post type arguments (null for pages) and purged URLs.
 	 */
 	public static function purge_urls(): array {
 		return [
@@ -109,8 +108,8 @@ final class EdgePurgeTest extends WP_UnitTestCase {
 	 * @preserveGlobalState disabled
 	 *
 	 * @param string                    $structure Permalink structure.
-	 * @param array<string,mixed>|null  $type      The hierarchical type's registration, null for pages.
-	 * @param string[]                  $urls      What is purged, from the home URL.
+	 * @param array<string,mixed>|null  $type      Post type arguments, or null for pages.
+	 * @param string[]                  $urls      Purged URLs, relative to the home URL.
 	 */
 	public function test_an_old_url_is_purged_where_its_type_s_permalinks_put_it( string $structure, ?array $type, array $urls ): void {
 		require_once __DIR__ . '/stubs/vip.php';
@@ -132,7 +131,7 @@ final class EdgePurgeTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Clears what the VIP stubs recorded and what this request purged.
+	 * Clears the purged URLs and the calls recorded by the stubs.
 	 */
 	private function forget_purges(): void {
 		$GLOBALS['kiln_hierarchy_guard_purged']            = [];

@@ -1,6 +1,6 @@
 <?php
 /**
- * The Edit view of a recorded redirect.
+ * Tests for editing and deleting a redirect.
  *
  * @package KilnHierarchyGuard
  */
@@ -37,7 +37,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	private Redirect_Edit $edit;
 
 	/**
-	 * Page IDs.
+	 * Page IDs, keyed by slug.
 	 *
 	 * @var array<string,int>
 	 */
@@ -74,9 +74,9 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Puts a link's query into the request, as a click on it would.
+	 * Adds the query arguments of a link to the request.
 	 *
-	 * @param string $url Link.
+	 * @param string $url URL of the link.
 	 */
 	private function follow( string $url ): void {
 		wp_parse_str( (string) wp_parse_url( html_entity_decode( $url ), PHP_URL_QUERY ), $query );
@@ -87,7 +87,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Follows the record's Edit link, which opens the view.
+	 * Opens the Edit view with the link of the record.
 	 */
 	private function open(): void {
 		$this->follow( Redirect_Edit::edit_url( $this->id ) );
@@ -95,11 +95,11 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Posts the Edit form, as Save does.
+	 * Submits the form of the Edit view.
 	 *
-	 * @param string $url   Redirect to.
-	 * @param string $code  Code radio value.
-	 * @param string $nonce Nonce, or '' for the form's own.
+	 * @param string $url   Value of the URL field.
+	 * @param string $code  Value of the code field.
+	 * @param string $nonce Nonce, or an empty string for a valid one.
 	 */
 	private function submit( string $url, string $code, string $nonce = '' ): void {
 		$fields = [
@@ -116,7 +116,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The notice kept for the tab's next load, or '' for none.
+	 * Returns the message stored for the next page load, or an empty string.
 	 *
 	 * @return string
 	 */
@@ -126,7 +126,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The Edit view as it prints, or '' when it does not.
+	 * Returns the HTML of the Edit view, or an empty string.
 	 *
 	 * @return string
 	 */
@@ -229,7 +229,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 			$this->assertSame( '', $this->said() );
 		}
 
-		// An editor with a nonce of their own for this record: only the capability check can refuse it.
+		// The nonce is valid, so only the capability check can refuse the request.
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
 		$this->follow( Redirect_Edit::edit_url( $this->id ) );
 		$this->assertSame( 1, wp_verify_nonce( sanitize_key( wp_unslash( $_REQUEST['_wpnonce'] ?? '' ) ), Redirect_Edit::NONCE_EDIT . $this->id ), 'Precondition: the nonce is good.' );
@@ -295,8 +295,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Codes posted with a new URL, and the code the record has after: one
-	 * that is none of the form's keeps the code it had, 302.
+	 * Submitted codes, and the saved code. The record has a 302 before the save.
 	 *
 	 * @return array<string,array{0:mixed,1:int}>
 	 */
@@ -315,8 +314,8 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider posted_codes
 	 *
-	 * @param mixed $posted Posted code, or null for none.
-	 * @param int   $code   The code after.
+	 * @param mixed $posted Submitted code, or null for none.
+	 * @param int   $code   Saved code.
 	 */
 	public function test_a_code_the_form_never_sends_keeps_the_code_the_record_has( $posted, int $code ): void {
 		$this->ledger->set_target( 'page', 'old-about', $this->ids['about'], '', 302 );
@@ -339,9 +338,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Requests to open the Edit view that its links never make. Each starts
-	 * from the record's Edit link and changes one thing; a nonce named here
-	 * is made for the ID sent, so only the record lookup can refuse it.
+	 * Changes to the request of an Edit link.
 	 *
 	 * @return array<string,array{0:array<string,mixed>,1:string|null,2:string}>
 	 */
@@ -361,9 +358,9 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider crafted_opens
 	 *
-	 * @param array<string,mixed> $fields  Request fields that differ from the Edit link's.
-	 * @param string|null         $nonce   The ID the nonce is made for, or null for the link's own.
-	 * @param string              $outcome view, list, nothing when no action runs, or the notice kept for the tab.
+	 * @param array<string,mixed> $fields  Changed request arguments.
+	 * @param string|null         $nonce   ID that the nonce is created for, or null for the nonce of the link.
+	 * @param string              $outcome One of view, list or nothing, or the message stored for the next page load.
 	 */
 	public function test_an_open_the_links_never_make_shows_the_view_only_for_its_record( array $fields, ?string $nonce, string $outcome ): void {
 		$fill = fn( $value ) => is_string( $value ) ? str_replace( [ '{id}', '{holder}' ], [ $this->id, (string) $this->ids['about'] ], $value ) : $value;
@@ -387,7 +384,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Delete links its rows never make, and what each does to /old-about/.
+	 * Changes to the request of a Delete link.
 	 *
 	 * @return array<string,array{0:array<string,mixed>,1:string|null,2:string,3:bool}>
 	 */
@@ -402,10 +399,10 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider crafted_deletes
 	 *
-	 * @param array<string,mixed> $fields  Request fields that differ from the Delete link's.
-	 * @param string|null         $nonce   The ID the nonce is made for, or null for the link's own.
-	 * @param string              $outcome The notice kept for the tab, '' for none, or refused when the request dies.
-	 * @param bool                $kept    Whether the record is still there.
+	 * @param array<string,mixed> $fields  Changed request arguments.
+	 * @param string|null         $nonce   ID that the nonce is created for, or null for the nonce of the link.
+	 * @param string              $outcome Message stored for the next page load, an empty string, or refused.
+	 * @param bool                $kept    Whether the record still exists.
 	 */
 	public function test_a_delete_the_links_never_make_deletes_only_its_record( array $fields, ?string $nonce, string $outcome, bool $kept ): void {
 		$fill = fn( $value ) => is_string( $value ) ? str_replace( '{id}', $this->id, $value ) : $value;
@@ -543,7 +540,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 		$this->id = Records::id( $this->ids['history'], 'page', 'old-history' );
 		$this->open();
 		$this->assertStringContainsString( 'name="target" value=""', $this->view(), 'The form opens with the field empty.' );
-		// In another tab, History is renamed, and a new page takes its old URL.
+		// Rename History and add another page with its old URL while the form is open.
 		wp_update_post(
 			[
 				'ID'        => $this->ids['history'],
@@ -552,7 +549,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 		);
 		$this->page( 'history', $this->ids['about'] );
 
-		// Only the code was changed.
+		// Submit only another code.
 		$this->submit( '', '301' );
 
 		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects&settings-updated=true' ), $this->edit->handle() );
@@ -568,8 +565,8 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Posts the Edit view's Save can receive that its form never sends, and
-	 * what each does to /old-about/, held by About with a URL target and 302.
+	 * Changes to the request of the form, for a record with a custom redirect URL
+	 * and a 302.
 	 *
 	 * @return array<string,array{0:array<string,mixed>,1:string,2:array{url:string,code:int}|null}>
 	 */
@@ -607,9 +604,9 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider crafted_posts
 	 *
-	 * @param array<string,mixed>              $fields  Fields that differ from the form's own, which keeps the target with 302.
-	 * @param string                           $outcome The notice kept for the tab, or refused when the request dies.
-	 * @param array{url:string,code:int}|null $target  The override after.
+	 * @param array<string,mixed>              $fields  Changed request fields.
+	 * @param string                           $outcome Message stored for the next page load, or refused.
+	 * @param array{url:string,code:int}|null $target  Override after the save.
 	 */
 	public function test_a_save_the_form_never_sends_does_only_what_it_says( array $fields, string $outcome, ?array $target ): void {
 		$this->ledger->set_target( 'page', 'old-about', $this->ids['about'], 'https://jobs.example.org/', 302 );
@@ -733,7 +730,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 		$link = Redirect_Edit::edit_url( $this->id );
 		$this->open();
 		$html = $this->view();
-		// The link's arguments go: only what the form sends is read.
+		// Remove the arguments of the link, so that only the form's fields are sent.
 		wp_parse_str( (string) wp_parse_url( html_entity_decode( $link ), PHP_URL_QUERY ), $sent );
 		foreach ( array_keys( $sent ) as $key ) {
 			unset( $_GET[ $key ], $_REQUEST[ $key ] );
@@ -743,7 +740,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 		$doc->loadHTML( '<?xml encoding="utf-8"?>' . $html );
 		libxml_clear_errors();
 
-		// Posted as a browser posts the form: its hidden fields as printed, whatever they are named.
+		// Submit the hidden fields of the form as printed.
 		foreach ( ( new \DOMXPath( $doc ) )->query( '//form//input[@type="hidden"]' ) as $input ) {
 			$_POST[ $input->getAttribute( 'name' ) ]    = $input->getAttribute( 'value' );
 			$_REQUEST[ $input->getAttribute( 'name' ) ] = $input->getAttribute( 'value' );
@@ -765,8 +762,8 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Targets the tests save or refuse, and others a form may send. {home}
-	 * stands for the home URL, {slug} for that page's permalink.
+	 * Values of the URL field. {home} is replaced by the home URL, and a page slug
+	 * in braces by the page's URL.
 	 *
 	 * @return array<string,array{string}>
 	 */
@@ -812,7 +809,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider typed_targets
 	 *
-	 * @param string $typed Target as typed.
+	 * @param string $typed Value of the URL field.
 	 */
 	public function test_a_target_saved_through_the_form_is_saved_or_refused_as_records_takes_it_as_typed( string $typed ): void {
 		$typed = str_replace( '{home}', untrailingslashit( home_url() ), $typed );
@@ -831,8 +828,8 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Targets with tags, control characters or a <, none of which a URL
-	 * holds, and what is stored, or shown again when the save is refused.
+	 * Values with characters that aren't allowed in a URL, the stored URL, and the
+	 * value shown after a refused save.
 	 *
 	 * @return array<string,array{string,string|null,string|null}>
 	 */
@@ -855,9 +852,9 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider marked_up_targets
 	 *
-	 * @param string      $typed  Target as typed.
-	 * @param string|null $stored The URL stored, or null when the save is refused.
-	 * @param string|null $shown  What the field shows again when it is refused.
+	 * @param string      $typed  Value of the URL field.
+	 * @param string|null $stored Stored URL, or null when the save is refused.
+	 * @param string|null $shown  Value shown after a refused save, or null.
 	 */
 	public function test_a_target_is_stored_and_shown_without_markup( string $typed, ?string $stored, ?string $shown ): void {
 		$this->submit( $typed, '302' );

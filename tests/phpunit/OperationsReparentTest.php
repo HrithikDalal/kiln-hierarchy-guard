@@ -1,6 +1,6 @@
 <?php
 /**
- * The reparent step.
+ * Tests for moving subpages up.
  *
  * @package KilnHierarchyGuard
  */
@@ -26,7 +26,7 @@ final class OperationsReparentTest extends WP_UnitTestCase {
 	use Trash_Fixtures;
 
 	/**
-	 * Page IDs.
+	 * Page IDs, keyed by slug.
 	 *
 	 * @var array<string,int>
 	 */
@@ -55,9 +55,9 @@ final class OperationsReparentTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A reparent job moving about's children to company.
+	 * Returns a job that moves the subpages of About to Company.
 	 *
-	 * @param int $user_id Triggering user.
+	 * @param int $user_id ID of the user who started the job.
 	 * @return array<string,mixed>
 	 */
 	private function job( int $user_id = 0 ): array {
@@ -366,7 +366,7 @@ final class OperationsReparentTest extends WP_UnitTestCase {
 				$told = array_merge( $told, $ids );
 			}
 		);
-		// Cached as they are before the move, as an importer that suspends invalidation would find them.
+		// Add the posts to the cache before the move.
 		get_post( $this->ids['team'] );
 		get_post( $this->ids['history'] );
 		$was = wp_suspend_cache_invalidation( true );

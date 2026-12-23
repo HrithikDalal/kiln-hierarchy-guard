@@ -1,6 +1,6 @@
 <?php
 /**
- * Settings option access and sanitization.
+ * Tests for reading and sanitizing the settings.
  *
  * @package KilnHierarchyGuard
  */
@@ -73,7 +73,7 @@ final class SettingsTest extends WP_UnitTestCase {
 	}
 
 	public function test_sanitize_normalizes_input(): void {
-		// A second public hierarchical type, so selecting only pages is a partial choice.
+		// With a second post type, the selection of only pages is a partial selection.
 		register_post_type(
 			'hg_docs',
 			[
@@ -94,12 +94,9 @@ final class SettingsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Stored values as a write that bypassed the save could leave them: SQL,
-	 * an import, a write while the plugin was inactive, or a filter on the
-	 * option. Each is read only in the shape a save writes; anything else is
-	 * read as the default. Pages and a second type are registered.
+	 * Stored values that sanitize() can't return, and how each is read.
 	 *
-	 * @return array<string,array{0:string,1:mixed,2:array{0:string[]|null,1:string,2:bool}}> The key, its stored value, what post_types(), saved_trash_policy() and serve_redirects() read.
+	 * @return array<string,array{0:string,1:mixed,2:array{0:string[]|null,1:string,2:bool}}> Key, stored value, and the results of post_types(), saved_trash_policy() and serve_redirects().
 	 */
 	public static function stored_shapes(): array {
 		$defaults = [ null, 'reparent', false ];
@@ -127,9 +124,9 @@ final class SettingsTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider stored_shapes
 	 *
-	 * @param string                                        $key    The stored key.
-	 * @param mixed                                         $stored Its stored value.
-	 * @param array{0:string[]|null,1:string,2:bool}        $read   What the three accessors read.
+	 * @param string                                        $key    Key of the setting.
+	 * @param mixed                                         $stored Stored value.
+	 * @param array{0:string[]|null,1:string,2:bool}        $read   Results of the three methods.
 	 */
 	public function test_a_stored_value_is_read_only_in_the_shape_a_save_writes( string $key, $stored, array $read ): void {
 		$this->register_docs();
@@ -143,11 +140,10 @@ final class SettingsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Values as a form, WP-CLI or a crafted request may send them, against a
-	 * stored choice of Pages only, Leave subpages where they are, and
-	 * built-in redirects off, with a second type registered.
+	 * Submitted values and the saved value. The stored settings have only pages,
+	 * the "keep" policy, and redirects turned off.
 	 *
-	 * @return array<string,array{0:array<string,mixed>,1:string,2:mixed}> What arrives, the key looked at, what is saved for it.
+	 * @return array<string,array{0:array<string,mixed>,1:string,2:mixed}> Submitted values, key of the setting, and saved value.
 	 */
 	public static function crafted_inputs(): array {
 		return [
@@ -193,9 +189,9 @@ final class SettingsTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider crafted_inputs
 	 *
-	 * @param array<string,mixed> $input What arrives.
-	 * @param string              $key   The setting looked at.
-	 * @param mixed               $saved What is saved for it.
+	 * @param array<string,mixed> $input Submitted values.
+	 * @param string              $key   Key of the setting.
+	 * @param mixed               $saved Saved value.
 	 */
 	public function test_each_setting_is_read_at_the_save_and_a_value_it_cannot_read_keeps_the_stored_one( array $input, string $key, $saved ): void {
 		$this->register_docs();
@@ -286,11 +282,10 @@ final class SettingsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Stores Pages and Docs ticked, with a third type left out, then takes
-	 * Docs, and the third type when asked, away, as when their plugin is
-	 * inactive during a save.
+	 * Stores a selection of Pages and Docs without the third post type, and then
+	 * unregisters Docs.
 	 *
-	 * @param bool $both Whether the third type goes too.
+	 * @param bool $both Whether to unregister the third post type too.
 	 */
 	private function store_pages_and_docs_then_deactivate_docs( bool $both ): void {
 		$this->register_docs();
@@ -325,7 +320,7 @@ final class SettingsTest extends WP_UnitTestCase {
 	}
 
 	public function test_sanitize_without_checkboxes_means_none_selected(): void {
-		// The form's hidden input always submits the key, so "none checked" arrives as [ '' ].
+		// A hidden input submits an empty value when no checkbox is selected.
 		$clean = Settings::sanitize( [ 'post_types' => [ '' ] ] );
 		$this->assertSame( [], $clean['post_types'] );
 		$this->assertFalse( $clean['serve_redirects'] );
@@ -360,7 +355,7 @@ final class SettingsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A second public hierarchical type, so Pages alone is a partial choice.
+	 * Registers a second public hierarchical post type.
 	 */
 	private function register_docs(): void {
 		register_post_type(

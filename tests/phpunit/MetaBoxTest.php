@@ -1,6 +1,6 @@
 <?php
 /**
- * The Hierarchy box in the classic editor.
+ * Tests for the Hierarchy meta box.
  *
  * @package KilnHierarchyGuard
  */
@@ -25,7 +25,7 @@ final class MetaBoxTest extends WP_UnitTestCase {
 	use Trash_Fixtures;
 
 	/**
-	 * Page IDs.
+	 * Page IDs, keyed by slug.
 	 *
 	 * @var array<string,int>
 	 */
@@ -52,7 +52,7 @@ final class MetaBoxTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The box's HTML for a post.
+	 * Returns the HTML of the meta box.
 	 *
 	 * @param int $post_id Post ID.
 	 * @return string
@@ -97,7 +97,7 @@ final class MetaBoxTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'data-slug="about" data-parent="' . $this->ids['company'] . '"', $this->html( $this->ids['about'] ) );
 		$this->assertStringContainsString( 'data-slug="company" data-parent="0"', $this->html( $this->ids['company'] ), 'A top-level page: its Parent field shows "(no parent)".' );
 
-		// Stored percent-encoded, shown decoded in core's Slug field (editable_slug).
+		// Core's Slug field displays the decoded slug.
 		$cafe = $this->page( 'caf%c3%a9', $this->ids['company'] );
 		$this->assertSame( 'caf%c3%a9', get_post( $cafe )->post_name );
 		$this->assertStringContainsString( 'data-slug="café"', $this->html( $cafe ) );
@@ -120,7 +120,7 @@ final class MetaBoxTest extends WP_UnitTestCase {
 
 	public function test_a_title_whose_text_spells_an_entity_reads_as_spelled(): void {
 		global $wpdb;
-		// Written as it is, past the save's filters: core's list shows "Price &times; 2".
+		// Update the title directly, to skip the filters of a save.
 		$wpdb->update( $wpdb->posts, [ 'post_title' => 'Price &amp;times; 2' ], [ 'ID' => $this->ids['company'] ] );
 		clean_post_cache( $this->ids['company'] );
 

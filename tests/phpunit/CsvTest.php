@@ -1,6 +1,6 @@
 <?php
 /**
- * CSV files in redirect plugins' import layouts.
+ * Tests for the CSV layouts.
  *
  * @package KilnHierarchyGuard
  */
@@ -18,7 +18,7 @@ use WP_UnitTestCase;
 final class CsvTest extends WP_UnitTestCase {
 
 	/**
-	 * Two pairs.
+	 * Returns two redirects.
 	 *
 	 * @return array<int,array{old:string,new:string}>
 	 */

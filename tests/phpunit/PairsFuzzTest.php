@@ -1,9 +1,6 @@
 <?php
 /**
- * Seeded random histories against the resolver: every pair a change lists is
- * one the site serves, every row it shows agrees with what a request gets,
- * a save or a trash lists the URLs it changed, and a list is gone once the page a save moved, or a trashed parent whose subpages
- * moved up, is deleted for good.
+ * Randomized tests for the lists of redirects.
  *
  * @package KilnHierarchyGuard
  */
@@ -12,7 +9,7 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard\Tests;
 
-// phpcs:disable WordPress.WP.AlternativeFunctions.rand_mt_rand,WordPress.WP.AlternativeFunctions.rand_seeding_mt_srand -- A seeded history must replay from its seed.
+// phpcs:disable WordPress.WP.AlternativeFunctions.rand_mt_rand,WordPress.WP.AlternativeFunctions.rand_seeding_mt_srand -- The histories need a random generator with a seed.
 
 use KilnHierarchyGuard\Batch\Queue;
 use KilnHierarchyGuard\Ledger;
@@ -32,69 +29,12 @@ use WP_Post;
 use WP_UnitTestCase;
 
 /**
- * Each history starts from Company › { About › { Team › Leadership, History },
- * Services } and a top-level Studio, all published. On even seeds Studio has
- * a subpage Guide, beside the docs Manual › Intro: posts of a hierarchical
- * custom type whose rewrite prefix is Studio's path, with its rules flushed,
- * so its rule takes every URL under /studio/ and Manual sits at
- * /studio/guide/, Guide's URL. On odd seeds there are no docs, so no URL
- * under /studio/ is left out of the page checks. It runs a few
- * random renames, moves, moves with a rename in one save, new pages, trashes,
- * restores and deletes, each in a request of its own and small enough to run
- * inline. It also makes pages drafts or private, published subpages under
- * them or not, and publishes them again, renames docs and makes them drafts
- * or publishes them again,
- * adds draft twins (a draft at a published page's path: core keeps a draft's
- * slug as it is), blog posts named as a page's old one-segment path and
- * attachments named as the last segment of an old two-segment path. The
- * renames and moves are saves through wp_update_post() as the admin, so each
- * records a change, as a trash does. Every change is collected right after
- * the step that made it, and the admin's latest change again at the end.
+ * Runs random sequences of page changes, and compares the lists of redirects
+ * with the resolver and the server. Every history starts with the same pages.
+ * On even seeds, a hierarchical post type uses the path of the Studio page as
+ * its rewrite prefix.
  *
- * - Correct: every listed pair's old URL is a 404 the resolver sends to that
- *   pair's page, and a logged-out request for it is redirected there by the
- *   Server on a real main query.
- * - A save lists what it changed: the saved page and every published subpage
- *   under it, each at the URL it had right before the save, unless the
- *   server would not redirect that URL to it.
- * - A trash lists what it changed, while its pages are in the Trash: every
- *   published page under them, at the URL it had right before the trash,
- *   unless the server would not redirect that URL to it.
- * - Overrides: a step may send the record of one of the changes' own old
- *   URLs to a URL, as the Redirects tab's Edit does (Records::save()). Then,
- *   and at the end of such a history, every change made so far is collected
- *   again: every pair it lists, page or URL, is what a request gets, and
- *   each of its own old URLs a request is sent to a URL for is listed with
- *   that URL.
- * - Rows: right after the step that made it, and at the end for every
- *   change, each unresolved row agrees with what a request for its old URL
- *   gets: one "in use" is no redirect and something is shown there, any
- *   other is no redirect and a 404. And each of the change's own old URLs a
- *   request is redirected for is listed or shown as a row.
- * - Gone: at the end, the latest change's list is gone exactly when a page
- *   it lists redirects for was deleted for good: a save's page, or a trashed
- *   parent that moved subpages up.
- * - Taken: right after a step in which a page took a URL with its own
- *   save, creation, publish or restore, no other post outside the trash has
- *   a ledger entry for that URL, and the root list lacks it. Later, while
- *   that page showed the URL last and is live elsewhere, the newest live
- *   entry for it is that page's own or there is none. A page that came to a
- *   URL only because a page above it moved takes nothing, and where a
- *   shorter prefix leads is not checked.
- *
- * The resolver runs only on a 404, so a URL a published page, a blog post or
- * an attachment uses now is served by it and is no redirect at all, on
- * either side. Left out, as the spec states: an old URL another rule
- * answers first, as the docs' rule does under /studio/, which "is not
- * listed", and where a change's own old URL "reads 'shows other content
- * now', though the built-in redirects send it when nothing is shown there";
- * the page's URL again; a restored root's old URL; a URL a page held when a
- * restore within the hour moved it back; a list gone after a delete for
- * good; and a capped list. Nothing is created under a draft or
- * private page, and a doc's list is checked by real requests alone: for a
- * custom type, the server's candidates decide.
- *
- * Reproduce one history: --filter 'PairsFuzzTest.*seed 17"'.
+ * To reproduce one history, use: --filter 'PairsFuzzTest.*seed 17"'
  *
  * @covers \KilnHierarchyGuard\Redirects\Pairs
  * @covers \KilnHierarchyGuard\Redirects\Pairs_Blocks
@@ -105,65 +45,64 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	use Trash_Fixtures;
 
 	/**
-	 * Histories run.
+	 * Number of histories.
 	 */
 	private const SEEDS = 150;
 
 	/**
-	 * Steps per history.
+	 * Number of steps in a history.
 	 */
 	private const STEPS = 8;
 
 	/**
-	 * Slugs a rename or a new page may take, so collisions happen and pages
-	 * come to sit at other pages' old paths.
+	 * Slugs for renamed and new pages. A short list, so that pages take the old
+	 * paths of others.
 	 */
 	private const POOL = [ 'about', 'team', 'history', 'services', 'studio', 'leadership', 'alpha' ];
 
 	/**
-	 * The docs' post type.
+	 * Post type of the docs.
 	 */
 	private const DOCS = 'hg_docs';
 
 	/**
-	 * Pages the history created, in creation order, labelled.
+	 * Labels of the created pages, keyed by ID.
 	 *
 	 * @var array<int,string>
 	 */
 	private array $made = [];
 
 	/**
-	 * Docs the history created, labelled: posts of a custom type whose
-	 * rewrite prefix is the top-level page Studio's path.
+	 * Labels of the created docs, keyed by ID.
 	 *
 	 * @var array<int,string>
 	 */
 	private array $docs = [];
 
 	/**
-	 * Every path each page had at the end of a step, oldest first.
+	 * Paths that each page has had, oldest first.
 	 *
 	 * @var array<int,string[]>
 	 */
 	private array $history = [];
 
 	/**
-	 * The page that showed each path last, and whether it took the path with
-	 * its own save, creation, publish or restore.
+	 * Page that last used each path, and whether its own save, creation, publishing
+	 * or restore gave it the path.
 	 *
 	 * @var array<string,array{0:int,1:bool}>
 	 */
 	private array $last = [];
 
 	/**
-	 * Pages this step saved, created, published or restored.
+	 * Pages that the step saved, created, published or restored.
 	 *
 	 * @var int[]
 	 */
 	private array $actors = [];
 
 	/**
-	 * What the history did, one line per step.
+	 * Description of each step.
 	 *
 	 * @var string[]
 	 */
@@ -172,88 +111,86 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	private int $step = 0;
 
 	/**
-	 * The save this step made: the page, and its subtree by the paths it had
-	 * right before the save; null when the step saved no URL.
+	 * Page that the step saved, and its subtree keyed by the paths before the save.
+	 * Null when no URL changed.
 	 *
 	 * @var array{id:int,before:array<string,int>}|null
 	 */
 	private ?array $saved = null;
 
 	/**
-	 * The trash this step made: the published pages under the pages it
-	 * trashed, by the paths they had right before it; null when the step
-	 * trashed nothing.
+	 * Published subpages of the pages that the step trashed, keyed by the paths
+	 * before the step. Null when nothing was trashed.
 	 *
 	 * @var array<string,int>|null
 	 */
 	private ?array $trashed = null;
 
 	/**
-	 * The changes checked so far, by ID.
+	 * IDs of the checked changes.
 	 *
 	 * @var array<string,true>
 	 */
 	private array $checked = [];
 
 	/**
-	 * Every page change checked so far, by ID, for the override checks.
+	 * Checked changes of pages, keyed by ID.
 	 *
 	 * @var array<string,array<string,mixed>>
 	 */
 	private array $seen = [];
 
 	/**
-	 * Every doc change checked so far, by ID.
+	 * Checked changes of docs, keyed by ID.
 	 *
 	 * @var array<string,array<string,mixed>>
 	 */
 	private array $seen_docs = [];
 
 	/**
-	 * The extra top rewrite rules before the docs' type added its own.
+	 * Rewrite rules before the post type was registered.
 	 *
 	 * @var array<string,string>
 	 */
 	private array $rules_top = [];
 
 	/**
-	 * Whether the history sent a record to a URL.
+	 * Whether a step added a custom redirect URL.
 	 *
 	 * @var bool
 	 */
 	private bool $overridden = false;
 
 	/**
-	 * What the checks found, step by step.
+	 * Failed checks.
 	 *
 	 * @var string[]
 	 */
 	private array $failures = [];
 
 	/**
-	 * The blog posts and attachments the history added, for the story.
+	 * Descriptions of the added blog posts and attachments.
 	 *
 	 * @var string[]
 	 */
 	private array $others = [];
 
 	/**
-	 * Real requests made, for the report.
+	 * Number of requests.
 	 *
 	 * @var int
 	 */
 	private static int $requests = 0;
 
 	/**
-	 * Steps run, by kind, for the report.
+	 * Number of steps of each kind.
 	 *
 	 * @var array<string,int>
 	 */
 	private static array $kinds = [];
 
 	/**
-	 * Changes checked by action, pairs checked, and the URLs saves changed,
-	 * with those the server would not redirect, for the report.
+	 * Counts of changes, pairs and URLs.
 	 *
 	 * @var array<string,int>
 	 */
@@ -271,7 +208,7 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 
 	public function set_up(): void {
 		parent::set_up();
-		// The Server answers the real requests only while it serves redirects.
+		// The server redirects only when this setting is on.
 		update_option( Settings::OPTION, [ 'serve_redirects' => true ] );
 		delete_option( Root_List::OPTION );
 		Post_Types::reset();
@@ -280,7 +217,7 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 		$this->rules_top = $GLOBALS['wp_rewrite']->extra_rules_top;
 		$this->admin     = self::factory()->user->create( [ 'role' => 'administrator' ] );
 		wp_set_current_user( $this->admin );
-		// A restored page comes back with the status it had, so every page stays published.
+		// Restore pages with their previous status.
 		add_filter( 'wp_untrash_post_status', 'wp_untrash_post_set_previous_status', 10, 3 );
 		$this->pairs   = new Pairs();
 		$this->changes = new Change_Log();
@@ -290,18 +227,17 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 		global $wp_rewrite;
 		$this->end_core_bulk();
 		wp_unschedule_hook( Queue::HOOK );
-		// A flush keeps a registered type's rules among the extra top rules, past its unregistering: they would reach the next test.
+		// Flushed rules of a post type remain after it is unregistered.
 		$wp_rewrite->extra_rules_top = $this->rules_top;
 		$this->set_permalink_structure( '' );
-		// The test base keeps post types registered between tests; this one's would reach the next class.
+		// WP_UnitTestCase doesn't unregister post types.
 		unregister_post_type( self::DOCS );
 		parent::tear_down();
 	}
 
 	/**
-	 * Registers the docs' type, hierarchical, with the top-level page
-	 * Studio's path as its rewrite prefix, and flushes the rules, so its
-	 * rule takes every URL under /studio/ before the page rules do.
+	 * Registers a hierarchical post type with the path of the Studio page as its
+	 * rewrite prefix, and flushes the rewrite rules.
 	 */
 	private function docs_type(): void {
 		global $wp_rewrite;
@@ -325,13 +261,13 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The seeds, one history each.
+	 * Returns the seeds.
 	 *
 	 * @return array<string,array{int}>
 	 */
 	public function seeds(): array {
 		$out = [];
-		// HG_FUZZ_SEEDS runs more histories, to explore; the suite runs SEEDS.
+		// Set HG_FUZZ_SEEDS to run more histories.
 		$count = (int) getenv( 'HG_FUZZ_SEEDS' );
 		$count = $count > 0 ? $count : self::SEEDS;
 		for ( $seed = 1; $seed <= $count; $seed++ ) {
@@ -340,13 +276,6 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 		return $out;
 	}
 
-	/**
-	 * One seeded history.
-	 *
-	 * @dataProvider seeds
-	 *
-	 * @param int $seed Seed for mt_rand().
-	 */
 	public function test_a_history_lists_what_the_resolver_serves( int $seed ): void {
 		$this->seed = $seed;
 		mt_srand( $seed );
@@ -387,12 +316,12 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Runs one random step.
+	 * Runs a random step.
 	 *
-	 * @return string What it did.
+	 * @return string Description of the step.
 	 */
 	private function act(): string {
-		// Each step with the highest roll that picks it, out of 164.
+		// Steps, keyed by the highest random number that selects each.
 		$steps = [
 			24  => fn(): ?string => $this->rename(),
 			48  => fn(): ?string => $this->move(),
@@ -428,9 +357,9 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Renames a live page, to a fresh slug or to one from the pool.
+	 * Renames a published page.
 	 *
-	 * @return string|null What it did, or null when it could not.
+	 * @return string|null Description of the step, or null when it isn't possible.
 	 */
 	private function rename(): ?string {
 		$live = $this->live();
@@ -448,7 +377,7 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 			]
 		);
 		if ( $this->path( $id ) !== $from ) {
-			// A rename to the slug the page has already saves no new URL.
+			// The URL doesn't change when the slug is the same.
 			$this->actors[] = $id;
 		}
 		$this->saved( $id, $from, $tree );
@@ -456,11 +385,10 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Moves a live page under another live page that is not its descendant, or
-	 * to the top level; with $rename, renames it in the same save, as Quick Edit does.
+	 * Moves a published page to another parent or to the top level.
 	 *
-	 * @param bool $rename Whether the same save renames it.
-	 * @return string|null What it did, or null when it could not.
+	 * @param bool $rename Whether to rename the page in the same save.
+	 * @return string|null Description of the step, or null when it isn't possible.
 	 */
 	private function move( bool $rename = false ): ?string {
 		$live = $this->live();
@@ -495,9 +423,9 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Creates a published page with a pool slug under a live page.
+	 * Creates a page under a published page.
 	 *
-	 * @return string|null What it did, or null when it could not.
+	 * @return string|null Description of the step, or null when it isn't possible.
 	 */
 	private function create(): ?string {
 		$live = $this->live();
@@ -511,10 +439,9 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Renames a published doc, to a fresh slug or to one from the pool, so
-	 * its URL can be one a page under Studio had.
+	 * Renames a published doc.
 	 *
-	 * @return string|null What it did, or null when it could not.
+	 * @return string|null Description of the step, or null when it isn't possible.
 	 */
 	private function rename_doc(): ?string {
 		$live = array_values( array_filter( array_keys( $this->docs ), static fn( int $id ): bool => 'publish' === get_post_status( $id ) ) );
@@ -534,9 +461,9 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Makes a published doc a draft, or publishes a draft doc again.
+	 * Changes a published doc to a draft, or publishes a draft doc.
 	 *
-	 * @return string|null What it did, or null when there are no docs.
+	 * @return string|null Description of the step, or null when there are no docs.
 	 */
 	private function toggle_doc(): ?string {
 		if ( [] === $this->docs ) {
@@ -554,9 +481,9 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Puts a live page in the trash.
+	 * Trashes a published page.
 	 *
-	 * @return string|null What it did, or null when it could not.
+	 * @return string|null Description of the step, or null when it isn't possible.
 	 */
 	private function trash(): ?string {
 		$live = $this->live();
@@ -571,10 +498,9 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Trashes a live page and one of its subpages in one bulk request of the
-	 * Pages list, the subpage's row first or the parent's.
+	 * Trashes a page and one of its subpages in one bulk action, in random order.
 	 *
-	 * @return string|null What it did, or null when it could not.
+	 * @return string|null Description of the step, or null when it isn't possible.
 	 */
 	private function bulk_trash(): ?string {
 		$parents = array_values( array_filter( $this->live(), fn( int $id ): bool => [] !== $this->children( $id ) ) );
@@ -596,9 +522,9 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Restores a page from the trash.
+	 * Restores a page from the Trash.
 	 *
-	 * @return string|null What it did, or null when it could not.
+	 * @return string|null Description of the step, or null when it isn't possible.
 	 */
 	private function restore(): ?string {
 		$trashed = $this->in_trash();
@@ -617,14 +543,11 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Each page a restore moved back under the restored page no longer
-	 * counts as having taken the URL it held just before: a restore within
-	 * the hour, as every restore here is, records no interim URL, so an old
-	 * URL of the restored page that the page took meanwhile leads to the
-	 * restored page again, as the spec states.
+	 * Updates the last page of each path after a restore. A page that moved back
+	 * under the restored page doesn't keep the path that it had in between.
 	 *
-	 * @param array<int,array{0:string,1:int}> $before   Each live page's path and parent just before the restore.
-	 * @param int                              $restored The restored page.
+	 * @param array<int,array{0:string,1:int}> $before   Path and parent of each published page before the restore.
+	 * @param int                              $restored ID of the restored page.
 	 */
 	private function moved_back( array $before, int $restored ): void {
 		foreach ( $before as $page => [ $path, $parent ] ) {
@@ -636,9 +559,9 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Deletes a page in the trash for good.
+	 * Permanently deletes a page from the Trash.
 	 *
-	 * @return string|null What it did, or null when it could not.
+	 * @return string|null Description of the step, or null when it isn't possible.
 	 */
 	private function delete(): ?string {
 		$trashed = $this->in_trash();
@@ -651,10 +574,9 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Makes a published page a draft or private, whether or not published
-	 * subpages sit under it.
+	 * Changes a published page to a draft or a private page.
 	 *
-	 * @return string|null What it did, or null when it could not.
+	 * @return string|null Description of the step, or null when it isn't possible.
 	 */
 	private function unpublish(): ?string {
 		$live = $this->live();
@@ -673,9 +595,9 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Publishes a draft or private page again.
+	 * Publishes a draft or private page.
 	 *
-	 * @return string|null What it did, or null when it could not.
+	 * @return string|null Description of the step, or null when it isn't possible.
 	 */
 	private function republish(): ?string {
 		$hidden = array_values( array_filter( array_keys( $this->made ), static fn( int $id ): bool => in_array( get_post_status( $id ), [ 'draft', 'private' ], true ) ) );
@@ -694,10 +616,9 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Adds a draft at a live page's path: core keeps a draft's slug as it is,
-	 * so two pages share the full path, the draft the later.
+	 * Adds a draft with the same path as a published page.
 	 *
-	 * @return string|null What it did, or null when it could not.
+	 * @return string|null Description of the step, or null when it isn't possible.
 	 */
 	private function twin(): ?string {
 		$live = $this->live();
@@ -712,9 +633,10 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Publishes a blog post named as a page's old one-segment path, or with a pool slug.
+	 * Publishes a blog post, with the old path of a page as its slug when there is
+	 * one.
 	 *
-	 * @return string|null What it did.
+	 * @return string|null Description of the step.
 	 */
 	private function blog_post(): ?string {
 		$slug           = $this->old_segment( 1 );
@@ -730,10 +652,10 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Attaches a file to a live page, named as the last segment of an old
-	 * two-segment path, or with a pool slug.
+	 * Attaches a file to a page, with the last segment of an old path as its slug
+	 * when there is one.
 	 *
-	 * @return string|null What it did.
+	 * @return string|null Description of the step.
 	 */
 	private function attachment(): ?string {
 		$live           = $this->live();
@@ -753,10 +675,10 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The last segment of a path of so many segments some page had and has no
-	 * more, or a pool slug.
+	 * Returns the last segment of an old path with the given number of segments, or
+	 * a random slug.
 	 *
-	 * @param int $length Segments.
+	 * @param int $length Number of segments.
 	 * @return string
 	 */
 	private function old_segment( int $length ): string {
@@ -773,9 +695,9 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The page and every published subpage under it, by the path each has now.
+	 * Returns a page and its published subpages, keyed by path.
 	 *
-	 * @param int $root Page.
+	 * @param int $root Page ID.
 	 * @return array<string,int> Page IDs by path.
 	 */
 	private function subtree( int $root ): array {
@@ -790,11 +712,11 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Notes the save this step made, when it changed the page's URL.
+	 * Stores the save when it changed the page's URL.
 	 *
-	 * @param int               $id   Page saved.
-	 * @param string            $from Its path right before the save.
-	 * @param array<string,int> $tree Its subtree by the paths it had right before the save.
+	 * @param int               $id   Page ID.
+	 * @param string            $from Path before the save.
+	 * @param array<string,int> $tree Subtree, keyed by the paths before the save.
 	 */
 	private function saved( int $id, string $from, array $tree ): void {
 		if ( $this->path( $id ) !== $from ) {
@@ -806,9 +728,9 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Notes the trash this step makes, right before it.
+	 * Stores the pages of a trash before it runs.
 	 *
-	 * @param int[] $roots Pages it trashes.
+	 * @param int[] $roots IDs of the pages to trash.
 	 */
 	private function trashing( array $roots ): void {
 		$before = [];
@@ -819,11 +741,9 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Checks the admin's latest change right after the step that made it,
-	 * while it is fresh: every pair it lists, and, for a save or a trash,
-	 * that it lists what the step changed.
+	 * Checks the list of the administrator's latest change.
 	 *
-	 * @return string[] One line per failure.
+	 * @return string[] Failures.
 	 */
 	private function check_change(): array {
 		$saved         = $this->saved;
@@ -859,16 +779,13 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Whether a save's or a trash's pairs have every page it changed at the
-	 * URL it had right before the step, wherever the site redirects that URL
-	 * to it: for a save, the saved page and every published subpage; for a
-	 * trash, every published page under the pages it trashed.
+	 * Checks that the list has every redirected URL that a save or trash changed.
 	 *
-	 * @param string              $kind      save or trash.
-	 * @param string              $name      The list's name.
-	 * @param array<string,mixed> $collected The change's pairs.
-	 * @param array<string,int>   $before    The pages by the paths they had right before the step.
-	 * @return string[] One line per URL the site redirects and the list lacks.
+	 * @param string              $kind      Either save or trash.
+	 * @param string              $name      Name of the list.
+	 * @param array<string,mixed> $collected Pairs of the change.
+	 * @param array<string,int>   $before    Pages, keyed by the paths before the step.
+	 * @return string[] Failures.
 	 */
 	private function check_complete( string $kind, string $name, array $collected, array $before ): array {
 		$code   = 'save' === $kind ? 'B' : 'T';
@@ -894,7 +811,7 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 				$out[] = sprintf( '%s: %s lacks /%s/ -> %s, which the site serves [%s]', $code, $name, $old, $this->label( $id ), $this->describe( $old ) );
 				continue;
 			}
-			// A blog post or an attachment the 404 test says is shown there: a real request says whether it is.
+			// A blog post or an attachment may use the URL. Only a request shows whether it does.
 			$there = get_page_by_path( $old, OBJECT, 'page' );
 			if ( ! ( $there instanceof WP_Post && is_post_publicly_viewable( $there ) ) && $this->resolved( $resolver, $old ) === $id ) {
 				$doubts[ $old ] = $id;
@@ -904,11 +821,12 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Every doubted old URL a real request is redirected to its page for, one line each.
+	 * Returns a failure for each unlisted old URL that the server redirects to its
+	 * page.
 	 *
-	 * @param string            $code   B or T.
-	 * @param string            $name   The list's name.
-	 * @param array<string,int> $doubts Page by old path.
+	 * @param string            $code   Code of the check, either B or T.
+	 * @param string            $name   Name of the list.
+	 * @param array<string,int> $doubts Page IDs, keyed by old path.
 	 * @return string[]
 	 */
 	private function check_doubts( string $code, string $name, array $doubts ): array {
@@ -930,10 +848,9 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Sends the record of one of the changes' own old URLs to a URL, as the
-	 * Redirects tab's Edit does.
+	 * Adds a custom redirect URL to the record of an old URL.
 	 *
-	 * @return string|null What it did, or null when no change has an old URL a record holds.
+	 * @return string|null Description of the step, or null when there is no record.
 	 */
 	private function override(): ?string {
 		$ledger     = new Ledger();
@@ -958,10 +875,10 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Every change's own old URLs: each root's path from just before it.
+	 * Returns the old paths of the root pages.
 	 *
-	 * @param array<string,mixed>|null $change One change, or null for every change seen.
-	 * @return string[] Normalized paths, sorted.
+	 * @param array<string,mixed>|null $change Change, or null for all checked changes.
+	 * @return string[] Sorted paths.
 	 */
 	private function head_paths( ?array $change = null ): array {
 		$out = [];
@@ -979,11 +896,9 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Every change made so far, collected again after a record was sent to
-	 * a URL: every pair it lists is what a request gets, and each of its own
-	 * old URLs a request is sent to a URL for is listed with that URL.
+	 * Checks the lists of all changes after a custom redirect URL was added.
 	 *
-	 * @return string[] One line per failure.
+	 * @return string[] Failures.
 	 */
 	private function check_heads(): array {
 		$out   = [];
@@ -1002,7 +917,7 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 		$server = new Server( new Resolver( new Ledger() ) );
 		foreach ( $lists as $name => [ $change, $collected ] ) {
 			$listed = array_column( $collected['pairs'], 'url', 'old' );
-			// A restored root's old URL is left out of its trash's list, as the spec states.
+			// The list of a trash doesn't include the old URL of a restored root page.
 			foreach ( array_diff( $this->head_paths( $change ), $this->restored_paths( $change ) ) as $path ) {
 				++self::$requests;
 				$got = $this->request( $server, $path );
@@ -1017,10 +932,9 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Every change made so far, collected again at the end of the history:
-	 * its rows still agree with what a request gets.
+	 * Checks the unresolved rows of all changes at the end of the history.
 	 *
-	 * @return string[] One line per failure.
+	 * @return string[] Failures.
 	 */
 	private function check_seen_rows(): array {
 		$out = [];
@@ -1031,14 +945,13 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Whether a list's unresolved rows agree with what a logged-out request
-	 * for each old URL gets, and whether each of the change's own old URLs a
-	 * request is redirected for is listed or shown as a row.
+	 * Compares the unresolved rows and the old URLs of the root pages with requests
+	 * of a logged-out visitor.
 	 *
-	 * @param string              $name      The list's name.
-	 * @param array<string,mixed> $change    The change.
-	 * @param array<string,mixed> $collected Its pairs.
-	 * @return string[] One line per failure.
+	 * @param string              $name      Name of the list.
+	 * @param array<string,mixed> $change    Change.
+	 * @param array<string,mixed> $collected Pairs of the change.
+	 * @return string[] Failures.
 	 */
 	private function check_rows( string $name, array $change, array $collected ): array {
 		$user = get_current_user_id();
@@ -1050,15 +963,12 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Every unresolved row whose reason a request for its old URL
-	 * contradicts: a row "in use" where the request is redirected, or is a
-	 * 404 with nothing redirected; any other row where the request is
-	 * redirected, or where something is shown.
+	 * Checks the reason of each unresolved row with a request for its old URL.
 	 *
 	 * @param Server              $server    Server.
-	 * @param string              $name      The list's name.
-	 * @param array<string,mixed> $collected The change's pairs.
-	 * @return string[] One line per failure.
+	 * @param string              $name      Name of the list.
+	 * @param array<string,mixed> $collected Pairs of the change.
+	 * @return string[] Failures.
 	 */
 	private function check_row_reasons( Server $server, string $name, array $collected ): array {
 		$type = (string) $collected['post_type'];
@@ -1077,11 +987,11 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * What contradicts a row's reason, or an empty string.
+	 * Returns why a request contradicts the reason of a row, or an empty string.
 	 *
 	 * @param string $reason One of Pairs::REASONS.
-	 * @param string $got    Where a request for its old URL is redirected, or an empty string.
-	 * @param bool   $is_404 Whether WordPress answered the request with a 404.
+	 * @param string $got    URL that the request is redirected to, or an empty string.
+	 * @param bool   $is_404 Whether the response is a 404.
 	 * @return string
 	 */
 	private function row_contradiction( string $reason, string $got, bool $is_404 ): string {
@@ -1095,17 +1005,14 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Every own old URL of a change, a root's path from just before it, that
-	 * a request is redirected for though the list neither lists it nor shows
-	 * it as a row. A list gone after a delete for good, a capped list, a
-	 * restored root's old URL and the page's URL again, a root back at the
-	 * path it had, are left out, as the spec states.
+	 * Checks that the list has a pair or a row for each redirected old URL of a
+	 * root page, unless the list is gone or capped.
 	 *
 	 * @param Server              $server    Server.
-	 * @param string              $name      The list's name.
-	 * @param array<string,mixed> $change    The change.
-	 * @param array<string,mixed> $collected Its pairs.
-	 * @return string[] One line per failure.
+	 * @param string              $name      Name of the list.
+	 * @param array<string,mixed> $change    Change.
+	 * @param array<string,mixed> $collected Pairs of the change.
+	 * @return string[] Failures.
 	 */
 	private function check_heads_accounted( Server $server, string $name, array $change, array $collected ): array {
 		if ( $collected['gone'] || $collected['capped'] ) {
@@ -1129,15 +1036,11 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Whether WordPress hands a request for a path of a type to a rule the
-	 * 404 model does not look into, as the docs' type's rule takes every URL
-	 * under /studio/. The spec states that such an old URL "is not listed",
-	 * and that a change's own old URL there "reads 'shows other content
-	 * now', though the built-in redirects send it when nothing is shown
-	 * there", as when that rule's query finds nothing.
+	 * Checks whether the URL of a path matches a rewrite rule that is not for
+	 * pages, such as the rule for the docs. The lists leave out these URLs.
 	 *
-	 * @param string $path Normalized path, without the type's rewrite prefix.
-	 * @param string $type Post type name.
+	 * @param string $path Normalized path without the rewrite prefix.
+	 * @param string $type Post type.
 	 * @return bool
 	 */
 	private function another_rule_first( string $path, string $type = 'page' ): bool {
@@ -1150,9 +1053,9 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The old URLs of a trash's roots that are out of the Trash now.
+	 * Returns the old paths of the root pages that were restored from the Trash.
 	 *
-	 * @param array<string,mixed> $change A change.
+	 * @param array<string,mixed> $change Change.
 	 * @return string[] Normalized paths.
 	 */
 	private function restored_paths( array $change ): array {
@@ -1166,11 +1069,10 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Whether a root of a trash is out of the Trash now: the list leaves its
-	 * old URL out, though the server may still redirect it.
+	 * Checks whether a trashed root page was restored.
 	 *
-	 * @param array<string,mixed> $change A change.
-	 * @param int                 $root   One of its roots.
+	 * @param array<string,mixed> $change Change.
+	 * @param int                 $root   Root page ID.
 	 * @return bool
 	 */
 	private function restored( array $change, int $root ): bool {
@@ -1178,19 +1080,17 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Adds to a count of the report.
+	 * Adds to a count.
 	 *
-	 * @param string $key What is counted.
-	 * @param int    $by  How many.
+	 * @param string $key Name of the count.
+	 * @param int    $by  Number to add.
 	 */
 	private function tally( string $key, int $by = 1 ): void {
 		self::$tally[ $key ] = ( self::$tally[ $key ] ?? 0 ) + $by;
 	}
 
 	/**
-	 * Every pair the admin's latest change lists, as the redirects modal
-	 * would show it at the end of the history, that the site does not serve,
-	 * and whether the list is gone when it should be.
+	 * Checks the list of the latest change at the end of the history.
 	 *
 	 * @return string[]
 	 */
@@ -1212,10 +1112,9 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Whether a page a change lists redirects for no longer exists: a save's
-	 * page, or a trashed parent whose subpages moved up.
+	 * Checks whether a page with listed redirects was permanently deleted.
 	 *
-	 * @param array<string,mixed> $change A change from Change_Log.
+	 * @param array<string,mixed> $change Change from Change_Log.
 	 * @return bool
 	 */
 	private function deleted_for_good( array $change ): bool {
@@ -1229,10 +1128,10 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Every listed pair the site does not serve, or serves with another
-	 * status than its CSV row gives it, one line each.
+	 * Returns a failure for each listed pair that the server doesn't redirect with
+	 * the same target and status code.
 	 *
-	 * @param array<string,array<string,mixed>> $lists Collected pairs by list.
+	 * @param array<string,array<string,mixed>> $lists Pairs, keyed by the name of the list.
 	 * @return string[]
 	 */
 	private function check_pairs( array $lists ): array {
@@ -1242,7 +1141,7 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 			return $out;
 		}
 
-		// Last, real requests: each resets the query globals and flushes the object cache.
+		// Requests reset the query variables and flush the object cache, so they run last.
 		$user = get_current_user_id();
 		wp_set_current_user( 0 );
 		$server = new Server( new Resolver( new Ledger() ) );
@@ -1253,11 +1152,11 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The listed pairs to request, each checked against the resolver first.
+	 * Returns the pairs to request, after checking them with the resolver.
 	 *
-	 * @param array<string,array<string,mixed>> $lists Collected pairs by list.
-	 * @param string[]                          $out   One line is added per page pair the resolver leads elsewhere.
-	 * @return array{0:array<string,array<int,string>>,1:array<string,array<string,string>>,2:array<string,array<int,int>>} The list of each page pair by old path and page, of each URL pair by old path and URL, and each page pair's CSV status.
+	 * @param array<string,array<string,mixed>> $lists Pairs, keyed by the name of the list.
+	 * @param string[]                          $out   Failures, updated by reference.
+	 * @return array{0:array<string,array<int,string>>,1:array<string,array<string,string>>,2:array<string,array<int,int>>} Pages by old path, URLs by old path, and the status codes of the CSV file.
 	 */
 	private function asked( array $lists, array &$out ): array {
 		$resolver   = new Resolver( new Ledger() );
@@ -1267,13 +1166,13 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 		foreach ( $lists as $name => $collected ) {
 			$type = (string) $collected['post_type'];
 			foreach ( $collected['pairs'] as $pair ) {
-				// The URL a request asks for, the type's rewrite prefix in front.
+				// Path of the request, including the rewrite prefix.
 				$old = Rules::request_path( $type, (string) $pair['old'] );
 				if ( '' !== ( $pair['url'] ?? '' ) ) {
 					$asked_urls[ $old ][ $pair['url'] ] = $name;
 					continue;
 				}
-				// For another type, the server's candidates decide, which only the real request below tells.
+				// The resolver is checked only for pages.
 				$served = 'page' === $type ? $this->served( $resolver, $old ) : $pair['id'];
 				if ( $served !== $pair['id'] ) {
 					$out[] = sprintf( 'A: %s lists /%s/ -> %s, the site serves %s [%s]', $name, $old, $this->label( $pair['id'] ), $this->label( $served ), $this->describe( $old ) );
@@ -1286,10 +1185,10 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Every listed URL pair a request is not sent to its URL for, one line each.
+	 * Checks the pairs with a custom redirect URL.
 	 *
 	 * @param Server                              $server     Server.
-	 * @param array<string,array<string,string>> $asked_urls The list of each URL pair, by old path and URL.
+	 * @param array<string,array<string,string>> $asked_urls Names of the lists, keyed by old path and URL.
 	 * @return string[]
 	 */
 	private function check_url_pairs( Server $server, array $asked_urls ): array {
@@ -1308,12 +1207,11 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Every listed page pair a request is not sent to its page for, or is
-	 * sent with another status than its CSV row gives, one line each.
+	 * Checks the pairs with a page as their target.
 	 *
 	 * @param Server                           $server Server.
-	 * @param array<string,array<int,string>> $asked  The list of each page pair, by old path and page.
-	 * @param array<string,array<int,int>>    $codes  Each page pair's CSV status, by old path and page.
+	 * @param array<string,array<int,string>> $asked  Names of the lists, keyed by old path and page ID.
+	 * @param array<string,array<int,int>>    $codes  Status codes of the CSV file, keyed by old path and page ID.
 	 * @return string[]
 	 */
 	private function check_page_pairs( Server $server, array $asked, array $codes ): array {
@@ -1334,14 +1232,14 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Where the Server redirects a logged-out request for a path, on a real main query.
+	 * Requests a path as a logged-out visitor and returns the redirect target.
 	 *
 	 * @param Server    $server Server.
 	 * @param string    $path   Normalized path.
-	 * @param int|null  $status Set to the redirect's status, 0 for none.
-	 * @param string    $type   Post type the path is of.
-	 * @param bool|null $is_404 Set to whether WordPress answered the request with a 404, which alone reaches the Server.
-	 * @return string The target relative to the home URL, a URL on another site as it is, or an empty string for none.
+	 * @param int|null  $status Set to the status code of the redirect, or 0.
+	 * @param string    $type   Post type of the path.
+	 * @param bool|null $is_404 Set to whether the response is a 404.
+	 * @return string Path on this site, URL on another site, or an empty string.
 	 */
 	private function request( Server $server, string $path, ?int &$status = null, string $type = 'page', ?bool &$is_404 = null ): string {
 		$this->go_to( Paths::url( $type, $path ) );
@@ -1351,17 +1249,15 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 		if ( null === $target ) {
 			return '';
 		}
-		// A URL target on another site stays absolute, so it is told apart from a path here.
+		// Keep URLs on other sites absolute.
 		return str_starts_with( $target['url'], home_url( '/' ) ) ? Paths::relative( $target['url'] ) : $target['url'];
 	}
 
 	/**
-	 * The resolver's rounds for a path, as Rules::rewrite_once() takes them on
-	 * the live ledger: the prefix it rewrote and the post that holds it, 0 for
-	 * the root list.
+	 * Returns the steps of the resolver for a path.
 	 *
 	 * @param string $path Normalized path.
-	 * @return array<int,array{0:string,1:int,2:string}> Prefix, holder and the path it was rewritten to.
+	 * @return array<int,array{0:string,1:int,2:string}> Matched prefix, ID of the page with the record (0 for the root list), and the resulting path.
 	 */
 	private function rounds( string $path ): array {
 		$trace     = [];
@@ -1371,7 +1267,7 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The resolver's rounds for a path, for a failure message.
+	 * Describes the steps of the resolver for a path.
 	 *
 	 * @param string $path Normalized path.
 	 * @return string
@@ -1384,10 +1280,9 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The list the redirects modal offers at the end of the history: the
-	 * admin's latest change.
+	 * Returns the list of the administrator's latest change.
 	 *
-	 * @return array<string,array<string,mixed>> Collected pairs by list.
+	 * @return array<string,array<string,mixed>> Pairs, keyed by the name of the list.
 	 */
 	private function lists(): array {
 		$change = $this->changes->latest( $this->admin );
@@ -1395,13 +1290,12 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The page a request for a path is redirected to: none when WordPress
-	 * shows something there, as Rules::is_404() tells it on live lookups,
-	 * since only a 404 reaches the resolver.
+	 * Returns the ID of the page that a path redirects to, or 0. Only a 404 is
+	 * redirected.
 	 *
 	 * @param Resolver $resolver Resolver.
 	 * @param string   $path     Normalized path.
-	 * @return int Page ID, 0 for none.
+	 * @return int Page ID, or 0.
 	 */
 	private function served( Resolver $resolver, string $path ): int {
 		if ( ! Live_Model::is_404( $path ) ) {
@@ -1411,11 +1305,12 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The page the resolver sends a path to, 404 or not.
+	 * Returns the ID of the page that the resolver finds for a path, even when the
+	 * path isn't a 404.
 	 *
 	 * @param Resolver $resolver Resolver.
 	 * @param string   $path     Normalized path.
-	 * @return int Page ID, 0 for none.
+	 * @return int Page ID, or 0.
 	 */
 	private function resolved( Resolver $resolver, string $path ): int {
 		$target = $resolver->resolve( 'page', $path );
@@ -1425,7 +1320,7 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	/**
 	 * Creates a published page.
 	 *
-	 * @param string $label     Label for the story.
+	 * @param string $label     Label for the failure message.
 	 * @param string $slug      Slug.
 	 * @param int    $parent_id Parent page ID.
 	 * @return int Page ID.
@@ -1440,7 +1335,7 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	/**
 	 * Creates a published doc.
 	 *
-	 * @param string $label     Label for the story.
+	 * @param string $label     Label for the failure message.
 	 * @param string $slug      Slug.
 	 * @param int    $parent_id Parent doc ID.
 	 * @return int Doc ID.
@@ -1460,7 +1355,7 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Adds each live page's path to its history.
+	 * Adds the current path of each published page to its history.
 	 */
 	private function remember(): void {
 		foreach ( $this->live() as $id ) {
@@ -1477,12 +1372,10 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Every URL a page of this step took with its own save, creation,
-	 * publish or restore that another post outside the trash still has a
-	 * ledger entry for, or that the root list still holds.
+	 * Checks that no other post has a record for a path that a page has taken.
 	 *
-	 * @param int[] $actors Pages this step saved, created, published or restored.
-	 * @return string[] One line per such URL.
+	 * @param int[] $actors Pages that the step saved, created, published or restored.
+	 * @return string[] Failures.
 	 */
 	private function check_taken( array $actors ): array {
 		global $wpdb;
@@ -1509,10 +1402,9 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Every URL a page took with its own save and showed last whose own
-	 * ledger entry leads to another page.
+	 * Checks that a path leads to the page that last used it.
 	 *
-	 * @return string[] One line per such URL.
+	 * @return string[] Failures.
 	 */
 	private function check_last_holders(): array {
 		$ledger = new Ledger();
@@ -1533,7 +1425,7 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Published pages of the history that sit outside the trash.
+	 * Returns the IDs of the published pages.
 	 *
 	 * @return int[]
 	 */
@@ -1547,7 +1439,7 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Pages of the history in the trash.
+	 * Returns the IDs of the pages in the Trash.
 	 *
 	 * @return int[]
 	 */
@@ -1556,7 +1448,7 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Live subpages of a page.
+	 * Returns the IDs of the published subpages of a page.
 	 *
 	 * @param int $parent_id Page ID.
 	 * @return int[]
@@ -1566,9 +1458,9 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A random element.
+	 * Returns a random ID.
 	 *
-	 * @param int[] $ids Choices.
+	 * @param int[] $ids IDs.
 	 * @return int
 	 */
 	private function pick( array $ids ): int {
@@ -1576,7 +1468,7 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A page's path now.
+	 * Returns the current path of a page.
 	 *
 	 * @param int $id Page ID.
 	 * @return string
@@ -1587,10 +1479,10 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A page's label, or none. Not name(): the WordPress 7.2 test case reads
-	 * a test's name through a name() method when there is one.
+	 * Returns the label of a page. The method isn't called name(), because
+	 * WP_UnitTestCase uses that name for the test's name.
 	 *
-	 * @param int $id Page ID, 0 for none.
+	 * @param int $id Page ID, or 0 for none.
 	 * @return string
 	 */
 	private function label( int $id ): string {
@@ -1598,7 +1490,7 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The seed, what the history did, the state it left and every list, for a failure message.
+	 * Describes the history and the final state for a failure message.
 	 *
 	 * @param int $seed Seed.
 	 * @return string
@@ -1639,7 +1531,7 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The handler the plugin registered.
+	 * Returns the plugin's registered handler.
 	 *
 	 * @return Trash_Handler
 	 */

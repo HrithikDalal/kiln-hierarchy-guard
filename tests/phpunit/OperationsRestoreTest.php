@@ -1,6 +1,6 @@
 <?php
 /**
- * The restore and cleanup steps.
+ * Tests for restoring subpages and for the cleanup.
  *
  * @package KilnHierarchyGuard
  */
@@ -29,7 +29,7 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 	use Trash_Fixtures;
 
 	/**
-	 * Page IDs.
+	 * Page IDs, keyed by slug.
 	 *
 	 * @var array<string,int>
 	 */
@@ -58,7 +58,7 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Runs the reparent job for about.
+	 * Moves the subpages of About up.
 	 */
 	private function move_out(): void {
 		Harness::run_job(
@@ -77,14 +77,14 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Runs the trash-subtree job for about.
+	 * Trashes the subpages of About.
 	 */
 	private function trash_out(): void {
 		Harness::run_job( $this->operations, Operations::new_job( Operations::TYPE_TRASH, $this->ids['about'], 'page', 0 ) );
 	}
 
 	/**
-	 * Runs the restore job for about.
+	 * Restores the subpages of About.
 	 *
 	 * @return array<string,mixed>
 	 */
@@ -93,10 +93,11 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Runs the restore job for about as an editor who lacks one right on some subpages.
+	 * Restores the subpages of About as an editor without a capability for some of
+	 * them.
 	 *
-	 * @param string $capability Meta capability refused.
-	 * @param int[]  $refused    Subpages it is refused on.
+	 * @param string $capability Meta capability that is denied.
+	 * @param int[]  $refused    IDs of the subpages.
 	 * @return array<string,mixed>
 	 */
 	private function restore_without( string $capability, array $refused ): array {
@@ -214,7 +215,7 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 
 		$this->move_out();
 		$this->untrash_raw( $this->ids['about'] );
-		// What core does when another page took "about" while this one was in the trash.
+		// Core adds a number when another page has the slug.
 		$wpdb->update( $wpdb->posts, [ 'post_name' => 'about-2' ], [ 'ID' => $this->ids['about'] ] );
 		clean_post_cache( $this->ids['about'] );
 
@@ -317,7 +318,7 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 
 	public function test_subpages_core_is_about_to_restore_are_left_to_core(): void {
 		$this->trash_out();
-		// Read when the list loads, before core's loop restores about.
+		// The selection is read when the list screen loads.
 		$this->start_core_bulk( 'untrash', [ $this->ids['about'], $this->ids['team'] ] );
 		$this->untrash_raw( $this->ids['about'] );
 

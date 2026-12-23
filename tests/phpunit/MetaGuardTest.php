@@ -1,6 +1,6 @@
 <?php
 /**
- * Other plugins' copies of the plugin's post meta.
+ * Tests for protecting the plugin's post meta.
  *
  * @package KilnHierarchyGuard
  */
@@ -25,7 +25,7 @@ final class MetaGuardTest extends WP_UnitTestCase {
 	use Trash_Fixtures;
 
 	/**
-	 * Page IDs.
+	 * Page IDs, keyed by slug.
 	 *
 	 * @var array<string,int>
 	 */
@@ -176,7 +176,7 @@ final class MetaGuardTest extends WP_UnitTestCase {
 	 * @preserveGlobalState disabled
 	 */
 	public function test_a_wordpress_import_adds_ledger_rows_but_no_marker(): void {
-		define( 'WP_IMPORTING', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Core's import flag, set as an importer sets it.
+		define( 'WP_IMPORTING', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Core's constant.
 		wp_clear_scheduled_hook( Recent_Records::REBUILD_HOOK );
 		$changed = wp_cache_get_last_changed( Ledger::CACHE_GROUP );
 
@@ -214,18 +214,15 @@ final class MetaGuardTest extends WP_UnitTestCase {
 	}
 
 	public function test_yoast_duplicate_post_leaves_the_keys_out(): void {
-		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Yoast Duplicate Post's own filter.
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Yoast Duplicate Post's filter.
 		$this->assertSame( [ '_edit_lock', '_kiln_hierarchy_guard_*' ], apply_filters( 'duplicate_post_excludelist_filter', [ '_edit_lock' ] ) );
 	}
 
 	/**
-	 * Copies a page as a duplicator that copies every meta row does, as Yoast
-	 * Duplicate Post's Rewrite & Republish does without its exclude list: a
-	 * draft with no slug under the same parent, with every meta row added
-	 * again.
+	 * Copies a page with all of its meta to a draft, like a duplication plugin.
 	 *
-	 * @param int $post_id Page to copy.
-	 * @return int The copy.
+	 * @param int $post_id ID of the original page.
+	 * @return int ID of the copy.
 	 */
 	private function duplicate( int $post_id ): int {
 		$post = get_post( $post_id );
@@ -246,12 +243,11 @@ final class MetaGuardTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Copies a copy's meta onto the original as Yoast Duplicate Post's
-	 * republish does: each of the copy's keys deleted on the original, then
-	 * added again with the copy's values.
+	 * Replaces the original page's meta with the copy's, like the Rewrite &
+	 * Republish feature of Yoast Duplicate Post.
 	 *
-	 * @param int $copy     The copy.
-	 * @param int $original The original.
+	 * @param int $copy     ID of the copy.
+	 * @param int $original ID of the original page.
 	 */
 	private function republish( int $copy, int $original ): void {
 		foreach ( (array) get_post_custom_keys( $copy ) as $key ) {
@@ -263,7 +259,7 @@ final class MetaGuardTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A post's meta keys of the plugin.
+	 * Returns the plugin's meta keys of a post.
 	 *
 	 * @param int $post_id Post ID.
 	 * @return string[]
@@ -273,7 +269,7 @@ final class MetaGuardTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The ID of the page an old path resolves to, or 0.
+	 * Returns the ID of the page that an old path resolves to, or 0.
 	 *
 	 * @param string $path Old path.
 	 * @return int

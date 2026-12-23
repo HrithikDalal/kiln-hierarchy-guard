@@ -1,6 +1,6 @@
 <?php
 /**
- * Deleting the plugin removes what it stores.
+ * Tests for uninstall.php.
  *
  * @package KilnHierarchyGuard
  */
@@ -24,8 +24,8 @@ use KilnHierarchyGuard\Trash\Operations;
 use WP_UnitTestCase;
 
 /**
- * Each test runs in a process of its own, because uninstall.php needs
- * WP_UNINSTALL_PLUGIN defined.
+ * Each test runs in a separate process, because uninstall.php requires the
+ * WP_UNINSTALL_PLUGIN constant.
  *
  * @coversNothing
  */
@@ -93,8 +93,8 @@ final class UninstallTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The file names what it removes, as the plugin's classes are not loaded
-	 * then: each name is the one its class writes.
+	 * The plugin's classes aren't loaded during an uninstall, so uninstall.php
+	 * repeats their names as strings.
 	 */
 	public function test_the_file_s_names_are_the_ones_the_plugin_writes(): void {
 		$names = [];
@@ -125,8 +125,8 @@ final class UninstallTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Stores, on the current site, each kind of data the plugin keeps, with
-	 * the plugin's own writers and key helpers, plus data that must stay.
+	 * Stores all kinds of plugin data on the current site, and other data that must
+	 * stay.
 	 *
 	 * @return array{root:int,child:int,user:int}
 	 */
@@ -161,10 +161,10 @@ final class UninstallTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A job slot, an offer, a lock, the stepping note and the change records.
+	 * Stores a job, an offer, a lock and the records of a change.
 	 *
-	 * @param int $root Root page.
-	 * @param int $user User.
+	 * @param int $root Root page ID.
+	 * @param int $user User ID.
 	 */
 	private function seed_jobs( int $root, int $user ): void {
 		$jobs = new Queue();
@@ -178,12 +178,11 @@ final class UninstallTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A ledger entry and its override, the trash markers, the aliases and
-	 * Yoast's pending flag, plus a meta row that must stay. Reads the meta
-	 * back, so the post meta cache holds it.
+	 * Stores the plugin's post meta and one other meta row, and loads them into the
+	 * cache.
 	 *
-	 * @param int $root  Root page.
-	 * @param int $child Subpage.
+	 * @param int $root  Root page ID.
+	 * @param int $child Subpage ID.
 	 */
 	private function seed_meta( int $root, int $child ): void {
 		Meta_Guard::writing(
@@ -202,19 +201,18 @@ final class UninstallTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Runs uninstall.php as core does on delete.
+	 * Runs uninstall.php.
 	 */
 	private function uninstall(): void {
-		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Core's constant, as uninstall_plugin() defines it.
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Core's constant.
 		define( 'WP_UNINSTALL_PLUGIN', plugin_basename( KILN_HIERARCHY_GUARD_FILE ) );
 		require dirname( __DIR__, 2 ) . '/uninstall.php';
 	}
 
 	/**
-	 * Asserts the current site holds nothing of the plugin's, and keeps what
-	 * isn't the plugin's.
+	 * Asserts that the plugin's data is deleted and other data is kept.
 	 *
-	 * @param array{root:int,child:int,user:int} $seeded What seed() stored.
+	 * @param array{root:int,child:int,user:int} $seeded Return value of seed().
 	 */
 	private function assert_removed( array $seeded ): void {
 		global $wpdb;
@@ -235,7 +233,7 @@ final class UninstallTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The plugin's meta keys on a post, read through the post meta cache.
+	 * Returns the plugin's meta keys of a post.
 	 *
 	 * @param int $post_id Post ID.
 	 * @return string[]

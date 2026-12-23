@@ -1,6 +1,6 @@
 <?php
 /**
- * What tests do between two requests that one PHP process runs.
+ * Helpers for the PHPUnit tests.
  *
  * @package KilnHierarchyGuard
  */
@@ -16,16 +16,13 @@ use KilnHierarchyGuard\Trash\Trash_Handler;
 use ReflectionProperty;
 
 /**
- * The plugin has no long-running process, so it never starts a new
- * request within one; tests that run several requests in one process do
- * it here.
+ * Simulates requests, background jobs and database failures.
  */
 final class Harness {
 
 	/**
-	 * Starts a new request: for the change log, what the last one recorded
-	 * is written, and the next record() begins a new change; the plugin's
-	 * trash handler has its whole inline budget again.
+	 * Starts a new request: stores the current change and resets the trash
+	 * handler's time budget.
 	 */
 	public static function new_request(): void {
 		Change_Log::flush();
@@ -37,14 +34,14 @@ final class Harness {
 	}
 
 	/**
-	 * The CSV file of pairs in a layout, as Csv_Download writes it.
+	 * Returns redirects as a CSV file.
 	 *
 	 * @param string                                                  $layout One of the Csv::LAYOUTS names.
-	 * @param array<int,array{old:string,new:string,temporary?:bool}> $pairs  Pairs.
+	 * @param array<int,array{old:string,new:string,temporary?:bool}> $pairs  Redirects.
 	 * @return string
 	 */
 	public static function csv( string $layout, array $pairs ): string {
-		$stream = fopen( 'php://memory', 'w+' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- Memory, not a file.
+		$stream = fopen( 'php://memory', 'w+' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- Writes to memory.
 		foreach ( Csv::rows( $layout, $pairs ) as $row ) {
 			fputcsv( $stream, $row, ',', '"', '' );
 		}
@@ -53,9 +50,8 @@ final class Harness {
 	}
 
 	/**
-	 * The query vars core hands the request filter on the list screen for the
-	 * request in $_GET: what wp_edit_posts_query() asks for, then every query
-	 * var core reads from the request, text as text.
+	 * Returns the query vars that core passes to the request filter on the list
+	 * screen, based on $_GET.
 	 *
 	 * @return array<string,mixed>
 	 */
@@ -80,7 +76,7 @@ final class Harness {
 				]
 			);
 		}
-		foreach ( (array) apply_filters( 'query_vars', ( new \WP() )->public_query_vars ) as $name ) { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filter, run as core runs it.
+		foreach ( (array) apply_filters( 'query_vars', ( new \WP() )->public_query_vars ) as $name ) { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filter.
 			if ( ! isset( $vars[ $name ] ) && isset( $_GET[ $name ] ) ) {
 				$vars[ $name ] = is_array( $_GET[ $name ] ) ? $_GET[ $name ] : (string) $_GET[ $name ];
 			}
@@ -89,7 +85,7 @@ final class Harness {
 	}
 
 	/**
-	 * The trash handler the plugin hooked, as a request has it.
+	 * Returns the trash handler that the plugin hooked.
 	 *
 	 * @return Trash_Handler|null Null when none is hooked.
 	 */
@@ -104,9 +100,9 @@ final class Harness {
 	}
 
 	/**
-	 * Starts a fresh inline budget on a handler, as a new request has.
+	 * Resets the time budget of a trash handler.
 	 *
-	 * @param Trash_Handler $handler The handler.
+	 * @param Trash_Handler $handler Trash handler.
 	 */
 	public static function fresh_budget( Trash_Handler $handler ): void {
 		self::set(
@@ -121,11 +117,11 @@ final class Harness {
 	}
 
 	/**
-	 * Runs a job to completion in this process with the default budgets.
+	 * Runs a job until it is finished.
 	 *
 	 * @param Operations          $operations Operations.
 	 * @param array<string,mixed> $job        Job.
-	 * @return array<string,mixed> The finished job.
+	 * @return array<string,mixed> Finished job.
 	 */
 	public static function run_job( Operations $operations, array $job ): array {
 		for ( $i = 0; $i < 10000 && empty( $job['finished'] ); $i++ ) {
@@ -135,13 +131,11 @@ final class Harness {
 	}
 
 	/**
-	 * Runs code while every query a predicate picks fails, as a lock wait
-	 * timeout or a dropped connection fails it: the database reports an
-	 * error and the query returns nothing.
+	 * Runs a callback while some queries fail.
 	 *
 	 * @param callable $fails Whether a query fails: fn( string $query ): bool.
-	 * @param callable $run   The code to run.
-	 * @return mixed What $run returned.
+	 * @param callable $run   Callback.
+	 * @return mixed Return value of the callback.
 	 */
 	public static function while_failing( callable $fails, callable $run ) {
 		global $wpdb;
@@ -158,25 +152,21 @@ final class Harness {
 	}
 
 	/**
-	 * Runs code while the database connection is gone and can't be made
-	 * again, past the start of template_redirect, as the server runs: core's
-	 * wpdb then answers every query false without an error message, for
-	 * once template_redirect has begun it no longer stops the request. The
-	 * connection, still in its test transaction, is put back after, and so
-	 * are the warnings core stops reporting under WP_DEBUG while it tries to
-	 * connect, which it reports again only from a try it no longer makes.
+	 * Runs a callback without a database connection. After template_redirect has
+	 * started, wpdb returns false for each query instead of stopping the request.
+	 * The connection and the error reporting are restored afterwards.
 	 *
-	 * @param callable $run The code to run.
-	 * @return mixed What $run returned.
+	 * @param callable $run Callback.
+	 * @return mixed Return value of the callback.
 	 */
 	public static function while_disconnected( callable $run ) {
 		global $wpdb, $wp_actions;
 
 		$dbh     = $wpdb->dbh;
 		$ready   = $wpdb->ready;
-		$errors  = error_reporting(); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_error_reporting -- Read, to put back.
+		$errors  = error_reporting(); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_error_reporting -- Restored below.
 		$retries = $wpdb->reconnect_retries;
-		// Counted as begun, as for the server's own callback, and put back below.
+		// Mark template_redirect as started.
 		$started                         = $wp_actions['template_redirect'] ?? null;
 		$wp_actions['template_redirect'] = max( 1, (int) $started );
 		$wpdb->reconnect_retries         = 0;
@@ -184,7 +174,7 @@ final class Harness {
 		try {
 			return $run();
 		} finally {
-			error_reporting( $errors ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_error_reporting -- Put back as it was.
+			error_reporting( $errors ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_error_reporting -- Restores the original value.
 			$wpdb->dbh               = $dbh;
 			$wpdb->ready             = $ready;
 			$wpdb->reconnect_retries = $retries;

@@ -1,6 +1,6 @@
 <?php
 /**
- * Job slots, offers, locks and scheduling.
+ * Tests for the job queue.
  *
  * @package KilnHierarchyGuard
  */
@@ -312,7 +312,7 @@ final class QueueTest extends WP_UnitTestCase {
 		$renewed = $this->queue->extend( 10, $token );
 		$this->assertGreaterThan( $token, $renewed );
 
-		// Another process took the lock over: its token differs from this run's.
+		// Another process has taken over the lock.
 		$other = $renewed + 1000;
 		$wpdb->update( $wpdb->options, [ 'option_value' => (string) $other ], [ 'option_name' => Queue::lock_option( 10 ) ] );
 

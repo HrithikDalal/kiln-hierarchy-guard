@@ -1,6 +1,6 @@
 <?php
 /**
- * Records what code reports through wp_trigger_error().
+ * Records errors from wp_trigger_error().
  *
  * @package KilnHierarchyGuard
  */
@@ -10,17 +10,16 @@ declare( strict_types=1 );
 namespace KilnHierarchyGuard\Tests;
 
 /**
- * For test cases that check a failure is reported under WP_DEBUG.
+ * For tests that check error reports.
  */
 trait Error_Reports {
 
 	/**
-	 * What a callback reports through wp_trigger_error(), as
-	 * "function(): message", recorded rather than raised. WordPress 7.0 and
-	 * later announce each report even with WP_DEBUG off, as in the tests;
-	 * older versions announce none, so this returns null there.
+	 * Runs a callback and returns the errors it reports, as "function(): message".
+	 * Returns null before WordPress 7.0, where the hook doesn't run while WP_DEBUG
+	 * is off.
 	 *
-	 * @param callable $run The callback.
+	 * @param callable $run Callback.
 	 * @return string[]|null
 	 */
 	private function reports( callable $run ): ?array {

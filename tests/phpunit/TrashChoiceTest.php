@@ -1,6 +1,6 @@
 <?php
 /**
- * The trash policy the Pages list dialog sends.
+ * Tests for the trash policy chosen in the dialog of the Pages list.
  *
  * @package KilnHierarchyGuard
  */
@@ -23,7 +23,7 @@ final class TrashChoiceTest extends WP_UnitTestCase {
 	use Trash_Fixtures;
 
 	/**
-	 * Page IDs.
+	 * Page IDs, keyed by slug.
 	 *
 	 * @var array<string,int>
 	 */
@@ -46,11 +46,11 @@ final class TrashChoiceTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Sets up a request from the row action's trash link.
+	 * Sets up the request of a row's Trash link.
 	 *
-	 * @param int    $post_id Page the link trashes.
+	 * @param int    $post_id Page ID.
 	 * @param string $policy  Chosen policy.
-	 * @param string $nonce   Nonce action, by default core's.
+	 * @param string $nonce   Nonce action, or an empty string for core's.
 	 */
 	private function row_request( int $post_id, string $policy, string $nonce = '' ): void {
 		$GLOBALS['pagenow'] = 'post.php';
@@ -135,9 +135,9 @@ final class TrashChoiceTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Requests the dialog never sends, each a change to a row link's request
-	 * for about with "keep": {about} and {nonce} stand for the page's ID and
-	 * core's nonce for it, and null leaves the field out.
+	 * Changes to the request of about's Trash link with the "keep" policy. {about}
+	 * is replaced by the page ID and {nonce} by a valid nonce. Null removes a
+	 * field.
 	 *
 	 * @return array<string,array{array<string,mixed>,string|null}>
 	 */
@@ -160,8 +160,8 @@ final class TrashChoiceTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider crafted_requests
 	 *
-	 * @param array<string,mixed> $changes  Fields changed in the row link's request.
-	 * @param string|null         $expected The policy chosen for about.
+	 * @param array<string,mixed> $changes  Changed fields.
+	 * @param string|null         $expected Chosen policy, or null.
 	 */
 	public function test_a_crafted_request_chooses_nothing_it_does_not_name( array $changes, ?string $expected ): void {
 		$this->row_request( $this->ids['about'], Settings::POLICY_KEEP );

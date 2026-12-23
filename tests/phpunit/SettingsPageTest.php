@@ -1,6 +1,6 @@
 <?php
 /**
- * Settings › Hierarchy Guard.
+ * Tests for the settings page.
  *
  * @package KilnHierarchyGuard
  */
@@ -36,9 +36,9 @@ final class SettingsPageTest extends WP_UnitTestCase {
 	}
 
 	public function tear_down(): void {
-		// add_fields() and add_pages() write core's globals; later tests must not see them.
+		// Remove the menu items and fields that add_pages() and add_fields() add to core's globals.
 		unset( $GLOBALS['wp_settings_sections'][ Settings_Page::SLUG ], $GLOBALS['wp_settings_fields'][ Settings_Page::SLUG ], $GLOBALS['submenu']['options-general.php'], $GLOBALS['_registered_pages'], $GLOBALS['_parent_pages'], $GLOBALS['admin_page_hooks']['options-general.php'] );
-		// The page's screen as before any page was added: each test adds the page it needs.
+		// Reset the screen that add_pages() stores.
 		$screen = new \ReflectionProperty( Settings_Page::class, 'redirects_screen' );
 		$screen->setAccessible( true );
 		$screen->setValue( null, '' );
@@ -47,12 +47,11 @@ final class SettingsPageTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Whether a callback of the plugin's is hooked, at the priority given or
-	 * at any. has_action( $hook ) alone proves nothing: core hooks the same
-	 * actions.
+	 * Checks whether a hook has a matching callback. Core has callbacks on the same
+	 * hooks, so has_action() isn't enough.
 	 *
 	 * @param string   $hook     Hook name.
-	 * @param callable $matches  Tells the plugin's callback: fn( mixed $function ): bool.
+	 * @param callable $matches  Checks a callback: fn( mixed $callback ): bool.
 	 * @param int|null $priority Priority, or null for any.
 	 */
 	private function hooked( string $hook, callable $matches, ?int $priority = 10 ): bool {
@@ -69,7 +68,7 @@ final class SettingsPageTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Whether a Settings_Page method is hooked at priority 10.
+	 * Checks whether a Settings_Page method is hooked at priority 10.
 	 *
 	 * @param string $hook   Hook name.
 	 * @param string $method Method name.
@@ -89,7 +88,7 @@ final class SettingsPageTest extends WP_UnitTestCase {
 		$this->assertTrue( $this->hooked( 'option_page_capability_kiln_hierarchy_guard', static fn( $callback ): bool => [ Settings_Page::class, 'capability' ] === $callback ), 'Core\'s filter for the group options.php saves.' );
 		$this->assertSame( 'kiln_hierarchy_guard', Settings::GROUP );
 		$this->assertSame( 'manage_options', Settings_Page::CAPABILITY );
-		$this->assertSame( Settings_Page::CAPABILITY, apply_filters( 'option_page_capability_kiln_hierarchy_guard', 'edit_posts' ), 'Whatever core passes, the page\'s own.' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filter for the plugin's group.
+		$this->assertSame( Settings_Page::CAPABILITY, apply_filters( 'option_page_capability_kiln_hierarchy_guard', 'edit_posts' ), 'Whatever core passes, the page\'s own.' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filter.
 	}
 
 	public function test_the_option_is_registered_on_init_in_the_page_s_group(): void {
@@ -137,7 +136,7 @@ final class SettingsPageTest extends WP_UnitTestCase {
 
 	public function test_the_settings_menu_has_one_item_for_both_pages(): void {
 		global $submenu;
-		// As core's menu names the Settings menu once it is built.
+		// Core sets this name when it builds the menu.
 		$GLOBALS['admin_page_hooks']['options-general.php'] = 'settings';
 		$this->page->add_pages();
 
@@ -369,7 +368,7 @@ final class SettingsPageTest extends WP_UnitTestCase {
 		) {
 			$this->assertStringContainsString( 'value="' . $policy . '"', $html );
 			$this->assertMatchesRegularExpression( '/value="' . $policy . '"[^>]*aria-describedby="kiln-hierarchy-guard-policy-' . $policy . '"/', $html );
-			// Each description sits with its own option, under the label's text.
+			// The description follows the label of its option.
 			$this->assertMatchesRegularExpression( '#<div style="margin-bottom:12px"><label><input [^>]*value="' . $policy . '"[^>]*>[^<]*</label><p class="description" id="kiln-hierarchy-guard-policy-' . $policy . '" style="margin-top:0;margin-inline-start:24px">' . preg_quote( esc_html( $description ), '#' ) . '</p></div>#', $html );
 		}
 		$this->assertMatchesRegularExpression( '#</div><p class="description">[^<]+</p></fieldset>$#', $html, 'The help for the whole field comes after the last option\'s space.' );

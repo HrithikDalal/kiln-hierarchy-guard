@@ -1,6 +1,6 @@
 <?php
 /**
- * Background runs and the watchdog.
+ * Tests for the background runs and the watchdog.
  *
  * @package KilnHierarchyGuard
  */
@@ -30,7 +30,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 	use Trash_Fixtures;
 
 	/**
-	 * Page IDs.
+	 * Page IDs, keyed by slug.
 	 *
 	 * @var array<string,int>
 	 */
@@ -43,14 +43,14 @@ final class ProcessorTest extends WP_UnitTestCase {
 	private Processor $processor;
 
 	/**
-	 * The queued job.
+	 * Job in the queue.
 	 *
 	 * @var array<string,mixed>
 	 */
 	private array $job;
 
 	/**
-	 * The request's start as PHP set it, put back after each test.
+	 * Original value of REQUEST_TIME_FLOAT, restored after each test.
 	 *
 	 * @var float|null
 	 */
@@ -85,10 +85,10 @@ final class ProcessorTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Rewrites the stored job's timestamps.
+	 * Changes the timestamps of the stored job.
 	 *
-	 * @param int $created Created time.
-	 * @param int $touched Touched time.
+	 * @param int $created Time when the job was created.
+	 * @param int $touched Time when the job was last updated.
 	 */
 	private function age_job( int $created, int $touched ): void {
 		global $wpdb;
@@ -172,7 +172,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 			static function ( array $ids, int $from ) use ( $about, $queue, &$scheduled ): void {
 				if ( $about === $from ) {
 					$scheduled = $queue->is_scheduled();
-					// A failed option write, whose message Option_Writer escapes where it throws it.
+					// Throws an escaped message, like Option_Writer.
 					throw new \RuntimeException( esc_html( "kiln_hierarchy_guard_root_paths could not be written: Table 'wp.x' doesn't exist" ) );
 				}
 			},
@@ -215,10 +215,10 @@ final class ProcessorTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Queues a trashed top-level page with subpages behind About.
+	 * Queues a job for another trashed page with subpages.
 	 *
 	 * @param string $slug     Slug.
-	 * @param int    $children Subpages.
+	 * @param int    $children Number of subpages.
 	 * @return int Page ID.
 	 */
 	private function queue_behind( string $slug, int $children ): int {
@@ -232,8 +232,8 @@ final class ProcessorTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A processor whose clock each step moves 25 seconds on, past a run's 20,
-	 * so a run's time is up after one step.
+	 * Returns a processor whose clock advances by 25 seconds in each step, so that
+	 * a run stops after one step.
 	 *
 	 * @return Processor
 	 */
@@ -248,18 +248,17 @@ final class ProcessorTest extends WP_UnitTestCase {
 				$now += 25;
 			}
 		);
-		// No time limit, as in WP-CLI, whatever PHPUnit runs with: each run has a box of its own.
+		// No time limit.
 		return new Processor( $this->queue, new Operations( new Ledger(), new Mover() ), $this->log, $clock, static fn(): int => 0 );
 	}
 
 	/**
-	 * Processors of one request that started at 1000 seconds, whose clock
-	 * starts at a time given and each step moves 25 seconds on, under PHP's
-	 * time limit in seconds.
+	 * Returns processors for a request that started at 1000 seconds. Each step
+	 * takes 25 seconds.
 	 *
-	 * @param int   $max     PHP's time limit, 0 for none.
-	 * @param int   $stepped Steps taken so far, counted.
-	 * @param float $now     The clock's first reading.
+	 * @param int   $max     PHP's time limit in seconds, or 0 for none.
+	 * @param int   $stepped Number of steps, updated by reference.
+	 * @param float $now     Start time of the clock.
 	 * @return Processor
 	 */
 	private function in_request( int $max, int &$stepped, float $now = 1000.0 ): Processor {
@@ -395,7 +394,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 		$processor->handle();
 		$this->assertSame( [ Queue::HOOK ], Action_Scheduler_Stub::$queued, 'The first run stopped early and queued its successor.' );
 
-		// Action Scheduler runs that successor in the same process: it is no longer pending.
+		// The next run has started, so it isn't pending.
 		Action_Scheduler_Stub::$queued = [];
 		$during                        = null;
 		add_action(
@@ -442,11 +441,10 @@ final class ProcessorTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Leaves the note a run leaves when it dies of a fatal error while
-	 * stepping a root, having passed others over.
+	 * Stores the note that a run leaves when it fails with a fatal error.
 	 *
-	 * @param int   $root_id Root it died on.
-	 * @param int[] $passed  Roots it passed over.
+	 * @param int   $root_id ID of the root page that caused the error.
+	 * @param int[] $passed  IDs of the root pages that were skipped.
 	 */
 	private function died_stepping( int $root_id, array $passed = [] ): void {
 		$dead = new Queue();
@@ -457,7 +455,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 	public function test_two_roots_that_each_kill_the_run_are_both_passed_over_so_the_roots_behind_them_go_on(): void {
 		$bad    = $this->queue_behind( 'bad', 1 );
 		$behind = $this->queue_behind( 'behind', 1 );
-		// About killed one run, then Bad killed the next.
+		// One run failed on About, and the next one on Bad.
 		$this->died_stepping( $bad, [ $this->ids['about'] ] );
 
 		$this->processor->handle();
@@ -541,7 +539,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 			'kiln_hierarchy_guard_children_reparented',
 			static function () use ( &$cleared ): void {
 				if ( ! $cleared ) {
-					// Another run ends meanwhile and clears the site's run.
+					// Another run ends and clears the scheduled run.
 					( new Queue() )->unschedule();
 					$cleared = true;
 				}
@@ -598,12 +596,11 @@ final class ProcessorTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Passes over two roots another process holds, Other and Late, and
-	 * runs a callback while About steps; Late's lock is held 120 seconds
-	 * past Other's.
+	 * Locks two root pages in another process, and runs a callback while About is
+	 * processed. The second lock expires 120 seconds after the first.
 	 *
-	 * @param callable(int,int,int):void $meanwhile Gets Other, its lock's token and Late.
-	 * @return array{0:int,1:int} Other's token and Late's lock expiry.
+	 * @param callable(int,int,int):void $meanwhile Receives the ID and lock token of the first page, and the ID of the second.
+	 * @return array{0:int,1:int} Lock token of the first page and expiry time of the second lock.
 	 */
 	private function two_held_roots( callable $meanwhile ): array {
 		global $wpdb;
@@ -785,10 +782,9 @@ final class ProcessorTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Makes the queued job about's job of an administrator's trash, whose
-	 * change waits for it.
+	 * Changes the job to one of an administrator's change.
 	 *
-	 * @return int The administrator.
+	 * @return int User ID.
 	 */
 	private function job_of_a_user(): int {
 		$admin         = self::factory()->user->create( [ 'role' => 'administrator' ] );
@@ -812,7 +808,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 		global $wpdb;
 		$admin = $this->job_of_a_user();
 		wp_set_current_user( $admin );
-		// A run died mid-step: its lock is left, and has expired.
+		// A run failed and left an expired lock.
 		$this->queue->lock( $this->ids['about'] );
 		$wpdb->update( $wpdb->options, [ 'option_value' => (string) ( time() - 1 ) ], [ 'option_name' => Queue::lock_option( $this->ids['about'] ) ] );
 		$notices = new Notices( $this->log, $this->queue, new Pairs(), new Providers() );
@@ -844,7 +840,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 		$this->reports( fn() => $this->processor->handle() );
 
 		$root = $this->log->latest( $admin )['roots'][ $this->ids['about'] ];
-		// Read with a default, so code that records nothing fails here, not on a missing key.
+		// The default makes the assertion fail when the key is missing.
 		$this->assertTrue( $root['failed'] ?? false, 'Its change says the step failed.' );
 		$this->assertTrue( $root['job'], 'The job still waits, for the watchdog or the WP-CLI command.' );
 		$this->assertSame( [ $this->ids['about'] ], $this->queue->roots() );
@@ -926,7 +922,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 			'kiln_hierarchy_guard_children_reparented',
 			static function () use ( $root ): void {
 				global $wpdb;
-				// Another process holds the lock now, as if this run had held it too long.
+				// Another process has taken over the lock.
 				$wpdb->update( $wpdb->options, [ 'option_value' => (string) ( time() + 999 ) ], [ 'option_name' => Queue::lock_option( $root ) ] );
 			}
 		);
@@ -937,7 +933,7 @@ final class ProcessorTest extends WP_UnitTestCase {
 		$this->assertSame( 0, $this->queue->load( $root )['counts']['moved'], 'The slot keeps what the new holder will read.' );
 		$this->assertFalse( $this->queue->is_scheduled() );
 
-		// The new holder runs the job from the slot.
+		// Run the job in the process that took over the lock.
 		remove_all_actions( 'kiln_hierarchy_guard_children_reparented' );
 		delete_option( Queue::lock_option( $root ) );
 		$this->assertSame( 5, $this->processor->run( $root )['job']['counts']['moved'], 'It counts the two moves the run that lost the lock made.' );

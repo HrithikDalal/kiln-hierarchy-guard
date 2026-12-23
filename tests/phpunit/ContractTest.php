@@ -1,7 +1,6 @@
 <?php
 /**
- * The names the server prints and the scripts read: one PHP owner, one JSON
- * mirror the scripts import.
+ * Tests for the names that PHP and the scripts share.
  *
  * @package KilnHierarchyGuard
  */
@@ -24,7 +23,7 @@ use WP_UnitTestCase;
 final class ContractTest extends WP_UnitTestCase {
 
 	/**
-	 * The mirror the scripts import, as written.
+	 * Returns the contents of contract.json.
 	 *
 	 * @return array<string,mixed>
 	 */
@@ -90,7 +89,7 @@ final class ContractTest extends WP_UnitTestCase {
 		set_current_screen( 'edit-page' );
 		$table = _get_list_table( 'WP_Posts_List_Table', [ 'screen' => 'edit-page' ] );
 
-		// A row as the list prints it, with its hidden data and its row actions, then core's Quick Edit and Bulk Edit forms after the rows' loop.
+		// Row, Quick Edit form and Bulk Edit form.
 		ob_start();
 		$table->single_row( get_post( $about ) );
 		$GLOBALS['post'] = get_post( $about );
@@ -98,7 +97,7 @@ final class ContractTest extends WP_UnitTestCase {
 		$html = (string) ob_get_clean();
 		unset( $GLOBALS['post'] );
 
-		// The whole table as edit.php prints it: the bulk selectors above and below the rows, Filter, and the rows' body.
+		// List table with its bulk actions and filters.
 		$_GET['post_type'] = 'page';
 		$table->prepare_items();
 		ob_start();
@@ -106,7 +105,7 @@ final class ContractTest extends WP_UnitTestCase {
 		$listing = (string) ob_get_clean();
 		unset( $_GET['post_type'] );
 
-		// An untitled page with content, with the Author column hidden in Screen Options, in a fresh table.
+		// Row of an untitled page, with the Author column hidden.
 		$untitled = self::factory()->post->create(
 			[
 				'post_type'    => 'page',
@@ -130,21 +129,21 @@ final class ContractTest extends WP_UnitTestCase {
 		$actions = '//div[' . $class( Contract::CORE_ROW_ACTIONS ) . ']';
 		$row     = '//tr[@id="' . Contract::CORE_ROW_ID . $about . '"]';
 		$queries = [
-			// The row: its id, its checkbox, and its Title cell with the title link.
+			// Row, checkbox and Title cell.
 			'CORE_ROW_ID'           => $row,
 			'CORE_ROW_BOX'          => $row . '//input[@type="checkbox"][@name="' . Contract::CORE_ROW_BOX . '"][@value="' . $about . '"]',
 			'CORE_TITLE_COLUMN'     => $row . '/*[' . $class( Contract::CORE_TITLE_COLUMN ) . ']',
-			// The title link inside the cell's strong, the title's line, which the Tree view's toggle joins.
+			// Title link inside the strong element.
 			'CORE_ROW_TITLE'        => $row . '/*[' . $class( Contract::CORE_TITLE_COLUMN ) . ']/strong/a[' . $class( Contract::CORE_ROW_TITLE ) . '][.="About"]',
-			// Each cell but the checkbox's names its column for small screens: Title, Author, Comments and Date. The Tree view copies them onto its rows.
+			// Column names of the cells.
 			'CORE_COLUMN_NAME'      => $row . '/td[@' . Contract::CORE_COLUMN_NAME . '] | ' . $row . '/th[@' . Contract::CORE_COLUMN_NAME . ']',
-			// The Bulk Edit form, its Parent field and its save bar.
+			// Bulk Edit form.
 			'CORE_BULK_EDIT'        => '//*[@id="' . Contract::CORE_BULK_EDIT . '"]//select[@name="' . Contract::CORE_PARENT_FIELD . '"]',
-			// The Quick Edit form core's script copies for each row: its Slug, its Parent and its save bar.
+			// Quick Edit form.
 			'CORE_SLUG_FIELD'       => '//*[@id="inline-edit"]//input[@name="' . Contract::CORE_SLUG_FIELD . '"]',
 			'CORE_PARENT_FIELD'     => '//*[@id="inline-edit"]//select[@name="' . Contract::CORE_PARENT_FIELD . '"]',
 			'CORE_SAVE_BAR'         => '//*[@id="inline-edit"]//*[' . $class( Contract::CORE_SAVE_BAR ) . '] | //*[@id="' . Contract::CORE_BULK_EDIT . '"]//*[' . $class( Contract::CORE_SAVE_BAR ) . ']',
-			// The row actions, the Trash link in them, and the separator after each action but the last.
+			// Row actions, Trash link and separators.
 			'CORE_ROW_ACTIONS'      => $actions . '/span',
 			'CORE_TRASH_ACTION'     => $actions . '/span[' . $class( Contract::CORE_TRASH_ACTION ) . ']/a',
 			'CORE_ACTION_SEPARATOR' => $actions . '/span[not(position()=last())]/text()[last()][.="' . Contract::CORE_ACTION_SEPARATOR . '"]',
@@ -159,12 +158,12 @@ final class ContractTest extends WP_UnitTestCase {
 		$whole->loadHTML( '<?xml encoding="utf-8"?><div>' . $listing . '</div>' );
 		libxml_clear_errors();
 		$around = [
-			// The rows' body, the bulk selector and the bulk Trash in it, and Filter.
+			// Table body, bulk actions and Filter button.
 			'CORE_LIST'         => '//tbody[@id="' . Contract::CORE_LIST . '"]/tr[@id="' . Contract::CORE_ROW_ID . $about . '"]',
 			'CORE_BULK_ACTION'  => '//select[@name="' . Contract::CORE_BULK_ACTION . '"]',
 			'CORE_BULK_TRASH'   => '//select[@name="' . Contract::CORE_BULK_ACTION . '"]/option[@value="' . Contract::CORE_BULK_TRASH . '"]',
 			'CORE_FILTER'       => '//input[@type="submit"][@name="' . Contract::CORE_FILTER . '"]',
-			// The checkbox column's select-all boxes, in the head and the foot.
+			// Checkbox column with its "Select All" checkboxes.
 			'CORE_CHECK_COLUMN' => '//*[' . $class( Contract::CORE_CHECK_COLUMN ) . ']/input[@type="checkbox"][starts-with(@id, "' . Contract::CORE_SELECT_ALL . '")]',
 			'CORE_SELECT_ALL'   => '//input[@id="' . Contract::CORE_SELECT_ALL . '1" or @id="' . Contract::CORE_SELECT_ALL . '2"]',
 		];
@@ -173,7 +172,7 @@ final class ContractTest extends WP_UnitTestCase {
 		}
 		$queries += $around;
 
-		// The classic editor's Slug and Parent boxes, for a page under Company.
+		// Slug and Parent fields of the classic editor.
 		require_once ABSPATH . 'wp-admin/includes/meta-boxes.php';
 		ob_start();
 		post_slug_meta_box( get_post( $about ) );
@@ -184,7 +183,7 @@ final class ContractTest extends WP_UnitTestCase {
 		libxml_clear_errors();
 		$classic = [
 			'CORE_SLUG_ID'   => '//input[@id="' . Contract::CORE_SLUG_ID . '"][@value="about"]',
-			// Its selected option is Company; "(no parent)" is the empty value.
+			// The parent is selected, and the first option is empty.
 			'CORE_PARENT_ID' => '//select[@id="' . Contract::CORE_PARENT_ID . '"][option[@selected][@value="' . $company . '"]][option[1][@value=""]]',
 		];
 		foreach ( $classic as $name => $query ) {
@@ -197,7 +196,7 @@ final class ContractTest extends WP_UnitTestCase {
 		$untitled_row->loadHTML( '<?xml encoding="utf-8"?><div>' . $plain . '</div>' );
 		libxml_clear_errors();
 		$cells = [
-			// Each cell but the checkbox's names its column after the prefix; a hidden column's cell is marked so.
+			// Column classes of the cells, and the class of hidden columns.
 			'CORE_COLUMN'        => '//tr/*[self::td or self::th][starts-with(@class, "' . Contract::CORE_COLUMN . '") or contains(@class, " ' . Contract::CORE_COLUMN . '")]',
 			'CORE_HIDDEN_COLUMN' => '//tr/td[' . $class( Contract::CORE_COLUMN . 'author' ) . '][' . $class( Contract::CORE_HIDDEN_COLUMN ) . ']',
 		];
@@ -206,21 +205,21 @@ final class ContractTest extends WP_UnitTestCase {
 		}
 		$queries += $cells;
 
-		// Names only core's Quick Edit script makes: found in its source, as each is written there.
+		// Names in core's Quick Edit script.
 		$script  = (string) file_get_contents( ABSPATH . 'wp-admin/js/inline-edit-post.js' );
 		$written = [
-			// The × button of each page in Bulk Edit's list.
+			// Button that removes a page from Bulk Edit.
 			'CORE_BULK_REMOVE'    => '/class="[^"]*\b' . preg_quote( Contract::CORE_BULK_REMOVE, '/' ) . '\b[^"]*"/',
-			// The method that opens Bulk Edit, and the call to it on Apply.
+			// Method that opens Bulk Edit.
 			'CORE_SET_BULK'       => '/\b' . preg_quote( Contract::CORE_SET_BULK, '/' ) . '\s*(?::\s*function\b|\(\))/',
-			// The class the script gives the Bulk Edit and Quick Edit forms it opens.
+			// Class of an open form.
 			'CORE_OPEN_EDITOR'    => "/\\.addClass\\(\\s*'" . preg_quote( Contract::CORE_OPEN_EDITOR, '/' ) . "'\\s*\\)/",
-			// The methods that open a row's Quick Edit and read its post ID.
+			// Methods that open Quick Edit and read the post ID.
 			'CORE_QUICK_EDIT'     => '/\b' . preg_quote( Contract::CORE_QUICK_EDIT, '/' ) . '\s*:\s*function\b/',
 			'CORE_GET_ID'         => '/\b' . preg_quote( Contract::CORE_GET_ID, '/' ) . '\s*:\s*function\b/',
-			// The id the form's copy gets, before the post ID.
+			// ID prefix of the Quick Edit row.
 			'CORE_QUICK_EDIT_ROW' => "/'id',\\s*'" . preg_quote( Contract::CORE_QUICK_EDIT_ROW, '/' ) . "'\\s*\\+\\s*id\\b/",
-			// The save's Ajax action and its post ID.
+			// Ajax action and post ID of a save.
 			'CORE_QUICK_SAVE'     => "/\\baction:\\s*'" . preg_quote( Contract::CORE_QUICK_SAVE, '/' ) . "'/",
 			'CORE_POST_ID'        => '/\b' . preg_quote( Contract::CORE_POST_ID, '/' ) . ':\s*id\b/',
 		];
@@ -229,7 +228,7 @@ final class ContractTest extends WP_UnitTestCase {
 		}
 		$queries += $written;
 
-		// Names core's admin templates and post.js print, found in their source, as each is written there.
+		// Names in core's templates and in post.js.
 		$sources   = [
 			'edit'     => 'wp-admin/edit.php',
 			'advanced' => 'wp-admin/edit-form-advanced.php',
@@ -239,14 +238,14 @@ final class ContractTest extends WP_UnitTestCase {
 		$templates = [
 			'CORE_LIST_FORM'     => [ 'edit', '/<form id="' . preg_quote( Contract::CORE_LIST_FORM, '/' ) . '" method="get">/' ],
 			'CORE_HEADER_END'    => [ 'edit', '/<hr class="' . preg_quote( Contract::CORE_HEADER_END, '/' ) . '">/' ],
-			// The updated notice's id, given to wp_admin_notice().
+			// ID of the "updated" notice.
 			'CORE_MESSAGE'       => [ 'edit', "/'id'\\s*=>\\s*'" . preg_quote( Contract::CORE_MESSAGE, '/' ) . "'/" ],
 			'CORE_WRAP'          => [ 'edit', '/<div class="' . preg_quote( Contract::CORE_WRAP, '/' ) . '">/' ],
-			// The search's "Search results for", which the Tree view's way back joins.
+			// Subtitle with the search term.
 			'CORE_SUBTITLE'      => [ 'edit', '/<span class="' . preg_quote( Contract::CORE_SUBTITLE, '/' ) . '">/' ],
 			'CORE_EDIT_FORM'     => [ 'advanced', '/<form name="post"[^>]* id="' . preg_quote( Contract::CORE_EDIT_FORM, '/' ) . '"/' ],
 			'CORE_PREVIEW_FIELD' => [ 'boxes', '/<input type="hidden" name="wp-preview" id="' . preg_quote( Contract::CORE_PREVIEW_FIELD, '/' ) . '" value="" \/>/' ],
-			// Preview Changes writes it into the preview field before it submits the form.
+			// Value that Preview Changes writes to the preview field.
 			'CORE_PREVIEW_VALUE' => [ 'post', "/\\\$previewField\\.val\\(\\s*'" . preg_quote( Contract::CORE_PREVIEW_VALUE, '/' ) . "'\\s*\\)/" ],
 		];
 		foreach ( $templates as $name => [ $file, $pattern ] ) {

@@ -1,6 +1,6 @@
 <?php
 /**
- * Recording URL changes from core hooks.
+ * Tests for recording URL changes.
  *
  * @package KilnHierarchyGuard
  */
@@ -44,7 +44,7 @@ final class ChangeListenerTest extends WP_UnitTestCase {
 		Post_Types::reset();
 		Harness::new_request();
 		$this->set_permalink_structure( '/%postname%/' );
-		// These tests exercise core's own trash behaviour, which the keep policy leaves untouched.
+		// The keep policy doesn't change what core does with subpages.
 		add_filter( 'kiln_hierarchy_guard_trash_policy', static fn(): string => Settings::POLICY_KEEP );
 
 		$this->ledger  = new Ledger();
@@ -82,8 +82,8 @@ final class ChangeListenerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Whether a Change_Listener method is hooked at priority 10. has_action( $hook )
-	 * alone proves nothing: core registers its own callbacks on both hooks.
+	 * Checks whether a Change_Listener method is hooked at priority 10. Core adds
+	 * its own callbacks to the same hooks.
 	 */
 	private function plugin_listener_on( string $hook, string $method ): bool {
 		global $wp_filter;
@@ -256,7 +256,7 @@ final class ChangeListenerTest extends WP_UnitTestCase {
 				'post_name' => 'company-info',
 			]
 		);
-		// Back at its old path without a save, as a raw move makes it: the entry stays.
+		// Move the page back without a save, so that its entry stays.
 		$wpdb->update( $wpdb->posts, [ 'post_name' => 'about' ], [ 'ID' => $this->about ] );
 		clean_post_cache( $this->about );
 		Harness::new_request();
@@ -277,7 +277,7 @@ final class ChangeListenerTest extends WP_UnitTestCase {
 		$user = self::factory()->user->create( [ 'role' => 'administrator' ] );
 		wp_set_current_user( $user );
 
-		// One request, as a bulk edit makes it.
+		// Two saves in one request, like a bulk edit.
 		foreach ( [
 			$this->about => 'company-info',
 			$this->team  => 'crew',
@@ -315,7 +315,7 @@ final class ChangeListenerTest extends WP_UnitTestCase {
 		wp_set_current_user( $user );
 		$leadership = $this->page( 'leadership', $this->team );
 
-		// The list shows a parent above its subpages, so core saves it first.
+		// The parent is above its subpages in the list, so core saves it first.
 		$done = $this->bulk_edit( [ $this->about, $this->team ], 0 );
 
 		$this->assertSame( [ $this->about, $this->team ], $done['updated'] );
@@ -372,7 +372,7 @@ final class ChangeListenerTest extends WP_UnitTestCase {
 		for ( $i = 0; $i < 20; $i++ ) {
 			$ids[] = $this->page( 'bulk-' . $i, $this->company );
 		}
-		// The rest of a 999-row selection: IDs that name no page.
+		// IDs that don't exist, up to a selection of 999.
 		$selection = array_merge( $ids, range( 900000001, 900000978 ), [ 999999999 ] );
 		$this->assertCount( 999, $selection );
 
@@ -507,7 +507,7 @@ final class ChangeListenerTest extends WP_UnitTestCase {
 	}
 
 	public function test_emptying_the_trash_records_the_pre_trash_path_of_a_numbered_slug(): void {
-		// Trash an earlier "about" first, so core has to suffix this one __trashed-2.
+		// Another trashed "about" page, so that core uses the suffix __trashed-2.
 		wp_update_post(
 			[
 				'ID'        => $this->about,
@@ -569,7 +569,7 @@ final class ChangeListenerTest extends WP_UnitTestCase {
 		wp_trash_post( $this->team );
 		$this->assertSame( $this->about, (int) get_post( $this->team )->post_parent, 'Precondition: both ancestors are in the trash.' );
 
-		// The trash empties child-first: team, then about.
+		// Subpages are deleted before their parent.
 		wp_delete_post( $this->team, true );
 		wp_delete_post( $this->about, true );
 
@@ -658,13 +658,11 @@ final class ChangeListenerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Company › About, with About renamed to about-us and a newer page that
-	 * holds company/about too: that page is the newest holder. A page that
-	 * took the path would have dropped About's entry, so the newer entry is
-	 * written straight into the ledger, as an import or a direct write can
-	 * leave it.
+	 * Renames About and creates a newer page that also has company/about as an old
+	 * path. The entry is added directly to the ledger, because a save would remove
+	 * About's entry.
 	 *
-	 * @return int The newer page.
+	 * @return int ID of the newer page.
 	 */
 	private function newer_holder(): int {
 		wp_update_post(
@@ -717,7 +715,7 @@ final class ChangeListenerTest extends WP_UnitTestCase {
 		$other = $this->newer_holder();
 		$this->assertSame( $other, $this->ledger->find( 'page', 'company/about' ), 'Cached: the newer page holds the path.' );
 
-		// As `wp post update --post_status=trash` does it: no wp_trash_post(), so no trashed_post.
+		// A status update doesn't run wp_trash_post().
 		wp_update_post(
 			[
 				'ID'          => $other,
@@ -750,7 +748,7 @@ final class ChangeListenerTest extends WP_UnitTestCase {
 		$this->assertSame( $this->about, $this->ledger->find( 'page', 'company/about' ) );
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
 
-		// The block editor's "Restore" on a page in the trash: a status change, not wp_untrash_post().
+		// The block editor restores a page with a status update.
 		$request = new WP_REST_Request( 'POST', '/wp/v2/pages/' . $other );
 		$request->set_param( 'status', 'publish' );
 		$response = rest_get_server()->dispatch( $request );

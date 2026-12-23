@@ -1,6 +1,6 @@
 <?php
 /**
- * The Redirects tab of Settings › Hierarchy Guard.
+ * Tests for the Redirects tab of the settings page.
  *
  * @package KilnHierarchyGuard
  */
@@ -42,7 +42,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	private Settings_Page $page;
 
 	/**
-	 * Page IDs.
+	 * Page IDs, keyed by slug.
 	 *
 	 * @var array<string,int>
 	 */
@@ -65,7 +65,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$this->records = new Records( $this->ledger );
 		$this->page    = new Settings_Page( new Providers(), $this->records );
 		$this->ids     = $this->make_tree();
-		// The page added as core adds it once its menu names the Settings menu.
+		// Set the name of the Settings menu, which core uses for the screen ID.
 		$GLOBALS['admin_page_hooks']['options-general.php'] = 'settings';
 		$this->page->add_pages();
 		set_current_screen( 'settings_page_kiln-hierarchy-guard-redirects' );
@@ -78,7 +78,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$GLOBALS['wp_settings_errors'] = [];
 		unregister_post_type( 'hg_docs' );
 		unset( $GLOBALS['submenu']['options-general.php'], $GLOBALS['admin_page_hooks']['options-general.php'] );
-		// The page's screen as before any page was added: each test adds the page it needs.
+		// Reset the screen that add_pages() stores.
 		$screen = new \ReflectionProperty( Settings_Page::class, 'redirects_screen' );
 		$screen->setAccessible( true );
 		$screen->setValue( null, '' );
@@ -88,7 +88,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The page as it prints.
+	 * Returns the HTML of the tab.
 	 *
 	 * @return string
 	 */
@@ -99,9 +99,9 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Puts a link's query into the request, as a click on it would.
+	 * Adds the query arguments of a link to the request.
 	 *
-	 * @param string $url Link.
+	 * @param string $url URL of the link.
 	 */
 	private function follow( string $url ): void {
 		wp_parse_str( (string) wp_parse_url( html_entity_decode( $url ), PHP_URL_QUERY ), $query );
@@ -109,9 +109,9 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Puts arguments into the request, as an address or the list's GET form does.
+	 * Adds arguments to the request.
 	 *
-	 * @param array<string,mixed> $args Arguments, unslashed.
+	 * @param array<string,mixed> $args Unslashed arguments.
 	 */
 	private function ask( array $args ): void {
 		foreach ( $args as $key => $value ) {
@@ -121,20 +121,19 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Puts a search, a filter or a page into the request with the list's
-	 * nonce, as the list's form sends them.
+	 * Adds list arguments to the request, with the nonce of the list form.
 	 *
-	 * @param array<string,mixed> $args Arguments, unslashed.
+	 * @param array<string,mixed> $args Unslashed arguments.
 	 */
 	private function ask_list( array $args ): void {
 		$this->ask( $args + [ Redirects_Table::NONCE_ARG => wp_create_nonce( Redirects_Table::NONCE ) ] );
 	}
 
 	/**
-	 * Ticks rows and applies the bulk Delete, as the list's form sends it.
+	 * Submits the bulk Delete action.
 	 *
-	 * @param array<mixed> $ids   Record IDs ticked.
-	 * @param string       $nonce The bulk nonce, or another to send in its place.
+	 * @param array<mixed> $ids   IDs of the selected records.
+	 * @param string       $nonce Nonce, or an empty string for a valid one.
 	 */
 	private function apply_delete( array $ids, string $nonce = '' ): void {
 		$this->ask(
@@ -147,7 +146,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The notice an action kept for the next page load.
+	 * Returns the notice stored for the next page load.
 	 *
 	 * @return array{message:string,type:string}
 	 */
@@ -162,9 +161,9 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The ID of the record on a page for a path.
+	 * Records an old path and returns the record ID.
 	 *
-	 * @param int    $holder Holder.
+	 * @param int    $holder Page ID.
 	 * @param string $path   Old path.
 	 * @return string
 	 */
@@ -237,7 +236,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_table_is_on_the_screen_core_gave_the_page(): void {
-		// The page added under another menu, such as Tools: core names its screen after that menu.
+		// Core uses the name of the parent menu for the screen ID.
 		$GLOBALS['admin_page_hooks']['options-general.php'] = 'tools';
 		$this->page->add_pages();
 
@@ -294,7 +293,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$this->follow( Redirect_Edit::delete_url( $id ) );
 		$after = ( new Redirect_Edit( $this->records ) )->handle();
 
-		// wp-admin/admin.php sets $typenow from post_type and then cannot find a plugin page under Settings; it reads taxonomy too.
+		// wp-admin/admin.php reads post_type and taxonomy before it loads the page.
 		preg_match_all( '#name="([^"]+)"#', $html, $names );
 		$this->assertEmpty( array_intersect( [ 'post_type', 'taxonomy' ], $names[1] ) );
 		$this->assertStringNotContainsString( 'post_type=', $html );
@@ -454,9 +453,9 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Requests that name rows without the bulk Delete chosen in the top selector.
+	 * Requests with selected records that don't run the bulk Delete action.
 	 *
-	 * @return array<string,array{0:array<string,mixed>,1:bool}> Arguments, and whether the request is refused.
+	 * @return array<string,array{0:array<string,mixed>,1:bool}> Request arguments, and whether the request is refused.
 	 */
 	public static function other_deletes(): array {
 		return [
@@ -476,7 +475,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider other_deletes
 	 *
-	 * @param array<string,mixed> $args    Arguments that differ from the form's.
+	 * @param array<string,mixed> $args    Changed request arguments.
 	 * @param bool                $refused Whether the request is refused.
 	 */
 	public function test_only_the_bulk_delete_deletes_the_rows_ticked( array $args, bool $refused ): void {
@@ -494,12 +493,9 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Nonces a bulk Delete never carries: none at all, the action the list's
-	 * old name shared with any other plugin's "redirects" table, another
-	 * list's, the Edit view's save of the same record, and the right action
-	 * in the wrong case.
+	 * Actions of nonces that aren't valid for the bulk Delete action.
 	 *
-	 * @return array<string,array{0:string|null}> The nonce action, null for no nonce.
+	 * @return array<string,array{0:string|null}> Nonce action, or null for no nonce.
 	 */
 	public static function foreign_nonce_actions(): array {
 		return [
@@ -514,7 +510,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider foreign_nonce_actions
 	 *
-	 * @param string|null $action Nonce action the request was signed for, null for none; the Edit view's save gets the record's ID.
+	 * @param string|null $action Nonce action, or null for no nonce. The record ID is appended to the action of the Edit form.
 	 */
 	public function test_a_bulk_delete_signed_for_another_action_deletes_nothing( ?string $action ): void {
 		$id = $this->recorded( $this->ids['about'], 'old-about' );
@@ -537,7 +533,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Post type filter values the select never sends, and what the tab filters on.
+	 * Values of the post type filter and the post type that is used.
 	 *
 	 * @return array<string,array{0:mixed,1:string}>
 	 */
@@ -556,8 +552,8 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider crafted_types
 	 *
-	 * @param mixed  $value    The kiln_hierarchy_guard_type argument.
-	 * @param string $expected The type filtered on, '' for all.
+	 * @param mixed  $value    Value of the kiln_hierarchy_guard_type argument.
+	 * @param string $expected Post type, or an empty string for all.
 	 */
 	public function test_a_crafted_post_type_filter_falls_back_to_every_type( $value, string $expected ): void {
 		$this->ask_list( [ 'kiln_hierarchy_guard_type' => $value ] );
@@ -611,7 +607,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$id    = $this->recorded( $this->ids['about'], 'old-about' );
 		$key   = Ledger::key( 'page', 'old-about' );
 		$about = $this->ids['about'];
-		// Another tab deletes its row between find() and delete(), as find() reads the override last: the ledger finds no entry to forget.
+		// Delete the entry after the record was read and before it is deleted. The query for the override is the last one that reads the record.
 		$done    = false;
 		$between = static function ( string $query ) use ( &$done, $key, $about, $wpdb ): string {
 			if ( ! $done && str_starts_with( $query, 'SELECT post_id, meta_key, meta_value FROM' ) && str_contains( $query, Ledger::target_key( 'page', 'old-about' ) ) ) {
@@ -642,7 +638,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$this->ledger->record_root( 'page', 'old-section' );
 		$id = Records::id( 0, 'page', 'old-section' );
 		$this->assertSame( [ 'old-section' ], Root_List::paths( 'page' ), 'Precondition: this request has the list cached.' );
-		// Another tab deletes the list's row between find() and delete(): the writer's own read finds no row.
+		// Delete the option after the record was read and before it is deleted.
 		$done    = false;
 		$between = static function ( string $query ) use ( &$done, $wpdb ): string {
 			if ( ! $done && str_starts_with( $query, 'SELECT option_value FROM' ) && str_contains( $query, Root_List::OPTION ) ) {
@@ -668,9 +664,9 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Refuses every delete of a ledger entry, as a plugin that guards meta does.
+	 * Prevents ledger entries of the "refused" page from being deleted.
 	 *
-	 * @param mixed  $check    Null to let core delete.
+	 * @param mixed  $check    Value of the delete_post_metadata filter.
 	 * @param int    $post_id  Post ID.
 	 * @param string $meta_key Meta key.
 	 * @return mixed
@@ -823,7 +819,8 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		Post_Types::reset();
 		$core = new class( [ 'screen' => 'edit-page' ] ) extends WP_List_Table {
 			/**
-			 * Has rows, so core prints its search box.
+			 * Checks whether the table has rows. Core prints the search box only when it
+			 * has.
 			 *
 			 * @return bool
 			 */
@@ -866,7 +863,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 
 		$this->assertSame( 'filter_action', $button->getAttribute( 'name' ), 'Core\'s name for Filter, which runs no action.' );
 
-		// The button sent back as the browser sends it, with Delete chosen and a row ticked.
+		// Submit the Filter button with the Delete action and a selected row.
 		$this->apply_delete( [ $id ] );
 		$this->ask( [ $button->getAttribute( 'name' ) => $button->getAttribute( 'value' ) ] );
 		$this->assertSame( Settings_Page::url( Settings_Page::SLUG_REDIRECTS ), ( new Redirect_Edit( $this->records ) )->handle(), 'Filter shows the list.' );
@@ -897,8 +894,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * What a search, a filter and a page can come with in place of the
-	 * list's nonce.
+	 * Invalid values for the nonce of the list form.
 	 *
 	 * @return array<string,array{0:array<string,mixed>}>
 	 */
@@ -914,7 +910,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider bad_list_nonces
 	 *
-	 * @param array<string,mixed> $nonce The nonce argument sent.
+	 * @param array<string,mixed> $nonce Request argument with the nonce.
 	 */
 	public function test_a_search_without_the_list_s_nonce_shows_the_whole_list( array $nonce ): void {
 		$this->recorded( $this->ids['about'], 'old-about' );
@@ -1040,7 +1036,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * What is typed or pasted into the search box, and the search it is.
+	 * Search terms and the search that is used.
 	 *
 	 * @return array<string,array{0:mixed,1:string}>
 	 */
@@ -1063,8 +1059,8 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider searches
 	 *
-	 * @param mixed  $typed  What the request holds.
-	 * @param string $search The search.
+	 * @param mixed  $typed  Value of the search field.
+	 * @param string $search Search that is used.
 	 */
 	public function test_a_search_is_decoded_and_its_links_bring_the_same_one_back( $typed, string $search ): void {
 		$this->ask_list( [ 's' => $typed ] );
