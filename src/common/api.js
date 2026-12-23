@@ -39,17 +39,6 @@ export function fetchHierarchy( id, page = 1, perPage = 0, tree = false ) {
 }
 
 /**
- * The route of a change's pairs or CSV.
- *
- * @param {{change: string}} source The change.
- * @param {string}           kind   pairs or csv.
- * @return {string} Route.
- */
-export function sourceRoute( source, kind ) {
-	return `${ config.namespace }/changes/${ source.change }/${ kind }`;
-}
-
-/**
  * One page of a change's pairs.
  *
  * @param {{change: string}} source  The change.
@@ -59,30 +48,10 @@ export function sourceRoute( source, kind ) {
  */
 export function fetchPairs( source, page = 1, perPage = 20 ) {
 	return apiFetch( {
-		path: addQueryArgs( '/' + sourceRoute( source, 'pairs' ), {
+		path: addQueryArgs( `${ base() }/changes/${ source.change }/pairs`, {
 			page,
 			per_page: perPage,
 		} ),
-	} );
-}
-
-/**
- * The CSV download URL for a change, signed for the REST cookie check.
- *
- * @param {{change: string}} source The change.
- * @param {string}           format CSV layout.
- * @return {string} URL.
- */
-export function csvUrl( source, format ) {
-	const route = sourceRoute( source, 'csv' );
-	const root = config.restUrl.includes( '?' )
-		? addQueryArgs( config.restUrl, { rest_route: '/' + route } )
-		: config.restUrl.replace( /\/?$/, '/' ) + route;
-	return addQueryArgs( root, {
-		format,
-		// apiFetch renews its nonce when it expires; the one printed at page load does not.
-		_wpnonce:
-			globalThis.wp?.apiFetch?.nonceMiddleware?.nonce || config.restNonce,
 	} );
 }
 

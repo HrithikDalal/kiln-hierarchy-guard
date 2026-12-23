@@ -68,8 +68,6 @@
 	"CONFIG_POST_TYPES": "postTypes",
 	"CONFIG_CAP": "cap",
 	"CONFIG_LOCALE": "locale",
-	"CONFIG_REST_NONCE": "restNonce",
-	"CONFIG_REST_URL": "restUrl",
 	"CORE_ROW_ID": "post-",
 	"CORE_ROW_BOX": "post[]",
 	"CORE_TITLE_COLUMN": "column-title",

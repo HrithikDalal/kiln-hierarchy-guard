@@ -1,5 +1,5 @@
 /**
- * Routes and download URLs.
+ * Routes and requests.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,7 +8,7 @@ vi.mock( '@wordpress/api-fetch', () => ( {
 } ) );
 
 const { default: apiFetch } = await import( '@wordpress/api-fetch' );
-const { csvUrl, dismissNudge, hierarchyPath, sourceRoute, trashPreview } =
+const { dismissNudge, fetchPairs, hierarchyPath, trashPreview } =
 	await import( '../api' );
 const { default: config } = await import( '../config' );
 
@@ -16,7 +16,6 @@ describe( 'routes', () => {
 	beforeEach( () => {
 		// As the server prints them.
 		config.namespace = 'kiln-hierarchy-guard/v1';
-		config.restNonce = 'abc';
 	} );
 
 	it( 'asks for a page of children, 50 at a time for the tree', () => {
@@ -31,39 +30,12 @@ describe( 'routes', () => {
 		);
 	} );
 
-	it( 'names the change routes', () => {
-		expect( sourceRoute( { change: 'x-1' }, 'pairs' ) ).toBe(
-			'kiln-hierarchy-guard/v1/changes/x-1/pairs'
-		);
-		expect( sourceRoute( { change: 'x-1' }, 'csv' ) ).toBe(
-			'kiln-hierarchy-guard/v1/changes/x-1/csv'
-		);
-	} );
+	it( 'asks for a page of a change’s pairs', () => {
+		fetchPairs( { change: 'x-1' }, 2 );
 
-	it( 'signs a download URL with pretty permalinks', () => {
-		config.restUrl = 'https://example.org/wp-json/';
-		expect( csvUrl( { change: 'x-1' }, 'redirection' ) ).toBe(
-			'https://example.org/wp-json/kiln-hierarchy-guard/v1/changes/x-1/csv?format=redirection&_wpnonce=abc'
-		);
-	} );
-
-	it( 'signs a download URL with the nonce apiFetch renewed', () => {
-		config.restUrl = 'https://example.org/wp-json/';
-		globalThis.wp = { apiFetch: { nonceMiddleware: { nonce: 'fresh' } } };
-		try {
-			expect( csvUrl( { change: 'x-1' }, 'generic' ) ).toBe(
-				'https://example.org/wp-json/kiln-hierarchy-guard/v1/changes/x-1/csv?format=generic&_wpnonce=fresh'
-			);
-		} finally {
-			delete globalThis.wp;
-		}
-	} );
-
-	it( 'signs a download URL with plain permalinks', () => {
-		config.restUrl = 'https://example.org/index.php?rest_route=/';
-		expect( csvUrl( { change: 'x-1' }, 'generic' ) ).toBe(
-			'https://example.org/index.php?rest_route=%2Fkiln-hierarchy-guard%2Fv1%2Fchanges%2Fx-1%2Fcsv&format=generic&_wpnonce=abc'
-		);
+		expect( apiFetch ).toHaveBeenCalledWith( {
+			path: '/kiln-hierarchy-guard/v1/changes/x-1/pairs?page=2&per_page=20',
+		} );
 	} );
 } );
 

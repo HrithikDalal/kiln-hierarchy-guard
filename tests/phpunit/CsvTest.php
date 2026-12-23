@@ -37,18 +37,18 @@ final class CsvTest extends WP_UnitTestCase {
 
 	public function test_redirection_reads_source_target_regex_and_code(): void {
 		$this->assertSame(
-			"source,target,regex,code\r\n/about/team/,/company/team/,0,301\r\n/about/team/leadership/,/company/team/leadership/,0,301\r\n",
-			Csv::build( 'redirection', $this->pairs() )
+			"source,target,regex,code\n/about/team/,/company/team/,0,301\n/about/team/leadership/,/company/team/leadership/,0,301\n",
+			Harness::csv( 'redirection', $this->pairs() )
 		);
 	}
 
 	public function test_safe_redirect_manager_uses_the_same_columns_with_full_url_targets(): void {
 		$home = static fn(): string => 'http://example.org';
 		add_filter( 'pre_option_home', $home );
-		$file = Csv::build( 'srm', $this->pairs() );
+		$file = Harness::csv( 'srm', $this->pairs() );
 		remove_filter( 'pre_option_home', $home );
 
-		$this->assertSame( "source,target,regex,code\r\n/about/team/,http://example.org/company/team/,0,301\r\n/about/team/leadership/,http://example.org/company/team/leadership/,0,301\r\n", $file );
+		$this->assertSame( "source,target,regex,code\n/about/team/,http://example.org/company/team/,0,301\n/about/team/leadership/,http://example.org/company/team/leadership/,0,301\n", $file );
 	}
 
 	public function test_on_a_site_in_a_subdirectory_each_layout_s_cells_lead_to_the_right_page(): void {
@@ -71,18 +71,18 @@ final class CsvTest extends WP_UnitTestCase {
 
 		$files = [];
 		foreach ( array_keys( Csv::LAYOUTS ) as $layout ) {
-			$files[ $layout ] = Csv::build( $layout, $pairs );
+			$files[ $layout ] = Harness::csv( $layout, $pairs );
 		}
 		remove_filter( 'pre_option_home', $home );
 
 		$this->assertSame(
 			[
-				'redirection' => "source,target,regex,code\r\n/blog/about/team/,/blog/company/team/,0,301\r\n/blog/old/,https://other.example/new/,0,301\r\n/blog/cdn/,http://cdn.example/new/,0,301\r\n",
-				'srm'         => "source,target,regex,code\r\n/about/team/,http://example.org/blog/company/team/,0,301\r\n/old/,https://other.example/new/,0,301\r\n/cdn/,http://cdn.example/new/,0,301\r\n",
+				'redirection' => "source,target,regex,code\n/blog/about/team/,/blog/company/team/,0,301\n/blog/old/,https://other.example/new/,0,301\n/blog/cdn/,http://cdn.example/new/,0,301\n",
+				'srm'         => "source,target,regex,code\n/about/team/,http://example.org/blog/company/team/,0,301\n/old/,https://other.example/new/,0,301\n/cdn/,http://cdn.example/new/,0,301\n",
 				'yoast'       => "Origin,Target,Type,Format\n/about/team/,/company/team/,301,plain\n/old/,https://other.example/new/,301,plain\n/cdn/,http://cdn.example/new/,301,plain\n",
-				'rank-math'   => "source,destination,type\r\n/about/team/,/company/team/,301\r\n/old/,https://other.example/new/,301\r\n/cdn/,http://cdn.example/new/,301\r\n",
-				'simple-301'  => "request,destination\r\n/about/team/,/company/team/\r\n/old/,https://other.example/new/\r\n/cdn/,http://cdn.example/new/\r\n",
-				'generic'     => "source,target,code\r\n/about/team/,/company/team/,301\r\n/old/,https://other.example/new/,301\r\n/cdn/,http://cdn.example/new/,301\r\n",
+				'rank-math'   => "source,destination,type\n/about/team/,/company/team/,301\n/old/,https://other.example/new/,301\n/cdn/,http://cdn.example/new/,301\n",
+				'simple-301'  => "request,destination\n/about/team/,/company/team/\n/old/,https://other.example/new/\n/cdn/,http://cdn.example/new/\n",
+				'generic'     => "source,target,code\n/about/team/,/company/team/,301\n/old/,https://other.example/new/,301\n/cdn/,http://cdn.example/new/,301\n",
 			],
 			$files,
 			'Redirection matches the whole request path and sends a target as it is; Safe Redirect Manager strips the home path from the request only and sends a path target from the domain root; the others strip the home path from both, and Yoast SEO Premium and Simple 301 Redirects read a protocol-relative target as a path.'
@@ -106,7 +106,7 @@ final class CsvTest extends WP_UnitTestCase {
 		];
 
 		$this->assertTrue( is_ssl(), 'Precondition: a request over HTTPS, as an admin forced to SSL.' );
-		$srm = Csv::build( 'srm', $pairs );
+		$srm = Harness::csv( 'srm', $pairs );
 		if ( null === $https ) {
 			unset( $_SERVER['HTTPS'] );
 		} else {
@@ -114,11 +114,11 @@ final class CsvTest extends WP_UnitTestCase {
 		}
 		remove_filter( 'pre_option_home', $home );
 
-		$this->assertSame( "source,target,regex,code\r\n/about/team/,http://example.org/company/team/,0,301\r\n/cdn/,http://cdn.example/new/,0,301\r\n", $srm );
+		$this->assertSame( "source,target,regex,code\n/about/team/,http://example.org/company/team/,0,301\n/cdn/,http://cdn.example/new/,0,301\n", $srm );
 	}
 
 	public function test_the_generic_layout_has_source_target_and_code(): void {
-		$this->assertSame( "source,target,code\r\n/about/team/,/company/team/,301\r\n", Csv::build( 'generic', [ $this->pairs()[0] ] ) );
+		$this->assertSame( "source,target,code\n/about/team/,/company/team/,301\n", Harness::csv( 'generic', [ $this->pairs()[0] ] ) );
 	}
 
 	public function test_a_redirect_a_restore_could_undo_is_a_302_in_every_layout(): void {
@@ -127,32 +127,32 @@ final class CsvTest extends WP_UnitTestCase {
 		$pairs[1]['temporary'] = true;
 
 		$this->assertSame(
-			"source,target,regex,code\r\n/about/team/,/company/team/,0,301\r\n/about/team/leadership/,/company/team/leadership/,0,302\r\n",
-			Csv::build( 'redirection', $pairs )
+			"source,target,regex,code\n/about/team/,/company/team/,0,301\n/about/team/leadership/,/company/team/leadership/,0,302\n",
+			Harness::csv( 'redirection', $pairs )
 		);
 		$home = static fn(): string => 'http://example.org';
 		add_filter( 'pre_option_home', $home );
-		$srm  = Csv::build( 'srm', $pairs );
+		$srm  = Harness::csv( 'srm', $pairs );
 		remove_filter( 'pre_option_home', $home );
-		$this->assertSame( "source,target,regex,code\r\n/about/team/,http://example.org/company/team/,0,301\r\n/about/team/leadership/,http://example.org/company/team/leadership/,0,302\r\n", $srm );
+		$this->assertSame( "source,target,regex,code\n/about/team/,http://example.org/company/team/,0,301\n/about/team/leadership/,http://example.org/company/team/leadership/,0,302\n", $srm );
 		$this->assertSame(
-			"source,target,code\r\n/about/team/,/company/team/,301\r\n/about/team/leadership/,/company/team/leadership/,302\r\n",
-			Csv::build( 'generic', $pairs )
+			"source,target,code\n/about/team/,/company/team/,301\n/about/team/leadership/,/company/team/leadership/,302\n",
+			Harness::csv( 'generic', $pairs )
 		);
 	}
 
-	public function test_yoast_reads_origin_target_type_and_a_plain_format_on_unix_lines(): void {
+	public function test_yoast_reads_origin_target_type_and_a_plain_format(): void {
 		$pairs                 = $this->pairs();
 		$pairs[1]['temporary'] = true;
 
 		$this->assertSame(
 			"Origin,Target,Type,Format\n/about/team/,/company/team/,301,plain\n/about/team/leadership/,/company/team/leadership/,302,plain\n",
-			Csv::build( 'yoast', $pairs )
+			Harness::csv( 'yoast', $pairs )
 		);
 	}
 
 	public function test_rank_math_reads_source_destination_and_type(): void {
-		$this->assertSame( "source,destination,type\r\n/about/team/,/company/team/,301\r\n", Csv::build( 'rank-math', [ $this->pairs()[0] ] ) );
+		$this->assertSame( "source,destination,type\n/about/team/,/company/team/,301\n", Harness::csv( 'rank-math', [ $this->pairs()[0] ] ) );
 	}
 
 	public function test_simple_301_reads_request_and_destination_only(): void {
@@ -160,17 +160,40 @@ final class CsvTest extends WP_UnitTestCase {
 		$pairs[1]['temporary'] = true;
 
 		$this->assertSame(
-			"request,destination\r\n/about/team/,/company/team/\r\n/about/team/leadership/,/company/team/leadership/\r\n",
-			Csv::build( 'simple-301', $pairs )
+			"request,destination\n/about/team/,/company/team/\n/about/team/leadership/,/company/team/leadership/\n",
+			Harness::csv( 'simple-301', $pairs )
 		);
 	}
 
-	public function test_cells_are_quoted_only_when_they_need_it(): void {
-		$this->assertSame( '/a/,"/b,c/","say ""hi""",301', Csv::line( [ '/a/', '/b,c/', 'say "hi"', '301' ] ) );
+	public function test_a_cell_with_a_comma_or_a_quote_reads_back_as_it_was(): void {
+		$file = Harness::csv(
+			'simple-301',
+			[
+				[
+					'old' => '/b,c/',
+					'new' => 'https://example.org/?say="hi"',
+				],
+			]
+		);
+
+		$this->assertSame( "request,destination\n\"/b,c/\",\"https://example.org/?say=\"\"hi\"\"\"\n", $file );
 	}
 
 	public function test_a_cell_a_spreadsheet_would_read_as_a_formula_is_defused(): void {
-		$this->assertSame( "'=1+1,'@x,'-2", Csv::line( [ '=1+1', '@x', '-2' ] ) );
+		$this->assertSame( [ "'=1+1", "'+1", "'-2", "'@x", "'\tx", "'\rx" ], array_map( [ Csv::class, 'cell' ], [ '=1+1', '+1', '-2', '@x', "\tx", "\rx" ] ) );
+		$this->assertSame( [ '/a=1/', '0', '' ], array_map( [ Csv::class, 'cell' ], [ '/a=1/', '0', '' ] ) );
+		$this->assertSame(
+			"request,destination\n'=1+1,'@x\n",
+			Harness::csv(
+				'simple-301',
+				[
+					[
+						'old' => '=1+1',
+						'new' => '@x',
+					],
+				]
+			)
+		);
 	}
 
 	public function test_the_file_name_names_the_layout_and_the_day(): void {

@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard\Tests;
 
+use KilnHierarchyGuard\Admin\Csv_Download;
 use KilnHierarchyGuard\Admin\Notices;
 use KilnHierarchyGuard\Batch\Queue;
 use KilnHierarchyGuard\Redirects\Pairs;
@@ -334,7 +335,7 @@ final class NoticesTest extends WP_UnitTestCase {
 		$notice = $this->notice->urls_notice( $change );
 		$this->assertSame( 'warning', $notice['type'] );
 		$this->assertStringStartsWith( '4 old URLs may now show “Page not found”. <a href="', $notice['message'] );
-		$this->assertStringContainsString( '/kiln-hierarchy-guard/v1/changes/' . $change['id'] . '/csv', $notice['message'] );
+		$this->assertStringContainsString( '<a href="' . esc_url( Csv_Download::url( (string) $change['id'], 'generic' ) ) . '"', $notice['message'] );
 
 		update_option( Settings::OPTION, [ 'serve_redirects' => true ] );
 		$this->assertSame(
@@ -360,11 +361,11 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'kiln-hierarchy-guard-urls', $html );
 		$this->assertStringContainsString( 'is-dismissible', $html );
 		$this->assertStringContainsString( '4 old URLs may now show “Page not found”.', $html );
-		$this->assertStringContainsString( 'changes/' . $change['id'] . '/csv', $html, 'Without JavaScript the link downloads the CSV.' );
 		// Core prints the notice's attributes in its own order, which WordPress 7.2 changes.
 		$link = new WP_HTML_Tag_Processor( $html );
 		$this->assertTrue( $link->next_tag( [ 'class_name' => 'kiln-hierarchy-guard-view-redirects' ] ) );
 		$this->assertTrue( $link->get_attribute( 'download' ) );
+		$this->assertSame( Csv_Download::url( (string) $change['id'], 'generic' ), $link->get_attribute( 'href' ), 'Without JavaScript the link downloads the CSV.' );
 		$this->assertStringContainsString( '>Download redirects (CSV)</a>', $html );
 		$this->assertSame( 0, did_action( 'kiln_hierarchy_guard_list_script' ) - $before, 'The edit screen needs no list script.' );
 		$this->assertTrue( $this->log->latest( $this->admin )['shown'] );

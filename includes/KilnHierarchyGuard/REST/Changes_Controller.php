@@ -1,6 +1,6 @@
 <?php
 /**
- * REST routes about the current user's last change.
+ * The REST route about the current user's last change.
  *
  * @package KilnHierarchyGuard
  */
@@ -11,7 +11,6 @@ namespace KilnHierarchyGuard\REST;
 
 use KilnHierarchyGuard\Admin\Notices;
 use KilnHierarchyGuard\Admin\Settings_Page;
-use KilnHierarchyGuard\Export\Csv;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Read_Failed;
 use KilnHierarchyGuard\Redirects\Pairs;
@@ -28,8 +27,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * Backs the "View redirects" link of the outcome notice, after a trash or a
- * save that changed URLs. A change is the current user's own and lives for
- * thirty minutes, so these routes read nothing another user wrote.
+ * save that changed URLs, and its CSV download (Csv_Download). A change is
+ * the current user's own and lives for thirty minutes, so nothing another
+ * user wrote is read.
  */
 final class Changes_Controller {
 
@@ -75,15 +75,9 @@ final class Changes_Controller {
 	}
 
 	/**
-	 * Registers the routes.
+	 * Registers the route.
 	 */
 	public function routes(): void {
-		$id = [
-			'type'     => 'string',
-			'format'   => 'uuid',
-			'required' => true,
-		];
-
 		register_rest_route(
 			Hierarchy_Controller::NAMESPACE,
 			'/changes/(?P<id>[0-9a-f-]{36})/pairs',
@@ -92,7 +86,11 @@ final class Changes_Controller {
 				'callback'            => [ $this, 'pairs' ],
 				'permission_callback' => [ $this, 'can_read' ],
 				'args'                => [
-					'id'       => $id,
+					'id'       => [
+						'type'     => 'string',
+						'format'   => 'uuid',
+						'required' => true,
+					],
 					'page'     => [
 						'type'    => 'integer',
 						'minimum' => 1,
@@ -103,24 +101,6 @@ final class Changes_Controller {
 						'minimum' => 1,
 						'maximum' => max( Subtree::COUNT_CAP, Subtree::count_cap() ),
 						'default' => Pairs::PER_PAGE,
-					],
-				],
-			]
-		);
-
-		register_rest_route(
-			Hierarchy_Controller::NAMESPACE,
-			'/changes/(?P<id>[0-9a-f-]{36})/csv',
-			[
-				'methods'             => WP_REST_Server::READABLE,
-				'callback'            => [ $this, 'csv' ],
-				'permission_callback' => [ $this, 'can_read' ],
-				'args'                => [
-					'id'     => $id,
-					'format' => [
-						'type'    => 'string',
-						'enum'    => array_keys( Csv::LAYOUTS ),
-						'default' => Csv::GENERIC,
 					],
 				],
 			]
@@ -157,8 +137,9 @@ final class Changes_Controller {
 	}
 
 	/**
-	 * GET /changes/{id}/pairs: one page of pairs, and the change's notice as
-	 * Notices::change_notice() words it, which the scripts show.
+	 * GET /changes/{id}/pairs: one page of pairs, the change's notice as
+	 * Notices::change_notice() words it, which the scripts show, and the
+	 * URL its CSV downloads from.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response|WP_Error
@@ -168,22 +149,11 @@ final class Changes_Controller {
 		if ( $collected instanceof WP_Error ) {
 			return $collected;
 		}
-		$notice = [ 'notice' => $this->notices->change_notice( (array) $this->log->latest( get_current_user_id() ) ) ];
-		return new WP_REST_Response( $this->pairs->page( $collected, (int) $request['page'], (int) $request['per_page'] ) + $notice );
-	}
-
-	/**
-	 * GET /changes/{id}/csv.
-	 *
-	 * @param WP_REST_Request $request Request.
-	 * @return WP_REST_Response|WP_Error
-	 */
-	public function csv( WP_REST_Request $request ) {
-		$collected = $this->collected( (string) $request['id'] );
-		if ( $collected instanceof WP_Error ) {
-			return $collected;
-		}
-		return Csv_Download::response( (string) $request['format'], $this->pairs->all( $collected ) );
+		$shown = [
+			'notice' => $this->notices->change_notice( (array) $this->log->latest( get_current_user_id() ) ),
+			'csv'    => $this->notices->csv_url( (string) $request['id'] ),
+		];
+		return new WP_REST_Response( $this->pairs->page( $collected, (int) $request['page'], (int) $request['per_page'] ) + $shown );
 	}
 
 	/**
@@ -197,7 +167,7 @@ final class Changes_Controller {
 	 * @param string $change_id Change ID.
 	 * @return array<string,mixed>|WP_Error
 	 */
-	private function collected( string $change_id ) {
+	public function collected( string $change_id ) {
 		$change = $this->log->latest( get_current_user_id() );
 		if ( null === $change || $change_id !== $change['id'] ) {
 			$minutes = (int) ( Change_Log::TTL / MINUTE_IN_SECONDS );

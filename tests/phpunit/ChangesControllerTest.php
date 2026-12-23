@@ -9,9 +9,9 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard\Tests;
 
+use KilnHierarchyGuard\Admin\Csv_Download;
 use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Post_Types;
-use KilnHierarchyGuard\REST\Csv_Download;
 use KilnHierarchyGuard\Root_List;
 use KilnHierarchyGuard\Settings;
 use KilnHierarchyGuard\Trash\Change_Log;
@@ -21,7 +21,6 @@ use WP_UnitTestCase;
 
 /**
  * @covers \KilnHierarchyGuard\REST\Changes_Controller
- * @covers \KilnHierarchyGuard\REST\Csv_Download
  */
 final class ChangesControllerTest extends WP_UnitTestCase {
 
@@ -76,6 +75,7 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 3, $data['total'] );
 		$this->assertSame( [ '/company/about/history/', '/company/about/team/', '/company/about/team/leadership/' ], array_column( $data['pairs'], 'old' ) );
 		$this->assertSame( [ '/company/about/' ], array_column( $data['unresolved'], 'old' ) );
+		$this->assertSame( Csv_Download::url( $this->change_id, 'generic' ), $data['csv'], 'Where the modal’s button downloads them.' );
 		$this->assertFalse( $data['capped'], 'While the page is in the Trash, the list is complete.' );
 		$this->assertSame(
 			[
@@ -156,19 +156,17 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Asserts that the pairs and CSV routes of a change say a page its
-	 * redirects belong to was deleted for good.
+	 * Asserts that the pairs of a change say a page its redirects belong to
+	 * was deleted for good.
 	 *
 	 * @param string $change_id Change ID.
 	 */
 	private function assert_deleted_for_good( string $change_id ): void {
-		foreach ( [ 'pairs', 'csv' ] as $route ) {
-			$response = $this->get( '/changes/' . $change_id . '/' . $route, [ 'format' => 'generic' ] );
+		$response = $this->get( '/changes/' . $change_id . '/pairs' );
 
-			$this->assertSame( 404, $response->get_status(), $route );
-			$this->assertSame( 'kiln_hierarchy_guard_change_gone', $response->get_data()['code'], $route );
-			$this->assertSame( 'These redirects are no longer available. A page they belong to was deleted for good.', $response->get_data()['message'], $route );
-		}
+		$this->assertSame( 404, $response->get_status() );
+		$this->assertSame( 'kiln_hierarchy_guard_change_gone', $response->get_data()['code'] );
+		$this->assertSame( 'These redirects are no longer available. A page they belong to was deleted for good.', $response->get_data()['message'] );
 	}
 
 	public function test_a_trash_whose_page_was_deleted_for_good_is_gone(): void {
@@ -260,20 +258,16 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 	public function test_a_user_who_can_edit_no_page_is_refused( string $role ): void {
 		wp_set_current_user( self::factory()->user->create( [ 'role' => $role ] ) );
 
-		foreach ( [ 'pairs', 'csv' ] as $route ) {
-			$this->assertSame( 403, $this->get( '/changes/' . $this->change_id . '/' . $route )->get_status(), $route );
-		}
+		$this->assertSame( 403, $this->get( '/changes/' . $this->change_id . '/pairs' )->get_status() );
 	}
 
-	public function test_an_editor_reads_the_pairs_and_the_csv_of_their_own_change(): void {
+	public function test_an_editor_reads_the_pairs_of_their_own_change(): void {
 		$editor = self::factory()->user->create( [ 'role' => 'editor' ] );
 		wp_set_current_user( $editor );
 		wp_trash_post( $this->ids['team'] );
 		$change = (string) ( new Change_Log() )->latest( $editor )['id'];
 
-		foreach ( [ 'pairs', 'csv' ] as $route ) {
-			$this->assertSame( 200, $this->get( '/changes/' . $change . '/' . $route )->get_status(), $route );
-		}
+		$this->assertSame( 200, $this->get( '/changes/' . $change . '/pairs' )->get_status() );
 		$this->assertSame( 404, $this->get( '/changes/' . $this->change_id . '/pairs' )->get_status(), 'Another user’s change is still gone.' );
 	}
 
@@ -292,20 +286,12 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 		wp_trash_post( $team );
 		$change = (string) ( new Change_Log() )->latest( $user )['id'];
 
-		foreach ( [ 'pairs', 'csv' ] as $route ) {
-			$this->assertSame( 200, $this->get( '/changes/' . $change . '/' . $route )->get_status(), $route );
-			$this->assertSame( 404, $this->get( '/changes/' . $this->change_id . '/' . $route )->get_status(), $route . ': another user’s change is still gone.' );
-		}
+		$this->assertSame( 200, $this->get( '/changes/' . $change . '/pairs' )->get_status() );
+		$this->assertSame( 404, $this->get( '/changes/' . $this->change_id . '/pairs' )->get_status(), 'Another user’s change is still gone.' );
 		$this->assertSame( 'These redirects are no longer available. A later change replaced them. Each change’s redirects are listed for 30 minutes.', $this->get( '/changes/' . wp_generate_uuid4() . '/pairs' )->get_data()['message'], 'Any change but their latest says why it is gone.' );
 	}
 
-	public function test_the_csv_of_the_change(): void {
-		$response = $this->get( '/changes/' . $this->change_id . '/csv', [ 'format' => 'generic' ] );
-
-		$this->assertSame( "source,target,code\r\n/company/about/history/,/company/history/,302\r\n/company/about/team/,/company/team/,302\r\n/company/about/team/leadership/,/company/team/leadership/,302\r\n", $response->get_data(), 'Restoring about would move its subpages back, so the server answers 302.' );
-	}
-
-	public function test_the_pairs_and_the_csv_of_a_save(): void {
+	public function test_the_pairs_of_a_save(): void {
 		Harness::new_request();
 		add_filter( 'wp_untrash_post_status', 'wp_untrash_post_set_previous_status', 10, 3 );
 		wp_untrash_post( $this->ids['about'] );
@@ -333,48 +319,7 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 			],
 			$data['pairs']
 		);
-		$this->assertSame(
-			"source,target,regex,code\r\n/company/,/firm/,0,301\r\n/company/about/,/firm/about/,0,301\r\n/company/about/history/,/firm/about/history/,0,301\r\n/company/about/team/,/firm/about/team/,0,301\r\n/company/about/team/leadership/,/firm/about/team/leadership/,0,301\r\n",
-			$this->get( '/changes/' . $change['id'] . '/csv', [ 'format' => 'redirection' ] )->get_data()
-		);
-		$this->assertSame( 404, $this->get( '/changes/' . $this->change_id . '/csv' )->get_status(), 'The save replaced the trash.' );
-	}
-
-	public function test_the_csv_route_answers_with_a_flagged_csv_body(): void {
-		$request = new WP_REST_Request( 'GET', '/kiln-hierarchy-guard/v1/changes/' . $this->change_id . '/csv' );
-		$request->set_query_params( [ 'format' => 'redirection' ] );
-
-		$response = rest_do_request( $request );
-		$headers  = $response->get_headers();
-
-		$this->assertSame( 'text/csv; charset=utf-8', $headers['Content-Type'] );
-		$this->assertStringContainsString( 'attachment; filename="kiln-hierarchy-guard-redirects-redirection-', $headers['Content-Disposition'] );
-		$this->assertStringStartsWith( "source,target,regex,code\r\n/company/about/history/,/company/history/,0,302\r\n", $response->get_data() );
-
-		ob_start();
-		$served = ( new Csv_Download() )->serve( false, $response, $request );
-		$body   = (string) ob_get_clean();
-
-		$this->assertTrue( $served );
-		$this->assertSame( $response->get_data(), $body );
-	}
-
-	public function test_a_fields_parameter_on_the_csv_route_still_gives_the_csv(): void {
-		$request = new WP_REST_Request( 'GET', '/kiln-hierarchy-guard/v1/changes/' . $this->change_id . '/csv' );
-		$request->set_query_params(
-			[
-				'format'  => 'redirection',
-				'_fields' => 'source',
-			]
-		);
-
-		// What the REST server runs on the response before serving it; core's
-		// filter is attached on rest_api_init, which earlier tests may have run.
-		add_filter( 'rest_post_dispatch', 'rest_filter_response_fields', 10, 3 );
-		$response = apply_filters( 'rest_post_dispatch', rest_ensure_response( rest_do_request( $request ) ), rest_get_server(), $request ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook, run the way the REST server runs it.
-
-		$this->assertSame( 200, $response->get_status() );
-		$this->assertStringStartsWith( "source,target,regex,code\r\n/company/about/history/,/company/history/,0,302\r\n", $response->get_data() );
+		$this->assertSame( 404, $this->get( '/changes/' . $this->change_id . '/pairs' )->get_status(), 'The save replaced the trash.' );
 	}
 
 	/**
@@ -495,76 +440,20 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_change_id_the_notice_never_sends_is_refused(): void {
-		foreach ( [ 'pairs', 'csv' ] as $route ) {
-			$upper = $this->get( '/changes/' . strtoupper( $this->change_id ) . '/' . $route );
-			$this->assertSame( 400, $upper->get_status(), $route . ': the ID in capitals is no UUID as WordPress reads one.' );
-			$this->assertSame( 'rest_invalid_param', $upper->get_data()['code'], $route );
+		$upper = $this->get( '/changes/' . strtoupper( $this->change_id ) . '/pairs' );
+		$this->assertSame( 400, $upper->get_status(), 'The ID in capitals is no UUID as WordPress reads one.' );
+		$this->assertSame( 'rest_invalid_param', $upper->get_data()['code'] );
 
-			$dashes = $this->get( '/changes/' . str_repeat( '-', 36 ) . '/' . $route );
-			$this->assertSame( 400, $dashes->get_status(), $route . ': 36 characters the route takes, but no UUID.' );
-			$this->assertSame( 'rest_invalid_param', $dashes->get_data()['code'], $route );
+		$dashes = $this->get( '/changes/' . str_repeat( '-', 36 ) . '/pairs' );
+		$this->assertSame( 400, $dashes->get_status(), '36 characters the route takes, but no UUID.' );
+		$this->assertSame( 'rest_invalid_param', $dashes->get_data()['code'] );
 
-			$this->assertSame( 404, $this->get( '/changes/' . $this->change_id . 'a/' . $route )->get_status(), $route . ': one character too many.' );
-		}
+		$this->assertSame( 404, $this->get( '/changes/' . $this->change_id . 'a/pairs' )->get_status(), 'One character too many.' );
 		$this->assertSame( 200, $this->get( '/changes/' . $this->change_id . '/pairs' )->get_status(), 'The ID as sent is read.' );
 	}
 
 	public function test_the_same_pairs_asked_twice_answer_the_same(): void {
 		$this->assertSame( $this->get( '/changes/' . $this->change_id . '/pairs' )->get_data(), $this->get( '/changes/' . $this->change_id . '/pairs' )->get_data() );
-		$this->assertSame( $this->get( '/changes/' . $this->change_id . '/csv' )->get_data(), $this->get( '/changes/' . $this->change_id . '/csv' )->get_data() );
-	}
-
-	/**
-	 * Layouts the download offers no button for.
-	 *
-	 * @return array<string,array{0:mixed}>
-	 */
-	public static function crafted_formats(): array {
-		return [
-			'unknown'          => [ 'excel' ],
-			'wrong case'       => [ 'Yoast' ],
-			'trailing space'   => [ 'yoast ' ],
-			'empty'            => [ '' ],
-			'array'            => [ [ 'yoast' ] ],
-			'two layouts'      => [ 'yoast,redirection' ],
-			'path to a layout' => [ '../yoast' ],
-			'slashed'          => [ "yoast\\'" ],
-		];
-	}
-
-	/**
-	 * @dataProvider crafted_formats
-	 *
-	 * @param mixed $format The format parameter.
-	 */
-	public function test_a_layout_the_buttons_never_send_is_refused( $format ): void {
-		$this->assertSame( 400, $this->get( '/changes/' . $this->change_id . '/csv', [ 'format' => $format ] )->get_status() );
-	}
-
-	/**
-	 * Each documented layout's first two lines.
-	 *
-	 * @return array<string,array{0:string,1:string}>
-	 */
-	public static function layouts(): array {
-		return [
-			'Yoast SEO Premium'    => [ 'yoast', "Origin,Target,Type,Format\n/company/about/history/,/company/history/,302,plain\n" ],
-			'Rank Math'            => [ 'rank-math', "source,destination,type\r\n/company/about/history/,/company/history/,302\r\n" ],
-			'Simple 301 Redirects' => [ 'simple-301', "request,destination\r\n/company/about/history/,/company/history/\r\n" ],
-		];
-	}
-
-	/**
-	 * @dataProvider layouts
-	 *
-	 * @param string $format Layout.
-	 * @param string $start  The file's first two lines.
-	 */
-	public function test_the_route_gives_each_documented_layout( string $format, string $start ): void {
-		$response = $this->get( '/changes/' . $this->change_id . '/csv', [ 'format' => $format ] );
-
-		$this->assertSame( 200, $response->get_status() );
-		$this->assertStringStartsWith( $start, $response->get_data() );
 	}
 
 	public function test_the_gone_message_says_a_later_change_replaced_them_and_how_long_they_are_kept(): void {
