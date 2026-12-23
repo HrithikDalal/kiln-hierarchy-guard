@@ -81,21 +81,24 @@ final class OverridesTest extends WP_UnitTestCase {
 	 */
 	public static function sendable_urls(): array {
 		return [
-			'https'                    => [ 'https://example.org/x', 'https://example.org/x' ],
-			'spaces around it'         => [ ' https://jobs.example.org/open?team=web ', 'https://jobs.example.org/open?team=web' ],
-			'upper-case scheme'        => [ 'HTTPS://EXAMPLE.ORG/x', 'https://EXAMPLE.ORG/x' ],
-			'a space inside it'        => [ 'https://example.org/a b', 'https://example.org/a%20b' ],
-			'characters a URL drops'   => [ 'https://example.org/<x>"y', 'https://example.org/xy' ],
-			'percent-encoding kept'    => [ 'https://jobs.example.org/open?team=web%20design', 'https://jobs.example.org/open?team=web%20design' ],
-			'no scheme typed'          => [ 'example.org/x', '' ],
-			'a path'                   => [ '/careers/', '' ],
-			'protocol-relative'        => [ '//evil.example/x', '' ],
-			'http with no host'        => [ 'http:/path', '' ],
-			'https with an empty host' => [ 'https:///x', '' ],
-			'http: and a name'         => [ 'http:example.org', '' ],
-			'javascript'               => [ 'javascript:alert(1)', '' ],
-			'ftp'                      => [ 'ftp://example.org/', '' ],
-			'empty'                    => [ '', '' ],
+			'an IPv6 address'            => [ 'https://[::1]/x/', '' ],
+			'a password with a colon'    => [ 'https://me:a:b@example.org/x/', '' ],
+			'a user name and a password' => [ 'https://me:a@example.org/x/', 'https://me:a@example.org/x/' ],
+			'https'                      => [ 'https://example.org/x', 'https://example.org/x' ],
+			'spaces around it'           => [ ' https://jobs.example.org/open?team=web ', 'https://jobs.example.org/open?team=web' ],
+			'upper-case scheme'          => [ 'HTTPS://EXAMPLE.ORG/x', 'https://EXAMPLE.ORG/x' ],
+			'a space inside it'          => [ 'https://example.org/a b', 'https://example.org/a%20b' ],
+			'characters a URL drops'     => [ 'https://example.org/<x>"y', 'https://example.org/xy' ],
+			'percent-encoding kept'      => [ 'https://jobs.example.org/open?team=web%20design', 'https://jobs.example.org/open?team=web%20design' ],
+			'no scheme typed'            => [ 'example.org/x', '' ],
+			'a path'                     => [ '/careers/', '' ],
+			'protocol-relative'          => [ '//evil.example/x', '' ],
+			'http with no host'          => [ 'http:/path', '' ],
+			'https with an empty host'   => [ 'https:///x', '' ],
+			'http: and a name'           => [ 'http:example.org', '' ],
+			'javascript'                 => [ 'javascript:alert(1)', '' ],
+			'ftp'                        => [ 'ftp://example.org/', '' ],
+			'empty'                      => [ '', '' ],
 		];
 	}
 
@@ -107,6 +110,12 @@ final class OverridesTest extends WP_UnitTestCase {
 	 */
 	public function test_only_an_http_url_typed_so_and_naming_a_host_can_be_sent( string $url, string $sent ): void {
 		$this->assertSame( $sent, Overrides::sendable( $url ) );
+		if ( '' !== $sent ) {
+			$allow = static fn(): array => [ (string) wp_parse_url( wp_sanitize_redirect( $sent ), PHP_URL_HOST ) ];
+			add_filter( 'allowed_redirect_hosts', $allow );
+			$this->assertNotSame( '', wp_validate_redirect( $sent, '' ), 'Core sends it too, once its host is allowed.' );
+			remove_filter( 'allowed_redirect_hosts', $allow );
+		}
 	}
 
 	public function test_what_was_entered_is_read_without_the_spaces_around_it(): void {

@@ -67,7 +67,8 @@ final class Overrides {
 	/**
 	 * A URL target as the server sends it: through esc_url_raw(), and only
 	 * while it is http(s), typed so (esc_url_raw() would read `example.org/x`
-	 * as http://example.org/x), and names a host.
+	 * as http://example.org/x), names a host, and has no part that core's
+	 * redirect check refuses.
 	 *
 	 * @param string $url URL.
 	 * @return string The URL, or '' when the server can't send it.
@@ -77,8 +78,14 @@ final class Overrides {
 		if ( ! self::is_http( $url ) ) {
 			return '';
 		}
-		$url = esc_url_raw( $url, [ 'http', 'https' ] );
-		return self::is_http( $url ) && '' !== (string) wp_parse_url( $url, PHP_URL_HOST ) ? $url : '';
+		$url  = esc_url_raw( $url, [ 'http', 'https' ] );
+		$host = (string) wp_parse_url( $url, PHP_URL_HOST );
+		if ( ! self::is_http( $url ) || '' === $host ) {
+			return '';
+		}
+		// wp_validate_redirect() refuses these characters here, as in an IPv6 address.
+		$names = $host . wp_parse_url( $url, PHP_URL_USER ) . wp_parse_url( $url, PHP_URL_PASS );
+		return false === strpbrk( $names, ':/?#@' ) ? $url : '';
 	}
 
 	/**
