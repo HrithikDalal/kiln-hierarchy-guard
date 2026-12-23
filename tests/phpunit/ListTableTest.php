@@ -644,7 +644,7 @@ final class ListTableTest extends WP_UnitTestCase {
 		remove_filter( 'gettext_kiln-hierarchy-guard', $translate, 10 );
 
 		$trail = '<a href="' . esc_url( List_Table::filter_url( 'page', $this->ids['company'] ) ) . '">Company</a><span aria-hidden="true"> › </span><strong>About</strong>';
-		$this->assertStringContainsString( '">2 &amp; 100% &lt;b&gt; of ' . $trail . '<span aria-hidden="true"> · </span>', $html, 'The count goes first, as the translation puts it; the translation is escaped, the trail is markup.' );
+		$this->assertStringContainsString( '">2 &amp; 100% &lt;b&gt; of ' . wp_kses_post( $trail ) . '<span aria-hidden="true"> · </span>', $html, 'The count goes first, as the translation puts it; the translation is escaped, the trail is markup.' );
 	}
 
 	public function test_the_filter_controls_keep_the_filter_and_show_the_ancestors(): void {
@@ -656,7 +656,8 @@ final class ListTableTest extends WP_UnitTestCase {
 		$html = (string) ob_get_clean();
 
 		$this->assertStringContainsString( '<input type="hidden" name="kiln_hierarchy_guard_under" value="' . $this->ids['team'] . '">', $html );
-		$this->assertStringContainsString( 'Subpages of <a href="' . esc_url( List_Table::filter_url( 'page', $this->ids['company'] ) ) . '">Company</a><span aria-hidden="true"> › </span><a href="' . esc_url( List_Table::filter_url( 'page', $this->ids['about'] ) ) . '">About</a><span aria-hidden="true"> › </span><strong>Team</strong>', $html );
+		$trail = '<a href="' . esc_url( List_Table::filter_url( 'page', $this->ids['company'] ) ) . '">Company</a><span aria-hidden="true"> › </span><a href="' . esc_url( List_Table::filter_url( 'page', $this->ids['about'] ) ) . '">About</a><span aria-hidden="true"> › </span><strong>Team</strong>';
+		$this->assertStringContainsString( 'Subpages of ' . wp_kses_post( $trail ), $html );
 		$this->assertStringContainsString( '>All Pages</a>', $html );
 
 		ob_start();

@@ -606,65 +606,50 @@ final class List_Table {
 
 		printf( '<input type="hidden" name="%1$s" value="%2$d">', esc_attr( self::QUERY_VAR ), (int) $root );
 		echo '<span class="' . esc_attr( Contract::CLASS_UNDER ) . '">';
-		$trail = static fn() => self::filter_trail( $type, $root );
+		$trail = self::filter_trail( $type, $root );
 		if ( $walk['capped'] ) {
-			$count = Subtree::format_count( count( $walk['ids'] ) );
-			self::print_sentence(
+			$sentence = sprintf(
 				/* translators: 1: the filtered page, after its ancestors, such as "Company › About", 2: the most subpages the filter lists, such as 1,000. */
-				__( 'Subpages of %1$s (%2$s of them, the levels nearest the top first)', 'kiln-hierarchy-guard' ),
+				esc_html__( 'Subpages of %1$s (%2$s of them, the levels nearest the top first)', 'kiln-hierarchy-guard' ),
 				$trail,
-				static function () use ( $count ): void {
-					echo esc_html( $count );
-				}
+				esc_html( Subtree::format_count( count( $walk['ids'] ) ) )
 			);
 		} else {
 			/* translators: %s: the filtered page, after its ancestors, such as "Company › About". */
-			self::print_sentence( __( 'Subpages of %s', 'kiln-hierarchy-guard' ), $trail );
+			$sentence = sprintf( esc_html__( 'Subpages of %s', 'kiln-hierarchy-guard' ), $trail );
 		}
+		echo wp_kses(
+			$sentence,
+			[
+				'a'      => [ 'href' => [] ],
+				'span'   => [ 'aria-hidden' => [] ],
+				'strong' => [],
+			]
+		);
 		printf( '<span aria-hidden="true"> · </span><a href="%1$s">%2$s</a>', esc_url( $clear ), esc_html( Post_Types::label( $type, 'all_items', __( 'Show all pages', 'kiln-hierarchy-guard' ) ) ) );
 		echo '</span>';
 	}
 
 	/**
-	 * Prints the filtered page after its ancestors, top level first, each
+	 * The filtered page after its ancestors, top level first, each
 	 * ancestor a link to its own subpages. _draft_or_post_title() escapes a
 	 * title, and esc_html() leaves its entities as they are.
 	 *
 	 * @param string $type Post type name.
 	 * @param int    $root The filtered page.
+	 * @return string Escaped HTML.
 	 */
-	private static function filter_trail( string $type, int $root ): void {
+	private static function filter_trail( string $type, int $root ): string {
+		$trail = '';
 		foreach ( array_reverse( get_post_ancestors( $root ) ) as $ancestor_id ) {
 			if ( Overview::readable( (int) $ancestor_id ) ) {
-				printf( '<a href="%1$s">%2$s</a>', esc_url( self::filter_url( $type, (int) $ancestor_id ) ), esc_html( _draft_or_post_title( (int) $ancestor_id ) ) );
+				$trail .= sprintf( '<a href="%1$s">%2$s</a>', esc_url( self::filter_url( $type, (int) $ancestor_id ) ), esc_html( _draft_or_post_title( (int) $ancestor_id ) ) );
 			} else {
-				echo esc_html( Overview::private_label() );
+				$trail .= esc_html( Overview::private_label() );
 			}
-			echo '<span aria-hidden="true"> › </span>';
+			$trail .= '<span aria-hidden="true"> › </span>';
 		}
-		echo '<strong>' . esc_html( _draft_or_post_title( $root ) ) . '</strong>';
-	}
-
-	/**
-	 * Prints a translated sentence, escaped, each placeholder printed in its
-	 * place by the matching callable, so the markup inside the sentence is
-	 * escaped where it prints.
-	 *
-	 * @param string   $format The sentence, translated, with sprintf() placeholders.
-	 * @param callable ...$parts Each prints one placeholder's part, in order.
-	 */
-	private static function print_sentence( string $format, callable ...$parts ): void {
-		$marks = [];
-		foreach ( array_keys( $parts ) as $i ) {
-			$marks[] = "\u{E000}{$i}\u{E001}";
-		}
-		foreach ( (array) preg_split( '/\x{E000}(\d+)\x{E001}/u', vsprintf( $format, $marks ), -1, PREG_SPLIT_DELIM_CAPTURE ) as $j => $piece ) {
-			if ( 1 === $j % 2 ) {
-				$parts[ (int) $piece ]();
-				continue;
-			}
-			echo esc_html( (string) $piece );
-		}
+		return $trail . '<strong>' . esc_html( _draft_or_post_title( $root ) ) . '</strong>';
 	}
 
 	/**
