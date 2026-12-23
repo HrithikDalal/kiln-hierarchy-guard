@@ -1034,23 +1034,12 @@ final class RedirectEditTest extends WP_UnitTestCase {
 			'/files\\0a/',
 			'/a^b/',
 			'/a`b/',
-			'/leaf-x/<',
-			'/leaf-x<',
-			'/leaf-x/<>',
-			'/leaf<>-x/',
-			'https://jobs.example/a<',
-			'https://jobs.example/?q=<',
-			'/x/?q=%3Cb%3E<',
 			'/a/<!---->',
 			'/a/<?php ?>',
 			'/a/>',
 			'/a/"',
 			// Control characters.
-			"/a\0b/",
-			"/a/\0",
 			"/a/\x01",
-			"\x0b/a/",
-			"/a/\x0b",
 			"/a\tb/",
 			"https://jobs.example/a\x01b\x7F/",
 			"\x01\x02",
@@ -1078,6 +1067,18 @@ final class RedirectEditTest extends WP_UnitTestCase {
 			'  https://jobs.example/a%20 '          => 'https://jobs.example/a%20',
 			"\r\n/crlf/\r\n"                        => '/crlf/',
 			'HTTPS://jobs.example/x'                => 'https://jobs.example/x',
+			// A < that doesn't start a tag, NUL characters, and vertical tabs around the target are removed.
+			'/leaf-x/<'                             => '/leaf-x/',
+			'/leaf-x<'                              => '/leaf-x',
+			'/leaf-x/<>'                            => '/leaf-x/',
+			'/leaf<>-x/'                            => '/leaf-x/',
+			'https://jobs.example/a<'               => 'https://jobs.example/a',
+			'https://jobs.example/?q=<'             => 'https://jobs.example/?q=',
+			'/x/?q=%3Cb%3E<'                        => '/x/?q=%3Cb%3E',
+			"/a\0b/"                                => '/ab/',
+			"/a/\0"                                 => '/a/',
+			"\x0b/a/"                               => '/a/',
+			"/a/\x0b"                               => '/a/',
 			// Pages of this site.
 			'/company/about/history/'               => '{history}',
 			' /company/about/history/ '             => '{history}',
@@ -1110,8 +1111,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 			$this->assertNull( $back, 'Refused, not kept as an empty field would be.' );
 			$this->assertSame( [ Records::ERROR_NOT_HTTP ], array_column( get_settings_errors( Settings::GROUP ), 'code' ) );
 			$this->assertNull( $this->ledger->target( 'page', 'old-about', $this->ids['about'] ), 'Nothing is saved.' );
-			// HTML has no NUL characters: a browser shows a replacement character.
-			$this->assertSame( str_replace( "\0", "\u{FFFD}", $typed ), str_replace( "\0", "\u{FFFD}", $this->field() ) );
+			$this->assertSame( str_contains( $typed, '<' ) ? wp_strip_all_tags( $typed ) : trim( $typed ), $this->field() );
 			return;
 		}
 		$this->assertSame( 'Redirect updated.', $this->said() );
