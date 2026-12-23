@@ -1,6 +1,6 @@
 <?php
 /**
- * Summary of the last trash, restore or URL-changing save, per user.
+ * Stores each user's last trash, restore or URL change.
  *
  * @package KilnHierarchyGuard
  */
@@ -14,21 +14,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Feeds the outcome notice and Undo. One change per request: a bulk trash of
- * three parents is one change with three roots, and a later change replaces
- * it. A save that changed a page's URL is a change too, rooted at the page.
- * Titles, URLs and old/new pairs are never stored; they are computed when
- * shown.
- *
- * A request keeps its change in memory, where latest() reads it, and writes
- * it once at shutdown (at once if shutdown has begun), then again only when
- * a notice marks it shown, with the job records folded in. A root whose
- * subpages a background job works on gets its own record (counts, kept IDs,
- * whether it still runs), written only by a process that holds the root's
- * lock. latest() lays each record over its root, so a run never writes the
- * change, and no write of the change takes back what a run stored. On
- * multisite each site keeps its own changes and job records, even for one
- * request that saves on two sites.
+ * Provides the data for the admin notices. All changes of one request are
+ * combined and written once at shutdown; background jobs write their progress
+ * to a separate transient per root page, which latest() merges into the change.
  */
 final class Change_Log {
 
@@ -38,16 +26,13 @@ final class Change_Log {
 	public const COUNT_KEYS = [ 'moved', 'trashed', 'restored', 'kept', 'denied', 'left', 'renamed' ];
 
 	/**
-	 * The counts that count some subpages a second time: denied ones are
-	 * among the kept, renamed ones among the moved. Every other count takes
-	 * each subpage a job handled once.
+	 * Counts that are also included in another count: denied in kept, renamed in
+	 * moved.
 	 */
 	public const RECOUNT_KEYS = [ 'denied', 'renamed' ];
 
 	/**
-	 * What a change did. Each place that reads one matches every action,
-	 * with no default, so a new one fails until each place handles it. A
-	 * stored change of an action not on ACTIONS is read as no change.
+	 * Types of changes. A stored change with any other type is ignored.
 	 */
 	public const ACTION_TRASH   = 'trash';
 	public const ACTION_RESTORE = 'restore';
@@ -60,8 +45,8 @@ final class Change_Log {
 	];
 
 	/**
-	 * Where a save was made: the classic editor's form, the Pages list's
-	 * Quick Edit or Bulk Edit, the block editor, or anywhere else.
+	 * Where a save was made: the classic editor, Quick Edit or Bulk Edit, the block
+	 * editor, or elsewhere.
 	 */
 	public const ORIGIN_CLASSIC = 'classic';
 	public const ORIGIN_LIST    = 'list';
@@ -69,7 +54,7 @@ final class Change_Log {
 	public const ORIGIN_OTHER   = 'other';
 
 	/**
-	 * The fields of a root's entry a job's record holds.
+	 * Fields of a root page's entry that a background job updates.
 	 */
 	private const JOB_FIELDS = [
 		'counts'   => true,
@@ -79,7 +64,7 @@ final class Change_Log {
 	];
 
 	/**
-	 * A root's entry with nothing set: every key and its type.
+	 * Default values of a root page's entry.
 	 */
 	private const ENTRY = [
 		'root'     => 0,
@@ -95,21 +80,21 @@ final class Change_Log {
 	];
 
 	/**
-	 * The change each user started in this request, by site ID and user ID.
+	 * IDs of the changes started in this request, keyed by site ID and user ID.
 	 *
 	 * @var array<int,array<int,string>>
 	 */
 	private static array $current = [];
 
 	/**
-	 * Changes of this request not written yet, by site ID and user ID.
+	 * Changes not written yet, keyed by site ID and user ID.
 	 *
 	 * @var array<int,array<int,array<string,mixed>>>
 	 */
 	private static array $pending = [];
 
 	/**
-	 * Transient key for a user's change.
+	 * Returns the transient name of a user's change.
 	 *
 	 * @param int $user_id User ID.
 	 * @return string
@@ -119,10 +104,10 @@ final class Change_Log {
 	}
 
 	/**
-	 * Transient key for the record a background job keeps of its root.
+	 * Returns the transient name of a background job's progress.
 	 *
-	 * @param int $user_id User whose change the job is part of.
-	 * @param int $root_id Root page.
+	 * @param int $user_id ID of the user who made the change.
+	 * @param int $root_id Root page ID.
 	 * @return string
 	 */
 	public static function job_key( int $user_id, int $root_id ): string {
@@ -130,7 +115,7 @@ final class Change_Log {
 	}
 
 	/**
-	 * Every count at zero.
+	 * Returns all counts set to 0.
 	 *
 	 * @return array<string,int>
 	 */
@@ -139,8 +124,7 @@ final class Change_Log {
 	}
 
 	/**
-	 * Writes the changes this request recorded, each on its own site. Runs
-	 * first at shutdown.
+	 * Writes the changes recorded in this request. Runs at shutdown.
 	 */
 	public static function flush(): void {
 		foreach ( self::$pending as $site_id => $changes ) {
@@ -151,14 +135,14 @@ final class Change_Log {
 	}
 
 	/**
-	 * Adds or replaces one root's entry in the user's change for this request.
+	 * Adds or replaces a root page's entry in the user's change for this request.
 	 *
-	 * @param int                 $user_id   User whose change it is. Nothing is stored for 0.
-	 * @param string              $action    What happened: one of the ACTION_ constants.
-	 * @param string              $post_type Post type of the root.
+	 * @param int                 $user_id   User ID. Nothing is stored for 0.
+	 * @param string              $action    One of the ACTION_ constants.
+	 * @param string              $post_type Post type of the root page.
 	 * @param array<string,mixed> $entry     Keys: root, to, policy, fallback, path, counts, kept_ids, urls, job, failed.
-	 * @param string              $origin    Where a save was made: one of the ORIGIN_ constants. Kept from the change's first root.
-	 * @param bool                $shown     Whether the screen it was made on already shows it. Kept from the change's first root.
+	 * @param string              $origin    One of the ORIGIN_ constants. Used only when the change is created.
+	 * @param bool                $shown     Whether the user has already seen the result. Used only when the change is created.
 	 * @return string The change ID, or an empty string when nothing was stored.
 	 */
 	public function record( int $user_id, string $action, string $post_type, array $entry, string $origin = self::ORIGIN_OTHER, bool $shown = false ): string {
@@ -199,24 +183,12 @@ final class Change_Log {
 	}
 
 	/**
-	 * Writes a background job's record of its root: what the job has done so
-	 * far, for the change it was started with. It never reads or writes the
-	 * change itself; latest() lays the record over the change's entry for
-	 * that root.
+	 * Stores a background job's progress. The caller must hold the root page's
+	 * lock.
 	 *
-	 * Only the job's own run writes it, while it holds the root's lock, or the
-	 * run or request that replaces the job, under the same lock. So no other
-	 * process writes the record in between, and it is written whole. The lock
-	 * and the job are the site's own, so the record is written on the job's
-	 * site. It is kept for thirty-five minutes from its last write, five more
-	 * than the change's TTL.
-	 *
-	 * A step that failed is recorded too, so the notice says the work
-	 * stopped; the job's next step that goes through clears it.
-	 *
-	 * @param array<string,mixed> $job     The job: its user, change, root, counts so far and kept IDs.
-	 * @param bool                $running Whether the job still has work left.
-	 * @param bool                $failed  Whether its step failed.
+	 * @param array<string,mixed> $job     The job.
+	 * @param bool                $running Whether the job has work left.
+	 * @param bool                $failed  Whether the last step failed.
 	 */
 	public function update( array $job, bool $running, bool $failed = false ): void {
 		$user_id   = (int) ( $job['user'] ?? 0 );
@@ -245,17 +217,13 @@ final class Change_Log {
 	}
 
 	/**
-	 * Runs a job's step, and when it throws, records on the job's record
-	 * that the step failed, so the notice says the work stopped, then lets
-	 * the failure go on. The one place a thrown step is recorded, for an
-	 * inline step and a background run alike; a run that takes over a dead
-	 * run's lock records that run's job too (Processor::note_dead_run()).
-	 * Its caller holds the root's lock, as update() requires.
+	 * Runs one step of a job, and records the failure if it throws. The caller must
+	 * hold the root page's lock.
 	 *
-	 * @param array<string,mixed>                                $job  Job, with its change.
-	 * @param callable(array<string,mixed>):array<string,mixed> $step Runs one step of the job.
-	 * @return array<string,mixed> The stepped job.
-	 * @throws \Throwable What the step threw.
+	 * @param array<string,mixed>                                $job  The job.
+	 * @param callable(array<string,mixed>):array<string,mixed> $step Callback that runs the step.
+	 * @return array<string,mixed> The updated job.
+	 * @throws \Throwable When the step fails.
 	 */
 	public function run_step( array $job, callable $step ): array {
 		try {
@@ -267,21 +235,17 @@ final class Change_Log {
 	}
 
 	/**
-	 * Records on a job's record that its step failed, while it still waits:
-	 * the notice then says the work stopped, until a step goes through. Its
-	 * caller holds the root's lock, as update() requires.
+	 * Records that a job's step failed. The next successful step clears it.
 	 *
-	 * @param array<string,mixed> $job Job, with its change.
+	 * @param array<string,mixed> $job The job.
 	 */
 	public function failed( array $job ): void {
 		$this->update( $job, true, true );
 	}
 
 	/**
-	 * The latest change for a user: the one this request has waiting, or the
-	 * stored one, with each of its jobs' records laid over its root. A
-	 * stored change of an action the code doesn't know, as a renamed action
-	 * would leave for up to its TTL, is none.
+	 * Returns the user's latest change, including the progress of its background
+	 * jobs.
 	 *
 	 * @param int $user_id User ID.
 	 * @return array<string,mixed>|null
@@ -297,7 +261,7 @@ final class Change_Log {
 	}
 
 	/**
-	 * Marks a change as shown, so a later page load does not repeat it.
+	 * Marks a change as shown, so that its notice isn't displayed twice.
 	 *
 	 * @param int    $user_id   User ID.
 	 * @param string $change_id Change ID.
@@ -312,13 +276,11 @@ final class Change_Log {
 	}
 
 	/**
-	 * Marks the user's last trash or restore as shown when a later one, which
-	 * changed no subpages and so records nothing, is what core's message on
-	 * the list is about. A change this request recorded is left: core's
-	 * message is about both.
+	 * Marks the user's last change as shown when a later trash or restore affected
+	 * no subpages, so that core's message isn't combined with the older change.
 	 *
 	 * @param int    $user_id User ID.
-	 * @param string $action  What the later request did: ACTION_TRASH or ACTION_RESTORE.
+	 * @param string $action  Action of the later request: ACTION_TRASH or ACTION_RESTORE.
 	 */
 	public function retire( int $user_id, string $action ): void {
 		$change = $user_id > 0 ? $this->latest( $user_id ) : null;
@@ -329,17 +291,11 @@ final class Change_Log {
 	}
 
 	/**
-	 * Saves a change: the one this request recorded waits in memory until the
-	 * request ends, and one from an earlier request, which a notice marks
-	 * shown, is written now. Once shutdown has begun nothing would write it
-	 * later, so it is written now too.
-	 *
-	 * set_transient() returns false both when the save fails and when nothing
-	 * changed, so its result says nothing reliable here. Nothing depends on it:
-	 * a change that was not saved is simply not shown.
+	 * Saves a change. Changes recorded in this request are written at shutdown, and
+	 * older ones immediately.
 	 *
 	 * @param int                 $user_id User ID.
-	 * @param array<string,mixed> $change  Change.
+	 * @param array<string,mixed> $change  The change.
 	 */
 	private static function save( int $user_id, array $change ): void {
 		$site = get_current_blog_id();
@@ -357,8 +313,7 @@ final class Change_Log {
 	}
 
 	/**
-	 * Writes the change this request has waiting for a user on a site, with
-	 * that site current.
+	 * Writes a pending change on the site it belongs to.
 	 *
 	 * @param int $site_id Site ID.
 	 * @param int $user_id User ID.
@@ -384,15 +339,10 @@ final class Change_Log {
 	}
 
 	/**
-	 * Lays each of the change's jobs' records over its root. Only a root
-	 * whose entry says a job was queued has a record to read, and a record
-	 * counts only for the change it was written for. A record always wins over
-	 * the change's own copy of its root, so a change written with what an
-	 * earlier read laid over it is harmless. The change is changed in place,
-	 * so a read holds one copy of its roots, not two.
+	 * Merges the progress of background jobs into a change.
 	 *
 	 * @param int                 $user_id User ID.
-	 * @param array<string,mixed> $change  Change.
+	 * @param array<string,mixed> $change  The change, by reference.
 	 */
 	private static function lay_jobs_over( int $user_id, array &$change ): void {
 		$roots = [];
@@ -415,12 +365,12 @@ final class Change_Log {
 	}
 
 	/**
-	 * The job records of a user's roots, in one read: from an external object
-	 * cache when the site has one, else in one query for all their option rows.
+	 * Yields the stored progress of each root page's job, loaded with one query or
+	 * cache request.
 	 *
 	 * @param int   $user_id User ID.
-	 * @param int[] $roots   Root pages.
-	 * @return \Generator<int,mixed> What each root's transient holds, false when it has none, by root.
+	 * @param int[] $roots   Root page IDs.
+	 * @return \Generator<int,mixed> Stored progress keyed by root page ID, or false when there is none.
 	 */
 	private static function records( int $user_id, array $roots ): \Generator {
 		$keys = [];
@@ -441,18 +391,17 @@ final class Change_Log {
 			$names[] = '_transient_' . $key;
 			$names[] = '_transient_timeout_' . $key;
 		}
-		// get_transient() then finds each row, or its absence, in the cache.
+		// Lets get_transient() read the options from the cache.
 		wp_prime_option_caches( $names );
 		foreach ( $keys as $root_id => $key ) {
-			// One at a time, so a read holds one record, not all of them.
 			yield $root_id => get_transient( $key );
 		}
 	}
 
 	/**
-	 * The change with its roots' counts summed.
+	 * Returns the change with the counts of all root pages added up.
 	 *
-	 * @param array<string,mixed> $change Change.
+	 * @param array<string,mixed> $change The change.
 	 * @return array<string,mixed>
 	 */
 	private static function summed( array $change ): array {
@@ -468,9 +417,9 @@ final class Change_Log {
 	}
 
 	/**
-	 * One root's entry with every key present and typed.
+	 * Returns a root page's entry with all keys set and cast to their types.
 	 *
-	 * @param array<string,mixed> $entry Raw entry.
+	 * @param array<string,mixed> $entry Partial entry.
 	 * @return array<string,mixed>
 	 */
 	private static function entry( array $entry ): array {
