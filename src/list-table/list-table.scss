@@ -122,10 +122,11 @@ $deep: '[class*="level-"]';
 // Core's breakpoint for small screens.
 @media screen and (max-width: 782px) {
 
-	// Core's Parent list can make the form wider than the screen.
-	.inline-edit-save .kiln-hierarchy-guard-quick-edit,
-	.inline-edit-save .kiln-hierarchy-guard-bulk-edit {
-		max-width: calc(100vw - 50px);
+	// Core's Parent list can make the form wider than the screen. Only the text is
+	// narrowed, so that the buttons stay on the next line.
+	.inline-edit-save .kiln-hierarchy-guard-quick-edit p,
+	.inline-edit-save .kiln-hierarchy-guard-bulk-edit p {
+		max-width: calc(100vw - 74px);
 	}
 
 	.kiln-hierarchy-guard-tree-view #the-list {
