@@ -410,7 +410,7 @@ final class Notices {
 			$notice = $this->urls_notice( $this->shown );
 			if ( null !== $notice ) {
 				/** This action is documented in includes/KilnHierarchyGuard/Admin/List_Table.php */
-				do_action( List_Table::SCRIPT ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- The plugin's own hook, by its constant: kiln_hierarchy_guard_list_script.
+				do_action( 'kiln_hierarchy_guard_list_script' );
 				self::print_urls( $notice );
 			}
 			return;
@@ -444,7 +444,7 @@ final class Notices {
 	 */
 	private function render_nudge( string $setup ): void {
 		/** This action is documented in includes/KilnHierarchyGuard/Admin/List_Table.php */
-		do_action( List_Table::SCRIPT ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- The plugin's own hook, by its constant: kiln_hierarchy_guard_list_script.
+		do_action( 'kiln_hierarchy_guard_list_script' );
 		wp_admin_notice(
 			sprintf(
 				'%1$s <a href="%2$s">%3$s</a>',
@@ -524,7 +524,7 @@ final class Notices {
 		}
 		// The list script turns its download link into the modal's button.
 		/** This action is documented in includes/KilnHierarchyGuard/Admin/List_Table.php */
-		do_action( List_Table::SCRIPT ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- The plugin's own hook, by its constant: kiln_hierarchy_guard_list_script.
+		do_action( 'kiln_hierarchy_guard_list_script' );
 		self::print_urls( $notice );
 		return true;
 	}

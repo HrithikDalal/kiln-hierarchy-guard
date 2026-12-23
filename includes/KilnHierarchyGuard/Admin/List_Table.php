@@ -33,7 +33,6 @@ final class List_Table {
 
 	public const QUERY_VAR = 'kiln_hierarchy_guard_under';
 	public const COLUMN    = 'kiln_hierarchy_guard';
-	public const SCRIPT    = 'kiln_hierarchy_guard_list_script';
 
 	/**
 	 * Live child counts by post ID for the rows on this screen.
@@ -889,7 +888,7 @@ final class List_Table {
 			 *
 			 * @internal
 			 */
-			do_action( self::SCRIPT ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- The plugin's own hook, by its constant: kiln_hierarchy_guard_list_script.
+			do_action( 'kiln_hierarchy_guard_list_script' );
 		}
 	}
 

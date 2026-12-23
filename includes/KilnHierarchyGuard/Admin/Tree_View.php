@@ -36,7 +36,6 @@ final class Tree_View {
 	public const VIEW              = 'tree';
 	public const OPEN_VAR          = 'kiln_hierarchy_guard_open';
 	public const CHILDREN_PAGE_VAR = 'kiln_hierarchy_guard_children_page';
-	public const SCRIPT            = 'kiln_hierarchy_guard_tree_script';
 
 	/**
 	 * Subpages shown under an opened page at a time, here and by the
@@ -477,13 +476,13 @@ final class Tree_View {
 			return;
 		}
 		/** This action is documented in includes/KilnHierarchyGuard/Admin/List_Table.php */
-		do_action( List_Table::SCRIPT ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- The plugin's own hook, by its constant: kiln_hierarchy_guard_list_script.
+		do_action( 'kiln_hierarchy_guard_list_script' );
 		/**
 		 * Fires when the Tree view, or a search in it, needs the tree's script.
 		 *
 		 * @internal
 		 */
-		do_action( self::SCRIPT ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- The plugin's own hook, by its constant: kiln_hierarchy_guard_tree_script.
+		do_action( 'kiln_hierarchy_guard_tree_script' );
 
 		printf( '<input type="hidden" name="%1$s" value="%2$s">', esc_attr( self::QUERY_VAR ), esc_attr( self::VIEW ) );
 		if ( self::MODE_SEARCH === $this->mode ) {

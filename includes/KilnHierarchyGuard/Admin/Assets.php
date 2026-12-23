@@ -84,8 +84,8 @@ final class Assets {
 	public function register(): void {
 		add_action( 'enqueue_block_editor_assets', [ $this, 'enqueue_editor' ] );
 		add_action( 'admin_enqueue_scripts', [ $this, 'enqueue_admin' ] );
-		add_action( List_Table::SCRIPT, [ $this, 'want_list_table' ] );
-		add_action( Tree_View::SCRIPT, [ $this, 'want_tree' ] );
+		add_action( 'kiln_hierarchy_guard_list_script', [ $this, 'want_list_table' ] );
+		add_action( 'kiln_hierarchy_guard_tree_script', [ $this, 'want_tree' ] );
 		add_action( 'admin_footer', [ $this, 'enqueue_list_table' ] );
 	}
 

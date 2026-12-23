@@ -127,8 +127,13 @@ final class PluginTest extends WP_UnitTestCase {
 		$public    = [];
 		$seen      = [];
 		$elsewhere = 0;
-		$root      = dirname( __DIR__, 2 ) . '/includes';
-		$files     = [ dirname( __DIR__, 2 ) . '/kiln-hierarchy-guard.php' ];
+		// The two signals between the plugin's own classes, and the class that declares each.
+		$internal = [
+			"'kiln_hierarchy_guard_list_script'" => 'List_Table',
+			"'kiln_hierarchy_guard_tree_script'" => 'Tree_View',
+		];
+		$root     = dirname( __DIR__, 2 ) . '/includes';
+		$files    = [ dirname( __DIR__, 2 ) . '/kiln-hierarchy-guard.php' ];
 		foreach ( new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $root, \FilesystemIterator::SKIP_DOTS ) ) as $file ) {
 			$files[] = $file->getPathname();
 		}
@@ -137,16 +142,15 @@ final class PluginTest extends WP_UnitTestCase {
 			$class = basename( $path, '.php' );
 			preg_match_all( '#\b(?:apply_filters|do_action)(?:_ref_array|_deprecated)?\(\s*([^,)]+?)\s*[,)]#', $code, $calls, PREG_OFFSET_CAPTURE );
 			foreach ( $calls[1] as [ $hook, $offset ] ) {
-				$declared = str_starts_with( $hook, 'self::' );
-				$hook     = str_replace( 'self::', $class . '::', $hook );
-				$seen[]   = $hook;
+				$seen[] = $hook;
 				// The docblock right above the call's own line.
 				$before = substr( $code, 0, $offset );
 				$end    = (int) strrpos( $before, '*/' );
 				$doc    = substr( $before, (int) strrpos( substr( $before, 0, $end ), '/**' ), $end );
 				$above  = 1 === preg_match( '#\A[ \t]*\n[^\n;{}]*\z#', substr( $before, $end + 2 ) );
-				if ( ! $declared && in_array( $hook, [ 'List_Table::SCRIPT', 'Tree_View::SCRIPT' ], true ) ) {
-					$this->assertTrue( $above && str_contains( $doc, 'This action is documented in includes/KilnHierarchyGuard/Admin/' . strstr( $hook, '::', true ) . '.php' ), $class . ' points ' . $hook . ' at the docblock that declares it.' );
+				if ( isset( $internal[ $hook ] ) ) {
+					$this->assertTrue( $above && str_contains( $doc, $internal[ $hook ] === $class ? '@internal' : 'This action is documented in includes/KilnHierarchyGuard/Admin/' . $internal[ $hook ] . '.php' ), $class . ' marks ' . $hook . ' internal, or points at the docblock that does.' );
+					continue;
 				}
 				if ( 1 !== preg_match( "#^'(kiln_hierarchy_guard_[a-z_]+)'$#", $hook, $name ) ) {
 					continue;
@@ -189,20 +193,16 @@ final class PluginTest extends WP_UnitTestCase {
 		ksort( $others );
 		$this->assertSame(
 			[
-				'"edit_{$post_type}_per_page"' => 1,
-				"'edit_posts_per_page'"        => 1,
-				"'editable_slug'"              => 1,
-				"'the_title'"                  => 1,
-				"'wp_check_post_lock_window'"  => 1,
-				'List_Table::SCRIPT'           => 5,
-				'Tree_View::SCRIPT'            => 1,
+				'"edit_{$post_type}_per_page"'       => 1,
+				"'edit_posts_per_page'"              => 1,
+				"'editable_slug'"                    => 1,
+				"'kiln_hierarchy_guard_list_script'" => 5,
+				"'kiln_hierarchy_guard_tree_script'" => 1,
+				"'the_title'"                        => 1,
+				"'wp_check_post_lock_window'"        => 1,
 			],
 			$others
 		);
-		foreach ( [ 'Admin/List_Table.php', 'Admin/Tree_View.php' ] as $declares ) {
-			$code = (string) file_get_contents( $root . '/KilnHierarchyGuard/' . $declares );
-			$this->assertSame( 1, preg_match( '#@internal\s*\*/\s*do_action\( self::SCRIPT \)#', $code ), $declares . ' marks its signal internal.' );
-		}
 	}
 
 	public function test_every_level_by_level_walk_stops_at_the_one_named_depth_limit(): void {
