@@ -188,7 +188,7 @@ final class Assets {
 			wp_set_script_translations( $handle, 'kiln-hierarchy-guard' );
 		}
 		if ( $settings ) {
-			wp_add_inline_script( $handle, 'window.kilnHierarchyGuard = ' . wp_json_encode( $this->config() ) . ';', 'before' );
+			wp_add_inline_script( $handle, 'window.kilnHierarchyGuard = ' . wp_json_encode( $this->config(), JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ) . ';', 'before' );
 		}
 		$this->style( $name, $deps, $asset['version'] );
 

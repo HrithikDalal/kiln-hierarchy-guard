@@ -100,6 +100,27 @@ final class AssetsTest extends WP_UnitTestCase {
 		$this->assertTrue( wp_style_is( 'wp-components', 'enqueued' ), 'Components need their styles.' );
 	}
 
+	public function test_a_provider_name_with_markup_leaves_none_in_the_settings_script(): void {
+		$this->build( 'list-table', [] );
+		add_filter(
+			'kiln_hierarchy_guard_redirect_providers',
+			static fn(): array => [
+				'other' => [
+					'name'   => 'Me & <!--<script>',
+					'active' => true,
+					'url'    => 'https://example.org/wp-admin/',
+					'csv'    => 'generic',
+				],
+			]
+		);
+
+		( new Assets( new Providers(), $this->dir ) )->enqueue( 'list-table' );
+
+		$script = implode( '', (array) wp_scripts()->registered['kiln-hierarchy-guard-list-table']->extra['before'] );
+		$this->assertStringNotContainsString( '<', $script );
+		$this->assertStringContainsString( 'Me &', $script, 'Precondition: the name is among the settings.' );
+	}
+
 	public function test_the_editor_bundle_loads_in_the_block_editor_of_a_supported_type_and_in_the_site_editor(): void {
 		$this->build( 'editor', [] );
 		$assets = new Assets( new Providers(), $this->dir );
