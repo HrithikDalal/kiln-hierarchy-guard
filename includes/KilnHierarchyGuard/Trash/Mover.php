@@ -145,21 +145,30 @@ final class Mover {
 	}
 
 	/**
-	 * Removes what core changes before it saves the status of a post that it could
-	 * not trash: the suffix of the slug, and the meta that restores the post.
+	 * Gives a post outside the Trash its slug back if the slug still has the suffix
+	 * that core adds in the Trash. Core leaves it there when a query fails.
 	 *
-	 * @param WP_Post $before The post before core tried to trash it.
+	 * @param int    $post_id Post ID.
+	 * @param string $slug    Slug before the post was trashed.
+	 * @throws Read_Failed When it can't be checked whether the slug was changed.
 	 */
-	public function reset_slug( WP_Post $before ): void {
-		$id = (int) $before->ID;
-		Subtree::reload( [ $id ] );
-		$post = get_post( $id );
-		if ( ! $post instanceof WP_Post || $post->post_name === $before->post_name || Paths::strip_trashed_suffix( $post->post_name ) !== $before->post_name ) {
+	public function reset_slug( int $post_id, string $slug ): void {
+		Subtree::reload( [ $post_id ] );
+		$post = get_post( $post_id );
+		if ( ! $post instanceof WP_Post || $post->post_name === $slug || ! Paths::is_trashed_slug( (string) $post->post_name ) ) {
 			return;
 		}
-		if ( self::update( $id, [ 'post_name' => $before->post_name ], [ 'post_name' => $post->post_name ] ) ) {
+		$parent = (int) $post->post_parent;
+		$plan   = $this->plan( $post_id, $parent, $slug );
+		if ( null === $plan ) {
+			return;
+		}
+		if ( '' === $slug ) {
+			$plan['slug'] = '';
+		}
+		if ( $this->apply( $post_id, $parent, $plan ) ) {
 			foreach ( [ '_wp_desired_post_slug', '_wp_trash_meta_status', '_wp_trash_meta_time' ] as $key ) {
-				Meta_Guard::writing( static fn() => delete_post_meta( $id, $key ) );
+				Meta_Guard::writing( static fn() => delete_post_meta( $post_id, $key ) );
 			}
 		}
 	}

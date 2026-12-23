@@ -77,7 +77,8 @@ final class Markers {
 		if ( [] === $keys ) {
 			return (string) $new_status;
 		}
-		$status = '' !== (string) $previous_status ? (string) $previous_status : self::before_trash( (int) $post_id )['status'];
+		$before = self::decode_trashed( (string) get_post_meta( (int) $post_id, $keys[0], true ) );
+		$status = '' !== (string) $previous_status ? (string) $previous_status : ( $before['status'] ?? '' );
 		return '' !== $status ? $status : (string) $new_status;
 	}
 
@@ -88,26 +89,11 @@ final class Markers {
 	 * @param mixed $post_id Post ID.
 	 */
 	public function keep_slug( $post_id ): void {
-		$slug = self::before_trash( (int) $post_id )['slug'];
+		$keys = self::trashed_keys( (int) $post_id );
+		$slug = [] === $keys ? '' : self::decode_trashed( (string) get_post_meta( (int) $post_id, $keys[0], true ) )['slug'] ?? '';
 		if ( '' !== $slug && '' === get_post_meta( (int) $post_id, '_wp_desired_post_slug', true ) ) {
 			Meta_Guard::writing( static fn() => add_post_meta( (int) $post_id, '_wp_desired_post_slug', $slug, true ) );
 		}
-	}
-
-	/**
-	 * Returns the status and slug that a subpage had before it was trashed with its
-	 * parent.
-	 *
-	 * @param int $post_id Post ID.
-	 * @return array{status:string,slug:string} Empty strings when they aren't known.
-	 */
-	private static function before_trash( int $post_id ): array {
-		$keys  = self::trashed_keys( $post_id );
-		$parts = [] === $keys ? [] : explode( '|', (string) get_post_meta( $post_id, $keys[0], true ), 2 );
-		return [
-			'status' => isset( $parts[1] ) ? $parts[0] : '',
-			'slug'   => $parts[1] ?? '',
-		];
 	}
 
 	/**
@@ -163,6 +149,20 @@ final class Markers {
 	 */
 	public static function encode_trashed( WP_Post $post ): string {
 		return $post->post_status . '|' . Paths::strip_trashed_suffix( (string) $post->post_name );
+	}
+
+	/**
+	 * Parses the value of a marker for a trashed subpage.
+	 *
+	 * @param string $value Stored value.
+	 * @return array{status:string,slug:string}|null Null when the value has another format.
+	 */
+	public static function decode_trashed( string $value ): ?array {
+		$parts = explode( '|', $value, 2 );
+		return isset( $parts[1] ) ? [
+			'status' => $parts[0],
+			'slug'   => $parts[1],
+		] : null;
 	}
 
 	/**
