@@ -115,9 +115,11 @@ final class Redirects_Table extends WP_List_Table {
 				'paged' => 0,
 			];
 		}
-		$type = isset( $_REQUEST['kiln_hierarchy_guard_type'] ) ? sanitize_key( wp_unslash( $_REQUEST['kiln_hierarchy_guard_type'] ) ) : '';
+		// An address copied from the browser is percent-encoded, and the records hold it decoded.
+		$search = isset( $_REQUEST['s'] ) && is_string( $_REQUEST['s'] ) ? wp_strip_all_tags( wp_unslash( $_REQUEST['s'] ) ) : '';
+		$type   = isset( $_REQUEST['kiln_hierarchy_guard_type'] ) ? sanitize_key( wp_unslash( $_REQUEST['kiln_hierarchy_guard_type'] ) ) : '';
 		return [
-			's'     => isset( $_REQUEST['s'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['s'] ) ) : '',
+			's'     => sanitize_text_field( rawurldecode( $search ) ),
 			'type'  => Post_Types::is_supported( $type ) ? $type : '',
 			'paged' => isset( $_REQUEST['paged'] ) ? absint( wp_unslash( $_REQUEST['paged'] ) ) : 0,
 		];
