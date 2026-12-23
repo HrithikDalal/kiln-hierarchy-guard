@@ -38,11 +38,6 @@ final class Redirect_Edit {
 	public const NONCE_BULK   = 'bulk-kiln_hierarchy_guard_redirects';
 
 	/**
-	 * Key that sanitize_meta() sanitizes the submitted target with.
-	 */
-	private const TARGET = 'kiln_hierarchy_guard_target';
-
-	/**
 	 * Settings error codes. Core uses them in the notices' element IDs, so they
 	 * must differ.
 	 */
@@ -64,7 +59,7 @@ final class Redirect_Edit {
 	private ?string $editing = null;
 
 	/**
-	 * Data of a rejected save, used to display the form again. The URL is as typed.
+	 * Data of a rejected save, used to display the form again.
 	 *
 	 * @var array{id:string,url:string,code:int|null,message:string,invalid:bool}|null
 	 */
@@ -363,30 +358,28 @@ final class Redirect_Edit {
 		if ( ! current_user_can( Settings_Page::CAPABILITY ) ) {
 			wp_die( esc_html__( 'Sorry, you are not allowed to change redirects.', 'kiln-hierarchy-guard' ), 403 );
 		}
-		// Percent-encoding makes the text safe without losing a character. Other sanitizers remove tags or encoded characters.
-		add_filter( 'sanitize_post_meta_' . self::TARGET, 'rawurlencode' );
-		$typed  = isset( $_POST['target'] ) && is_string( $_POST['target'] ) ? rawurldecode( sanitize_meta( self::TARGET, wp_unslash( $_POST['target'] ), 'post' ) ) : '';
-		$target = trim( $typed, " \t\r\n" );
-		$url    = esc_url_raw( $target, [ 'http', 'https' ] );
-		$refuse = self::differs( $target, $url );
+		$url = isset( $_POST['target'] ) && is_string( $_POST['target'] ) ? sanitize_url( wp_unslash( $_POST['target'] ), [ 'http', 'https' ] ) : '';
+		// The same field as text, to compare with the URL and to display again.
+		$typed  = isset( $_POST['target'] ) && is_string( $_POST['target'] ) ? wp_strip_all_tags( wp_unslash( $_POST['target'] ) ) : '';
+		$refuse = self::differs( $typed, $url );
 		// Null keeps the record's current code.
 		$code = isset( $_POST['code'] ) ? Overrides::code( absint( wp_unslash( $_POST['code'] ) ) ) : null;
 
-		return $this->saved( $this->records->save( $id, $refuse ? '' : $url, $code, $refuse ), $id, $typed, $code );
+		return $this->saved( $this->records->save( $id, $refuse ? '' : sanitize_url( $typed, [ 'http', 'https' ] ), $code, $refuse ), $id, $typed, $code );
 	}
 
 	/**
-	 * Checks whether esc_url_raw() changed the meaning of a target. It returns an
+	 * Checks whether sanitize_url() changed the meaning of a target. It returns an
 	 * empty string for other schemes, adds http:// to plain text, and removes
-	 * characters that aren't allowed in a URL. The case of the scheme, and
-	 * encoded spaces and brackets are ignored.
+	 * characters that aren't allowed in a URL. The case of the scheme, encoded
+	 * spaces and brackets, and spaces at the ends are ignored.
 	 *
-	 * @param string $target Target as typed, without spaces around it.
-	 * @param string $url    Result of esc_url_raw().
+	 * @param string $target Target as text, without tags.
+	 * @param string $url    Result of sanitize_url().
 	 * @return bool
 	 */
 	private static function differs( string $target, string $url ): bool {
-		$plain = static fn( string $value ): string => str_ireplace( [ '%20', '%5B', '%5D' ], [ ' ', '[', ']' ], $value );
+		$plain = static fn( string $value ): string => trim( str_ireplace( [ '%20', '%5B', '%5D' ], [ ' ', '[', ']' ], $value ) );
 		return 0 !== strcasecmp( $plain( $target ), $plain( $url ) );
 	}
 
@@ -396,7 +389,7 @@ final class Redirect_Edit {
 	 *
 	 * @param true|WP_Error|null $result Result of Records::save().
 	 * @param string             $id     Record ID.
-	 * @param string             $typed  Target as typed.
+	 * @param string             $typed  Target as text, without tags.
 	 * @param int|null           $code   Submitted code, or null when invalid.
 	 * @return string|null URL to redirect to, or null to display the form again.
 	 */
