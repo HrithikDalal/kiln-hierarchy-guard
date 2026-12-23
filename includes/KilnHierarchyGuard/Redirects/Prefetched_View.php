@@ -1,6 +1,6 @@
 <?php
 /**
- * The facts the rules read, read ahead for many paths at once.
+ * Reads redirect data in advance for many paths.
  *
  * @package KilnHierarchyGuard
  */
@@ -21,12 +21,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Answers the rules from facts a batch read for every path at once. A fact
- * not read yet is noted and stops the rules with an OutOfBoundsException:
- * the batch reads every noted fact in one query and runs the rules again.
- * A request lookup not read yet is answered as a 404 and noted, so it is
- * read together with the first rewritten paths; an answer that relied on it
- * is not final until it is read.
+ * Provides data that Batch_Resolver has read for many paths. Missing data is
+ * noted and stops the rules with an exception; Batch_Resolver then reads it and
+ * runs the rules again. A request that hasn't been looked up is treated as a
+ * 404 until it is read.
  */
 final class Prefetched_View implements Ledger_View {
 
@@ -38,57 +36,56 @@ final class Prefetched_View implements Ledger_View {
 	private string $post_type;
 
 	/**
-	 * Ledger facts by path, shared with the batch.
+	 * Ledger facts by path, shared with Batch_Resolver.
 	 *
 	 * @var array<string,array{live:int,held:bool,newest:bool,trashed:int[]}>
 	 */
 	private array $facts;
 
 	/**
-	 * The root list of the view's type, as a set, read once when first needed.
+	 * Root list paths of the post type as array keys, or null before they are read.
 	 *
 	 * @var array<string|int,int>|null
 	 */
 	private ?array $roots = null;
 
 	/**
-	 * The post at each path looked up as a request, 0 for none, Batch_Resolver::UNKNOWN when core could not be asked.
+	 * Post ID for each request path, 0 for none, or Batch_Resolver::UNKNOWN.
 	 *
 	 * @var array<string,int>
 	 */
 	private array $requests = [];
 
 	/**
-	 * How WordPress routes each request path looked up, from Rules::route().
+	 * Result of Rules::route() for each request path.
 	 *
 	 * @var array<string,array{0:bool,1:string,2:string}>
 	 */
 	private array $routes = [];
 
 	/**
-	 * Whether what those routes ask for is there, by kind and slug: a post
-	 * anyone can view, or a term.
+	 * Whether the post or term of a route exists, by kind and slug.
 	 *
 	 * @var array<string,array<string,bool>>
 	 */
 	private array $shown = [];
 
 	/**
-	 * The post at each rewritten path, 0 for none, Batch_Resolver::UNKNOWN when core could not be asked.
+	 * Post ID for each rewritten path, 0 for none, or Batch_Resolver::UNKNOWN.
 	 *
 	 * @var array<string,int>
 	 */
 	private array $candidates = [];
 
 	/**
-	 * Each post's path, worked out once: the posts do not change during a batch.
+	 * Paths of posts, keyed by post ID.
 	 *
 	 * @var array<int,string>
 	 */
 	private array $uris = [];
 
 	/**
-	 * Facts, request paths and rewritten paths to read next.
+	 * Data to read next.
 	 *
 	 * @var array{facts:array<string,true>,requests:array<string,true>,candidates:array<string,true>}
 	 */
@@ -99,7 +96,7 @@ final class Prefetched_View implements Ledger_View {
 	];
 
 	/**
-	 * Request paths the current run of the rules asked for and found unread.
+	 * Request paths of the current run that haven't been looked up.
 	 *
 	 * @var array<string,true>
 	 */
@@ -109,7 +106,7 @@ final class Prefetched_View implements Ledger_View {
 	 * Constructor.
 	 *
 	 * @param string                                  $post_type Post type name.
-	 * @param array<string,array{live:int,held:bool,newest:bool,trashed:int[]}> $facts     Ledger facts read so far, by path; the batch adds more.
+	 * @param array<string,array{live:int,held:bool,newest:bool,trashed:int[]}> $facts     Ledger facts by path. Batch_Resolver adds more.
 	 */
 	public function __construct( string $post_type, array &$facts ) {
 		$this->post_type = $post_type;
@@ -137,7 +134,7 @@ final class Prefetched_View implements Ledger_View {
 	 *
 	 * @param string $post_type Post type name.
 	 * @param string $prefix    Normalized path.
-	 * @param int    $hit       What find() answered.
+	 * @param int    $hit       Result of find().
 	 */
 	public function target( string $post_type, string $prefix, int $hit ): ?array {
 		$this->own( $post_type );
@@ -194,7 +191,7 @@ final class Prefetched_View implements Ledger_View {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @param WP_Post $post Post.
+	 * @param WP_Post $post The post.
 	 */
 	public function uri( WP_Post $post ): string {
 		$id = (int) $post->ID;
@@ -209,8 +206,8 @@ final class Prefetched_View implements Ledger_View {
 	 *
 	 * @param string $candidate Normalized path.
 	 * @param string $post_type Post type name.
-	 * @throws OutOfBoundsException When the path was not looked up yet.
-	 * @throws UnexpectedValueException When core could not be asked which of the posts at the path it finds.
+	 * @throws OutOfBoundsException When the path hasn't been looked up.
+	 * @throws UnexpectedValueException When several posts share the path and the result is unknown.
 	 */
 	public function page_by_path( string $candidate, string $post_type ): ?WP_Post {
 		$this->own( $post_type );
@@ -225,9 +222,8 @@ final class Prefetched_View implements Ledger_View {
 	}
 
 	/**
-	 * Whether a request for a path of the type is a 404, by Rules::is_404()
-	 * on the request lookups read. One not read yet is answered as a 404 and
-	 * noted, for the batch to read next.
+	 * Checks whether a request for a path is a 404. Returns true and notes the path
+	 * when it hasn't been looked up.
 	 *
 	 * @param string $path      Normalized path.
 	 * @param string $post_type Post type name.
@@ -241,15 +237,15 @@ final class Prefetched_View implements Ledger_View {
 		}
 		$there = $this->requests[ $path ];
 		if ( Batch_Resolver::UNKNOWN === $there ) {
-			// Core was not asked about a path two pages share: taken as served by one of them.
+			// One of the posts that share the path is displayed.
 			return false;
 		}
-		// A path with no route read is taken as showing something.
+		// A path without a route isn't treated as a 404.
 		return Rules::is_404( $this->routes[ $path ] ?? [ false, Rules::KIND_OTHER, '' ], $there > 0 ? $this->post( $there ) : null, fn( string $kind, string $slug ): bool => $this->shown[ $kind ][ $slug ] ?? false );
 	}
 
 	/**
-	 * Whether a request path was looked up.
+	 * Checks whether a request path has been looked up.
 	 *
 	 * @param string $path Normalized path.
 	 * @return bool
@@ -259,14 +255,14 @@ final class Prefetched_View implements Ledger_View {
 	}
 
 	/**
-	 * Starts a run of the rules.
+	 * Starts a new run of the rules.
 	 */
 	public function begin(): void {
 		$this->asked = [];
 	}
 
 	/**
-	 * Whether the run answered a request lookup it has not read yet.
+	 * Checks whether the run used a request path that hasn't been looked up.
 	 *
 	 * @return bool
 	 */
@@ -275,7 +271,7 @@ final class Prefetched_View implements Ledger_View {
 	}
 
 	/**
-	 * Keeps the request lookups of the run, which goes on in the next one.
+	 * Adds the run's missing request paths to the data to read next.
 	 */
 	public function keep(): void {
 		$this->needs['requests'] += $this->asked;
@@ -283,7 +279,7 @@ final class Prefetched_View implements Ledger_View {
 	}
 
 	/**
-	 * Takes what to read next, and forgets it.
+	 * Returns the data to read next and clears the list.
 	 *
 	 * @return array{facts:string[],requests:string[],candidates:string[]}
 	 */
@@ -298,14 +294,14 @@ final class Prefetched_View implements Ledger_View {
 	}
 
 	/**
-	 * Adds the posts looked up.
+	 * Stores the results of a lookup.
 	 *
-	 * @param string[]                                       $requests   Paths looked up as a request.
-	 * @param array<string,int>                              $at         The post found at each, by path; absent for none.
-	 * @param string[]                                       $candidates Rewritten paths looked up.
-	 * @param array<string,int>                              $there      The post found at each, by path; absent for none.
-	 * @param array<string,array{0:bool,1:string,2:string}>  $routes     How WordPress routes each request path, by path.
-	 * @param array<string,array<string,bool>>               $shown      Whether what the routes ask for is there, by kind and slug.
+	 * @param string[]                                       $requests   Request paths that were looked up.
+	 * @param array<string,int>                              $at         Post ID by request path. Paths without a post are left out.
+	 * @param string[]                                       $candidates Rewritten paths that were looked up.
+	 * @param array<string,int>                              $there      Post ID by rewritten path. Paths without a post are left out.
+	 * @param array<string,array{0:bool,1:string,2:string}>  $routes     Route of each request path.
+	 * @param array<string,array<string,bool>>               $shown      Whether the post or term of a route exists, by kind and slug.
 	 */
 	public function add_lookups( array $requests, array $at, array $candidates, array $there, array $routes = [], array $shown = [] ): void {
 		foreach ( $requests as $path ) {
@@ -323,10 +319,10 @@ final class Prefetched_View implements Ledger_View {
 	}
 
 	/**
-	 * Refuses a post type other than the view's: its facts are of that type only.
+	 * Checks that the post type is the one the data was read for.
 	 *
 	 * @param string $post_type Post type name.
-	 * @throws InvalidArgumentException For another type.
+	 * @throws InvalidArgumentException When the post type is different.
 	 */
 	private function own( string $post_type ): void {
 		if ( $post_type !== $this->post_type ) {
@@ -335,12 +331,12 @@ final class Prefetched_View implements Ledger_View {
 	}
 
 	/**
-	 * The fact read for a path. A path not read yet is noted with its shorter
-	 * prefixes, which the rules ask for next.
+	 * Returns the ledger facts of a path. A missing path is noted together with its
+	 * prefixes.
 	 *
 	 * @param string $prefix Normalized path.
 	 * @return array{live:int,held:bool,newest:bool,trashed:int[]}
-	 * @throws OutOfBoundsException When the path was not read yet.
+	 * @throws OutOfBoundsException When the path hasn't been read.
 	 */
 	private function fact( string $prefix ): array {
 		if ( isset( $this->facts[ $prefix ] ) ) {

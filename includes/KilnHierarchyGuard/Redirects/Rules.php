@@ -1,6 +1,6 @@
 <?php
 /**
- * The rules that rewrite an old path to the page it leads to now.
+ * Redirect rules.
  *
  * @package KilnHierarchyGuard
  */
@@ -19,26 +19,23 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Longest-prefix rewriting with a bounded number of rounds, and the test a
- * page must pass to be redirected to. The one copy of these rules: the
- * server's resolver reads its facts live, a list of pairs reads them ahead.
- * Also a model of whether WordPress answers a request with a 404, which only
- * a list of pairs uses: the server asks WordPress itself.
+ * Rewrites old paths to current ones by replacing the longest recorded prefix.
+ * Also determines from the rewrite rules whether a request would be a 404, for
+ * lists of redirects.
  */
 final class Rules {
 
 	public const MAX_ROUNDS = 5;
 
 	/**
-	 * What Ledger_View::find() answers for a path in the root list.
+	 * Result of Ledger_View::find() for a path in the root list.
 	 */
 	public const ROOT = 0;
 
 	/**
-	 * The kinds of rule route() finds, by what the rule's query asks for:
-	 * the post of the type at the path, a blog post, an attachment, a
-	 * category or tag archive by its slug, no rule at all, or a rule the
-	 * 404 model does not look into.
+	 * Kinds of content that a rewrite rule displays: the post at the path, a blog
+	 * post, an attachment, a category archive, a tag archive, nothing, or anything
+	 * else.
 	 */
 	public const KIND_OWN        = 'own';
 	public const KIND_POST       = 'post';
@@ -49,18 +46,17 @@ final class Rules {
 	public const KIND_OTHER      = 'other';
 
 	/**
-	 * The publicly viewable post an old path now leads to, the URL a record's
-	 * URL target sends it to, or null. A record with a URL target answers
-	 * its exact old path and ends the rounds. The code chosen on the first
-	 * record the rounds use that has one replaces the automatic code.
+	 * Returns the publicly viewable post or the custom URL that an old path
+	 * redirects to. A path is rewritten up to MAX_ROUNDS times, because its new
+	 * location may also be an old path.
 	 *
-	 * @param Ledger_View                                 $view      Facts.
+	 * @param Ledger_View                                 $view      Redirect data.
 	 * @param string                                      $post_type Post type name.
 	 * @param string                                      $path      Normalized path.
-	 * @param bool                                        $temporary Set to true when a prefix used is held by a page in the trash.
-	 * @param array<int,array{0:string,1:int,2:string}>|null $trace  Each round's prefix, holder and rewritten path is added.
-	 * @param int|null                                    $code      Set to the chosen 301 or 302, or 0 when the automatic code applies.
-	 * @return WP_Post|string|null A post, an http(s) URL from a URL target, or null.
+	 * @param bool                                        $temporary Set to true when a prefix is recorded on a trashed page.
+	 * @param array<int,array{0:string,1:int,2:string}>|null $trace  Prefix, holder ID and rewritten path of each round.
+	 * @param int|null                                    $code      Set to the custom status code, or 0 for the automatic one.
+	 * @return WP_Post|string|null A post, an http(s) URL, or null.
 	 */
 	public static function resolve( Ledger_View $view, string $post_type, string $path, bool &$temporary, ?array &$trace = null, ?int &$code = null ): WP_Post|string|null {
 		$seen = [];
@@ -96,23 +92,16 @@ final class Rules {
 	}
 
 	/**
-	 * Replaces the longest prefix the ledger knows with the location it now maps to.
-	 * Ledger hits on trashed posts, or on posts under a trashed ancestor, are
-	 * skipped so a shorter prefix can match. An exact old parent path whose page
-	 * is only in the trash resolves to nothing: a 301 to the grandparent would
-	 * stay in browsers after the page is restored. A live page that is not
-	 * an ancestor of that page and recorded the path after it did held it
-	 * since, and is redirected to. A record with a URL target answers only
-	 * its exact old path: for a longer path it is passed over, so a shorter
-	 * prefix can match.
+	 * Replaces the longest recorded prefix of a path with its current location.
+	 * Pages in the Trash are skipped, and custom URLs apply only to an exact path.
 	 *
-	 * @param Ledger_View                                 $view      Facts.
+	 * @param Ledger_View                                 $view      Redirect data.
 	 * @param string                                      $post_type Post type name.
 	 * @param string                                      $path      Normalized path.
-	 * @param bool                                        $temporary Set to true when the prefix used is held by a page in the trash.
-	 * @param array<int,array{0:string,1:int,2:string}>|null $trace  The prefix, its holder and the rewritten path are added.
-	 * @param array{url:string,code:int}|null             $override  Set to the override on the record used, null for none.
-	 * @return string|null The rewritten path, '' for a URL target, or null when no prefix matched.
+	 * @param bool                                        $temporary Set to true when the prefix is recorded on a trashed page.
+	 * @param array<int,array{0:string,1:int,2:string}>|null $trace  The prefix, its holder ID and the rewritten path are added.
+	 * @param array{url:string,code:int}|null             $override  Set to the custom URL and status code of the record, or null.
+	 * @return string|null Rewritten path, an empty string for a custom URL, or null for no match.
 	 */
 	public static function rewrite_once( Ledger_View $view, string $post_type, string $path, bool &$temporary, ?array &$trace = null, ?array &$override = null ): ?string {
 		$segments = explode( '/', $path );
@@ -156,19 +145,16 @@ final class Rules {
 	}
 
 	/**
-	 * Where the post that holds a prefix leads the rest of the path: the
-	 * holder's path now, or '' for a root-list entry or a URL target. A
-	 * holder in the trash, or under a page in the trash, is passed over, so
-	 * a shorter prefix can match. An exact old path held for a post in the
-	 * trash resolves to nothing.
+	 * Returns the current path of the post that a prefix is recorded on, or an
+	 * empty string for the root list or a custom URL.
 	 *
-	 * @param Ledger_View $view      Facts.
+	 * @param Ledger_View $view      Redirect data.
 	 * @param string      $post_type Post type name.
-	 * @param string      $prefix    The prefix the holder holds.
-	 * @param int         $hit       Its holder, Rules::ROOT for a root-list entry.
-	 * @param string      $url       The URL target on the holder's record, or ''.
-	 * @param bool        $exact     Whether the prefix is the whole path.
-	 * @return string|false|null The path to rewrite onto; null to pass the prefix over; false when the path resolves to nothing.
+	 * @param string      $prefix    Recorded prefix.
+	 * @param int         $hit       Post ID, or Rules::ROOT for the root list.
+	 * @param string      $url       Custom URL, or an empty string.
+	 * @param bool        $exact     Whether the prefix is the complete path.
+	 * @return string|false|null Null to try a shorter prefix, or false when the path must not be redirected.
 	 */
 	private static function holder_base( Ledger_View $view, string $post_type, string $prefix, int $hit, string $url, bool $exact ): string|false|null {
 		if ( $hit <= 0 ) {
@@ -189,15 +175,14 @@ final class Rules {
 	}
 
 	/**
-	 * Whether an exact old path a post in the trash holds is left alone: the
-	 * newest entry for it is that post's, or the live hit is an ancestor of
-	 * it, as an alias on a parent is, whenever it was written and wherever
-	 * that parent is now.
+	 * Checks whether an old path must not be redirected because it belongs to a
+	 * trashed page: either the newest record is on a trashed page, or $hit is an
+	 * ancestor of one.
 	 *
-	 * @param Ledger_View $view      Facts.
+	 * @param Ledger_View $view      Redirect data.
 	 * @param string      $post_type Post type name.
 	 * @param string      $path      Normalized path.
-	 * @param int         $hit       The live post that holds the path.
+	 * @param int         $hit       ID of the post that the path would redirect to.
 	 * @return bool
 	 */
 	private static function held_for_trash( Ledger_View $view, string $post_type, string $path, int $hit ): bool {
@@ -218,11 +203,11 @@ final class Rules {
 	}
 
 	/**
-	 * Whether a post found at a rewritten path is one to redirect to: of the
-	 * type, viewable by anyone, and not under the trash.
+	 * Checks whether a post can be a redirect target: it has the post type, is
+	 * publicly viewable and isn't below a trashed page.
 	 *
-	 * @param Ledger_View  $view      Facts.
-	 * @param WP_Post|null $target    Post found, or null.
+	 * @param Ledger_View  $view      Redirect data.
+	 * @param WP_Post|null $target    The post, or null.
 	 * @param string       $post_type Post type name.
 	 * @return bool
 	 */
@@ -234,40 +219,24 @@ final class Rules {
 	}
 
 	/**
-	 * How WP::parse_request() routes a request for a path of a type: the
-	 * first of $wp_rewrite->wp_rewrite_rules() that matches it, in their
-	 * order, matched as WordPress matches them. A verbose page rule only
-	 * matches when a page with a status it shows is at the path: whether one
-	 * is there is the request lookup's to tell, so that rule is noted and the
-	 * rules after it are walked on. The rule found is named by what its query
-	 * asks for, one of the KIND_ constants:
-	 *
-	 * - KIND_OWN: the post of the type at the path: the page rule with no
-	 *   check, or the type's own rule;
-	 * - KIND_POST: a blog post, by its slug alone: a category or a date the
-	 *   rule names as well does not change which post the query finds, or
-	 *   only narrows it;
-	 * - KIND_ATTACHMENT: an attachment, by its slug;
-	 * - KIND_CATEGORY, KIND_TAG: the archive of a category or tag, by its slug;
-	 * - KIND_NONE: no rule matches, so the request is a 404;
-	 * - KIND_OTHER: any other rule, as another type's, a taxonomy's, an
-	 *   author's, a date's, a feed's, a verbose page rule for part of the path
-	 *   or one this type cannot answer for. What it shows is not looked into.
+	 * Finds the rewrite rule for a request in the same way as WP::parse_request().
+	 * Verbose page rules match only if the page exists, which isn't checked here,
+	 * so the next matching rule is returned as well.
 	 *
 	 * @param string $post_type Post type the request is for.
-	 * @param string $path      Normalized path, without the type's rewrite prefix.
-	 * @return array{0:bool,1:string,2:string} Whether the page rule for the whole path comes first, then the kind of the first other rule that matches and the slug it names.
+	 * @param string $path      Normalized path without the rewrite prefix.
+	 * @return array{0:bool,1:string,2:string} Whether a page rule matches first, and the kind and slug of the next matching rule.
 	 */
 	public static function route( string $post_type, string $path ): array {
 		global $wp_rewrite;
 
 		$rules = $wp_rewrite instanceof WP_Rewrite ? $wp_rewrite->wp_rewrite_rules() : [];
 		if ( ! is_array( $rules ) || [] === $rules ) {
-			// With no rules WordPress reads no permalink at all.
+			// Without rewrite rules, WordPress doesn't read permalinks.
 			return [ false, self::KIND_OTHER, '' ];
 		}
 		$request = self::request_path( $post_type, $path );
-		// On PATH_INFO permalinks, from the first rule that starts with the index file on, the rules match it in front of the path.
+		// With index.php permalinks, some rules include the index file.
 		$file    = $wp_rewrite->using_index_permalinks() ? $wp_rewrite->index : $request;
 		$subject = $request;
 		$page    = false;
@@ -293,10 +262,10 @@ final class Rules {
 	}
 
 	/**
-	 * A path of a type as WordPress is asked for it: behind the type's rewrite prefix.
+	 * Adds the post type's rewrite prefix to a path.
 	 *
 	 * @param string $post_type Post type name.
-	 * @param string $path      Normalized path, without the type's rewrite prefix.
+	 * @param string $path      Normalized path without the rewrite prefix.
 	 * @return string
 	 */
 	public static function request_path( string $post_type, string $path ): string {
@@ -305,12 +274,12 @@ final class Rules {
 	}
 
 	/**
-	 * What a rewrite rule matched in a request path, as WP::parse_request()
-	 * matches it: as it is, or else decoded.
+	 * Matches a rewrite rule against a request path and its decoded form, as
+	 * WP::parse_request() does.
 	 *
-	 * @param string $pattern The rule's regular expression.
-	 * @param string $subject The request path.
-	 * @return string[]|null The matches, or null when the rule does not match.
+	 * @param string $pattern Regular expression of the rule.
+	 * @param string $subject Request path.
+	 * @return string[]|null The matches, or null.
 	 */
 	private static function rule_matches( string $pattern, string $subject ): ?array {
 		if ( 1 === preg_match( '#^' . $pattern . '#', $subject, $matches ) || 1 === preg_match( '#^' . $pattern . '#', urldecode( $subject ), $matches ) ) {
@@ -320,15 +289,13 @@ final class Rules {
 	}
 
 	/**
-	 * Whether a verbose page rule that matched is the page rule for the whole
-	 * path of a page: only that one has its check read, and the rules after
-	 * it are walked on.
+	 * Checks whether a verbose page rule matches the complete path of a page.
 	 *
-	 * @param string   $query     The rule's query.
-	 * @param string[] $matches   What the rule matched.
+	 * @param string   $query     Query string of the rule.
+	 * @param string[] $matches   Matches of the rule.
 	 * @param string   $post_type Post type the request is for.
-	 * @param string   $path      Normalized path, without the type's rewrite prefix.
-	 * @return bool|null Null when the rule is no verbose page rule.
+	 * @param string   $path      Normalized path without the rewrite prefix.
+	 * @return bool|null Null when it isn't a verbose page rule.
 	 */
 	private static function page_check( string $query, array $matches, string $post_type, string $path ): ?bool {
 		global $wp_rewrite;
@@ -340,20 +307,14 @@ final class Rules {
 	}
 
 	/**
-	 * Whether WP's main query answers a request for a path with a 404, by
-	 * the rule route() found: only then does the resolver run. $at is the
-	 * post at the path, get_page_by_path( $path, OBJECT, $post_type ), as the
-	 * page rule and a type's own rule find it: it is shown when anyone can
-	 * view it. A verbose page rule passes over it when its status does not
-	 * let it match, and the next rule decides. A rule this model does not
-	 * look into (KIND_OTHER) is taken to show something. A kind that is not
-	 * one of the KIND_ constants fails loudly rather than reading as either.
+	 * Checks whether a request is a 404, based on the rule found by route(). Rules
+	 * of KIND_OTHER are never treated as a 404.
 	 *
-	 * @param array{0:bool,1:string,2:string} $route  From route().
-	 * @param WP_Post|null                    $at     The post at the path, as the page rule finds it.
-	 * @param callable                        $exists Whether what a rule asks for is there: fn( string $kind, string $slug ): bool, for KIND_POST, KIND_ATTACHMENT, KIND_CATEGORY or KIND_TAG, a post anyone can view or a term.
+	 * @param array{0:bool,1:string,2:string} $route  Result of route().
+	 * @param WP_Post|null                    $at     Post at the path, as found by get_page_by_path().
+	 * @param callable                        $exists Checks whether a post or term exists: fn( string $kind, string $slug ): bool.
 	 * @return bool
-	 * @throws \UnhandledMatchError For a kind that is none of the KIND_ constants.
+	 * @throws \UnhandledMatchError For an unknown kind.
 	 */
 	public static function is_404( array $route, ?WP_Post $at, callable $exists ): bool {
 		[ $page, $kind, $slug ] = $route;
@@ -369,12 +330,11 @@ final class Rules {
 	}
 
 	/**
-	 * A matched rule's query variables, as WP::parse_request() reads them:
-	 * the matches put into the query, then the query parsed. Empty ones are
-	 * left out.
+	 * Returns the non-empty query variables of a matched rule, as
+	 * WP::parse_request() reads them.
 	 *
-	 * @param string   $query   The rule's query.
-	 * @param string[] $matches What the rule matched.
+	 * @param string   $query   Query string of the rule.
+	 * @param string[] $matches Matches of the rule.
 	 * @return array<string,string>
 	 */
 	private static function vars( string $query, array $matches ): array {
@@ -383,16 +343,16 @@ final class Rules {
 	}
 
 	/**
-	 * What a rule's query asks for; see route().
+	 * Returns the kind of content that a rule displays.
 	 *
-	 * @param array<string,string> $vars      The rule's query variables, none empty.
+	 * @param array<string,string> $vars      Query variables of the rule.
 	 * @param string               $post_type Post type the request is for.
-	 * @param string               $path      Normalized path, without the type's rewrite prefix.
+	 * @param string               $path      Normalized path without the rewrite prefix.
 	 * @return array{0:string,1:string} Kind and slug.
 	 */
 	private static function kind( array $vars, string $post_type, string $path ): array {
 		if ( isset( $vars['pagename'] ) ) {
-			// The page rule with no verbose check, or a hierarchical type's own rule when the type has no query variable.
+			// Rules of post types without a query variable also use `pagename`.
 			$own = ( $vars['post_type'] ?? 'page' ) === $post_type && self::only( $vars, 'pagename', 'post_type' ) && $path === $vars['pagename'];
 			return $own ? [ self::KIND_OWN, '' ] : [ self::KIND_OTHER, '' ];
 		}
@@ -404,7 +364,7 @@ final class Rules {
 	}
 
 	/**
-	 * The query variable a type other than pages names its posts with, or ''.
+	 * Returns the query variable of a custom post type, or an empty string.
 	 *
 	 * @param string $post_type Post type name.
 	 * @return string
@@ -415,11 +375,10 @@ final class Rules {
 	}
 
 	/**
-	 * What a rule's query asks for by a slug: a blog post, an attachment, a
-	 * category or a tag; see route(). A rule that names anything else besides
-	 * is another kind.
+	 * Returns the kind of content for a rule that uses a slug: a blog post,
+	 * attachment, category or tag.
 	 *
-	 * @param array<string,string> $vars The rule's query variables, none empty.
+	 * @param array<string,string> $vars Query variables of the rule.
 	 * @return array{0:string,1:string} Kind and slug.
 	 */
 	private static function slug_kind( array $vars ): array {
@@ -431,7 +390,7 @@ final class Rules {
 			return self::only( $vars, 'name', 'category_name', 'year', 'monthnum', 'day', 'hour', 'minute', 'second', 'author_name' ) ? [ self::KIND_POST, $vars['name'] ] : $other;
 		}
 		if ( isset( $vars['category_name'] ) ) {
-			// The query reads a category path by its last slug.
+			// WP_Query uses the last segment of a category path.
 			return self::only( $vars, 'category_name' ) ? [ self::KIND_CATEGORY, wp_basename( $vars['category_name'] ) ] : $other;
 		}
 		if ( isset( $vars['tag'] ) ) {
@@ -441,10 +400,10 @@ final class Rules {
 	}
 
 	/**
-	 * Whether a rule's query names no variables but the ones allowed.
+	 * Checks that a rule uses only the given query variables.
 	 *
-	 * @param array<string,string> $vars    The rule's query variables.
-	 * @param string               ...$allowed Variables it may name.
+	 * @param array<string,string> $vars    Query variables of the rule.
+	 * @param string               ...$allowed Allowed variable names.
 	 * @return bool
 	 */
 	private static function only( array $vars, string ...$allowed ): bool {
@@ -452,11 +411,10 @@ final class Rules {
 	}
 
 	/**
-	 * Whether the page rule matches a post found at the path: WP::parse_request()
-	 * passes over one whose status is neither public, protected nor private
-	 * and is left out of search, as a post in the trash.
+	 * Checks whether WP::parse_request() accepts a page at a page rule. It skips
+	 * statuses such as trash.
 	 *
-	 * @param WP_Post $at The post found.
+	 * @param WP_Post $at The page.
 	 * @return bool
 	 */
 	private static function page_rule_matches( WP_Post $at ): bool {
