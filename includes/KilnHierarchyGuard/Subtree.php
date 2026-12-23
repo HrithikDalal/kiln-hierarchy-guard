@@ -9,7 +9,6 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard;
 
-use Generator;
 use WP_Post;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -243,6 +242,7 @@ final class Subtree {
 	 * @param string $post_type Post type name.
 	 * @param int    $cap       Stop counting past this number.
 	 * @return int The count, or $cap + 1 when there are more.
+	 * @throws Read_Failed When a query failed.
 	 */
 	public static function count_live_descendants( int $root_id, string $post_type, int $cap ): int {
 		return self::count_live_below( [ $root_id ], [], $post_type, $cap );
@@ -257,6 +257,7 @@ final class Subtree {
 	 * @param string $post_type Post type name.
 	 * @param int    $cap       Stop counting past this number.
 	 * @return int The count, or $cap + 1 when there are more.
+	 * @throws Read_Failed When a query failed.
 	 */
 	public static function count_live_below( array $root_ids, array $excluded, string $post_type, int $cap ): int {
 		global $wpdb;
@@ -271,15 +272,16 @@ final class Subtree {
 		while ( [] !== $level && $count <= $cap && $depth < self::WALK_DEPTH ) {
 			++$depth;
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query can't exclude a list of statuses.
-			$ids    = $wpdb->get_col(
+			$answered = $wpdb->query(
 				$wpdb->prepare(
 					"SELECT ID FROM {$wpdb->posts} WHERE post_parent IN ( " . implode( ', ', array_fill( 0, count( $level ), '%d' ) ) . ' ) AND post_type = %s AND post_status NOT IN ( ' . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' ) LIMIT %d',
 					array_merge( $level, [ $post_type ], self::NOT_LIVE, [ $cap + 1 - $count + count( $seen ) + count( $skip ) ] )
 				)
 			);
-			$level  = array_filter( array_map( 'intval', $ids ), static fn( int $id ): bool => ! isset( $seen[ $id ] ) );
-			$seen  += array_fill_keys( $level, true );
-			$count += count( array_diff_key( array_flip( $level ), $skip ) );
+			$ids      = Ledger::looked_up( $answered, static fn( array $rows ): array => array_map( 'intval', array_column( $rows, 'ID' ) ) );
+			$level    = array_filter( $ids, static fn( int $id ): bool => ! isset( $seen[ $id ] ) );
+			$seen    += array_fill_keys( $level, true );
+			$count   += count( array_diff_key( array_flip( $level ), $skip ) );
 		}
 
 		return min( $count, $cap + 1 );
@@ -321,7 +323,7 @@ final class Subtree {
 	 * @throws Read_Failed When a read failed.
 	 */
 	public static function nearest_live_ancestor( WP_Post $post ): int {
-		foreach ( self::ancestors( $post ) as $ancestor_id => $status ) {
+		foreach ( self::ancestor_statuses( $post ) as $ancestor_id => $status ) {
 			if ( self::is_live( $status ) ) {
 				return $ancestor_id;
 			}
@@ -330,22 +332,33 @@ final class Subtree {
 	}
 
 	/**
-	 * Yields the statuses of a post's ancestors, closest first. Stops at a missing
+	 * Returns the statuses of a post's ancestors, closest first. Stops at a missing
 	 * post and at a loop in the parent data.
 	 *
 	 * @param WP_Post $post Post object.
-	 * @return Generator<int,string> Statuses from the database, keyed by post ID.
+	 * @return array<int,string> Statuses from the database, or '' for a missing post, keyed by post ID.
 	 * @throws Read_Failed When a read failed.
 	 */
-	public static function ancestors( WP_Post $post ): Generator {
-		$seen = [ (int) $post->ID => true ];
-		$id   = (int) $post->post_parent;
-		while ( $id > 0 && ! isset( $seen[ $id ] ) ) {
-			$seen[ $id ] = true;
-			yield $id => self::status( $id );
-			$above = self::post( $id );
-			$id    = null !== $above ? (int) $above->post_parent : 0;
+	public static function ancestor_statuses( WP_Post $post ): array {
+		global $wpdb;
+
+		$statuses = [];
+		$id       = (int) $post->post_parent;
+		while ( $id > 0 && (int) $post->ID !== $id && ! isset( $statuses[ $id ] ) ) {
+			$statuses[ $id ] = '';
+			$above           = self::post( $id );
+			$id              = null !== $above ? (int) $above->post_parent : 0;
 		}
+		if ( [] === $statuses ) {
+			return [];
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_post_status() can return a stale cached status when another request changed the post.
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT post_status, ID FROM {$wpdb->posts} WHERE ID IN ( " . implode( ', ', array_fill( 0, count( $statuses ), '%d' ) ) . ' )', array_keys( $statuses ) ) );
+		foreach ( Ledger::looked_up( $answered, static fn( array $rows ): array => $rows ) as $row ) {
+			$statuses[ (int) $row['ID'] ] = (string) $row['post_status'];
+		}
+		return $statuses;
 	}
 
 	/**

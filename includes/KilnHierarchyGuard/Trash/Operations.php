@@ -334,9 +334,6 @@ final class Operations {
 			return $job;
 		}
 
-		// If the job already moved subpages, an earlier step stopped before it recorded the paths.
-		$unrecorded = empty( $job['aliased'] );
-
 		$job      = self::retarget( $job );
 		$reserved = self::reserved_slug( $root, (int) $job['to'] );
 		$type     = (string) $job['post_type'];
@@ -344,12 +341,18 @@ final class Operations {
 		Subtree::reload( $children );
 		$core  = Request::core_ids();
 		$moved = [];
+		$tried = false;
 		try {
 			foreach ( $children as $child_id ) {
 				$job['cursor'] = $child_id;
 				// Core is about to trash this page in the same bulk action.
 				if ( ! in_array( $child_id, $core, true ) ) {
 					$job = $this->move_child( $job, $child_id, $reserved, $moved );
+				}
+				// Record the parent's old paths after the first move, so that they exist if a later move is interrupted.
+				if ( ! $tried && [] !== $moved ) {
+					$tried = true;
+					$job   = $this->try_record_aliases( $job );
 				}
 			}
 		} finally {
@@ -360,11 +363,12 @@ final class Operations {
 		// Counting the markers includes subpages moved by an interrupted step.
 		$job['counts']['moved'] = Markers::tally( Markers::moved_key( $root ), (int) $job['marks_after'] );
 		$job['work']['moves']   = count( $children );
-		if ( $unrecorded && empty( $job['aliased'] ) && $job['counts']['moved'] > 0 ) {
-			$job = $this->record_aliases( $job );
-		}
 		// Finish now if the limit was reached with the last subpage.
 		$job['finished'] = count( $children ) < $moves || [] === Subtree::live_children( $root, $type, 1, (int) $job['cursor'] );
+		if ( $job['finished'] && $job['counts']['moved'] > 0 ) {
+			// The paths aren't recorded yet if that failed, or if an earlier step was interrupted.
+			$job = $this->record_aliases( $job );
+		}
 		return $job;
 	}
 
@@ -457,8 +461,7 @@ final class Operations {
 				$this->ledger->record( $child_id, $plan['old_path'] );
 			}
 		}
-		// Record the parent's old paths after the first move, so that they exist if a later move is interrupted.
-		return empty( $job['aliased'] ) ? $this->record_aliases( $job ) : $job;
+		return $job;
 	}
 
 	/**
@@ -484,8 +487,11 @@ final class Operations {
 			$applied = $this->mover->apply( $child_id, $to, $plan );
 		} catch ( \Throwable $e ) {
 			// The exception may have been thrown after the update.
-			if ( $this->mover->parent_of( $child_id ) === $to ) {
+			$parent = $this->mover->parent_of( $child_id );
+			if ( $to === $parent ) {
 				$moved[] = $child_id;
+			} elseif ( null !== $parent ) {
+				Markers::remove_key( $child_id, $key );
 			}
 			throw $e;
 		}
@@ -553,6 +559,8 @@ final class Operations {
 		}
 		update_postmeta_cache( $kids['live'] );
 
+		$under                    = (int) $walk['stack'][ $top ][0];
+		$with                     = self::trashed_together( (int) $job['root'], $under );
 		$core                     = Request::core_ids();
 		$special                  = array_values( array_filter( array_map( 'intval', [ get_option( 'page_on_front' ), get_option( 'page_for_posts' ), get_option( 'wp_page_for_privacy_policy' ) ] ) ) );
 		$now_trashed              = [];
@@ -563,7 +571,7 @@ final class Operations {
 			if ( in_array( $kid, $core, true ) ) {
 				continue;
 			}
-			$result        = $this->trash_child( $job, $kid, (int) $walk['stack'][ $top ][0], $special );
+			$result        = $this->trash_child( $job, $kid, $under, $with, $special );
 			$job           = $result['job'];
 			$walk['used'] += $result['calls'];
 			if ( $result['in_trash'] ) {
@@ -572,12 +580,25 @@ final class Operations {
 		}
 
 		// Subpages trashed by an interrupted step are always added, because pages deeper in the branch may be left.
-		$under = array_merge( $kids['marked'], Subtree::with_live_children( $now_trashed, $type ) );
-		rsort( $under );
-		foreach ( $under as $parent_id ) {
+		$parents = array_merge( $kids['marked'], Subtree::with_live_children( $now_trashed, $type ) );
+		rsort( $parents );
+		foreach ( $parents as $parent_id ) {
 			$walk['stack'][] = [ $parent_id, 0 ];
 		}
 		return [ $job, $walk ];
+	}
+
+	/**
+	 * Returns the pages that the subpages of a page are trashed with: the job's
+	 * page, the page itself, and those that it was trashed with.
+	 *
+	 * @param int $root  ID of the job's page.
+	 * @param int $under ID of the page.
+	 * @return int[]
+	 * @throws Read_Failed When a read failed.
+	 */
+	private static function trashed_together( int $root, int $under ): array {
+		return $root === $under ? [ $root ] : array_values( array_unique( [ $root, $under, ...array_keys( Markers::trashed_with( $under ) ) ] ) );
 	}
 
 	/**
@@ -588,10 +609,11 @@ final class Operations {
 	 * @param array<string,mixed> $job     The job.
 	 * @param int                 $kid     Subpage ID.
 	 * @param int                 $under   ID of the page that it was found under.
+	 * @param int[]               $with    Result of trashed_together().
 	 * @param int[]               $special IDs of the front page, posts page and privacy policy page.
 	 * @return array{job:array<string,mixed>,calls:int,in_trash:bool}
 	 */
-	private function trash_child( array $job, int $kid, int $under, array $special ): array {
+	private function trash_child( array $job, int $kid, int $under, array $with, array $special ): array {
 		// Trashing these pages would change the site's settings.
 		if ( in_array( $kid, $special, true ) ) {
 			return self::trashed( $this->keep( $job, $kid, false ), 0, false );
@@ -606,9 +628,9 @@ final class Operations {
 			return self::trashed( $this->keep( $job, $kid, true ), 0, false );
 		}
 
-		$key = Markers::trashed_key( (int) $job['root'] );
-		// Add the marker before trashing, so that an interrupted trash can still be restored.
-		if ( ! self::mark_trashed( $kid, $key ) ) {
+		// Add the markers before trashing, so that an interrupted trash can still be restored. Markers left by an interrupted step are replaced.
+		Markers::clear_trashed_rows( $kid );
+		if ( ! Markers::add_trashed( $kid, $with, Markers::encode_trashed( $post ) ) ) {
 			return self::trashed( $this->keep( $job, $kid, false ), 0, false );
 		}
 		Guard::run( [ $kid ], static fn() => wp_trash_post( $kid ) );
@@ -616,19 +638,9 @@ final class Operations {
 		if ( 'trash' === Subtree::status( $kid ) ) {
 			return self::trashed( $job, 1, true );
 		}
-		Markers::remove_key( $kid, $key );
+		$this->mover->reset_slug( $post );
+		Markers::clear_trashed_rows( $kid );
 		return self::trashed( $this->keep( $job, $kid, false ), 1, false );
-	}
-
-	/**
-	 * Adds the marker of a trashed subpage unless it has it already.
-	 *
-	 * @param int    $post_id Subpage ID.
-	 * @param string $key     Marker key.
-	 * @return bool Whether the subpage has the marker.
-	 */
-	private static function mark_trashed( int $post_id, string $key ): bool {
-		return metadata_exists( 'post', $post_id, $key ) || Markers::add( $post_id, $key, '1' );
 	}
 
 	/**
@@ -665,12 +677,16 @@ final class Operations {
 	}
 
 	/**
-	 * Reverses a trash: moves subpages back, then restores the trashed ones.
+	 * Reverses a trash: moves subpages back, then restores the trashed ones. The
+	 * markers of restored subpages are deleted last, so that a step that fails counts
+	 * these subpages when it is repeated.
 	 *
 	 * @param array<string,mixed> $job   The job.
 	 * @param int                 $moves Maximum number of subpages to move.
 	 * @param int                 $calls Maximum number of wp_untrash_post() calls.
 	 * @return array<string,mixed>
+	 * @throws Read_Failed When a read failed.
+	 * @throws Write_Failed When a marker could not be saved or a recorded URL could not be removed.
 	 */
 	private function step_restore( array $job, int $moves, int $calls ): array {
 		if ( in_array( Subtree::status( (int) $job['root'] ), [ '', 'trash' ], true ) ) {
@@ -678,7 +694,8 @@ final class Operations {
 			return $job;
 		}
 
-		$job = match ( $job['phase'] ) {
+		$phase = $job['phase'];
+		$job   = match ( $phase ) {
 			self::PHASE_MOVED   => $this->restore_moved( $job, $moves ),
 			self::PHASE_TRASHED => $job,
 		};
@@ -686,11 +703,20 @@ final class Operations {
 			return $job;
 		}
 
-		$job = $this->restore_trashed( $job, $calls );
-		if ( ! empty( $job['finished'] ) ) {
-			$this->end_restore( (int) $job['root'], (string) $job['post_type'] );
+		try {
+			[ $next, $restored ] = $this->restore_trashed( $job, $calls );
+			if ( ! empty( $next['finished'] ) ) {
+				$this->end_restore( (int) $job['root'], (string) $job['post_type'] );
+			}
+		} catch ( Read_Failed | Write_Failed $e ) {
+			if ( self::PHASE_MOVED !== $phase ) {
+				throw $e;
+			}
+			// Keeps the counts of the subpages that this step moved back. The next step continues with the trashed ones.
+			return $job;
 		}
-		return $job;
+		Markers::clear_trashed_rows( ...$restored );
+		return $next;
 	}
 
 	/**
@@ -728,12 +754,13 @@ final class Operations {
 			/** This action is documented in includes/KilnHierarchyGuard/Trash/Operations.php */
 			do_action( 'kiln_hierarchy_guard_children_reparented', $ids, (int) $from, $root );
 		}
-		Markers::remove( $done );
 		$job['work']['moves'] = count( $rows );
 		if ( count( $rows ) < $moves || [] === Markers::rows( Markers::moved_key( $root ), 1, (int) $job['cursor'] ) ) {
 			$job['phase']  = self::PHASE_TRASHED;
 			$job['cursor'] = 0;
 		}
+		// Deleted after the last read, so that a step that fails counts these subpages when it is repeated.
+		Markers::remove( $done );
 
 		return $job;
 	}
@@ -916,124 +943,159 @@ final class Operations {
 	}
 
 	/**
-	 * Restores subpages that were trashed together with the page.
+	 * Restores subpages that were trashed together with the page, or with a subpage
+	 * that this job restores.
 	 *
 	 * @param array<string,mixed> $job   The job.
-	 * @param int                 $calls Maximum number of markers to read.
-	 * @return array<string,mixed>
+	 * @param int                 $calls Maximum number of markers to read and of wp_untrash_post() calls.
+	 * @return array{0:array<string,mixed>,1:int[]} The job, and the IDs of the restored subpages.
 	 */
 	private function restore_trashed( array $job, int $calls ): array {
 		if ( $calls < 1 ) {
-			return $job;
+			return [ $job, [] ];
 		}
 
-		$root = (int) $job['root'];
-		$core = Request::core_ids();
-		$rows = Markers::rows( Markers::trashed_key( $root ), $calls, (int) $job['cursor'] );
-		$done = [];
-		$used = 0;
+		$root     = (int) $job['root'];
+		$key      = Markers::trashed_key( $root );
+		$core     = Request::core_ids();
+		$rows     = Markers::rows( $key, $calls, (int) $job['cursor'] );
+		$room     = $calls;
+		$restored = [];
 		update_postmeta_cache( array_column( $rows, 'post_id' ) );
 
 		foreach ( $rows as $row ) {
-			$job['cursor'] = $row['meta_id'];
-			if ( in_array( $row['post_id'], $core, true ) ) {
-				// Core is about to restore this page in the same bulk action.
-				continue;
+			$count = $this->untrash_child( $job, $row['post_id'], $core, $room );
+			if ( null === $count ) {
+				break;
 			}
-			$result = $this->untrash_child( $job, $row['post_id'], $core );
-			$job    = $result['job'];
-			$used  += $result['calls'];
-			if ( ! $result['stays'] ) {
-				$done[] = $row;
+			$job['cursor'] = $row['meta_id'];
+			if ( '' !== $count ) {
+				++$job['counts'][ $count ];
+			}
+			if ( 'restored' === $count ) {
+				$restored[] = $row['post_id'];
 			}
 		}
 
-		Markers::remove( $done );
-		$job['work']['calls'] += $used;
-		$job['finished']       = count( $rows ) < $calls || [] === Markers::rows( Markers::trashed_key( $root ), 1, (int) $job['cursor'] );
+		// The new markers follow the cursor.
+		$job['total']         += Markers::adopt( $restored, $root );
+		$job['work']['calls'] += $calls - $room;
+		$job['finished']       = [] === Markers::rows( $key, 1, (int) $job['cursor'] );
 
-		return $job;
+		return [ $job, $restored ];
 	}
 
 	/**
-	 * Restores one subpage from the Trash and counts it. A subpage that the user
-	 * can't delete stays in the Trash and keeps its marker; core requires the same
-	 * capability to restore a post. A subpage below a page that is still in the
-	 * Trash stays there too, and is restored together with that page.
+	 * Restores one subpage from the Trash, after the trashed pages above it that were
+	 * trashed with a parent too. It stays in the Trash while a page above it does, and
+	 * is restored together with that page.
 	 *
 	 * @param array<string,mixed> $job  The job.
 	 * @param int                 $id   Subpage ID.
 	 * @param int[]               $core IDs that core restores in this request.
-	 * @return array{job:array<string,mixed>,calls:int,stays:bool} The job, the number of wp_untrash_post() calls made, and whether the marker is kept.
-	 */
-	private function untrash_child( array $job, int $id, array $core ): array {
-		// wp_untrash_post() saves every column of the cached post.
-		Subtree::reload( [ $id ] );
-		$post = Subtree::post( $id );
-		if ( null === $post || 'trash' !== $post->post_status ) {
-			return self::untrashed( $job, 0, false );
-		}
-		self::check_marker( $id, Markers::trashed_key( (int) $job['root'] ) );
-		$above = self::trashed_above( $post, (int) $job['root'], $core );
-		if ( $above > 0 ) {
-			++$job['counts']['left'];
-			return self::untrashed( $job, 0, ! self::mark_trashed( $id, Markers::trashed_key( $above ) ) );
-		}
-		if ( ! $this->can( (int) $job['user'], 'delete_post', $id ) ) {
-			++$job['counts']['left'];
-			return self::untrashed( $job, 0, true );
-		}
-		Guard::run( [ $id ], static fn() => wp_untrash_post( $id ) );
-		// A pre_untrash_post filter can return true without restoring the post.
-		$status = Subtree::status( $id );
-		if ( 'trash' === $status ) {
-			// Keep the marker, so that a later restore still sets the previous status.
-			++$job['counts']['left'];
-			return self::untrashed( $job, 1, true );
-		}
-		if ( '' !== $status ) {
-			++$job['counts']['restored'];
-		}
-		return self::untrashed( $job, 1, false );
-	}
-
-	/**
-	 * Builds the return value of untrash_child().
-	 *
-	 * @param array<string,mixed> $job   The job.
-	 * @param int                 $calls Number of wp_untrash_post() calls made.
-	 * @param bool                $stays Whether the marker is kept.
-	 * @return array{job:array<string,mixed>,calls:int,stays:bool}
-	 */
-	private static function untrashed( array $job, int $calls, bool $stays ): array {
-		return [
-			'job'   => $job,
-			'calls' => $calls,
-			'stays' => $stays,
-		];
-	}
-
-	/**
-	 * Returns the highest page between a subpage and the restored page that is still
-	 * in the Trash, or 0. Pages that core restores in this request are left out.
-	 *
-	 * @param WP_Post $post The subpage.
-	 * @param int     $root ID of the restored page.
-	 * @param int[]   $core IDs that core restores in this request.
-	 * @return int
+	 * @param int                 $room Remaining number of wp_untrash_post() calls, by reference.
+	 * @return string|null Count that the subpage belongs to, '' for none, or null when the limit was reached first.
 	 * @throws Read_Failed When a read failed.
 	 */
-	private static function trashed_above( WP_Post $post, int $root, array $core ): int {
-		$highest = 0;
-		foreach ( Subtree::ancestors( $post ) as $id => $status ) {
-			if ( $id === $root ) {
-				break;
+	private function untrash_child( array $job, int $id, array $core, int &$room ): ?string {
+		Subtree::reload( [ $id ] );
+		$post = Subtree::post( $id );
+		if ( null === $post ) {
+			return '';
+		}
+		if ( 'trash' !== $post->post_status ) {
+			// An interrupted step restored it.
+			return 'restored';
+		}
+
+		$statuses = Subtree::ancestor_statuses( $post );
+		$above    = array_keys( $statuses, 'trash', true );
+		$place    = array_search( (int) $job['root'], array_keys( $statuses ), true );
+		// Pages above the restored page don't matter.
+		$path = [ $id, ...array_keys( false === $place ? $statuses : array_slice( $statuses, 0, $place, true ), 'trash', true ) ];
+		if ( [] !== array_intersect( $path, $core ) ) {
+			// Core is about to restore this page or one above it in the same bulk action.
+			self::mark_for( $id, $above );
+			return '';
+		}
+		foreach ( array_reverse( $path ) as $page_id ) {
+			$back = $this->bring_back( $job, $page_id, $page_id === $id, $room );
+			if ( null === $back ) {
+				return null;
 			}
-			if ( 'trash' === $status && ! in_array( $id, $core, true ) ) {
-				$highest = $id;
+			if ( ! $back ) {
+				self::mark_for( $id, $above );
+				return 'left';
 			}
 		}
-		return $highest;
+		return 'restored';
+	}
+
+	/**
+	 * Restores a page from the Trash. Core requires the same capability to restore a
+	 * post as to delete it.
+	 *
+	 * @param array<string,mixed> $job     The job.
+	 * @param int                 $page_id The subpage whose turn it is, or a page above it.
+	 * @param bool                $turn    Whether it is the page's turn.
+	 * @param int                 $room    Remaining number of wp_untrash_post() calls, by reference.
+	 * @return bool|null Whether the page has left the Trash, or null when the limit was reached first.
+	 * @throws Read_Failed When a read failed.
+	 */
+	private function bring_back( array $job, int $page_id, bool $turn, int &$room ): ?bool {
+		if ( ( ! $turn && ! self::turn_follows( $job, $page_id ) ) || ! $this->can( (int) $job['user'], 'delete_post', $page_id ) ) {
+			return false;
+		}
+		if ( $room < 1 ) {
+			return null;
+		}
+		--$room;
+		if ( ! $turn ) {
+			// wp_untrash_post() saves every column of the cached post.
+			Subtree::reload( [ $page_id ] );
+		}
+		self::check_marker( $page_id, Markers::trashed_key( (int) $job['root'] ) );
+		Guard::run( [ $page_id ], static fn() => wp_untrash_post( $page_id ) );
+		// A pre_untrash_post filter can return true without restoring the post.
+		return 'trash' !== Subtree::status( $page_id );
+	}
+
+	/**
+	 * Checks whether the job restores a page above a subpage, and hasn't left it in
+	 * the Trash yet. A page that was trashed with another page gets a marker for this
+	 * job. A page that was trashed by itself has no marker.
+	 *
+	 * @param array<string,mixed> $job     The job.
+	 * @param int                 $page_id ID of the page.
+	 * @return bool
+	 * @throws Read_Failed When a read failed.
+	 */
+	private static function turn_follows( array $job, int $page_id ): bool {
+		$root = (int) $job['root'];
+		$with = Markers::trashed_with( $page_id );
+		if ( isset( $with[ $root ] ) ) {
+			return $with[ $root ]['meta_id'] > (int) $job['cursor'];
+		}
+		return [] !== $with && Markers::add_trashed( $page_id, [ $root ], reset( $with )['value'] );
+	}
+
+	/**
+	 * Marks a subpage that stays in the Trash for each trashed page above it, so that
+	 * restoring one of these pages brings it back.
+	 *
+	 * @param int   $id    Subpage ID.
+	 * @param int[] $above IDs of the trashed pages above it.
+	 * @throws Read_Failed When a read failed.
+	 * @throws Write_Failed When a marker could not be saved.
+	 */
+	private static function mark_for( int $id, array $above ): void {
+		if ( [] === $above ) {
+			return;
+		}
+		$with = Markers::trashed_with( $id );
+		if ( ! Markers::add_trashed( $id, array_values( array_diff( $above, array_keys( $with ) ) ), (string) ( reset( $with )['value'] ?? '' ) ) ) {
+			throw new Write_Failed( 'A marker could not be saved.' );
+		}
 	}
 
 	/**
@@ -1128,15 +1190,34 @@ final class Operations {
 	}
 
 	/**
-	 * Records the trashed page's old paths on the subpages' new parent and on the
-	 * page itself. The paths are also stored in the page's meta, so that a restore
-	 * can remove them.
+	 * Works like record_aliases(), but leaves a failure to the end of the job, so
+	 * that the other subpages are moved first.
 	 *
 	 * @param array<string,mixed> $job The job.
 	 * @return array<string,mixed>
+	 */
+	private function try_record_aliases( array $job ): array {
+		try {
+			return $this->record_aliases( $job );
+		} catch ( Read_Failed | Write_Failed ) {
+			return $job;
+		}
+	}
+
+	/**
+	 * Records the trashed page's old paths on the subpages' new parent and on the
+	 * page itself, unless the job did so already. The paths are also stored in the
+	 * page's meta, so that a restore can remove them.
+	 *
+	 * @param array<string,mixed> $job The job.
+	 * @return array<string,mixed>
+	 * @throws Read_Failed When the paths recorded earlier could not be read.
 	 * @throws Write_Failed When a path could not be saved.
 	 */
 	private function record_aliases( array $job ): array {
+		if ( ! empty( $job['aliased'] ) ) {
+			return $job;
+		}
 		$job['aliased'] = true;
 		if ( ! Paths::pretty() ) {
 			return $job;
@@ -1145,8 +1226,9 @@ final class Operations {
 		$root    = (int) $job['root'];
 		$to      = (int) $job['to'];
 		$written = [];
+		$paths   = array_filter( [ ...(array) $job['paths'], ...$this->ledger->paths_for( $root ) ], static fn( $path ): bool => '' !== $path && ! Paths::has_trashed_segment( (string) $path ) );
 		try {
-			foreach ( (array) $job['paths'] as $path ) {
+			foreach ( array_unique( $paths ) as $path ) {
 				if ( $this->ledger->record_alias( (string) $job['post_type'], $to, (string) $path ) ) {
 					$written[] = [
 						'to'   => $to,

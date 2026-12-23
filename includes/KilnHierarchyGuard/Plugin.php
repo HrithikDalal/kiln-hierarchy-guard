@@ -196,7 +196,7 @@ final class Plugin {
 		$operations = $this->keep( new Trash\Operations( $ledger, new Trash\Mover() ) );
 		$processor  = $this->keep( new Batch\Processor( $queue, $operations, $log ) );
 		$processor->register();
-		$this->keep( new Trash\Trash_Handler( $ledger, $operations, $queue, $log ) )->register();
+		$this->keep( new Trash\Trash_Handler( $operations, $queue, $log ) )->register();
 		Trash\Request::register();
 		$this->keep( new Compat\Yoast() )->register();
 

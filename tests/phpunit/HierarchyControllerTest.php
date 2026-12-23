@@ -1665,7 +1665,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	public function test_a_preview_whose_read_of_the_ancestors_fails_answers_an_error(): void {
 		wp_cache_flush();
 
-		$failed = Harness::while_failing( static fn( string $query ): bool => str_starts_with( $query, 'SELECT post_status FROM' ), fn(): WP_REST_Response => $this->preview( [ 'ids' => [ $this->ids['about'] ] ] ) );
+		$failed = Harness::while_failing( static fn( string $query ): bool => str_starts_with( $query, 'SELECT post_status, ID FROM' ), fn(): WP_REST_Response => $this->preview( [ 'ids' => [ $this->ids['about'] ] ] ) );
 
 		$this->assertSame( 503, $failed->get_status() );
 		$this->assertSame( 'kiln_hierarchy_guard_unreadable', $failed->get_data()['code'] );

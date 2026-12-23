@@ -528,8 +528,8 @@ final class PluginTest extends WP_UnitTestCase {
 				// Name of an export format.
 				"Csv::row 'plain'"                         => 1,
 				// Argument of the REST route.
+				"Hierarchy_Controller::preview 'trash'"    => 1,
 				"Hierarchy_Controller::routes 'tree'"      => 1,
-				"Hierarchy_Controller::trash_preview 'trash'" => 1,
 				"Ledger::answer 'trash'"                   => 1,
 				"Ledger::newest_in_trash 'trash'"          => 1,
 				"List_Table::count_parts 'trash'"          => 1,
@@ -544,13 +544,13 @@ final class PluginTest extends WP_UnitTestCase {
 				"Notices::first_sentence 'trashed'"        => 1,
 				// Core's screen base of the Pages list.
 				"Notices::render 'edit'"                   => 1,
+				"Operations::bring_back 'trash'"           => 1,
 				"Operations::restore_row 'trash'"          => 1,
 				"Operations::step_reparent 'trash'"        => 1,
 				"Operations::step_restore 'trash'"         => 1,
 				"Operations::step_trash_children 'trash'"  => 1,
 				"Operations::trash_child 'trash'"          => 1,
-				"Operations::trashed_above 'trash'"        => 1,
-				"Operations::untrash_child 'trash'"        => 2,
+				"Operations::untrash_child 'trash'"        => 3,
 				// Core's post status.
 				"Overview::lock_holder 'trash'"            => 1,
 				"Overview::ref 'trash'"                    => 1,
@@ -950,6 +950,8 @@ final class PluginTest extends WP_UnitTestCase {
 			[
 				'KilnHierarchyGuard/Compat/Yoast.php'     => 2,
 				'KilnHierarchyGuard/Ledger.php'           => 4,
+				'KilnHierarchyGuard/Trash/Markers.php'    => 1,
+				'KilnHierarchyGuard/Trash/Mover.php'      => 1,
 				'KilnHierarchyGuard/Trash/Operations.php' => 2,
 			],
 			$wrapped,

@@ -172,7 +172,7 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 		$this->assertSame( 'trash', get_post_status( $this->ids['leadership'] ), 'The subpage below it stays too.' );
 		$this->assertSame( 2, $job['counts']['left'] );
 		$this->assertSame( 1, $job['counts']['restored'] );
-		$this->assertSame( [ $this->ids['team'] ], $this->marked_ids( Markers::trashed_key( $this->ids['about'] ) ), 'Its row stays, so it still gets its previous status when it is restored.' );
+		$this->assertSame( [ $this->ids['team'], $this->ids['leadership'] ], $this->marked_ids( Markers::trashed_key( $this->ids['about'] ) ), 'Their rows stay, so they still get their previous status when they are restored.' );
 	}
 
 	public function test_moved_children_go_back_under_the_restored_parent(): void {
@@ -326,7 +326,7 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 		$this->restore();
 
 		$this->assertSame( 'trash', get_post_status( $this->ids['team'] ), 'Core restores it next in its bulk loop.' );
-		$this->assertSame( [ $this->ids['team'] ], $this->marked_ids( Markers::trashed_key( $this->ids['about'] ) ), 'Its row stays so core gives it its previous status.' );
+		$this->assertSame( [ $this->ids['team'], $this->ids['leadership'] ], $this->marked_ids( Markers::trashed_key( $this->ids['about'] ) ), 'Their rows stay so core gives them their previous status.' );
 		$this->assertSame( 'publish', get_post_status( $this->ids['history'] ) );
 	}
 
@@ -427,7 +427,7 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 		$this->assertSame( 'trash', get_post_status( $this->ids['leadership'] ), 'The subpage below it stays too.' );
 		$this->assertSame( 1, $job['counts']['restored'] );
 		$this->assertSame( 2, $job['counts']['left'] );
-		$this->assertSame( [ $blocked ], $this->marked_ids( Markers::trashed_key( $this->ids['about'] ) ), 'Its row stays for when it does leave the trash.' );
+		$this->assertSame( [ $blocked, $this->ids['leadership'] ], $this->marked_ids( Markers::trashed_key( $this->ids['about'] ) ), 'Their rows stay for when they do leave the trash.' );
 	}
 
 	public function test_reports_the_subpages_it_moves_back(): void {
