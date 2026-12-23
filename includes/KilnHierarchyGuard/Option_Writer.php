@@ -9,7 +9,6 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard;
 
-use RuntimeException;
 use Throwable;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -35,7 +34,7 @@ final class Option_Writer {
 	 * @param string   $option Option name.
 	 * @param callable $change Receives the stored array, or [], and returns the array to store. May be called several times, so it must have no side effects.
 	 * @return array<mixed> The stored array.
-	 * @throws RuntimeException On a database error, or when every attempt fails.
+	 * @throws Write_Failed On a database error, or when every attempt fails.
 	 */
 	public static function apply( string $option, callable $change ): array {
 		for ( $try = 0; $try < self::TRIES; $try++ ) {
@@ -51,7 +50,7 @@ final class Option_Writer {
 				return $new;
 			}
 		}
-		throw new RuntimeException( esc_html( $option ) . ' was changed by other requests on every try; nothing was written.' );
+		throw new Write_Failed( esc_html( $option ) . ' was changed by other requests on every try; nothing was written.' );
 	}
 
 	/**
@@ -90,7 +89,7 @@ final class Option_Writer {
 	 *
 	 * @param string $option Option name.
 	 * @return array{option_value:string}|null Null when there is no row.
-	 * @throws RuntimeException On a database error.
+	 * @throws Write_Failed On a database error.
 	 */
 	private static function read( string $option ): ?array {
 		$rows = self::fetch( $option );
@@ -153,15 +152,25 @@ final class Option_Writer {
 	}
 
 	/**
+	 * Reports a failed write under WP_DEBUG.
+	 *
+	 * @param string       $method Method that made the write.
+	 * @param Write_Failed $error  The error.
+	 */
+	public static function report( string $method, Write_Failed $error ): void {
+		wp_trigger_error( $method, self::text( $error ) );
+	}
+
+	/**
 	 * Throws an exception with the last database error.
 	 *
 	 * @param string $option Option name.
-	 * @throws RuntimeException Always.
+	 * @throws Write_Failed Always.
 	 */
 	private static function stop_on_error( string $option ): void {
 		global $wpdb;
 
-		throw new RuntimeException( esc_html( $option . ' could not be written: ' . (string) $wpdb->last_error ) );
+		throw new Write_Failed( esc_html( $option . ' could not be written: ' . (string) $wpdb->last_error ) );
 	}
 
 	/**

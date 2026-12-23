@@ -1124,4 +1124,19 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 
 		$this->assertSame( [ $b, $a ], Recent_Records::newest( [ 'page' ] )['ids'], 'The rebuilt list is written as a new row.' );
 	}
+
+	public function test_a_rebuild_that_cannot_be_saved_is_reported_and_runs_again(): void {
+		$this->ledger->record( $this->about, 'listed' );
+		wp_clear_scheduled_hook( Recent_Records::REBUILD_HOOK );
+		delete_option( Recent_Records::OPTION );
+		$writes = static fn( string $query ): bool => ! str_starts_with( $query, 'SELECT' ) && str_contains( $query, "'" . Recent_Records::OPTION . "'" );
+
+		$reports = $this->reports( static fn() => Harness::while_failing( $writes, [ Recent_Records::class, 'rebuild' ] ) );
+
+		$this->assertNotFalse( wp_next_scheduled( Recent_Records::REBUILD_HOOK ) );
+		if ( null !== $reports ) {
+			$this->assertCount( 1, $reports );
+			$this->assertStringStartsWith( 'KilnHierarchyGuard\\Recent_Records::rebuild(): The list of the newest redirects on the Redirects tab could not be saved', $reports[0] );
+		}
+	}
 }

@@ -883,4 +883,20 @@ final class RedirectEditTest extends WP_UnitTestCase {
 		remove_filter( 'admin_title', [ $page, 'admin_title' ] );
 		set_current_screen( 'front' );
 	}
+
+	public function test_a_failed_write_of_a_top_level_entry_shows_the_messages_for_it(): void {
+		add_filter( 'wp_trigger_error_trigger_error', '__return_false' );
+		$this->ledger->record_root( 'page', 'archive' );
+		$this->id = Records::id( 0, 'page', 'archive' );
+		$writes   = static fn( string $query ): bool => ! str_starts_with( $query, 'SELECT' ) && ( str_contains( $query, "'" . Root_List::OPTION . "'" ) || str_contains( $query, "'" . Root_List::TARGETS . "'" ) );
+
+		$this->submit( 'https://example.org/', '301' );
+		Harness::while_failing( $writes, fn() => $this->edit->handle() );
+		$this->assertStringContainsString( 'The redirect could not be saved.', $this->view() );
+
+		$this->follow( Redirect_Edit::delete_url( $this->id ) );
+		Harness::while_failing( $writes, fn() => $this->edit->handle() );
+		$this->assertStringContainsString( 'could not be deleted.', $this->said() );
+		$this->assertNotNull( $this->records->find( $this->id ) );
+	}
 }

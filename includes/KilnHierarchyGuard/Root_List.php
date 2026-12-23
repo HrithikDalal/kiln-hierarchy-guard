@@ -136,6 +136,7 @@ final class Root_List {
 	 * @param string $post_type Post type name.
 	 * @param string $path      Normalized path.
 	 * @return string[]|null Removed paths, oldest first; null when the path was already in the list.
+	 * @throws Write_Failed When the list could not be saved.
 	 */
 	public static function add( string $post_type, string $path ): ?array {
 		$evicted = null;
@@ -165,6 +166,7 @@ final class Root_List {
 	 * @param string $post_type Post type name.
 	 * @param string $path      Normalized path.
 	 * @return bool Whether the path was in the list.
+	 * @throws Write_Failed When the list could not be saved.
 	 */
 	public static function remove( string $post_type, string $path ): bool {
 		$held = false;
@@ -191,6 +193,7 @@ final class Root_List {
 	 * @param string                            $post_type Post type name.
 	 * @param string                            $path      Normalized path.
 	 * @param array{url:string,code:int}|null $target    The override to store, or null.
+	 * @throws Write_Failed When the overrides could not be saved.
 	 */
 	public static function set_target( string $post_type, string $path, ?array $target ): void {
 		Option_Writer::apply(
@@ -209,21 +212,26 @@ final class Root_List {
 	}
 
 	/**
-	 * Removes the overrides of the given paths.
+	 * Removes the overrides of the given paths. A failed write is only reported,
+	 * because the paths themselves are already removed.
 	 *
 	 * @param string   $post_type Post type name.
 	 * @param string[] $paths     Normalized paths.
 	 */
 	public static function drop_targets( string $post_type, array $paths ): void {
-		Option_Writer::apply(
-			self::TARGETS,
-			static function ( array $all ) use ( $post_type, $paths ): array {
-				if ( is_array( $all[ $post_type ] ?? null ) ) {
-					$all[ $post_type ] = array_diff_key( $all[ $post_type ], array_flip( $paths ) );
+		try {
+			Option_Writer::apply(
+				self::TARGETS,
+				static function ( array $all ) use ( $post_type, $paths ): array {
+					if ( is_array( $all[ $post_type ] ?? null ) ) {
+						$all[ $post_type ] = array_diff_key( $all[ $post_type ], array_flip( $paths ) );
+					}
+					return self::without_empty( $all );
 				}
-				return self::without_empty( $all );
-			}
-		);
+			);
+		} catch ( Write_Failed $e ) {
+			Option_Writer::report( __METHOD__, $e );
+		}
 	}
 
 	/**

@@ -10,12 +10,14 @@ declare( strict_types=1 );
 namespace KilnHierarchyGuard\Redirects;
 
 use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Option_Writer;
 use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Read_Failed;
 use KilnHierarchyGuard\Recent_Records;
 use KilnHierarchyGuard\Root_List;
 use KilnHierarchyGuard\Subtree;
+use KilnHierarchyGuard\Write_Failed;
 use WP_Error;
 use WP_Post;
 
@@ -487,7 +489,12 @@ final class Records {
 	 */
 	public function delete( array $record ): string {
 		if ( $record['holder'] <= 0 ) {
-			return $this->ledger->forget_root( $record['post_type'], $record['path'] ) ? self::DELETED : self::GONE;
+			try {
+				return $this->ledger->forget_root( $record['post_type'], $record['path'] ) ? self::DELETED : self::GONE;
+			} catch ( Write_Failed $e ) {
+				Option_Writer::report( __METHOD__, $e );
+				return self::REFUSED;
+			}
 		}
 		return match ( $this->ledger->forgotten( $record['holder'], $record['path'] ) ) {
 			true  => self::DELETED,

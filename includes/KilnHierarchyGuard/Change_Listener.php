@@ -111,12 +111,12 @@ final class Change_Listener {
 	 * Records a post's old path when its slug or parent changes, and logs the save
 	 * as the current user's latest change.
 	 *
-	 * @param int     $post_id Post ID.
-	 * @param WP_Post $after   Post after the update.
-	 * @param WP_Post $before  Post before the update.
+	 * @param int          $post_id Post ID.
+	 * @param WP_Post|null $after   Post after the update, or null when core could not read it.
+	 * @param WP_Post      $before  Post before the update.
 	 */
-	public function on_post_updated( int $post_id, WP_Post $after, WP_Post $before ): void {
-		if ( ! Post_Types::is_supported( (string) $after->post_type ) ) {
+	public function on_post_updated( int $post_id, ?WP_Post $after, WP_Post $before ): void {
+		if ( null === $after || ! Post_Types::is_supported( (string) $after->post_type ) ) {
 			return;
 		}
 		if ( $after->post_name === $before->post_name && (int) $after->post_parent === (int) $before->post_parent ) {
@@ -129,7 +129,7 @@ final class Change_Listener {
 		}
 		if ( 'publish' === $before->post_status ) {
 			// Remove other entries for the path this page now uses.
-			$this->ledger->claim( $after );
+			$this->claim( $after );
 		}
 		if ( ! Paths::is_recordable( $before ) ) {
 			return;
@@ -240,7 +240,25 @@ final class Change_Listener {
 		);
 
 		foreach ( $paths as $path ) {
-			$this->ledger->record_alias( (string) $post->post_type, (int) $post->post_parent, $path );
+			try {
+				$this->ledger->record_alias( (string) $post->post_type, (int) $post->post_parent, $path );
+			} catch ( Write_Failed $e ) {
+				Option_Writer::report( __METHOD__, $e );
+			}
+		}
+	}
+
+	/**
+	 * Removes other entries for a post's path. A failed write is only reported, so
+	 * that core can finish the save.
+	 *
+	 * @param WP_Post $post The post that now uses the path.
+	 */
+	private function claim( WP_Post $post ): void {
+		try {
+			$this->ledger->claim( $post );
+		} catch ( Write_Failed $e ) {
+			Option_Writer::report( __METHOD__, $e );
 		}
 	}
 
@@ -277,16 +295,16 @@ final class Change_Listener {
 	 * Removes other entries for a post's path when it is published, and clears
 	 * cached lookups when it enters or leaves the trash.
 	 *
-	 * @param string  $new_status New status.
-	 * @param string  $old_status Old status.
-	 * @param WP_Post $post       Post.
+	 * @param string       $new_status New status.
+	 * @param string       $old_status Old status.
+	 * @param WP_Post|null $post       Post, or null when core could not read it.
 	 */
-	public function on_status_changed( string $new_status, string $old_status, WP_Post $post ): void {
-		if ( $new_status === $old_status ) {
+	public function on_status_changed( string $new_status, string $old_status, ?WP_Post $post ): void {
+		if ( null === $post || $new_status === $old_status ) {
 			return;
 		}
 		if ( 'publish' === $new_status ) {
-			$this->ledger->claim( $post );
+			$this->claim( $post );
 		}
 		if ( 'trash' !== $new_status && 'trash' !== $old_status ) {
 			return;

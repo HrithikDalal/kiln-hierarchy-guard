@@ -1761,4 +1761,15 @@ final class RecordsTest extends WP_UnitTestCase {
 		wp_cache_flush();
 		$this->assertSame( Records::STATUS_UNPUBLISHED, $statuses()['/story/'], 'A holder in the Trash is not served.' );
 	}
+
+	public function test_a_failed_write_of_a_root_entry_is_refused(): void {
+		add_filter( 'wp_trigger_error_trigger_error', '__return_false' );
+		$this->ledger->record_root( 'page', 'archive' );
+		$record = $this->records->find( Records::id( 0, 'page', 'archive' ) );
+		$writes = static fn( string $query ): bool => ! str_starts_with( $query, 'SELECT' ) && ( str_contains( $query, "'" . Root_List::OPTION . "'" ) || str_contains( $query, "'" . Root_List::TARGETS . "'" ) );
+
+		$this->assertFalse( Harness::while_failing( $writes, fn(): bool => $this->ledger->set_target( 'page', 'archive', 0, 'https://example.org/', 302 ) ) );
+		$this->assertSame( Records::REFUSED, Harness::while_failing( $writes, fn(): string => $this->records->delete( $record ) ) );
+		$this->assertSame( Records::DELETED, $this->records->delete( $record ), 'The entry was still there.' );
+	}
 }
