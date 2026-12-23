@@ -231,8 +231,16 @@ final class Recent_Records {
 		foreach ( $types as $type ) {
 			// The meta_key range reads the ledger's rows only, then sorts them; left alone, the planner walks
 			// postmeta's primary key backwards from the newest row, through every newer row of other meta.
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- From WP-Cron only: the newest entries of one type, LIMIT the cap plus one.
-			$ids = Ledger::checked( $wpdb->query( $wpdb->prepare( "SELECT pm.meta_id FROM {$wpdb->postmeta} pm FORCE INDEX ( meta_key ) STRAIGHT_JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key LIKE %s AND p.post_type = %s ORDER BY pm.meta_id DESC LIMIT %d", $wpdb->esc_like( Ledger::KEY_PREFIX ) . '%', $type, $cap + 1 ) ), static fn( array $rows ): array => array_column( $rows, 'meta_id' ) );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query can't sort by meta ID, which tells the newest entries.
+			$answered = $wpdb->query(
+				$wpdb->prepare(
+					"SELECT pm.meta_id FROM {$wpdb->postmeta} pm FORCE INDEX ( meta_key ) STRAIGHT_JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key LIKE %s AND p.post_type = %s ORDER BY pm.meta_id DESC LIMIT %d",
+					$wpdb->esc_like( Ledger::KEY_PREFIX ) . '%',
+					$type,
+					$cap + 1
+				)
+			);
+			$ids      = Ledger::checked( $answered, static fn( array $rows ): array => array_column( $rows, 'meta_id' ) );
 			if ( null !== $ids ) {
 				$found[ $type ] = array_map( 'intval', $ids );
 			}
@@ -317,9 +325,14 @@ final class Recent_Records {
 		if ( [] === $ids ) {
 			return [];
 		}
-		$in = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $in holds only %d, one per ID; primary-key lookups, from WP-Cron or a delete broken off.
-		$found = Ledger::checked( $wpdb->query( $wpdb->prepare( "SELECT meta_id FROM {$wpdb->postmeta} WHERE meta_id IN ( {$in} )", $ids ) ), static fn( array $rows ): array => array_column( $rows, 'meta_id' ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_metadata_by_mid() reads one row at a time, and does not say when its read failed.
+		$answered = $wpdb->query(
+			$wpdb->prepare(
+				"SELECT meta_id FROM {$wpdb->postmeta} WHERE meta_id IN ( " . implode( ', ', array_fill( 0, count( $ids ), '%d' ) ) . ' )',
+				$ids
+			)
+		);
+		$found    = Ledger::checked( $answered, static fn( array $rows ): array => array_column( $rows, 'meta_id' ) );
 		return null !== $found ? array_map( 'intval', $found ) : null;
 	}
 
@@ -382,8 +395,9 @@ final class Recent_Records {
 			return;
 		}
 		self::close_stale();
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Range on the post_id index, once per post deleted for good.
-		$ids = Ledger::checked( $wpdb->query( $wpdb->prepare( "SELECT meta_id FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key LIKE %s", (int) $post_id, $wpdb->esc_like( Ledger::KEY_PREFIX ) . '%' ) ), static fn( array $rows ): array => array_column( $rows, 'meta_id' ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_post_meta() does not return meta IDs; once per post deleted for good.
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT meta_id FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key LIKE %s", (int) $post_id, $wpdb->esc_like( Ledger::KEY_PREFIX ) . '%' ) );
+		$ids      = Ledger::checked( $answered, static fn( array $rows ): array => array_column( $rows, 'meta_id' ) );
 		if ( null === $ids ) {
 			return;
 		}

@@ -100,7 +100,7 @@ final class Mover {
 	public function apply( int $post_id, int $new_parent_id, string $slug ): bool {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Mirrors wp_delete_post()'s re-parent; the post cache is cleared next.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- wp_update_post() would run every save hook for each subpage; wp_delete_post() moves subpages the same way. The post cache is cleared next.
 		$updated = $wpdb->update(
 			$wpdb->posts,
 			[
@@ -128,7 +128,7 @@ final class Mover {
 	public function parent_of( int $post_id ): int {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The cache may not hold the update yet; one primary-key read.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_post() may answer from a cache that does not hold the update yet.
 		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT post_parent FROM {$wpdb->posts} WHERE ID = %d", $post_id ) );
 	}
 
@@ -142,7 +142,7 @@ final class Mover {
 	public function reparent( int $post_id, int $new_parent_id ): bool {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Mirrors wp_delete_post()'s re-parent; the post cache is cleared next.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- wp_update_post() would run every save hook for each subpage; wp_delete_post() moves subpages the same way. The post cache is cleared next.
 		$updated = $wpdb->update( $wpdb->posts, [ 'post_parent' => $new_parent_id ], [ 'ID' => $post_id ] );
 		if ( false === $updated ) {
 			self::report( $post_id );

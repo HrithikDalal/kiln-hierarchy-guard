@@ -221,10 +221,15 @@ final class Pairs_Blocks {
 	private static function statuses( array $ids ): array {
 		global $wpdb;
 
-		$ids          = array_map( 'intval', $ids );
-		$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $placeholders holds only %d, one per root of the change; a batch may have moved them since.
-		$rows = Ledger::looked_up( $wpdb->query( $wpdb->prepare( "SELECT ID, post_status FROM {$wpdb->posts} WHERE ID IN ( {$placeholders} )", $ids ) ), static fn( array $rows ): array => $rows );
+		$ids = array_map( 'intval', $ids );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_post_status() may answer from this process's cache after a batch changed the post, and hides a failed read.
+		$answered = $wpdb->query(
+			$wpdb->prepare(
+				"SELECT ID, post_status FROM {$wpdb->posts} WHERE ID IN ( " . implode( ', ', array_fill( 0, count( $ids ), '%d' ) ) . ' )',
+				$ids
+			)
+		);
+		$rows     = Ledger::looked_up( $answered, static fn( array $rows ): array => $rows );
 
 		$out = [];
 		foreach ( $rows as $row ) {
@@ -287,9 +292,14 @@ final class Pairs_Blocks {
 		foreach ( $root_ids as $root_id ) {
 			$keys[ Markers::moved_key( (int) $root_id ) ] = (int) $root_id;
 		}
-		$placeholders = implode( ',', array_fill( 0, count( $keys ), '%s' ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Range on the meta_key index, one placeholder per key, bounded by LIMIT.
-		$markers    = Ledger::looked_up( $wpdb->query( $wpdb->prepare( "SELECT meta_key, post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key IN ( {$placeholders} ) LIMIT %d", ...array_merge( array_keys( $keys ), [ Subtree::count_cap() + 1 ] ) ) ), static fn( array $rows ): array => $rows );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The metadata API can't read the rows with a key across posts.
+		$answered   = $wpdb->query(
+			$wpdb->prepare(
+				"SELECT meta_key, post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key IN ( " . implode( ', ', array_fill( 0, count( $keys ), '%s' ) ) . ' ) LIMIT %d',
+				array_merge( array_keys( $keys ), [ Subtree::count_cap() + 1 ] )
+			)
+		);
+		$markers    = Ledger::looked_up( $answered, static fn( array $rows ): array => $rows );
 		$overflowed = count( $markers ) > Subtree::count_cap();
 
 		$found = [];
@@ -380,8 +390,13 @@ final class Pairs_Blocks {
 		if ( [] === $ids ) {
 			return [];
 		}
-		$in = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $in holds only %d, one per post, bounded by the cap; a primary-key range.
-		return Ledger::looked_up( $wpdb->query( $wpdb->prepare( "SELECT ID, post_parent, post_name, post_status FROM {$wpdb->posts} WHERE ID IN ( {$in} ) AND post_type = %s AND post_status NOT IN ( " . implode( ', ', array_fill( 0, count( Subtree::NOT_LIVE ), '%s' ) ) . ' ) ORDER BY menu_order ASC, post_title ASC, ID ASC', ...array_merge( $ids, [ $type ], Subtree::NOT_LIVE ) ) ), static fn( array $rows ): array => $rows );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_posts() returns no posts when its read fails, and no list may be built on that.
+		$answered = $wpdb->query(
+			$wpdb->prepare(
+				"SELECT ID, post_parent, post_name, post_status FROM {$wpdb->posts} WHERE ID IN ( " . implode( ', ', array_fill( 0, count( $ids ), '%d' ) ) . ' ) AND post_type = %s AND post_status NOT IN ( ' . implode( ', ', array_fill( 0, count( Subtree::NOT_LIVE ), '%s' ) ) . ' ) ORDER BY menu_order ASC, post_title ASC, ID ASC',
+				array_merge( $ids, [ $type ], Subtree::NOT_LIVE )
+			)
+		);
+		return Ledger::looked_up( $answered, static fn( array $rows ): array => $rows );
 	}
 }

@@ -133,7 +133,7 @@ final class Markers {
 	public static function add( int $post_id, string $key, string $value ): void {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Internal marker row; the post's meta cache is cleared next.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- add_post_meta() would clear the site's cached post queries once per subpage; the post's meta cache is cleared next.
 		$wpdb->insert(
 			$wpdb->postmeta,
 			[
@@ -163,7 +163,7 @@ final class Markers {
 			return [];
 		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Seek on the meta_key index, bounded by LIMIT; every step deletes what it read.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The metadata API can't read the rows with a key after a meta ID; every step deletes what it read.
 		$results = $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT meta_id, post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_id > %d ORDER BY meta_id ASC LIMIT %d",
@@ -197,10 +197,14 @@ final class Markers {
 			return;
 		}
 
-		$meta_ids     = array_map( static fn( array $row ): int => (int) $row['meta_id'], $rows );
-		$placeholders = implode( ',', array_fill( 0, count( $meta_ids ), '%d' ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $placeholders holds only %d, one per row handled; the meta caches are cleared next.
-		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->postmeta} WHERE meta_id IN ( {$placeholders} )", $meta_ids ) );
+		$meta_ids = array_map( static fn( array $row ): int => (int) $row['meta_id'], $rows );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- The metadata API deletes one row at a time; the meta caches are cleared next.
+		$wpdb->query(
+			$wpdb->prepare(
+				"DELETE FROM {$wpdb->postmeta} WHERE meta_id IN ( " . implode( ', ', array_fill( 0, count( $meta_ids ), '%d' ) ) . ' )',
+				$meta_ids
+			)
+		);
 
 		$post_ids = array_values( array_unique( array_map( static fn( array $row ): int => (int) $row['post_id'], $rows ) ) );
 		wp_cache_delete_multiple( $post_ids, 'post_meta' );
@@ -215,7 +219,7 @@ final class Markers {
 	public static function remove_key( int $post_id, string $key ): void {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Internal marker row; the post's meta cache is cleared next.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- delete_post_meta() would clear the site's cached post queries once per subpage; the post's meta cache is cleared next.
 		$wpdb->delete(
 			$wpdb->postmeta,
 			[
@@ -239,7 +243,7 @@ final class Markers {
 	public static function tally( string $key, int $after_meta_id = 0 ): int {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A count on the meta_key index; the rows change with every step.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The metadata API can't count the rows with a key; they change with every step.
 		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_id > %d", $key, $after_meta_id ) );
 	}
 
@@ -253,15 +257,15 @@ final class Markers {
 	public static function last_id( string $key ): int {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A seek on the meta_key index, read under the root's lock.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The metadata API can't find the newest row with a key; every step changes the rows.
 		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT MAX(meta_id) FROM {$wpdb->postmeta} WHERE meta_key = %s", $key ) );
 	}
 
 	/**
-	 * How many marker rows point at a root, stopping at a cap.
+	 * How many marker rows point at a root, up to a cap.
 	 *
 	 * @param int $root_id Root page.
-	 * @param int $cap     Stop counting at this number.
+	 * @param int $cap     The most reported.
 	 * @return int
 	 */
 	public static function count( int $root_id, int $cap ): int {
@@ -269,12 +273,11 @@ final class Markers {
 	}
 
 	/**
-	 * How many marker rows point at each of several roots, each count
-	 * stopping at a cap: one statement of capped seeks on the meta_key index,
-	 * for a screen of pages in the Trash.
+	 * How many marker rows point at each of several roots, up to a cap: one
+	 * count by key, for a screen of pages in the Trash.
 	 *
 	 * @param int[] $root_ids Root pages.
-	 * @param int   $cap      Stop counting each at this number.
+	 * @param int   $cap      The most reported for each.
 	 * @return array<int,int> Count by root; a root with no rows is 0.
 	 */
 	public static function counts( array $root_ids, int $cap ): array {
@@ -285,15 +288,23 @@ final class Markers {
 		if ( [] === $root_ids ) {
 			return $counts;
 		}
-		$args = [];
+		$keys = [];
 		foreach ( $root_ids as $root_id ) {
-			array_push( $args, $root_id, self::moved_key( $root_id ), self::trashed_key( $root_id ), max( 1, $cap ), $root_id );
+			$keys[ self::moved_key( $root_id ) ]   = $root_id;
+			$keys[ self::trashed_key( $root_id ) ] = $root_id;
 		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- One part per root, each a seek on the meta_key index bounded by LIMIT; their values come as one array, in order.
-		$rows = $wpdb->get_results( $wpdb->prepare( implode( ' UNION ALL ', array_fill( 0, count( $root_ids ), "( SELECT %d AS root_id, COUNT(*) AS markers FROM ( SELECT meta_id FROM {$wpdb->postmeta} WHERE meta_key IN ( %s, %s ) LIMIT %d ) AS m%d )" ) ), $args ), ARRAY_A );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The metadata API can't count the rows with a key; they change with every step.
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT meta_key, COUNT(*) AS markers FROM {$wpdb->postmeta} WHERE meta_key IN ( " . implode( ', ', array_fill( 0, count( $keys ), '%s' ) ) . ' ) GROUP BY meta_key',
+				array_keys( $keys )
+			),
+			ARRAY_A
+		);
 		foreach ( (array) $rows as $row ) {
-			$counts[ (int) $row['root_id'] ] = (int) $row['markers'];
+			$root_id            = $keys[ (string) $row['meta_key'] ];
+			$counts[ $root_id ] = min( max( 1, $cap ), $counts[ $root_id ] + (int) $row['markers'] );
 		}
 		return $counts;
 	}
@@ -329,9 +340,14 @@ final class Markers {
 		if ( [] === $ids ) {
 			return [];
 		}
-		$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $placeholders holds only %d, one per post, at most a few per pair listed; seeks on the post_id index.
-		$rows = Ledger::looked_up( $wpdb->query( $wpdb->prepare( "SELECT post_id, meta_key FROM {$wpdb->postmeta} WHERE post_id IN ( {$placeholders} ) AND meta_key LIKE %s", ...array_merge( $ids, [ $wpdb->esc_like( self::MOVED_PREFIX ) . '%' ] ) ) ), static fn( array $rows ): array => $rows );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_post_meta() returns nothing when its read fails, and that must not count as "none moved".
+		$answered = $wpdb->query(
+			$wpdb->prepare(
+				"SELECT post_id, meta_key FROM {$wpdb->postmeta} WHERE post_id IN ( " . implode( ', ', array_fill( 0, count( $ids ), '%d' ) ) . ' ) AND meta_key LIKE %s',
+				array_merge( $ids, [ $wpdb->esc_like( self::MOVED_PREFIX ) . '%' ] )
+			)
+		);
+		$rows     = Ledger::looked_up( $answered, static fn( array $rows ): array => $rows );
 
 		$roots = [];
 		foreach ( $rows as $row ) {

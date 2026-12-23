@@ -179,8 +179,6 @@ final class Records {
 	 * @return array{id:string,holder:int,post_type:string,path:string,old:string,target:array{url:string,code:int}|null}|null
 	 */
 	public function find( string $id ): ?array {
-		global $wpdb;
-
 		// One written form only: no leading zero, nothing after the hash.
 		if ( 1 !== preg_match( '/^(0|[1-9]\d{0,19})\.([0-9a-f]{32})\z/', $id, $parts ) ) {
 			return null;
@@ -193,9 +191,8 @@ final class Records {
 			if ( ! $post instanceof WP_Post || ! Post_Types::is_supported( (string) $post->post_type ) ) {
 				return null;
 			}
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Point lookup on the post_id index, one row, on an admin action.
-			$path = $wpdb->get_var( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = %s LIMIT 1", $holder, Ledger::key_for_hash( $hash ) ) );
-			$path = Paths::normalize( (string) $path );
+			$path = get_post_meta( $holder, Ledger::key_for_hash( $hash ), true );
+			$path = is_string( $path ) ? Paths::normalize( $path ) : '';
 			if ( '' === $path || Ledger::hash( (string) $post->post_type, $path ) !== $hash ) {
 				return null;
 			}
@@ -585,11 +582,17 @@ final class Records {
 		if ( [] === $recent['ids'] ) {
 			return [ [], $recent['more'] ];
 		}
-		$in = implode( ',', array_fill( 0, count( $recent['ids'] ), '%d' ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $in holds only %d, one per meta ID the list names, at most the count cap; primary-key lookups, then each row's post by its primary key.
-		$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT pm.post_id, pm.meta_key, pm.meta_value, p.post_type FROM {$wpdb->postmeta} pm STRAIGHT_JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_id IN ( {$in} )", $recent['ids'] ), ARRAY_A );
+		$ids = $recent['ids'];
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_metadata_by_mid() reads one row at a time, without its post's type.
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT pm.post_id, pm.meta_key, pm.meta_value, p.post_type FROM {$wpdb->postmeta} pm STRAIGHT_JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_id IN ( " . implode( ', ', array_fill( 0, count( $ids ), '%d' ) ) . ' )',
+				$ids
+			),
+			ARRAY_A
+		);
 
-		return [ self::rows( $rows, $types ), $recent['more'] ];
+		return [ self::rows( (array) $rows, $types ), $recent['more'] ];
 	}
 
 	/**
@@ -616,11 +619,16 @@ final class Records {
 		if ( '' === $path || [] === $keys ) {
 			return [];
 		}
-		$placeholders = implode( ',', array_fill( 0, count( $keys ), '%s' ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $placeholders holds only %s, one per supported type; seeks on the meta_key index, bounded by LIMIT.
-		$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT pm.post_id, pm.meta_key, pm.meta_value, p.post_type FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key IN ( {$placeholders} ) LIMIT %d", ...array_merge( $keys, [ self::PER_PAGE ] ) ), ARRAY_A );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The metadata API can't read the rows with a key across posts.
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT pm.post_id, pm.meta_key, pm.meta_value, p.post_type FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key IN ( " . implode( ', ', array_fill( 0, count( $keys ), '%s' ) ) . ' ) LIMIT %d',
+				array_merge( $keys, [ self::PER_PAGE ] )
+			),
+			ARRAY_A
+		);
 
-		return self::rows( $rows, $types );
+		return self::rows( (array) $rows, $types );
 	}
 
 	/**
@@ -695,11 +703,15 @@ final class Records {
 		if ( [] !== $holders ) {
 			_prime_post_caches( $holders, false, false );
 			$keys = array_values( array_unique( array_map( static fn( array $row ): string => Ledger::target_key( (string) $row['post_type'], (string) $row['path'] ), $rows ) ) );
-			$ids  = implode( ',', array_fill( 0, count( $holders ), '%d' ) );
-			$in   = implode( ',', array_fill( 0, count( $keys ), '%s' ) );
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $ids holds only %d and $in only %s, one per row of the page.
-			$overrides = (array) $wpdb->get_results( $wpdb->prepare( "SELECT post_id, meta_key, meta_value FROM {$wpdb->postmeta} WHERE post_id IN ( {$ids} ) AND meta_key IN ( {$in} )", ...array_merge( array_map( 'intval', $holders ), $keys ) ), ARRAY_A );
-			foreach ( $overrides as $override ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_post_meta() would load all the meta of every page listed.
+			$overrides = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT post_id, meta_key, meta_value FROM {$wpdb->postmeta} WHERE post_id IN ( " . implode( ', ', array_fill( 0, count( $holders ), '%d' ) ) . ' ) AND meta_key IN ( ' . implode( ', ', array_fill( 0, count( $keys ), '%s' ) ) . ' )',
+					array_merge( $holders, $keys )
+				),
+				ARRAY_A
+			);
+			foreach ( (array) $overrides as $override ) {
 				$found[ (int) $override['post_id'] ][ (string) $override['meta_key'] ] = maybe_unserialize( (string) $override['meta_value'] );
 			}
 		}
