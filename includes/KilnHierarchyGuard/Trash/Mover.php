@@ -79,6 +79,10 @@ final class Mover {
 			add_filter( 'wp_unique_post_slug_is_bad_hierarchical_slug', $reserve, 10, 4 );
 			try {
 				$slug = wp_unique_post_slug( $slug, $post_id, $status, (string) $post->post_type, $new_parent_id );
+				if ( $slug === $reserved_slug ) {
+					// Core only applies the filter to the slug it starts with, not to those with a number added.
+					$slug = wp_unique_post_slug( $slug, $post_id, $status, (string) $post->post_type, $new_parent_id );
+				}
 			} finally {
 				remove_filter( 'wp_unique_post_slug_is_bad_hierarchical_slug', $reserve, 10 );
 			}
