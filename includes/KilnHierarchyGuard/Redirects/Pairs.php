@@ -60,6 +60,8 @@ final class Pairs {
 				$blocks            = Pairs_Blocks::change_blocks( $change, $gone );
 				$collected         = $this->collect( $blocks, (string) ( $change['post_type'] ?? 'page' ) );
 				$collected['gone'] = $gone;
+				// IDs of the changed pages by old path, for the URLs of the unresolved paths.
+				$collected['roots'] = array_column( (array) ( $change['roots'] ?? [] ), 'root', 'path' );
 				return $collected;
 			}
 		);
@@ -341,7 +343,7 @@ final class Pairs {
 			'pairs'      => $this->urls( array_slice( $collected['pairs'], ( $page - 1 ) * $per_page, $per_page ), $type ),
 			'unresolved' => array_map(
 				static fn( array $row ): array => [
-					'old'    => Paths::relative( Paths::url( $type, $row['old'] ) ),
+					'old'    => Paths::relative( Paths::url( $type, $row['old'], Server::front( (int) ( $collected['roots'][ $row['old'] ] ?? 0 ) ) ) ),
 					'reason' => $row['reason'],
 				],
 				$collected['unresolved']
@@ -521,7 +523,7 @@ final class Pairs {
 
 		$out = [];
 		foreach ( $pairs as $pair ) {
-			$old = Paths::url( $type, $pair['old'] );
+			$old = Paths::url( $type, $pair['old'], Server::front( $pair['id'] ) );
 			$url = (string) ( $pair['url'] ?? '' );
 			$new = '' !== $url ? $url : get_permalink( $pair['id'] );
 			if ( '' === $old || ! is_string( $new ) || '' === $new ) {

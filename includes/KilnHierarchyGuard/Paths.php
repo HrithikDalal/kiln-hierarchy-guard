@@ -200,9 +200,10 @@ final class Paths {
 	 *
 	 * @param string $post_type Post type name.
 	 * @param string $path      Path without the type's rewrite prefix, such as `about/team`.
+	 * @param string $front     Result of Server::front() for the post, such as `de`.
 	 * @return string Absolute URL, or an empty string without pretty permalinks.
 	 */
-	public static function url( string $post_type, string $path ): string {
+	public static function url( string $post_type, string $path, string $front = '' ): string {
 		global $wp_rewrite;
 
 		if ( ! $wp_rewrite instanceof WP_Rewrite || ! self::pretty() ) {
@@ -211,7 +212,7 @@ final class Paths {
 		$path = self::normalize( $path );
 
 		if ( 'page' === $post_type ) {
-			$struct = (string) $wp_rewrite->get_page_permastruct();
+			$struct = self::behind( $front, (string) $wp_rewrite->get_page_permastruct() );
 			return user_trailingslashit( home_url( str_replace( '%pagename%', $path, $struct ) ), 'page' );
 		}
 
@@ -219,7 +220,18 @@ final class Paths {
 		if ( ! is_string( $struct ) || '' === $struct ) {
 			return '';
 		}
-		return home_url( user_trailingslashit( str_replace( '%' . $post_type . '%', $path, $struct ) ) );
+		return home_url( user_trailingslashit( str_replace( '%' . $post_type . '%', $path, self::behind( $front, $struct ) ) ) );
+	}
+
+	/**
+	 * Puts segments in front of a permalink structure, after index.php.
+	 *
+	 * @param string $front  Segments, or an empty string.
+	 * @param string $struct Permalink structure.
+	 * @return string
+	 */
+	private static function behind( string $front, string $struct ): string {
+		return '' !== $front ? (string) preg_replace( '#^/?(index\.php/)?#', '${1}' . $front . '/', $struct ) : $struct;
 	}
 
 	/**
