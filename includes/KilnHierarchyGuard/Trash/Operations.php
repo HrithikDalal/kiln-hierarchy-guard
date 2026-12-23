@@ -739,8 +739,8 @@ final class Operations {
 	}
 
 	/**
-	 * Moves one subpage back and counts it. If the user can't edit it, it
-	 * stays where it is and the marker is kept.
+	 * Moves one subpage back and counts it. A subpage that the user can't edit is
+	 * left where it is.
 	 *
 	 * @param array<string,mixed>                                         $job   The job.
 	 * @param int                                                         $id    Subpage ID.
@@ -753,7 +753,7 @@ final class Operations {
 			return self::row( $job, false, false );
 		}
 		if ( ! $this->can( (int) $job['user'], 'edit_post', $id ) ) {
-			return $this->leave( $job, $id, $moved, true );
+			return $this->leave( $job, $id, $moved, false );
 		}
 		if ( (int) $post->post_parent !== $moved['to'] ) {
 			return $this->moved_since( $job, $post, $moved );
