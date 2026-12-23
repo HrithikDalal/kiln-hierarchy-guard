@@ -41,7 +41,7 @@ Where no dialog can ask, for example in the editor, the REST API or WP-CLI, the 
 
 = Old URLs and redirects =
 
-With pretty permalinks, every URL change is recorded: a page renamed or moved, and subpages moved by a trash. After each change, a notice says how many URLs changed, and "View redirects" lists each old URL with its new one.
+With pretty permalinks, every URL change is recorded: a page renamed or moved, and subpages moved by a trash. After each change, a notice says how many URLs changed, and "View redirects" lists each old URL with its new one. In the classic editor, the notice offers the list as a CSV download instead.
 
 Hierarchy Guard is not a redirect plugin. Redirects are a small add-on for sites that need them:
 
