@@ -83,7 +83,7 @@ final class Meta_Box {
 			Contract::DATA_SERVED      => $data['redirects']['served'] ? 1 : 0,
 			// The slug as displayed in core's Slug field.
 			/** This filter is documented in wp-admin/edit-tag-form.php */
-			Contract::DATA_SLUG        => (string) apply_filters( 'editable_slug', $post->post_name, $post ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's own filter, as its Slug field applies it.
+			Contract::DATA_SLUG        => (string) apply_filters( 'editable_slug', $post->post_name, $post ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's own filter.
 			Contract::DATA_PARENT      => (int) $post->post_parent,
 		];
 		printf( '<div class="%s"', esc_attr( Contract::CLASS_BOX ) );
