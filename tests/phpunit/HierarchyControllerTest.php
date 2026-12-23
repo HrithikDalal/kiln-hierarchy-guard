@@ -408,7 +408,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_post_state_callback_that_fails_leaves_its_row_without_states(): void {
-		// Throws an error for one page, like a callback that needs get_current_screen().
+		// Add a callback that throws an error for one page.
 		$team = $this->ids['team'];
 		add_filter(
 			'display_post_states',
@@ -487,7 +487,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$wpdb->update( $wpdb->posts, [ 'post_author' => 0 ], [ 'ID' => $this->ids['history'] ] );
 		clean_post_cache( $this->ids['team'] );
 		clean_post_cache( $this->ids['history'] );
-		// Global that an earlier loop sets.
+		// Set the global author, as a post loop does.
 		$authordata = get_userdata( $this->admin );
 
 		try {
@@ -561,7 +561,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 			$children[] = $this->page( sprintf( 'gone-%02d', $i ), $this->ids['about'] );
 		}
 		foreach ( $children as $child ) {
-			// The lock remains when its user is deleted.
+			// Lock the page as a user that doesn't exist.
 			update_post_meta( $child, '_edit_lock', time() . ':999999' );
 		}
 		$route = '/posts/' . $this->ids['about'] . '/hierarchy';
@@ -841,7 +841,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 				'post_password' => 'secret',
 			]
 		);
-		// The user has already entered the password.
+		// Simulate a user who has entered the password.
 		add_filter( 'post_password_required', '__return_false' );
 
 		$children = array_column( $this->get( '/posts/' . $this->ids['about'] . '/hierarchy' )->get_data()['children'], 'classes', 'id' );
@@ -872,7 +872,6 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		add_filter(
 			'post_class',
 			static function ( $classes ) use ( &$called ) {
-				// A theme's callback could fail outside the front end.
 				++$called;
 				return $classes;
 			}
