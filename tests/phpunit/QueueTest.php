@@ -162,7 +162,7 @@ final class QueueTest extends WP_UnitTestCase {
 		// The next site has no actions yet.
 		Action_Scheduler_Stub::$queued = [];
 
-		do_action( 'switch_blog', 2, 1, 'switch' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook.
+		do_action( 'switch_blog', get_current_blog_id(), get_current_blog_id(), 'switch' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook.
 		$queue->schedule();
 
 		$this->assertSame( [ Queue::HOOK ], Action_Scheduler_Stub::$queued );

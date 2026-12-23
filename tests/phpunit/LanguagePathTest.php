@@ -44,8 +44,17 @@ final class LanguagePathTest extends WP_UnitTestCase {
 
 	private int $admin;
 
+	/**
+	 * Rewrite rules before the test.
+	 *
+	 * @var array<string,string>
+	 */
+	private array $rules_top;
+
 	public function set_up(): void {
+		global $wp_rewrite;
 		parent::set_up();
+		$this->rules_top = $wp_rewrite->extra_rules_top;
 		update_option( Settings::OPTION, [ 'serve_redirects' => true ] );
 		delete_option( Root_List::OPTION );
 		delete_option( Root_List::TARGETS );
@@ -58,9 +67,14 @@ final class LanguagePathTest extends WP_UnitTestCase {
 	}
 
 	public function tear_down(): void {
+		global $wp_rewrite;
+		// Flushed rules of a post type remain after it is unregistered.
+		$wp_rewrite->extra_rules_top = $this->rules_top;
 		unregister_post_type( 'hg_docs' );
 		Post_Types::reset();
 		$this->set_permalink_structure( '' );
+		// Core's list query parses the last requested URL.
+		$this->go_to( home_url( '/' ) );
 		parent::tear_down();
 	}
 
