@@ -416,21 +416,30 @@ final class Overview {
 	}
 
 	/**
-	 * Returns a child's post states as plain text.
+	 * Returns a child's post states as plain text. When a display_post_states
+	 * callback fails, only WordPress's own states are returned: the callback may
+	 * call wp-admin functions that REST requests don't load.
 	 *
-	 * @param WP_Post $child The child.
+	 * @param WP_Post $child Child.
 	 * @return string[]
 	 */
 	private static function states( WP_Post $child ): array {
 		// get_post_states() isn't loaded in REST requests.
 		require_once ABSPATH . 'wp-admin/includes/template.php';
+		$own  = [];
+		$keep = static function ( $states ) use ( &$own ) {
+			$own = $states;
+			return $states;
+		};
+		add_filter( 'display_post_states', $keep, PHP_INT_MIN );
 		try {
-			$states = (array) get_post_states( $child );
+			$states = get_post_states( $child );
 		} catch ( Error ) {
-			// A display_post_states callback may call wp-admin functions that REST requests don't load.
-			$states = [];
+			$states = $own;
+		} finally {
+			remove_filter( 'display_post_states', $keep, PHP_INT_MIN );
 		}
-		return array_values( array_map( static fn( $state ): string => self::text( wp_strip_all_tags( (string) $state ) ), $states ) );
+		return array_values( array_map( static fn( $state ): string => self::text( wp_strip_all_tags( (string) $state ) ), (array) $states ) );
 	}
 
 	/**

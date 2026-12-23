@@ -430,6 +430,22 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertSame( [ 'Featured' ], $children[ $this->ids['history'] ], 'The other rows keep theirs.' );
 	}
 
+	public function test_a_post_state_callback_that_asks_for_the_screen_gets_no_screen_in_the_route(): void {
+		// The PHPUnit bootstrap loads wp-admin's files. RestWithoutAdminTest checks the route without them.
+		add_filter(
+			'display_post_states',
+			static function ( array $states ): array {
+				$screen = get_current_screen();
+				return null === $screen ? $states + [ 'featured' => 'Featured' ] : $states;
+			}
+		);
+
+		$response = $this->get( '/posts/' . $this->ids['about'] . '/hierarchy' );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( [ 'Featured' ], $response->get_data()['children'][0]['states'] );
+	}
+
 	public function test_a_child_another_user_is_editing_says_who(): void {
 		$other = self::factory()->user->create(
 			[
