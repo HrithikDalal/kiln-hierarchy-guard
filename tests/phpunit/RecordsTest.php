@@ -887,6 +887,30 @@ final class RecordsTest extends WP_UnitTestCase {
 		$this->assertSame( 'kiln_hierarchy_guard_not_http', $this->records->save( $record()['id'], '//evil.example/x', 0 )->get_error_code(), 'Two slashes start another host, not a path.' );
 	}
 
+	public function test_a_path_with_the_home_url_s_path_does_not_get_it_twice(): void {
+		add_filter( 'pre_option_home', static fn(): string => 'http://example.org/blog' );
+		$this->set_permalink_structure( '/%postname%/' );
+		$this->ledger->record( $this->ids['about'], 'old-about' );
+		$saved = function ( string $url ): string {
+			$record = $this->records->find( Records::id( $this->ids['about'], 'page', 'old-about' ) );
+			$this->assertTrue( $this->records->save( $record['id'], $url, 0 ), $url );
+			return $this->ledger->target( 'page', 'old-about', $this->ids['about'] )['url'] ?? '';
+		};
+
+		$this->assertSame( 'http://example.org/blog/careers/?team=web#top', $saved( '/blog/careers/?team=web#top' ) );
+		$this->assertSame( 'http://example.org/blog/careers/', $saved( '/careers/' ) );
+		$this->assertSame( 'http://example.org/blog/blogs/', $saved( '/blogs/' ), 'Another path that starts with the same letters.' );
+		$this->assertSame( 'http://example.org/blog/', $saved( '/blog' ) );
+		$this->assertSame( '', $saved( '/blog/company/about/' ), 'The URL of the record’s own page.' );
+
+		$this->page( 'dest', $this->page( 'blog' ) );
+		$about = $this->ids['about'];
+		$dest  = url_to_postid( 'http://example.org/blog/blog/dest/' );
+		$this->assertGreaterThan( 0, $dest, 'Precondition: a page has the path twice.' );
+		$this->assertTrue( $this->records->save( Records::id( $about, 'page', 'old-about' ), '/blog/dest/', 0 ) );
+		$this->assertSame( $dest, $this->ledger->find( 'page', 'old-about' ) );
+	}
+
 	public function test_a_url_target_at_its_own_old_url_is_refused_and_nothing_is_written(): void {
 		$this->ledger->record( $this->ids['about'], 'old-about' );
 		$record = $this->records->find( Records::id( $this->ids['about'], 'page', 'old-about' ) );
