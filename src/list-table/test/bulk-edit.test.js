@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * The Bulk Edit warning before a new parent changes subpage URLs.
+ * Tests for the Bulk Edit warning.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -11,9 +11,7 @@ const { default: bindBulkEdit, updateBulkWarning } =
 	await import( '../bulk-edit' );
 
 /**
- * Core's list rows, each with its Hierarchy cell, which holds the row's
- * current parent, and its Bulk Edit form, open as core's setBulk() leaves
- * it.
+ * Renders a list table with an open Bulk Edit form.
  *
  * @param {Array<{id: number, children: number, status: string, checked: boolean, parent: number}>} rows Rows.
  */
@@ -41,7 +39,7 @@ function render( rows ) {
 }
 
 /**
- * Chooses a parent in the Bulk Edit form.
+ * Selects a parent in the Bulk Edit form.
  *
  * @param {string} value Option value.
  */
@@ -54,7 +52,7 @@ const box = () =>
 	window.document.getElementById( 'kiln-hierarchy-guard-bulk-edit' );
 
 /**
- * Closes Bulk Edit, as core's revert() or a reload leaves it.
+ * Closes the Bulk Edit form.
  */
 const closeBulkEdit = () =>
 	window.document
@@ -62,21 +60,19 @@ const closeBulkEdit = () =>
 		.classList.remove( 'inline-editor' );
 
 /**
- * The listeners a test's bindBulkEdit() added, removed after it, as the
- * screen binds once.
+ * Listeners added by bindBulkEdit(), removed after each test.
  *
  * @type {Array<Array>}
  */
 let bound = [];
 
 /**
- * Binds the warning as the screen does once the DOM is ready, on a window
- * with core's Quick Edit object, whose setBulk() opens Bulk Edit.
+ * Binds the warning to a window with a stub of core's inlineEditPost.
  *
- * @return {{setBulk: () => void}} Core's object, as bindBulkEdit() left it.
+ * @return {{setBulk: () => void}} The stub, with setBulk() replaced by bindBulkEdit().
  */
 function bind() {
-	// Core's setBulk() marks the form it opens.
+	// Opens the form like core's setBulk().
 	const inline = {
 		setBulk: vi.fn( () =>
 			window.document
@@ -112,9 +108,9 @@ afterEach( () => {
 } );
 
 /**
- * The page coming back: from the back/forward cache when persisted.
+ * Dispatches a pageshow event.
  *
- * @param {boolean} persisted Whether it came from the cache.
+ * @param {boolean} persisted Whether the page comes from the back/forward cache.
  */
 function pageshow( persisted ) {
 	const event = new window.Event( 'pageshow' );
@@ -237,7 +233,7 @@ describe( 'the Bulk Edit warning', () => {
 		bind();
 		choose( '7' );
 		const button = window.document.getElementById( '_5' );
-		// What core's own handler on the button does before the click reaches the document.
+		// Like core's handler on the button.
 		button.addEventListener( 'click', () => {
 			window.document.querySelector( 'input[value="5"]' ).checked = false;
 			button.parentNode.remove();
@@ -265,7 +261,7 @@ describe( 'the Bulk Edit warning', () => {
 		bind();
 		choose( '7' );
 		const all = window.document.getElementById( 'cb-select-all-1' );
-		// What core's own handler on the box does before its change event.
+		// Like core's handler on the checkbox.
 		all.checked = true;
 		window.document
 			.querySelectorAll( 'input[name="post[]"]' )
@@ -295,7 +291,7 @@ describe( 'the Bulk Edit warning', () => {
 		);
 		closeBulkEdit();
 		const inline = bind();
-		// A reload in a browser that restores fields: Company is still chosen, the pages still ticked.
+		// The browser restored the parent and the selection on reload.
 		field.value = '7';
 		speak.mockClear();
 
@@ -343,7 +339,7 @@ describe( 'the Bulk Edit warning', () => {
 	it( 'says nothing while Bulk Edit is closed, whatever is ticked', () => {
 		closeBulkEdit();
 		bind();
-		// Company kept from a reload, or chosen before Bulk Edit was cancelled.
+		// Parent selected while the form is closed.
 		window.document.querySelector( 'select[name="post_parent"]' ).value =
 			'7';
 		const row = window.document.querySelector( 'input[value="4"]' );

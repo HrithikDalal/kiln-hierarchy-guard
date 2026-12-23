@@ -1,5 +1,5 @@
 /**
- * What a Delete on the Redirects tab asks, and what Cancel does.
+ * Tests for the confirmations on the Redirects tab.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { bulkQuestion, guard, linkQuestion, listen } from '../confirm';
@@ -8,7 +8,7 @@ const ONE = 'Delete the redirect from /about/team/? This can’t be undone.';
 const MANY = 'Delete the selected redirects? This can’t be undone.';
 
 /**
- * A stand-in element with attributes.
+ * Creates a stub element with attributes.
  *
  * @param {Object} attrs Attributes.
  * @return {Object} Element.
@@ -19,13 +19,13 @@ const element = ( attrs ) => ( {
 } );
 
 /**
- * A stand-in of the table's form.
+ * Creates a stub of the table's form.
  *
- * @param {Object} options          The form's state.
- * @param {string} options.action   The top selector's value.
- * @param {string} options.action2  The bottom selector's value.
- * @param {number} options.ticked   How many rows are ticked.
- * @param {string} options.question The form's own question.
+ * @param {Object} options          State of the form.
+ * @param {string} options.action   Value of the top bulk action selector.
+ * @param {string} options.action2  Value of the bottom bulk action selector.
+ * @param {number} options.ticked   Number of selected rows.
+ * @param {string} options.question Question of the form.
  * @return {Object} Form.
  */
 const form = ( {
@@ -152,9 +152,9 @@ describe( 'the answer', () => {
 
 describe( 'the page', () => {
 	/**
-	 * A stand-in document that keeps its listeners.
+	 * Creates a stub document that records its listeners.
 	 *
-	 * @return {Object} Document, with fire( type, event ).
+	 * @return {Object} Document with fire( type, event ).
 	 */
 	const page = () => {
 		const listeners = {};

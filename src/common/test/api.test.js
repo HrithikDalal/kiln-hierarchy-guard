@@ -1,5 +1,5 @@
 /**
- * Routes and requests.
+ * Tests for the REST requests.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -14,7 +14,6 @@ const { default: config } = await import( '../config' );
 
 describe( 'routes', () => {
 	beforeEach( () => {
-		// As the server prints them.
 		config.namespace = 'kiln-hierarchy-guard/v1';
 	} );
 

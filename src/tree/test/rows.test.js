@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * The rows the Tree view adds: a loaded subpage reads as one core prints.
+ * Tests for the rows that the Tree view adds.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { childRow, placeUrl, safeHref, statusRow } from '../rows';
@@ -528,7 +528,7 @@ describe( 'a status row under an opened page', () => {
 		expect( Array.from( row.children ) ).toEqual( [ cell ] );
 		expect( cell.tagName ).toBe( 'TD' );
 		expect( cell.className ).toBe( 'colspanchange' );
-		// Five columns, one hidden in Screen Options.
+		// Five columns, one of them hidden.
 		expect( cell.colSpan ).toBe( 4 );
 	} );
 } );

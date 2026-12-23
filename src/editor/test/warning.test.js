@@ -1,5 +1,5 @@
 /**
- * The block editor's warning before a save that changes subpage URLs.
+ * Tests for the block editor's warning.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import config from '../../common/config';
@@ -13,7 +13,7 @@ const page = ( fields = {} ) => ( {
 } );
 
 beforeAll( () => {
-	// Numbers print the same under any machine locale.
+	// Use the same number format on every machine.
 	config.locale = 'en-US';
 } );
 

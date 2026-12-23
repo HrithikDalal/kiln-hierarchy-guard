@@ -1,5 +1,5 @@
 /**
- * The sentences the scripts show.
+ * Tests for the texts.
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import config from '../config';
@@ -52,11 +52,11 @@ const team = {
 };
 
 /**
- * Each policy's label and description as the server prints them,
- * Settings::policy_copy(), with pretty permalinks or plain ones.
+ * Returns the policy labels and descriptions in the format of
+ * Settings::policy_copy().
  *
- * @param {boolean} urls Whether URLs change: pretty permalinks.
- * @return {Object} Copy, by policy.
+ * @param {boolean} urls Whether the site uses pretty permalinks.
+ * @return {Object} Labels and descriptions, keyed by policy.
  */
 const printedCopy = ( urls ) => ( {
 	reparent: {
@@ -77,9 +77,9 @@ const printedCopy = ( urls ) => ( {
 } );
 
 beforeAll( () => {
-	// Numbers print the same under any machine locale.
+	// Use the same number format on every machine.
 	config.locale = 'en-US';
-	// The count cap, as the server prints it by default.
+	// Default count cap.
 	config.cap = 1000;
 	config.policyCopy = printedCopy( true );
 } );
@@ -105,7 +105,7 @@ describe( 'counts', () => {
 		try {
 			config.locale = 'es-ES';
 			expect( formatCount( 1000 ) ).toBe( '1.000' );
-			// Not a valid BCP 47 tag: the language and region still apply.
+			// Not a valid language tag, so the language and region are used.
 			config.locale = 'es-ES-ao90';
 			expect( formatCount( 1000 ) ).toBe( '1.000' );
 		} finally {
@@ -250,7 +250,7 @@ describe( 'the trash dialog', () => {
 		).toBe(
 			'2 of the selected pages have subpages, 1,000+ in all. The subpages go to the Trash too. Restoring their parent restores them with their original status. A page with more than 1,000 subpages has them moved up instead.'
 		);
-		// The cap is filterable, so its noun follows the number.
+		// The noun agrees with the cap, which can be filtered.
 		expect(
 			bulkSentence(
 				{
@@ -467,7 +467,7 @@ describe( 'the trash dialog', () => {
 		);
 		try {
 			config.policyCopy = printedCopy( false );
-			// The server sends no example under plain permalinks.
+			// With plain permalinks the preview has no example.
 			const plain = { ...team, example: null };
 			expect( optionDescription( 'reparent', plain, 1000 ) ).toBe( '' );
 			expect( optionDescription( 'keep', plain, 1000 ) ).toBe( '' );

@@ -1,9 +1,9 @@
 /**
- * Core's list table as the Tree view prints it, for the tree script's tests.
+ * Markup and REST responses for the Tree view tests.
  */
 
 /**
- * A row's fields when a test leaves them out.
+ * Default values of a row.
  */
 const ROW = {
 	level: 0,
@@ -19,18 +19,18 @@ const ROW = {
 };
 
 /**
- * The toggle the server prints in the cell of a row the user may open.
+ * Returns the toggle link that the server prints in the Hierarchy cell.
  *
  * @param {Object} row Row.
- * @return {string} Markup, with the separator after it.
+ * @return {string} Markup of the link and the separator.
  */
 function toggleLink( row ) {
 	return `<a class="kiln-hierarchy-guard-toggle" href="edit.php?post_type=page&kiln_hierarchy_guard_view=tree&kiln_hierarchy_guard_open=${ row.id }"><span class="dashicons dashicons-arrow-right-alt2" aria-hidden="true"></span><span class="screen-reader-text">Show the subpages of “${ row.title }”</span></a><span aria-hidden="true"> · </span>`;
 }
 
 /**
- * Core's title cell: WordPress 7.1 makes it the row's header, named by the
- * title; 6.6 prints a plain cell.
+ * Returns the title cell. In WordPress 7.1 it is a row header with an
+ * aria-label; in 6.6 it is a plain cell.
  *
  * @param {Object} row Row.
  * @return {string} Markup.
@@ -45,8 +45,7 @@ function titleCell( row ) {
 }
 
 /**
- * The Hierarchy cell the plugin prints: the row's facts, its toggle, its
- * count and anything more.
+ * Returns the Hierarchy cell.
  *
  * @param {Object} row Row.
  * @return {string} Markup.
@@ -57,29 +56,29 @@ function hierarchyCell( row ) {
 		? `<a href="edit.php?post_type=page&kiln_hierarchy_guard_under=${ row.id }">${ row.children } subpages</a>`
 		: '<span aria-hidden="true">—</span>';
 	const open = row.open ? ` data-open="${ row.open }"` : '';
-	// The title the server names the page by, Overview::title(), escaped for the attribute: the link's own unless a test gives it.
+	// The title without markup, unless the test sets another name.
 	const name = undefined === row.name ? row.title : row.name;
 	return `<td class="kiln_hierarchy_guard column-kiln_hierarchy_guard" data-colname="Hierarchy"><span class="kiln-hierarchy-guard-cell" data-children="${ row.children }" data-capped="${ row.capped ? 1 : 0 }" data-urls-change="1" data-title="${ name }" data-level="${ row.level }" data-parent="${ row.parent }" data-page="1" data-position="${ row.position }" data-setsize="${ row.setsize }"${ open }>${ toggle ? toggleLink( row ) : '' }${ count }${ row.extra }</span></td>`;
 }
 
 /**
- * One row as core prints it, with the Hierarchy cell the plugin prints.
+ * Returns the markup of a row.
  *
  * @param {Object}  fields          Row.
  * @param {number}  fields.id       Post ID.
  * @param {string}  fields.title    Title.
- * @param {string}  fields.name     The cell's data-title, when it isn't the title.
+ * @param {string}  fields.name     Value of the cell's data-title attribute. Defaults to the title.
  * @param {number}  fields.level    Level, from 0.
  * @param {number}  fields.parent   Parent ID.
- * @param {number}  fields.children Live subpages, at most the cap.
- * @param {boolean} fields.capped   Whether more than the cap exist.
- * @param {number}  fields.position Place among its siblings.
- * @param {number}  fields.setsize  Number of its siblings.
- * @param {boolean} fields.toggle   Whether the user may open it; by default when it has subpages.
- * @param {number}  fields.open     The children page the server opened, or 0.
- * @param {string}  fields.extra    More cell markup.
- * @param {string}  fields.excerpt  The excerpt WordPress 7.1 adds to an untitled page's title, or ''.
- * @param {boolean} fields.wp66     Whether the title cell is WordPress 6.6's: a td with no name.
+ * @param {number}  fields.children Number of subpages up to the cap.
+ * @param {boolean} fields.capped   Whether there are more subpages than the cap.
+ * @param {number}  fields.position Position among the siblings.
+ * @param {number}  fields.setsize  Number of siblings, including the page.
+ * @param {boolean} fields.toggle   Whether the row has a toggle. Defaults to whether it has subpages.
+ * @param {number}  fields.open     Page number of the opened subpages, or 0.
+ * @param {string}  fields.extra    Additional markup for the Hierarchy cell.
+ * @param {string}  fields.excerpt  Excerpt that WordPress 7.1 adds to an untitled page, or an empty string.
+ * @param {boolean} fields.wp66     Whether to use the title cell of WordPress 6.6.
  * @return {string} Markup.
  */
 export function coreRow( fields ) {
@@ -94,9 +93,9 @@ export function coreRow( fields ) {
 }
 
 /**
- * The screen: the tree's data, Collapse all and the table.
+ * Renders the Tree view with the given rows.
  *
- * @param {string} rows Row markup.
+ * @param {string} rows Markup of the rows.
  * @return {void}
  */
 export function mountScreen( rows ) {
@@ -108,12 +107,12 @@ export function mountScreen( rows ) {
 }
 
 /**
- * One subpage as the hierarchy route sends it.
+ * Returns a subpage in the format of the REST route.
  *
  * @param {number} id        Post ID.
  * @param {string} title     Title.
- * @param {Object} overrides Fields to change.
- * @return {Object} Child.
+ * @param {Object} overrides Fields to override.
+ * @return {Object} Subpage.
  */
 export function child( id, title, overrides = {} ) {
 	const status = overrides.status || 'publish';
@@ -137,7 +136,7 @@ export function child( id, title, overrides = {} ) {
 		children_count: 0,
 		children_capped: false,
 		author: 'Priya',
-		// get_post_states(): none for a published page.
+		// A published page has no states.
 		states: [],
 		locked_by: null,
 		date: { label: 'Published', date: '2026/07/19 at 9:00 am' },
@@ -149,17 +148,14 @@ export function child( id, title, overrides = {} ) {
 }
 
 /**
- * A page of subpages as the hierarchy route sends it for the tree, with its
- * parent's ID and the name core's "Child of" gives it ('' for an untitled
- * parent), each child with its place among all its siblings unless it names
- * its own.
+ * Returns a page of subpages in the format of the REST route.
  *
- * @param {Object[]}                       children Children.
- * @param {number}                         total    Children in all.
- * @param {boolean}                        hasMore  Whether a next page exists.
- * @param {boolean}                        capped   Whether more than the cap exist.
- * @param {number}                         start    How many siblings come before the first.
- * @param {{id: number, child_of: string}} parent   The parent, as the route names it: Company, the row most tests open, unless given.
+ * @param {Object[]}                       children Subpages.
+ * @param {number}                         total    Total number of subpages.
+ * @param {boolean}                        hasMore  Whether there is a next page.
+ * @param {boolean}                        capped   Whether there are more subpages than the cap.
+ * @param {number}                         start    Number of siblings before the first subpage.
+ * @param {{id: number, child_of: string}} parent   ID of the parent and its name in "Child of".
  * @return {Object} Hierarchy.
  */
 export function page(

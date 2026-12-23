@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * What follows a link, and a submit another handler hasn't already stopped.
+ * Tests for the link and form listeners.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { onFollow, onSubmit } from '../follow';

@@ -1,19 +1,19 @@
 /**
- * The URLs notices on the list screen once a later change replaces theirs.
+ * Tests for the notices about changed URLs.
  */
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { retireUrlsNotices, urlsNotice } from '../urls-notices';
 
 /**
- * The setup link the notices below offer.
+ * URL of the "Set up redirects" link.
  */
 const settings =
 	'/wp-admin/options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-redirects';
 
 describe( 'the URLs notices a later change replaced', () => {
 	it( 'lose the links to their redirects and keep the rest, so each reads as the server’s notice with no such link', () => {
-		// The server's notice, its CSV link not yet a button, and one built here.
+		// One notice as printed by the server, and one created by the script.
 		window.document.body.innerHTML = `<div class="notice kiln-hierarchy-guard-urls"><p>3 old URLs may now show “Page not found”. <a href="/csv" class="kiln-hierarchy-guard-view-redirects" download>Download redirects (CSV)</a><span class="kiln-hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="${ settings }">Set up redirects</a></p></div>
 			<div class="notice kiln-hierarchy-guard-urls"><p>1 old URL may now show “Page not found”. <button type="button" class="button-link kiln-hierarchy-guard-view-redirects">View redirects</button><span class="kiln-hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="${ settings }">Set up redirects</a></p></div>`;
 
