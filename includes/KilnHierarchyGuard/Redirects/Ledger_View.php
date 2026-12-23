@@ -1,6 +1,6 @@
 <?php
 /**
- * What the resolver's rules read.
+ * Interface for the data that the redirect rules read.
  *
  * @package KilnHierarchyGuard
  */
@@ -16,36 +16,33 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The facts Rules::resolve() asks for: the ledger, posts and core's path
- * lookups. The resolver the server runs reads them live (Live_View), and
- * passes on the ledger's KilnHierarchyGuard\Read_Failed for a lookup that
- * failed; a list of pairs reads them ahead for every path at once
- * (Prefetched_View).
+ * Provides the data for Rules::resolve(). Live_View reads it for each request,
+ * and Prefetched_View reads it in advance for many paths.
  */
 interface Ledger_View {
 
 	/**
-	 * What a path used to lead to, as Ledger::find() answers it: the newest
-	 * post not in the trash that holds it or, with none, the root list.
+	 * Returns the post that a path belonged to: the newest one that isn't in the
+	 * Trash, or else the root list.
 	 *
 	 * @param string $post_type Post type name.
 	 * @param string $prefix    Normalized path.
-	 * @return int|null Post ID, Rules::ROOT when the path is in the root list, null when unknown.
+	 * @return int|null Post ID, Rules::ROOT for a path in the root list, or null for none.
 	 */
 	public function find( string $post_type, string $prefix ): ?int;
 
 	/**
-	 * The override on the record find() answered with, as Ledger::target() reads it.
+	 * Returns the custom URL and status code of a record.
 	 *
 	 * @param string $post_type Post type name.
 	 * @param string $prefix    Normalized path.
-	 * @param int    $hit       What find() answered: the holder, or Rules::ROOT.
+	 * @param int    $hit       Result of find().
 	 * @return array{url:string,code:int}|null
 	 */
 	public function target( string $post_type, string $prefix, int $hit ): ?array;
 
 	/**
-	 * Whether a post in the trash holds a path, as Ledger::held_in_trash() answers it.
+	 * Checks whether a path is recorded on a trashed post.
 	 *
 	 * @param string $post_type Post type name.
 	 * @param string $prefix    Normalized path.
@@ -54,7 +51,7 @@ interface Ledger_View {
 	public function held_in_trash( string $post_type, string $prefix ): bool;
 
 	/**
-	 * The posts in the trash that hold a path, as Ledger::trashed_holders() answers it.
+	 * Returns the trashed posts that a path is recorded on.
 	 *
 	 * @param string $post_type Post type name.
 	 * @param string $prefix    Normalized path.
@@ -63,7 +60,7 @@ interface Ledger_View {
 	public function trashed_holders( string $post_type, string $prefix ): array;
 
 	/**
-	 * Whether the newest entry for a path is held by a post in the trash, as Ledger::newest_in_trash() answers it.
+	 * Checks whether the newest record of a path belongs to a trashed post.
 	 *
 	 * @param string $post_type Post type name.
 	 * @param string $prefix    Normalized path.
@@ -72,7 +69,7 @@ interface Ledger_View {
 	public function newest_in_trash( string $post_type, string $prefix ): bool;
 
 	/**
-	 * A post, or null when there is none.
+	 * Returns a post, or null if it doesn't exist.
 	 *
 	 * @param int $id Post ID.
 	 * @return WP_Post|null
@@ -80,15 +77,15 @@ interface Ledger_View {
 	public function post( int $id ): ?WP_Post;
 
 	/**
-	 * A post's path, as Paths::uri() builds it.
+	 * Returns a post's path.
 	 *
-	 * @param WP_Post $post Post.
+	 * @param WP_Post $post The post.
 	 * @return string
 	 */
 	public function uri( WP_Post $post ): string;
 
 	/**
-	 * The post get_page_by_path( $candidate, OBJECT, [ $post_type ] ) finds.
+	 * Returns the post of the given type at a path, as get_page_by_path() finds it.
 	 *
 	 * @param string $candidate Normalized path.
 	 * @param string $post_type Post type name.

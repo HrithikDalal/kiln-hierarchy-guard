@@ -1,6 +1,6 @@
 <?php
 /**
- * Resolves an old path to the post it now leads to.
+ * Resolves an old path to a post or URL.
  *
  * @package KilnHierarchyGuard
  */
@@ -19,12 +19,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Resolves an old path through the shared rules, on the live ledger.
+ * Applies the redirect rules to a single request.
  */
 final class Resolver {
 
 	/**
-	 * The ledger and core, read live.
+	 * Reads the ledger and posts.
 	 *
 	 * @var Live_View
 	 */
@@ -33,20 +33,20 @@ final class Resolver {
 	/**
 	 * Constructor.
 	 *
-	 * @param Ledger $ledger Ledger.
+	 * @param Ledger $ledger Old URL records.
 	 */
 	public function __construct( Ledger $ledger ) {
 		$this->view = new Live_View( $ledger );
 	}
 
 	/**
-	 * The publicly viewable post an old path now leads to, the URL a URL
-	 * target sends it to, or null.
+	 * Returns the publicly viewable post or the custom URL that an old path
+	 * redirects to.
 	 *
-	 * @param string    $post_type Post type the request was for.
-	 * @param string    $path      Requested path, any form.
-	 * @param bool|null $temporary Set to true when a restore from the trash could still undo the move the answer follows.
-	 * @param int|null  $code      Set to the 301 or 302 chosen on the Redirects tab, or 0 for the automatic code.
+	 * @param string    $post_type Post type name.
+	 * @param string    $path      Requested path.
+	 * @param bool|null $temporary Set to true when restoring a page from the Trash could still undo the move.
+	 * @param int|null  $code      Set to the custom status code, or 0 for the automatic one.
 	 * @return WP_Post|string|null A post, an http(s) URL, or null.
 	 */
 	public function resolve( string $post_type, string $path, ?bool &$temporary = null, ?int &$code = null ): WP_Post|string|null {
@@ -58,7 +58,7 @@ final class Resolver {
 			return $target;
 		}
 
-		// The target, or a page above it, sits where the trash flow moved it: a restore moves it back.
+		// Restoring the page moves the target or its ancestor back.
 		$temporary = $temporary || [] !== Markers::moved_among( array_merge( [ (int) $target->ID ], get_post_ancestors( $target ) ) );
 		return $target;
 	}

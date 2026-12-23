@@ -1,6 +1,6 @@
 <?php
 /**
- * Detects installed redirect plugins.
+ * Detects active redirect plugins.
  *
  * @package KilnHierarchyGuard
  */
@@ -16,22 +16,22 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Known redirect plugins: a presence check, the URL of their redirects screen,
- * which CSV layout they import, and what to know before importing it.
+ * Contains the supported redirect plugins: how to detect them, the URL of their
+ * screen, and their CSV import format.
  */
 final class Providers {
 
 	/**
-	 * The provider detected in this request, with the filter's callbacks it
-	 * was read with.
+	 * Detected plugin, and the filter callbacks that were registered when it was
+	 * detected.
 	 *
 	 * @var array{callbacks:array<int,array<string,mixed>>,provider:array<string,string>|null}|null
 	 */
 	private static ?array $detected = null;
 
 	/**
-	 * Every known provider, active or not. A provider with the generic layout
-	 * has no documented import format, so its download isn't named after it.
+	 * Returns all supported redirect plugins. Those without a documented import
+	 * format use the generic CSV format.
 	 *
 	 * @return array<string,array{name:string,active:bool,url:string,csv:string,note?:string}>
 	 */
@@ -86,20 +86,20 @@ final class Providers {
 		];
 
 		/**
-		 * Filters the redirect plugins Hierarchy Guard can detect.
+		 * Filters the redirect plugins that Hierarchy Guard detects.
 		 *
 		 * @since 1.0.0
 		 *
-		 * @param array<string,array{name:string,active:bool,url:string,csv:string,note?:string}> $providers Keyed by slug: the plugin's name, whether it is active, its redirects screen, one of the Csv::LAYOUTS names, and an optional sentence shown before importing.
+		 * @param array<string,array{name:string,active:bool,url:string,csv:string,note?:string}> $providers Plugins keyed by slug: the name, whether it is active, the URL of its redirects screen, a key of Csv::LAYOUTS, and an optional note displayed before importing.
 		 */
 		return (array) apply_filters( 'kiln_hierarchy_guard_redirect_providers', $providers );
 	}
 
 	/**
-	 * What the scripts and the hierarchy route say about a detected provider:
-	 * its fields, without its slug.
+	 * Returns the data of a detected plugin for scripts and REST responses, without
+	 * its slug.
 	 *
-	 * @param array{slug:string,name:string,url:string,csv:string,note:string}|null $provider From detect().
+	 * @param array{slug:string,name:string,url:string,csv:string,note:string}|null $provider Result of detect().
 	 * @return array{name:string,url:string,csv:string,note:string}|null
 	 */
 	public static function described( ?array $provider ): ?array {
@@ -107,15 +107,13 @@ final class Providers {
 	}
 
 	/**
-	 * The first active provider, with its slug, or null, read once a request
-	 * while the filter's callbacks stay the same. The one place the filter's
-	 * output is read: every field is text, the layout one Csv
-	 * knows, and a field that isn't is told to developers and replaced.
+	 * Returns the first active redirect plugin, or null. Invalid values from the
+	 * filter are replaced with defaults.
 	 *
 	 * @return array{slug:string,name:string,url:string,csv:string,note:string}|null
 	 */
 	public function detect(): ?array {
-		// Read once a request, so a filter's bad field is told once; again when the filter's callbacks change.
+		// Detect again when the filter's callbacks have changed.
 		$callbacks = $GLOBALS['wp_filter']['kiln_hierarchy_guard_redirect_providers']->callbacks ?? [];
 		if ( null === self::$detected || $callbacks !== self::$detected['callbacks'] ) {
 			self::$detected = [
@@ -127,15 +125,14 @@ final class Providers {
 	}
 
 	/**
-	 * Forgets the provider detected: on a switch to another site, whose
-	 * active plugins may differ.
+	 * Clears the detected plugin. Used when switching sites.
 	 */
 	public static function reset(): void {
 		self::$detected = null;
 	}
 
 	/**
-	 * The first active provider, cleaned, or null.
+	 * Returns the first active redirect plugin, or null.
 	 *
 	 * @return array{slug:string,name:string,url:string,csv:string,note:string}|null
 	 */
@@ -149,10 +146,11 @@ final class Providers {
 	}
 
 	/**
-	 * A provider's fields as the plugin uses them.
+	 * Validates the data of a redirect plugin and reports invalid values with
+	 * _doing_it_wrong().
 	 *
-	 * @param string              $slug     Its key in the filter.
-	 * @param array<string,mixed> $provider What the filter gives.
+	 * @param string              $slug     Key of the plugin in the filter.
+	 * @param array<string,mixed> $provider Value from the filter.
 	 * @return array{slug:string,name:string,url:string,csv:string,note:string}
 	 */
 	private static function cleaned( string $slug, array $provider ): array {
