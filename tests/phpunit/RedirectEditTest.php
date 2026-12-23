@@ -836,19 +836,28 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	 */
 	public static function marked_up_targets(): array {
 		return [
-			'a script in a URL'              => [ 'https://example.org/<script>alert(1)</script>x', null, 'https://example.org/<script>alert(1)</script>x' ],
-			'a tag in a path'                => [ '/careers/<b>web</b>/', null, '/careers/<b>web</b>/' ],
-			'a control character in a URL'   => [ "https://example.org/a\x01b\x7F/", 'https://example.org/ab/', null ],
-			'a stray < in a URL'             => [ 'https://example.org/search?q=a<b', null, 'https://example.org/search?q=a<b' ],
+			'a script in a URL'              => [ 'https://example.org/<script>alert(1)</script>x', null, 'https://example.org/x' ],
+			'a tag in a path'                => [ '/careers/<b>web</b>/', null, '/careers/web/' ],
+			'a control character in a URL'   => [ "https://example.org/a\x01b\x7F/", null, "https://example.org/a\x01b\x7F/" ],
+			'a tab around a path'            => [ "\t/careers/?team=web \t", '/careers/?team=web', null ],
+			'spaces around a URL'            => [ '  https://example.org/a%20 ', 'https://example.org/a%20', null ],
+			'a tab in a path'                => [ "/careers\t/web/", null, "/careers\t/web/" ],
+			'braces in a path'               => [ '/files/{id}/', null, '/files/{id}/' ],
+			'a double quote in a path'       => [ '/files/"a"/', null, '/files/"a"/' ],
+			'a backslash in a path'          => [ '/files\\0a/', null, '/files\\0a/' ],
+			'a caret and a backtick'         => [ '/files/^a`/', null, '/files/^a`/' ],
+			'an encoded line break'          => [ '/files/%0Aa/', null, '/files/%0Aa/' ],
+			'other scripts'                  => [ '/日本/?q=é&amp;x=1&y=%C3%A9', '/日本/?q=é&amp;x=1&y=%C3%A9', null ],
+			'a stray < in a URL'             => [ 'https://example.org/search?q=a<b', null, 'https://example.org/search?q=a' ],
 			'a stray > in a URL'             => [ 'https://example.org/search?q=a>b', null, 'https://example.org/search?q=a>b' ],
 			'an encoded < is kept as typed'  => [ 'https://example.org/search?q=a%3Cb', 'https://example.org/search?q=a%3Cb', null ],
 			'an entity < is kept as typed'   => [ 'https://example.org/search?q=a&lt;b', 'https://example.org/search?q=a&lt;b', null ],
-			'a tag in a URL refused'         => [ 'ftp://<b>example.org</b>/', null, 'ftp://<b>example.org</b>/' ],
+			'a tag in a URL refused'         => [ 'ftp://<b>example.org</b>/', null, 'ftp://example.org/' ],
 			'encoded characters are kept'    => [ 'ftp://example.org/caf%C3%A9/?a=1&amp;b="2"', null, 'ftp://example.org/caf%C3%A9/?a=1&amp;b="2"' ],
-			'a control character refused'    => [ "javascript:\x01alert(1)", null, 'javascript:&#1;alert(1)' ],
-			'tags alone are refused'         => [ '<b></b>', null, '<b></b>' ],
-			'a script alone is refused'      => [ '<script>alert(1)</script>', null, '<script>alert(1)</script>' ],
-			'control characters are refused' => [ "\x01\x02", null, '&#1;&#2;' ],
+			'a control character refused'    => [ "javascript:\x01alert(1)", null, "javascript:\x01alert(1)" ],
+			'tags alone are refused'         => [ '<b></b>', null, '' ],
+			'a script alone is refused'      => [ '<script>alert(1)</script>', null, '' ],
+			'control characters are refused' => [ "\x01\x02", null, "\x01\x02" ],
 		];
 	}
 
@@ -857,9 +866,9 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	 *
 	 * @param string      $typed  Value of the URL field.
 	 * @param string|null $stored Stored URL, or null when the save is refused.
-	 * @param string|null $shown  Value shown after a refused save, or null. Control characters have no visible form, so their codes are shown.
+	 * @param string|null $shown  Value shown after a refused save, or null.
 	 */
-	public function test_a_target_with_markup_is_refused_and_shown_as_typed( string $typed, ?string $stored, ?string $shown ): void {
+	public function test_a_target_that_would_lose_characters_is_refused_and_shown_without_tags( string $typed, ?string $stored, ?string $shown ): void {
 		$this->submit( $typed, '302' );
 
 		$back = $this->edit->handle();
@@ -900,6 +909,37 @@ final class RedirectEditTest extends WP_UnitTestCase {
 			$this->assertSame( Records::ERROR_REDIRECTED, array_column( get_settings_errors( Settings::GROUP ), 'code' )[0], $save );
 			$this->assertSame( $typed, $this->field(), $save );
 		}
+	}
+
+	/**
+	 * Targets that are refused because they are the record's own old URL.
+	 *
+	 * @return array<string,array{string}>
+	 */
+	public static function own_targets(): array {
+		return [
+			'an encoded letter'     => [ '/caf%C3%A9/x/' ],
+			'a non-Latin letter'    => [ '/café/x/' ],
+			'ampersands'            => [ '/café/x/?a=1&b=2&amp;c=&lt;d' ],
+			'a space and a quote'   => [ "/café/x/?a=o'n b" ],
+			'brackets and a hash'   => [ '/café/x/?a[]=1#top' ],
+			'a character reference' => [ '/café/x/?a=&#039;' ],
+		];
+	}
+
+	/**
+	 * @dataProvider own_targets
+	 *
+	 * @param string $typed Value of the URL field.
+	 */
+	public function test_a_valid_target_stays_as_typed_after_a_refused_save( string $typed ): void {
+		$this->ledger->record( $this->ids['about'], Paths::normalize( 'café/x' ) );
+		$this->id = Records::id( $this->ids['about'], 'page', Paths::normalize( 'café/x' ) );
+		$this->submit( $typed, '302' );
+
+		$this->assertNull( $this->edit->handle() );
+		$this->assertSame( [ Records::ERROR_OWN_URL ], array_column( get_settings_errors( Settings::GROUP ), 'code' ) );
+		$this->assertSame( $typed, $this->field() );
 	}
 
 	public function test_the_edit_view_is_named_in_the_browser_title(): void {
