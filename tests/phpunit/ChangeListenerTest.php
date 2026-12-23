@@ -775,4 +775,59 @@ final class ChangeListenerTest extends WP_UnitTestCase {
 		remove_filter( 'query', $count );
 		$this->assertSame( 2, $lookups, 'The status change and core\'s trash hook that follows it check the page once between them.' );
 	}
+
+	/**
+	 * Runs a callback while each write to the root list fails.
+	 *
+	 * @param callable $run Callback.
+	 * @return mixed Return value of the callback.
+	 */
+	private function without_root_list_writes( callable $run ) {
+		// The failed write is reported with wp_trigger_error().
+		add_filter( 'wp_trigger_error_trigger_error', '__return_false' );
+		$writes = static fn( string $query ): bool => ! str_starts_with( $query, 'SELECT' ) && str_contains( $query, "'" . Root_List::OPTION . "'" );
+		return Harness::while_failing( $writes, $run );
+	}
+
+	public function test_a_failed_write_to_the_root_list_does_not_stop_a_delete(): void {
+		$top = $this->page( 'top' );
+		$sub = $this->page( 'sub', $top );
+
+		$deleted = $this->without_root_list_writes( static fn() => wp_delete_post( $top, true ) );
+
+		$this->assertInstanceOf( \WP_Post::class, $deleted );
+		$this->assertNull( get_post( $top ) );
+		$this->assertSame( 0, (int) get_post( $sub )->post_parent );
+	}
+
+	public function test_a_failed_write_to_the_root_list_does_not_stop_a_save(): void {
+		$this->ledger->record_root( 'page', 'news' );
+		$this->ledger->record_root( 'page', 'offers' );
+		$draft = $this->page( 'news', 0, 'draft' );
+
+		$published = $this->without_root_list_writes( static fn() => wp_publish_post( $draft ) );
+		$this->assertNull( $published );
+		$this->assertSame( 'publish', get_post_status( $draft ) );
+
+		$renamed = $this->without_root_list_writes(
+			static fn() => wp_update_post(
+				[
+					'ID'        => $draft,
+					'post_name' => 'offers',
+				]
+			)
+		);
+		$this->assertSame( $draft, $renamed );
+		$this->assertSame( 'offers', get_post( $draft )->post_name );
+		$this->assertSame( [ 'news' ], $this->ledger->paths_for( $draft ), 'The rest of the save goes on.' );
+	}
+
+	public function test_a_save_that_core_cannot_read_back_is_ignored(): void {
+		$listener = new Change_Listener( $this->ledger, $this->log );
+
+		$listener->on_status_changed( 'publish', 'draft', null );
+		$listener->on_post_updated( $this->team, null, get_post( $this->team ) );
+
+		$this->assertSame( [], $this->ledger->paths_for( $this->team ) );
+	}
 }

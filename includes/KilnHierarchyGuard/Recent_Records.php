@@ -9,7 +9,6 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard;
 
-use RuntimeException;
 use WP_Post;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -165,12 +164,18 @@ final class Recent_Records {
 		$types  = Post_Types::supported();
 		$found  = self::read_newest( $types, $cap );
 		$unread = [];
-		Option_Writer::apply(
-			self::OPTION,
-			static function ( array $now ) use ( $types, $found, $cap, &$unread ): array {
-				return self::rebuilt( $now, $types, $found, $cap, $unread );
-			}
-		);
+		try {
+			Option_Writer::apply(
+				self::OPTION,
+				static function ( array $now ) use ( $types, $found, $cap, &$unread ): array {
+					return self::rebuilt( $now, $types, $found, $cap, $unread );
+				}
+			);
+		} catch ( Write_Failed $e ) {
+			self::report( __METHOD__, $e );
+			self::rebuild_soon();
+			return;
+		}
 		if ( [] === $unread ) {
 			update_option( self::STATE, self::done_state( $types ), true );
 		}
@@ -446,21 +451,31 @@ final class Recent_Records {
 					return self::merged( $all, $added, $gone, $cap, $supported, $short );
 				}
 			);
-		} catch ( RuntimeException $e ) {
+		} catch ( Write_Failed $e ) {
 			// The list can be rebuilt from the entries, so the error doesn't stop the save or deletion.
-			wp_trigger_error(
-				__METHOD__,
-				sprintf(
-					/* translators: %s: the error's message. */
-					__( 'The list of the newest redirects on the Redirects tab could not be saved, so it will be rebuilt on the next cron run: %s', 'kiln-hierarchy-guard' ),
-					Option_Writer::text( $e )
-				)
-			);
+			self::report( __METHOD__, $e );
 			$short = true;
 		}
 		if ( $short ) {
 			self::rebuild_soon();
 		}
+	}
+
+	/**
+	 * Reports under WP_DEBUG that the list could not be saved.
+	 *
+	 * @param string       $method Method that made the write.
+	 * @param Write_Failed $error  The error.
+	 */
+	private static function report( string $method, Write_Failed $error ): void {
+		wp_trigger_error(
+			$method,
+			sprintf(
+				/* translators: %s: the error's message. */
+				__( 'The list of the newest redirects on the Redirects tab could not be saved, so it will be rebuilt on the next cron run: %s', 'kiln-hierarchy-guard' ),
+				Option_Writer::text( $error )
+			)
+		);
 	}
 
 	/**

@@ -155,6 +155,7 @@ final class Ledger {
 	 * @param string $post_type Post type name.
 	 * @param string $old_path  Normalized old path.
 	 * @return bool True when a new entry was written.
+	 * @throws Write_Failed When the root list could not be saved.
 	 */
 	public function record_root( string $post_type, string $old_path ): bool {
 		if ( '' === $old_path ) {
@@ -184,6 +185,7 @@ final class Ledger {
 	 * @param int    $new_parent_id New parent ID, 0 for top level.
 	 * @param string $old_path      The old parent path, normalized.
 	 * @return bool True when a new entry was written.
+	 * @throws Write_Failed When the root list could not be saved.
 	 */
 	public function record_alias( string $post_type, int $new_parent_id, string $old_path ): bool {
 		if ( $new_parent_id > 0 ) {
@@ -199,6 +201,7 @@ final class Ledger {
 	 *
 	 * @param WP_Post $post The page that now uses the path.
 	 * @return bool True when an entry was dropped.
+	 * @throws Write_Failed When the root list could not be saved.
 	 */
 	public function claim( WP_Post $post ): bool {
 		global $wpdb;
@@ -276,6 +279,7 @@ final class Ledger {
 	 * @param string $post_type Post type name.
 	 * @param string $old_path  Normalized old path.
 	 * @return bool True when an entry was removed.
+	 * @throws Write_Failed When the root list could not be saved.
 	 */
 	public function forget_root( string $post_type, string $old_path ): bool {
 		if ( ! Root_List::remove( $post_type, $old_path ) ) {
@@ -295,6 +299,7 @@ final class Ledger {
 	 * @param int    $new_parent_id The parent the alias was recorded on, 0 for the root list.
 	 * @param string $old_path      The old parent path.
 	 * @return bool True when an entry was removed.
+	 * @throws Write_Failed When the root list could not be saved.
 	 */
 	public function forget_alias( string $post_type, int $new_parent_id, string $old_path ): bool {
 		if ( $new_parent_id > 0 ) {
@@ -626,9 +631,7 @@ final class Ledger {
 		if ( $holder > 0 ) {
 			$saved = self::set_post_target( $holder, self::target_key( $post_type, $path ), $target );
 		} else {
-			// Throws when the option can't be written.
-			Root_List::set_target( $post_type, $path, $target );
-			$saved = true;
+			$saved = self::set_root_target( $post_type, $path, $target );
 		}
 
 		Edge_Purge::old_url( $post_type, $path );
@@ -652,6 +655,25 @@ final class Ledger {
 		}
 		Meta_Guard::writing( static fn() => update_post_meta( $holder, $key, $target ) );
 		return get_post_meta( $holder, $key, true ) === $target;
+	}
+
+	/**
+	 * Stores or removes the override of a root-list entry, and reports a failed
+	 * write.
+	 *
+	 * @param string                          $post_type Post type name.
+	 * @param string                          $path      Normalized path.
+	 * @param array{url:string,code:int}|null $target    Override to store, or null to remove it.
+	 * @return bool Whether the override was saved.
+	 */
+	private static function set_root_target( string $post_type, string $path, ?array $target ): bool {
+		try {
+			Root_List::set_target( $post_type, $path, $target );
+		} catch ( Write_Failed $e ) {
+			Option_Writer::report( __METHOD__, $e );
+			return false;
+		}
+		return true;
 	}
 
 	/**
