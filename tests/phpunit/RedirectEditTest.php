@@ -925,6 +925,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 			'https://jobs.example/x#',
 			'https://jobs.example/a//b/',
 			'/a//b/',
+			'{home}//a/b/',
 			'/a/./b/',
 			'/a/../b/',
 			'/Mixed/Case/?A=B',

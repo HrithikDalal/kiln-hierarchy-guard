@@ -137,9 +137,13 @@ final class Overrides {
 		if ( null === $target || '' === $target['url'] || ! Server::is_here( $target['url'] ) ) {
 			return $target;
 		}
-		$fragment = (string) wp_parse_url( $target['url'], PHP_URL_FRAGMENT );
-		// A path with two leading slashes would be read as a protocol-relative URL.
-		$target['url'] = '/' . ltrim( Paths::relative( $target['url'] ), '/' ) . ( '' !== $fragment ? '#' . $fragment : '' );
+		$path = Paths::relative( $target['url'] );
+		if ( str_starts_with( $path, '//' ) ) {
+			// Without the domain, this would be read as a protocol-relative URL.
+			return $target;
+		}
+		$fragment      = (string) wp_parse_url( $target['url'], PHP_URL_FRAGMENT );
+		$target['url'] = $path . ( '' !== $fragment ? '#' . $fragment : '' );
 		return $target;
 	}
 
