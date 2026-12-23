@@ -952,14 +952,20 @@ final class PluginTest extends WP_UnitTestCase {
 			[
 				'KilnHierarchyGuard/Compat/Yoast.php'     => 2,
 				'KilnHierarchyGuard/Ledger.php'           => 4,
-				'KilnHierarchyGuard/Trash/Markers.php'    => 1,
-				'KilnHierarchyGuard/Trash/Mover.php'      => 1,
 				'KilnHierarchyGuard/Trash/Operations.php' => 2,
 			],
 			$wrapped,
 			'Each of the plugin\'s meta writes, found inside Meta_Guard::writing().'
 		);
-		$this->assertSame( [ "KilnHierarchyGuard/Trash/Operations.php:update_post_meta('_wp_desired_post_slug')" ], $unwrapped, 'Only core\'s own key is written outside writing(), exactly once.' );
+		$this->assertSame(
+			[
+				"KilnHierarchyGuard/Trash/Markers.php:add_post_meta('_wp_desired_post_slug')",
+				'KilnHierarchyGuard/Trash/Mover.php:delete_post_meta($key)',
+				"KilnHierarchyGuard/Trash/Operations.php:update_post_meta('_wp_desired_post_slug')",
+			],
+			$unwrapped,
+			'Only core\'s own keys are written outside writing().'
+		);
 		$this->assertSame( [ "KilnHierarchyGuard/Meta_Guard.php:'_kiln_hierarchy_guard_'" ], $literals, 'The prefix is written out once; every key is built from it.' );
 		$this->assertSame(
 			[

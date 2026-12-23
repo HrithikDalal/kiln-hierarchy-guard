@@ -17,6 +17,7 @@ use KilnHierarchyGuard\Redirects\Resolver;
 use KilnHierarchyGuard\Root_List;
 use KilnHierarchyGuard\Settings;
 use KilnHierarchyGuard\Trash\Change_Log;
+use KilnHierarchyGuard\Trash\Markers;
 use KilnHierarchyGuard\Trash\Mover;
 use KilnHierarchyGuard\Trash\Operations;
 use WP_UnitTestCase;
@@ -266,6 +267,54 @@ final class RestoreRulesTest extends WP_UnitTestCase {
 		$this->assertSame( [], $this->trashed() );
 	}
 
+	public function test_a_restore_leaves_a_page_that_was_trashed_with_another_page(): void {
+		$left = $this->page( 'left', $this->ids['deeper'] );
+		$this->trash( $this->ids['b'] );
+		$this->trash( $this->ids['about'] );
+		$this->request( fn() => wp_delete_post( $this->ids['b'], true ), $this->admin );
+		$this->assertSame( $this->ids['about'], get_post( $this->ids['deep'] )->post_parent, 'Precondition: core moves the subpage up.' );
+		$this->denied = [ $left ];
+		$this->restore( $this->ids['deeper'], $this->limited );
+		$this->assertSame( 'trash', get_post_status( $left ), 'Precondition.' );
+
+		$this->restore( $this->ids['about'] );
+		$this->finish_jobs();
+
+		$this->assertSame( [ 'deep' ], $this->trashed() );
+		$this->assertSame( 'trash', get_post_status( $left ) );
+		$this->assertSame(
+			[
+				'restored' => 2,
+				'left'     => 1,
+			],
+			$this->counts()
+		);
+
+		$this->restore( $this->ids['deep'] );
+		$this->finish_jobs();
+
+		$this->assertSame( 'publish', get_post_status( $left ) );
+	}
+
+	public function test_the_markers_of_a_subpage_are_saved_with_one_query(): void {
+		$parent = $this->ids['deeper'];
+		foreach ( range( 1, 5 ) as $level ) {
+			$parent = $this->page( "level-{$level}", $parent );
+		}
+		$queries = 0;
+		$count   = static function ( string $query ) use ( &$queries ): string {
+			$queries += str_starts_with( $query, 'INSERT INTO' ) && str_contains( $query, Markers::TRASHED_PREFIX ) ? 1 : 0;
+			return $query;
+		};
+		add_filter( 'query', $count );
+		$this->trash( $this->ids['about'] );
+		remove_filter( 'query', $count );
+
+		$this->assertSame( 10, Markers::tally( Markers::trashed_key( $this->ids['about'] ) ), 'Precondition.' );
+		$this->assertSame( 10, $queries );
+		$this->assertSame( 1, Markers::tally( Markers::trashed_key( get_post( $parent )->post_parent ) ) );
+	}
+
 	public function test_a_subpage_never_gets_the_slug_of_the_trashed_page(): void {
 		$this->policy = Settings::POLICY_REPARENT;
 		$this->page( 'foo' );
@@ -278,6 +327,53 @@ final class RestoreRulesTest extends WP_UnitTestCase {
 
 		$this->assertSame( 'foo-2', get_post( $root )->post_name );
 		$this->assertSame( [ $root, 'foo' ], [ get_post( $sub )->post_parent, get_post( $sub )->post_name ] );
+	}
+
+	public function test_a_subpage_above_the_restored_page_is_left_where_it_is(): void {
+		$this->policy = Settings::POLICY_REPARENT;
+		$this->trash( $this->ids['about'] );
+		$this->request(
+			fn() => wp_update_post(
+				[
+					'ID'          => $this->ids['about'],
+					'post_parent' => $this->ids['deep'],
+				]
+			),
+			$this->admin
+		);
+
+		$this->restore( $this->ids['about'] );
+
+		$this->assertSame( [ $this->ids['company'], $this->ids['b'], $this->ids['deep'] ], array_map( static fn( int $id ): int => get_post( $id )->post_parent, [ $this->ids['b'], $this->ids['deep'], $this->ids['about'] ] ) );
+		$this->assertSame(
+			[
+				'moved' => 2,
+				'left'  => 1,
+			],
+			$this->counts()
+		);
+	}
+
+	public function test_subpages_that_are_not_moved_back_before_the_page_is_trashed_again_are_counted(): void {
+		$editor       = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		$this->policy = Settings::POLICY_REPARENT;
+		$this->trash( $this->ids['about'] );
+		$this->limit = 1;
+		$this->restore( $this->ids['about'] );
+		$this->assertSame( [ 'moved' => 1 ], $this->counts(), 'Precondition.' );
+
+		$this->limit  = 25;
+		$this->policy = Settings::POLICY_TRASH_CHILDREN;
+		$this->request( fn() => wp_trash_post( $this->ids['company'] ), $editor );
+		$this->finish_jobs();
+
+		$this->assertSame(
+			[
+				'moved' => 1,
+				'left'  => 2,
+			],
+			$this->counts()
+		);
 	}
 
 	public function test_a_page_restored_during_a_trash_keeps_its_subpages(): void {
