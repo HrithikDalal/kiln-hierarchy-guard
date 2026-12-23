@@ -1,5 +1,5 @@
 /**
- * Requests to the plugin's REST routes.
+ * Requests to the plugin's REST API.
  */
 import apiFetch from '@wordpress/api-fetch';
 import { addQueryArgs } from '@wordpress/url';
@@ -9,13 +9,13 @@ import contract from './contract.json';
 const base = () => '/' + config.namespace;
 
 /**
- * The route of one post's hierarchy.
+ * Returns the REST path of a post's hierarchy.
  *
  * @param {number}  id      Post ID.
- * @param {number}  page    Page of children.
- * @param {number}  perPage Children per page; the route's own 10 when omitted.
- * @param {boolean} tree    Whether to read the subpages alone, for the Tree view, without the whole summary.
- * @return {string} Path.
+ * @param {number}  page    Page of subpages.
+ * @param {number}  perPage Subpages per page. Defaults to the route's default.
+ * @param {boolean} tree    Whether to request only the subpages, for the Tree view.
+ * @return {string} REST path.
  */
 export function hierarchyPath( id, page = 1, perPage = 0, tree = false ) {
 	return addQueryArgs( `${ base() }/posts/${ id }/hierarchy`, {
@@ -26,12 +26,12 @@ export function hierarchyPath( id, page = 1, perPage = 0, tree = false ) {
 }
 
 /**
- * The hierarchy of one post.
+ * Loads the hierarchy of a post.
  *
  * @param {number}  id      Post ID.
- * @param {number}  page    Page of children.
- * @param {number}  perPage Children per page; the route's own 10 when omitted.
- * @param {boolean} tree    Whether to read the subpages alone, for the Tree view, without the whole summary.
+ * @param {number}  page    Page of subpages.
+ * @param {number}  perPage Subpages per page. Defaults to the route's default.
+ * @param {boolean} tree    Whether to request only the subpages, for the Tree view.
  * @return {Promise<Object>} Hierarchy.
  */
 export function fetchHierarchy( id, page = 1, perPage = 0, tree = false ) {
@@ -39,12 +39,12 @@ export function fetchHierarchy( id, page = 1, perPage = 0, tree = false ) {
 }
 
 /**
- * One page of a change's pairs.
+ * Loads one page of a change's redirects.
  *
- * @param {{change: string}} source  The change.
+ * @param {{change: string}} source  Object with the change ID.
  * @param {number}           page    Page number.
- * @param {number}           perPage Pairs per page.
- * @return {Promise<Object>} Page of pairs.
+ * @param {number}           perPage Redirects per page.
+ * @return {Promise<Object>} Redirects.
  */
 export function fetchPairs( source, page = 1, perPage = 20 ) {
 	return apiFetch( {
@@ -56,10 +56,10 @@ export function fetchPairs( source, page = 1, perPage = 20 ) {
 }
 
 /**
- * What trashing the given pages would do to their subpages. The IDs go in
- * the body of a POST: a whole screen of them is too long for a URL.
+ * Loads what trashing the given pages would do to their subpages. Uses POST
+ * because the list of IDs can be too long for a URL.
  *
- * @param {number[]} ids Page IDs, every selected page with subpages.
+ * @param {number[]} ids Page IDs.
  * @return {Promise<Object>} Preview.
  */
 export function trashPreview( ids ) {
@@ -71,9 +71,9 @@ export function trashPreview( ids ) {
 }
 
 /**
- * Hides the redirects nudge for the current user (Notices::dismiss_nudge()).
+ * Dismisses the setup notice for the current user.
  *
- * @param {string} nonce The nonce the nudge carries.
+ * @param {string} nonce Nonce from the notice.
  * @return {Promise<Response>} The Ajax response.
  */
 export function dismissNudge( nonce ) {

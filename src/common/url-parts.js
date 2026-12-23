@@ -1,6 +1,5 @@
 /**
- * One path segment as people read it: percent-encoding decoded, the way core
- * shows permalinks. A segment that is not valid percent-encoding stays as it is.
+ * Decodes a path segment. Invalid percent-encoding is returned unchanged.
  *
  * @param {string} segment Path segment.
  * @return {string} Decoded segment.
@@ -14,12 +13,12 @@ function decodeSegment( segment ) {
 }
 
 /**
- * Splits a URL path into the pieces Url prints: each slug, decoded, with the
- * slash after it, the leading slash on the first slug, and the last character
- * of each piece kept with its slash so a slash never starts or ends a line alone.
+ * Splits a URL path into decoded segments for display. The last character of
+ * each segment is returned with the slash after it, so that a line never breaks
+ * before a slash.
  *
  * @param {string} value Path, such as /about/team/.
- * @return {Array<{head: string, end: string}>} Pieces; "/" alone is one piece.
+ * @return {Array<{head: string, end: string}>} Parts of the path.
  */
 export default function urlParts( value ) {
 	const path = String( value );
@@ -29,7 +28,8 @@ export default function urlParts( value ) {
 	}
 	const last = pieces.length - 1;
 	return pieces.map( ( piece, index ) => {
-		// By code point, so a character outside the basic plane stays whole.
+		// Array.from() keeps characters outside the basic multilingual plane
+		// whole.
 		const text = Array.from(
 			( 0 === index && path.startsWith( '/' ) ? '/' : '' ) +
 				decodeSegment( piece ) +
