@@ -37,6 +37,11 @@ final class Redirect_Edit {
 	public const NONCE_BULK   = 'bulk-kiln_hierarchy_guard_redirects';
 
 	/**
+	 * Key that sanitize_meta() sanitizes the submitted target with.
+	 */
+	private const TARGET = 'kiln_hierarchy_guard_target';
+
+	/**
 	 * Settings error codes. Core uses them in the notices' element IDs, so they
 	 * must differ.
 	 */
@@ -58,8 +63,7 @@ final class Redirect_Edit {
 	private ?string $editing = null;
 
 	/**
-	 * Data of a rejected save, used to display the form again. The URL is
-	 * HTML-escaped.
+	 * Data of a rejected save, used to display the form again. The URL is as typed.
 	 *
 	 * @var array{id:string,url:string,code:int|null,message:string,invalid:bool}|null
 	 */
@@ -222,8 +226,7 @@ final class Redirect_Edit {
 	}
 
 	/**
-	 * Returns the record, HTML-escaped target field value and status code to display
-	 * in the form.
+	 * Returns the record, target field value and status code to display in the form.
 	 *
 	 * @return array{0:array<string,mixed>,1:string,2:int}|null Null when there is no form to display.
 	 */
@@ -242,7 +245,7 @@ final class Redirect_Edit {
 	 * text.
 	 *
 	 * @param array<string,mixed> $record Redirect record.
-	 * @param string              $url    Value of the field, HTML-escaped. esc_attr() doesn't escape it twice.
+	 * @param string              $url    Value of the field.
 	 */
 	private function target_row( array $record, string $url ): void {
 		$refused = null !== $this->refused;
@@ -254,7 +257,8 @@ final class Redirect_Edit {
 		}
 		printf(
 			'<input type="text" class="regular-text code" id="kiln-hierarchy-guard-target" name="target" value="%1$s" dir="ltr" aria-describedby="%2$skiln-hierarchy-guard-target-now kiln-hierarchy-guard-target-description"%3$s%4$s><div id="kiln-hierarchy-guard-target-description"><p class="description">',
-			esc_attr( $url ),
+			// esc_attr() would leave the & of a typed &lt; as it is.
+			esc_textarea( $url ),
 			$refused ? 'kiln-hierarchy-guard-target-error ' : '',
 			$refused && $this->refused['invalid'] ? ' aria-invalid="true"' : '',
 			$refused ? ' autofocus' : ''
@@ -358,30 +362,31 @@ final class Redirect_Edit {
 		if ( ! current_user_can( Settings_Page::CAPABILITY ) ) {
 			wp_die( esc_html__( 'Sorry, you are not allowed to change redirects.', 'kiln-hierarchy-guard' ), 403 );
 		}
-		// sanitize_text_field() would remove percent-encoded characters.
-		$typed = isset( $_POST['target'] ) && is_string( $_POST['target'] ) ? wp_strip_all_tags( wp_unslash( $_POST['target'] ) ) : '';
-		$url   = isset( $_POST['target'] ) && is_string( $_POST['target'] ) ? esc_url_raw( wp_unslash( $_POST['target'] ), [ 'http', 'https' ] ) : '';
-		// Tags make the two differ, because esc_url_raw() removes only their < and >.
-		$refuse = self::differs( $typed, $url );
+		// Percent-encoding makes the text safe without losing a character. Other sanitizers remove tags or encoded characters.
+		add_filter( 'sanitize_post_meta_' . self::TARGET, 'rawurlencode' );
+		$typed  = isset( $_POST['target'] ) && is_string( $_POST['target'] ) ? rawurldecode( sanitize_meta( self::TARGET, wp_unslash( $_POST['target'] ), 'post' ) ) : '';
+		$target = trim( $typed, " \t\r\n" );
+		$url    = esc_url_raw( $target, [ 'http', 'https' ] );
+		$refuse = self::differs( $target, $url );
 		// Null keeps the record's current code.
 		$code = isset( $_POST['code'] ) ? Overrides::code( absint( wp_unslash( $_POST['code'] ) ) ) : null;
 
-		return $this->saved( $this->records->save( $id, $refuse ? '' : esc_url_raw( $typed, [ 'http', 'https' ] ), $code, $refuse ), $id, $typed, $code );
+		return $this->saved( $this->records->save( $id, $refuse ? '' : $url, $code, $refuse ), $id, $typed, $code );
 	}
 
 	/**
 	 * Checks whether esc_url_raw() changed the meaning of a target. It returns an
 	 * empty string for other schemes, adds http:// to plain text, and removes
-	 * characters that aren't allowed in a URL. The case of the scheme, trailing
-	 * spaces, and encoded spaces and brackets are ignored.
+	 * characters that aren't allowed in a URL. The case of the scheme, and
+	 * encoded spaces and brackets are ignored.
 	 *
-	 * @param string $typed Target as typed.
-	 * @param string $url   Result of esc_url_raw().
+	 * @param string $target Target as typed, without spaces around it.
+	 * @param string $url    Result of esc_url_raw().
 	 * @return bool
 	 */
-	private static function differs( string $typed, string $url ): bool {
-		$plain = static fn( string $value ): string => rtrim( str_ireplace( [ '%20', '%5B', '%5D' ], [ ' ', '[', ']' ], $value ) );
-		return 0 !== strcasecmp( $plain( $typed ), $plain( $url ) );
+	private static function differs( string $target, string $url ): bool {
+		$plain = static fn( string $value ): string => str_ireplace( [ '%20', '%5B', '%5D' ], [ ' ', '[', ']' ], $value );
+		return 0 !== strcasecmp( $plain( $target ), $plain( $url ) );
 	}
 
 	/**
@@ -402,8 +407,7 @@ final class Redirect_Edit {
 			add_settings_error( Settings::GROUP, $result->get_error_code(), esc_html( $result->get_error_message() ), 'error' );
 			$this->refused = [
 				'id'      => $id,
-				// esc_attr() alone would leave the & of a typed &lt; as it is.
-				'url'     => esc_textarea( $typed ),
+				'url'     => $typed,
 				'code'    => $code,
 				'message' => (string) $result->get_error_message(),
 				'invalid' => [ 'invalid' => true ] === $result->get_error_data(),
