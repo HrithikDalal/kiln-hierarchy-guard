@@ -6,6 +6,8 @@ Shows page hierarchy in wp-admin, warns before a change breaks subpage URLs, and
 - Tested up to WordPress 7.2.
 - License: GPLv2 or later.
 - WordPress.org: https://wordpress.org/plugins/kiln-hierarchy-guard/
+- Website: https://hrithikdalal.com/kiln/hierarchy-guard/
+- Kiln: https://hrithikdalal.com/kiln/
 
 A page's URL is built from its parent pages. Rename a parent, move it under another page or trash it, and the URL of every subpage below it changes. WordPress keeps old slugs for posts, but not for pages or other hierarchical post types, so the old URLs show "Page not found".
 
