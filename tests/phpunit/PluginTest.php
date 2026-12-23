@@ -458,7 +458,6 @@ final class PluginTest extends WP_UnitTestCase {
 			[
 				// The script bundles named classic, redirects, editor and tree.
 				"Assets::enqueue_admin 'classic'"          => 1,
-				"Assets::enqueue_admin 'redirects'"        => 1,
 				"Assets::enqueue_editor 'editor'"          => 1,
 				// Core's screen base edit, the Pages list.
 				"Assets::enqueue_list_table 'edit'"        => 1,
@@ -506,7 +505,6 @@ final class PluginTest extends WP_UnitTestCase {
 				"Operations::step_trash_children 'trash'"  => 1,
 				"Operations::trash_child 'trash'"          => 1,
 				// The editor model's redirects field.
-				"Overview::describe 'redirects'"           => 1,
 				"Overview::lock_holder 'trash'"            => 1,
 				"Overview::ref 'trash'"                    => 1,
 				// Core's author-other row class.
@@ -529,7 +527,6 @@ final class PluginTest extends WP_UnitTestCase {
 				"Rules::KIND_OTHER 'other'"                => 1,
 				"Rules::holder_base 'trash'"               => 1,
 				// Core's key for a plugin's Settings link.
-				"Settings_Page::action_links 'settings'"   => 1,
 				"Subtree::NOT_LIVE 'trash'"                => 1,
 				"Trash_Handler::on_transition 'trash'"     => 2,
 				// The Tree view's query value, Tree_View::VIEW.
@@ -655,7 +652,6 @@ final class PluginTest extends WP_UnitTestCase {
 			[ Server::class, 'REFUSAL_', false ],
 			[ Pairs::class, 'REASON_', false ],
 			[ Tree_View::class, 'MODE_', false ],
-			[ Settings_Page::class, 'TAB_', false ],
 			[ Recent_Records::class, 'STATE_', false ],
 			[ Records::class, 'ERROR_', false ],
 			[ Redirect_Edit::class, 'ACTION_', false ],

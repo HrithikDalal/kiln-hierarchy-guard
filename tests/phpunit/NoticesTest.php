@@ -860,7 +860,7 @@ final class NoticesTest extends WP_UnitTestCase {
 
 	public function test_setting_redirects_up_leads_to_what_stops_the_server_for_a_user_who_can(): void {
 		$switch = admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-redirects' );
-		$tab    = admin_url( 'options-general.php?page=kiln-hierarchy-guard&tab=redirects' );
+		$tab    = admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects' );
 		$this->set_permalink_structure( '/%postname%/' );
 
 		$this->assertSame( $switch, Notices::setup_url( null ), 'Built-in redirects off: their checkbox.' );
@@ -887,7 +887,7 @@ final class NoticesTest extends WP_UnitTestCase {
 
 		$this->assertSame( 1, preg_match( '#<a href="([^"]*)">Set up redirects</a>#', $this->rendered(), $link ) );
 		// esc_url() writes the ampersand as &#038;, and wp_admin_notice()'s wp_kses_post() on 7.1 writes it again as &amp;: a browser reads either as &.
-		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard&tab=redirects' ), WP_HTML_Decoder::decode_attribute( $link[1] ) );
+		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects' ), WP_HTML_Decoder::decode_attribute( $link[1] ) );
 	}
 
 	public function test_an_editor_is_not_offered_the_settings(): void {

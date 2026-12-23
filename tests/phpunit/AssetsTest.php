@@ -45,7 +45,6 @@ final class AssetsTest extends WP_UnitTestCase {
 			wp_dequeue_script( 'kiln-hierarchy-guard-' . $bundle );
 			wp_deregister_script( 'kiln-hierarchy-guard-' . $bundle );
 		}
-		unset( $_GET['tab'] );
 		foreach ( [ 'list-table', 'editor' ] as $bundle ) {
 			wp_dequeue_style( 'kiln-hierarchy-guard-' . $bundle );
 			wp_deregister_style( 'kiln-hierarchy-guard-' . $bundle );
@@ -53,22 +52,22 @@ final class AssetsTest extends WP_UnitTestCase {
 		wp_dequeue_style( 'wp-components' );
 		set_current_screen( 'front' );
 		// The page's screen as before any page was added: each test adds the page it needs.
-		$screen = new \ReflectionProperty( Settings_Page::class, 'screen' );
+		$screen = new \ReflectionProperty( Settings_Page::class, 'redirects_screen' );
 		$screen->setAccessible( true );
 		$screen->setValue( null, '' );
-		unset( $GLOBALS['admin_page_hooks']['options-general.php'], $GLOBALS['submenu']['options-general.php'], $GLOBALS['_parent_pages'][ Settings_Page::SLUG ] );
+		unset( $GLOBALS['admin_page_hooks']['options-general.php'], $GLOBALS['submenu']['options-general.php'], $GLOBALS['_parent_pages'], $GLOBALS['_registered_pages'] );
 		parent::tear_down();
 	}
 
 	/**
-	 * Adds the plugin's page as core does, with core's menu naming the
-	 * Settings menu: its screen is then {menu}_page_kiln-hierarchy-guard.
+	 * Adds the plugin's pages as core does, with core's menu naming the
+	 * Settings menu: their screens are then {menu}_page_{slug}.
 	 *
 	 * @param string $menu The name core's menu gives the parent, settings for Settings.
 	 */
 	private function add_page( string $menu ): void {
 		$GLOBALS['admin_page_hooks']['options-general.php'] = $menu;
-		( new Settings_Page( new Providers(), new Records( new Ledger() ) ) )->add_page();
+		( new Settings_Page( new Providers(), new Records( new Ledger() ) ) )->add_pages();
 	}
 
 	/**
@@ -172,7 +171,7 @@ final class AssetsTest extends WP_UnitTestCase {
 		$this->assertFalse( $config['served'] );
 		$this->assertFalse( $config['urlsChange'], 'This test site has plain permalinks.' );
 		$this->assertNull( $config['provider'] );
-		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard&tab=redirects' ), $config['setupUrl'], 'This test site has plain permalinks and built-in redirects off: the Redirects tab names both.' );
+		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects' ), $config['setupUrl'], 'This test site has plain permalinks and built-in redirects off: the Redirects tab names both.' );
 		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-trash-policy' ), $config['policyUrl'] );
 		$this->assertSame( Settings::POLICY_REPARENT, $config['policy'] );
 		$this->assertSame( [ 'reparent', 'trash_children', 'keep' ], array_keys( $config['policyCopy'] ), 'The trash dialog’s options, in order.' );
@@ -295,8 +294,7 @@ final class AssetsTest extends WP_UnitTestCase {
 		$assets->enqueue_admin( 'settings_page_kiln-hierarchy-guard' );
 		$this->assertFalse( wp_script_is( 'kiln-hierarchy-guard-redirects', 'enqueued' ), 'Not on the Settings tab.' );
 
-		$_GET['tab'] = 'redirects';
-		$assets->enqueue_admin( 'settings_page_kiln-hierarchy-guard' );
+		$assets->enqueue_admin( 'settings_page_kiln-hierarchy-guard-redirects' );
 		$this->assertTrue( wp_script_is( 'kiln-hierarchy-guard-redirects', 'enqueued' ) );
 		$script = wp_scripts()->registered['kiln-hierarchy-guard-redirects'];
 		$this->assertStringNotContainsString( 'window.kilnHierarchyGuard', implode( '', (array) ( $script->extra['before'] ?? [] ) ), 'It reads only the questions the page prints: no settings, and no REST nonce.' );
@@ -309,15 +307,14 @@ final class AssetsTest extends WP_UnitTestCase {
 
 	public function test_the_redirects_tab_s_bundle_loads_on_the_screen_core_gave_the_page(): void {
 		$this->build( 'redirects', [ 'wp-dom-ready' ] );
-		$assets      = new Assets( new Providers(), $this->dir );
-		$_GET['tab'] = 'redirects';
+		$assets = new Assets( new Providers(), $this->dir );
 		// The page added under another menu, such as Tools: core names its screen after that menu.
 		$this->add_page( 'tools' );
 
-		$assets->enqueue_admin( 'settings_page_kiln-hierarchy-guard' );
+		$assets->enqueue_admin( 'settings_page_kiln-hierarchy-guard-redirects' );
 		$this->assertFalse( wp_script_is( 'kiln-hierarchy-guard-redirects', 'enqueued' ), 'Not a screen the page has.' );
 
-		$assets->enqueue_admin( 'tools_page_kiln-hierarchy-guard' );
+		$assets->enqueue_admin( 'tools_page_kiln-hierarchy-guard-redirects' );
 		$this->assertTrue( wp_script_is( 'kiln-hierarchy-guard-redirects', 'enqueued' ), 'The page’s own screen asks before a Delete.' );
 	}
 }

@@ -24,35 +24,28 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The plugin's one admin page, under Settings, for users with
- * Settings_Page::CAPABILITY: core nav tabs, the Settings tab's three
- * fields, saved through the Settings API, the Redirects tab, whose actions
- * run on the page's load hook, and a "Settings" link on the plugin's row
- * of the Plugins screen.
+ * The plugin's two admin pages, under Settings, for users with
+ * Settings_Page::CAPABILITY, each a core nav tab of the other: the Settings
+ * tab's three fields, saved through the Settings API, and the Redirects
+ * tab, whose actions run on its page's load hook. The Settings menu has one
+ * item for both. The plugin's row of the Plugins screen links to the first.
  */
 final class Settings_Page {
 
-	public const SLUG    = 'kiln-hierarchy-guard';
+	/**
+	 * The pages: the Settings tab, which is the menu item, and the Redirects tab.
+	 */
+	public const SLUG           = 'kiln-hierarchy-guard';
+	public const SLUG_REDIRECTS = 'kiln-hierarchy-guard-redirects';
+
 	public const SECTION = 'kiln_hierarchy_guard';
 
 	/**
-	 * Who manages the plugin: the page, its Plugins row link, the Settings
+	 * Who manages the plugin: the pages, the Plugins row link, the Settings
 	 * tab's save, the Redirects tab's actions, and the screens and messages
 	 * that point there all ask for it.
 	 */
 	public const CAPABILITY = 'manage_options';
-
-	/**
-	 * The page's tabs, as its tab argument names them.
-	 */
-	public const TAB_SETTINGS  = 'settings';
-	public const TAB_REDIRECTS = 'redirects';
-
-	/**
-	 * The query argument that names the tab: its links build it, the
-	 * Redirects tab's list form sends it, and current_tab() reads it.
-	 */
-	public const TAB_ARG = 'tab';
 
 	/**
 	 * The ids the page's links lead to: the Built-in redirects field and the
@@ -62,12 +55,12 @@ final class Settings_Page {
 	public const ANCHOR_TRASH_POLICY = 'kiln-hierarchy-guard-trash-policy';
 
 	/**
-	 * The page's screen: the hook core returned when it added the page, ''
-	 * before then.
+	 * The Redirects tab's screen: the hook core returned when it added the
+	 * page, '' before then.
 	 *
 	 * @var string
 	 */
-	private static string $screen = '';
+	private static string $redirects_screen = '';
 
 	/**
 	 * Providers.
@@ -106,7 +99,10 @@ final class Settings_Page {
 	 * Hooks into core.
 	 */
 	public function register(): void {
-		add_action( 'admin_menu', [ $this, 'add_page' ] );
+		add_action( 'admin_menu', [ $this, 'add_pages' ] );
+		// Before core lists the menu for its command palette, on the same hook at 10.
+		add_action( 'admin_enqueue_scripts', [ self::class, 'keep_one_menu_item' ], 0 );
+		add_filter( 'submenu_file', [ self::class, 'highlight_menu_item' ] );
 		add_action( 'admin_init', [ $this, 'add_fields' ] );
 		add_filter( 'plugin_action_links_' . plugin_basename( KILN_HIERARCHY_GUARD_FILE ), [ $this, 'action_links' ] );
 		add_filter( 'option_page_capability_' . Settings::GROUP, [ self::class, 'capability' ] );
@@ -123,17 +119,13 @@ final class Settings_Page {
 	}
 
 	/**
-	 * The page's URL, on a tab. The Settings tab is the page itself.
+	 * A page's URL.
 	 *
-	 * @param string $tab One of the TAB_ constants.
+	 * @param string $slug SLUG or SLUG_REDIRECTS.
 	 * @return string
 	 */
-	public static function url( string $tab = self::TAB_SETTINGS ): string {
-		$args = [ 'page' => self::SLUG ];
-		if ( self::TAB_SETTINGS !== $tab ) {
-			$args[ self::TAB_ARG ] = $tab;
-		}
-		return add_query_arg( $args, admin_url( 'options-general.php' ) );
+	public static function url( string $slug = self::SLUG ): string {
+		return add_query_arg( 'page', $slug, admin_url( 'options-general.php' ) );
 	}
 
 	/**
@@ -155,46 +147,55 @@ final class Settings_Page {
 	}
 
 	/**
-	 * The tab the request asks for.
-	 *
-	 * @return string One of the TAB_ constants; the Settings tab for any other.
-	 */
-	public static function current_tab(): string {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Which tab to show; it changes nothing.
-		return isset( $_GET[ self::TAB_ARG ] ) && self::TAB_REDIRECTS === sanitize_key( wp_unslash( $_GET[ self::TAB_ARG ] ) ) ? self::TAB_REDIRECTS : self::TAB_SETTINGS;
-	}
-
-	/**
-	 * The page's screen, as core named it when it added the page: its admin
-	 * hook suffix and its screen ID. '' before the page is added.
+	 * The Redirects tab's screen, as core named it when it added the page:
+	 * its admin hook suffix and its screen ID. '' before the page is added.
 	 *
 	 * @return string
 	 */
-	public static function screen(): string {
-		return self::$screen;
+	public static function redirects_screen(): string {
+		return self::$redirects_screen;
 	}
 
 	/**
-	 * Adds the page under Settings, and its load hook; keeps the screen core
-	 * names the page.
+	 * Adds both pages under Settings, and the Redirects tab's load hook;
+	 * keeps the screen core names that tab.
 	 */
-	public function add_page(): void {
-		$hook = add_options_page( __( 'Hierarchy Guard', 'kiln-hierarchy-guard' ), __( 'Hierarchy Guard', 'kiln-hierarchy-guard' ), self::CAPABILITY, self::SLUG, [ $this, 'render' ] );
+	public function add_pages(): void {
+		$title = __( 'Hierarchy Guard', 'kiln-hierarchy-guard' );
+		add_options_page( $title, $title, self::CAPABILITY, self::SLUG, [ $this, 'render' ] );
+		$hook = add_options_page( $title, $title, self::CAPABILITY, self::SLUG_REDIRECTS, [ $this, 'render_redirects' ] );
 		if ( is_string( $hook ) ) {
-			self::$screen = $hook;
-			add_action( 'load-' . $hook, [ $this, 'load' ] );
+			self::$redirects_screen = $hook;
+			add_action( 'load-' . $hook, [ $this, 'load_redirects' ] );
 		}
 	}
 
 	/**
-	 * Before the page prints: runs the Redirects tab's action and sends the
-	 * browser on; otherwise names the tab's list for screen readers and in the
-	 * browser title. Assets enqueues the tab's script, which asks before a Delete.
+	 * Takes the Redirects tab out of the Settings menu, where the tabs lead
+	 * to it. Core has checked who may open the page and read its title by
+	 * now, and prints the menu later.
 	 */
-	public function load(): void {
-		if ( self::TAB_REDIRECTS !== self::current_tab() ) {
-			return;
-		}
+	public static function keep_one_menu_item(): void {
+		remove_submenu_page( 'options-general.php', self::SLUG_REDIRECTS );
+	}
+
+	/**
+	 * Marks the plugin's menu item as the current one on the Redirects tab too.
+	 *
+	 * @param string|null $submenu_file The current menu item, or null for core to find it.
+	 * @return string|null
+	 */
+	public static function highlight_menu_item( $submenu_file ) {
+		$screen = get_current_screen();
+		return null !== $screen && self::$redirects_screen === $screen->id ? self::SLUG : $submenu_file;
+	}
+
+	/**
+	 * Before the Redirects tab prints: runs its action and sends the browser
+	 * on; otherwise names the list for screen readers and in the browser
+	 * title. Assets enqueues the tab's script, which asks before a Delete.
+	 */
+	public function load_redirects(): void {
 		$url = $this->edit->handle();
 		if ( null !== $url ) {
 			wp_safe_redirect( $url );
@@ -249,17 +250,44 @@ final class Settings_Page {
 	}
 
 	/**
-	 * Prints the page: the heading, the tabs, and the current tab.
+	 * Prints the Settings tab: its fields in a Settings API form.
 	 */
 	public function render(): void {
 		if ( ! current_user_can( self::CAPABILITY ) ) {
 			return;
 		}
-		$tab = self::current_tab();
-		// The search heading belongs to the list, not the Edit view, whose links carry the list's search.
-		$listing = self::TAB_REDIRECTS === $tab && ! $this->edit->is_editing();
-		$search  = $listing ? Redirects_Table::search() : '';
 		echo '<div class="wrap">';
+		$this->render_heading( self::SLUG );
+		echo '<form action="options.php" method="post">';
+		settings_fields( Settings::GROUP );
+		do_settings_sections( self::SLUG );
+		submit_button();
+		echo '</form></div>';
+	}
+
+	/**
+	 * Prints the Redirects tab: the Edit view when it is asked for, else the list.
+	 */
+	public function render_redirects(): void {
+		if ( ! current_user_can( self::CAPABILITY ) ) {
+			return;
+		}
+		echo '<div class="wrap">';
+		// The search heading belongs to the list, not the Edit view, whose links carry the list's search.
+		$this->render_heading( self::SLUG_REDIRECTS, $this->edit->is_editing() ? '' : Redirects_Table::search() );
+		if ( ! $this->edit->render() ) {
+			$this->render_list();
+		}
+		echo '</div>';
+	}
+
+	/**
+	 * The heading, with the search when there is one, and the tabs.
+	 *
+	 * @param string $slug   The page shown, SLUG or SLUG_REDIRECTS.
+	 * @param string $search The list's search text.
+	 */
+	private function render_heading( string $slug, string $search = '' ): void {
 		if ( '' === $search ) {
 			echo '<h1>' . esc_html__( 'Hierarchy Guard', 'kiln-hierarchy-guard' ) . '</h1>';
 		} else {
@@ -267,36 +295,16 @@ final class Settings_Page {
 			/* translators: %s: the search text. */
 			printf( '<span class="subtitle">' . esc_html__( 'Search results for: %s', 'kiln-hierarchy-guard' ) . '</span>', '<strong><span dir="ltr">' . esc_html( $search ) . '</span></strong>' );
 		}
-		$this->render_tabs( $tab );
+		$this->render_tabs( $slug );
 		// Core moves notices to just after this, below the tabs.
 		echo '<hr class="wp-header-end">';
-		match ( $tab ) {
-			self::TAB_SETTINGS  => $this->render_settings(),
-			self::TAB_REDIRECTS => $this->render_redirects(),
-		};
-		echo '</div>';
 	}
 
 	/**
-	 * The Settings tab: its fields in a Settings API form.
+	 * The Redirects tab's list: its notices, the search box and the table,
+	 * in a GET form back to this page, as core's list screens have it.
 	 */
-	private function render_settings(): void {
-		echo '<form action="options.php" method="post">';
-		settings_fields( Settings::GROUP );
-		do_settings_sections( self::SLUG );
-		submit_button();
-		echo '</form>';
-	}
-
-	/**
-	 * The Redirects tab: the Edit view when it is asked for; otherwise its
-	 * notices, the search box and the table, in a GET form back to this tab,
-	 * as core's list screens have it.
-	 */
-	private function render_redirects(): void {
-		if ( $this->edit->render() ) {
-			return;
-		}
+	private function render_list(): void {
 		$table = new Redirects_Table( $this->records );
 		$table->prepare_items();
 
@@ -308,8 +316,7 @@ final class Settings_Page {
 		echo '<form method="get" id="kiln-hierarchy-guard-redirects-list"';
 		Contract::print_attributes( [ Contract::DATA_CONFIRM => $bulk ] );
 		echo '>';
-		printf( '<input type="hidden" name="page" value="%s">', esc_attr( self::SLUG ) );
-		printf( '<input type="hidden" name="%1$s" value="%2$s">', esc_attr( self::TAB_ARG ), esc_attr( self::TAB_REDIRECTS ) );
+		printf( '<input type="hidden" name="page" value="%s">', esc_attr( self::SLUG_REDIRECTS ) );
 		$table->search_box( __( 'Search Redirects', 'kiln-hierarchy-guard' ), 'kiln-hierarchy-guard-search' );
 		$table->display();
 		echo '</form>';
@@ -436,29 +443,29 @@ final class Settings_Page {
 	}
 
 	/**
-	 * The tabs, by key.
+	 * The tabs, by their pages' slugs.
 	 *
 	 * @return array<string,string>
 	 */
 	private function tabs(): array {
 		return [
-			self::TAB_SETTINGS  => __( 'Settings', 'kiln-hierarchy-guard' ),
-			self::TAB_REDIRECTS => _x( 'Redirects', 'settings tab', 'kiln-hierarchy-guard' ),
+			self::SLUG           => __( 'Settings', 'kiln-hierarchy-guard' ),
+			self::SLUG_REDIRECTS => _x( 'Redirects', 'settings tab', 'kiln-hierarchy-guard' ),
 		];
 	}
 
 	/**
 	 * Prints core's nav tabs.
 	 *
-	 * @param string $current The tab shown.
+	 * @param string $current The page shown.
 	 */
 	private function render_tabs( string $current ): void {
 		echo '<nav class="nav-tab-wrapper wp-clearfix" aria-label="' . esc_attr__( 'Secondary menu', 'kiln-hierarchy-guard' ) . '">';
-		foreach ( $this->tabs() as $tab => $label ) {
-			$active = $tab === $current;
+		foreach ( $this->tabs() as $slug => $label ) {
+			$active = $slug === $current;
 			printf(
 				'<a href="%1$s" class="nav-tab%2$s"%3$s>%4$s</a>',
-				esc_url( self::url( $tab ) ),
+				esc_url( self::url( $slug ) ),
 				$active ? ' nav-tab-active' : '',
 				$active ? ' aria-current="page"' : '',
 				esc_html( $label )

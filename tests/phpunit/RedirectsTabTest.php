@@ -67,20 +67,19 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$this->ids     = $this->make_tree();
 		// The page added as core adds it once its menu names the Settings menu.
 		$GLOBALS['admin_page_hooks']['options-general.php'] = 'settings';
-		$this->page->add_page();
-		set_current_screen( 'settings_page_kiln-hierarchy-guard' );
-		$_GET['tab'] = 'redirects';
+		$this->page->add_pages();
+		set_current_screen( 'settings_page_kiln-hierarchy-guard-redirects' );
 	}
 
 	public function tear_down(): void {
-		foreach ( [ 'tab', 'action', 'action2', 'redirect', '_wpnonce', '_wp_http_referer', 's', 'kiln_hierarchy_guard_type', 'paged', 'filter_action' ] as $key ) {
+		foreach ( [ 'action', 'action2', 'redirect', '_wpnonce', '_wp_http_referer', 's', 'kiln_hierarchy_guard_type', 'paged', 'filter_action' ] as $key ) {
 			unset( $_GET[ $key ], $_REQUEST[ $key ], $_POST[ $key ] );
 		}
 		$GLOBALS['wp_settings_errors'] = [];
 		unregister_post_type( 'hg_docs' );
 		unset( $GLOBALS['submenu']['options-general.php'], $GLOBALS['admin_page_hooks']['options-general.php'] );
 		// The page's screen as before any page was added: each test adds the page it needs.
-		$screen = new \ReflectionProperty( Settings_Page::class, 'screen' );
+		$screen = new \ReflectionProperty( Settings_Page::class, 'redirects_screen' );
 		$screen->setAccessible( true );
 		$screen->setValue( null, '' );
 		set_current_screen( 'front' );
@@ -95,7 +94,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	 */
 	private function rendered(): string {
 		ob_start();
-		$this->page->render();
+		$this->page->render_redirects();
 		return (string) ob_get_clean();
 	}
 
@@ -145,7 +144,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$html = $this->rendered();
 
 		$this->assertSame( 1, preg_match( '#<a href="([^"]*)" class="nav-tab nav-tab-active" aria-current="page">Redirects</a>#', $html, $tab ) );
-		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard&tab=redirects' ), WP_HTML_Decoder::decode_attribute( $tab[1] ), 'As a browser reads the link, however core escapes it.' );
+		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects' ), WP_HTML_Decoder::decode_attribute( $tab[1] ), 'As a browser reads the link, however core escapes it.' );
 		$this->assertStringContainsString( 'class="wp-list-table widefat fixed striped table-view-list kiln_hierarchy_guard_redirects"', $html );
 		foreach ( [ 'Old URL', 'Redirects to', 'Code', 'Status' ] as $column ) {
 			$this->assertMatchesRegularExpression( '#<th scope="col" id=\'[a-z_]+\' class=\'manage-column column-[a-z_]+[^\']*\'\s*>' . $column . '</th>#', $html, $column );
@@ -153,28 +152,10 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<td class=\'http_code column-http_code\'', $html, 'Not a cell of class "code": core’s CSS sets that in a monospace font.' );
 		$this->assertStringContainsString( '<option value="delete">Delete</option>', $html );
 		$this->assertMatchesRegularExpression( '#id="search-submit" class="button[^"]*" value="Search Redirects"#', $html );
-		$this->assertStringContainsString( '<input type="hidden" name="page" value="kiln-hierarchy-guard"><input type="hidden" name="tab" value="redirects">', $html );
+		$this->assertStringContainsString( '<input type="hidden" name="page" value="kiln-hierarchy-guard-redirects">', $html );
 		$this->assertStringContainsString( 'name="_wpnonce" value="' . wp_create_nonce( Redirect_Edit::NONCE_BULK ) . '"', $html );
 		$this->assertStringNotContainsString( 'page-title-action', $html, 'There is no Add button.' );
 		$this->assertStringNotContainsString( 'options.php', $html, 'The Settings tab’s form is not on this tab.' );
-	}
-
-	public function test_the_list_form_s_own_hidden_fields_keep_the_redirects_tab(): void {
-		$_GET[ Settings_Page::TAB_ARG ] = Settings_Page::TAB_REDIRECTS;
-		$doc                            = new \DOMDocument();
-		libxml_use_internal_errors( true );
-		$doc->loadHTML( '<?xml encoding="utf-8"?><div>' . $this->rendered() . '</div>' );
-		libxml_clear_errors();
-		unset( $_GET[ Settings_Page::TAB_ARG ] );
-		$this->assertSame( Settings_Page::TAB_SETTINGS, Settings_Page::current_tab(), 'Precondition: no tab asked for.' );
-
-		// Sent as a browser sends the list's form, a search or a bulk action: its hidden fields as printed.
-		foreach ( ( new \DOMXPath( $doc ) )->query( '//form[@id="kiln-hierarchy-guard-redirects-list"]/input[@type="hidden"]' ) as $input ) {
-			$_GET[ $input->getAttribute( 'name' ) ] = $input->getAttribute( 'value' );
-		}
-
-		$this->assertSame( Settings_Page::TAB_REDIRECTS, Settings_Page::current_tab() );
-		unset( $_GET['page'] );
 	}
 
 	public function test_a_redirect_s_page_titled_0_is_named_as_core_s_list_names_it(): void {
@@ -223,9 +204,9 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	public function test_the_table_is_on_the_screen_core_gave_the_page(): void {
 		// The page added under another menu, such as Tools: core names its screen after that menu.
 		$GLOBALS['admin_page_hooks']['options-general.php'] = 'tools';
-		$this->page->add_page();
+		$this->page->add_pages();
 
-		$this->assertSame( 'tools_page_kiln-hierarchy-guard', ( new Redirects_Table( $this->records ) )->screen->id );
+		$this->assertSame( 'tools_page_kiln-hierarchy-guard-redirects', ( new Redirects_Table( $this->records ) )->screen->id );
 	}
 
 	public function test_a_row_with_no_status_computed_never_reads_active(): void {
@@ -399,7 +380,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 
 		$url = ( new Redirect_Edit( $this->records ) )->handle();
 
-		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard&tab=redirects&settings-updated=true' ), $url );
+		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects&settings-updated=true' ), $url );
 		$this->assertSame( [], $this->ledger->paths_for( $this->ids['about'] ) );
 		$this->assertFalse( metadata_exists( 'post', $this->ids['about'], Ledger::target_key( 'page', 'old-about' ) ) );
 		$this->assertSame(
@@ -704,7 +685,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$_REQUEST['action']           = '-1';
 		$_REQUEST['s']                = 'about us';
 
-		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard&tab=redirects&s=about%20us' ), ( new Redirect_Edit( $this->records ) )->handle() );
+		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects&s=about%20us' ), ( new Redirect_Edit( $this->records ) )->handle() );
 
 		unset( $_REQUEST['_wp_http_referer'] );
 		$this->assertNull( ( new Redirect_Edit( $this->records ) )->handle(), 'A plain load prints the page.' );
@@ -713,12 +694,12 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	public function test_the_actions_run_on_the_page_s_load_hook(): void {
 		global $wp_filter;
 
-		$this->page->add_page();
+		$this->page->add_pages();
 
-		$hook   = 'load-settings_page_kiln-hierarchy-guard';
+		$hook   = 'load-settings_page_kiln-hierarchy-guard-redirects';
 		$hooked = false;
 		foreach ( $wp_filter[ $hook ]->callbacks[10] ?? [] as $callback ) {
-			$hooked = $hooked || ( is_array( $callback['function'] ) && $this->page === $callback['function'][0] && 'load' === $callback['function'][1] );
+			$hooked = $hooked || ( is_array( $callback['function'] ) && $this->page === $callback['function'][0] && 'load_redirects' === $callback['function'][1] );
 		}
 		$this->assertTrue( $hooked );
 	}
@@ -751,7 +732,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 
 		unset( $_REQUEST['filter_action'], $_REQUEST['redirect'] );
 		$_REQUEST['s'] = 'about';
-		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard&tab=redirects&s=about' ), ( new Redirect_Edit( $this->records ) )->handle(), 'Delete with nothing ticked, without JavaScript: back to the list.' );
+		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects&s=about' ), ( new Redirect_Edit( $this->records ) )->handle(), 'Delete with nothing ticked, without JavaScript: back to the list.' );
 		$this->assertSame( [ 'old-about' ], $this->ledger->paths_for( $this->ids['about'] ) );
 		$this->assertFalse( get_transient( 'settings_errors' ) );
 	}
@@ -864,7 +845,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	public function test_the_list_is_named_for_screen_readers_and_in_the_title(): void {
 		$this->recorded( $this->ids['about'], 'old-about' );
 
-		$this->page->load();
+		$this->page->load_redirects();
 		$html = $this->rendered();
 
 		$this->assertMatchesRegularExpression( '#<h2 class=[\'"]screen-reader-text[\'"]>Redirects list</h2>#', $html );
@@ -900,7 +881,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<a href="' . esc_url( Redirect_Edit::delete_url( $id ) ) . '" class="submitdelete"', $html );
 
 		$this->follow( Redirect_Edit::delete_url( $id ) );
-		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard&tab=redirects&s=old&kiln_hierarchy_guard_type=page&paged=2&settings-updated=true' ), ( new Redirect_Edit( $this->records ) )->handle(), 'A row’s Delete returns to the same list.' );
+		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects&s=old&kiln_hierarchy_guard_type=page&paged=2&settings-updated=true' ), ( new Redirect_Edit( $this->records ) )->handle(), 'A row’s Delete returns to the same list.' );
 	}
 
 	public function test_while_the_list_is_first_built_an_empty_table_says_so(): void {
