@@ -1,6 +1,6 @@
 <?php
 /**
- * The root list and its overrides.
+ * Old paths of subpages moved to the top level.
  *
  * @package KilnHierarchyGuard
  */
@@ -16,14 +16,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Old parent paths whose children became top level, by post type, and the
- * overrides an administrator set on them, each in an option that is not
- * autoloaded. The only reader and writer of both: reads go through the
- * cache by Option_Writer::stored(), which keeps no failed read, and the
- * old-URL lookup's reads throw one; every write goes through
- * Option_Writer, so a write never puts back an older copy over what
- * another request wrote. Paths are normalized by the caller. Ledger calls
- * the writers and purges and invalidates its lookups after them.
+ * Stores the old parent paths of children moved to the top level, and their
+ * redirect overrides, in two options that are not autoloaded. Paths must be
+ * normalized. Call the writers through Ledger, which also clears caches.
  */
 final class Root_List {
 
@@ -32,7 +27,7 @@ final class Root_List {
 	public const CAP     = 200;
 
 	/**
-	 * The root list's paths of a post type, oldest first.
+	 * Returns the paths stored for a post type, oldest first.
 	 *
 	 * @param string $post_type Post type name.
 	 * @return string[]
@@ -42,8 +37,7 @@ final class Root_List {
 	}
 
 	/**
-	 * The root list's paths of a post type as the old-URL lookup reads them:
-	 * a read that failed is thrown, never read as an empty list.
+	 * Returns the paths stored for a post type, or throws when the read fails.
 	 *
 	 * @param string $post_type Post type name.
 	 * @return string[]
@@ -54,7 +48,7 @@ final class Root_List {
 	}
 
 	/**
-	 * Whether the root list holds a path.
+	 * Checks whether a path is in the root list.
 	 *
 	 * @param string $post_type Post type name.
 	 * @param string $path      Normalized path.
@@ -65,7 +59,7 @@ final class Root_List {
 	}
 
 	/**
-	 * Whether the root list holds any path, of any post type.
+	 * Checks whether the root list has any path of any post type.
 	 *
 	 * @return bool|null Null when the read failed.
 	 */
@@ -75,7 +69,7 @@ final class Root_List {
 	}
 
 	/**
-	 * The override set on a root-list entry, as Overrides::from_store() reads it.
+	 * Returns the override of a root-list entry.
 	 *
 	 * @param string $post_type Post type name.
 	 * @param string $path      Normalized path.
@@ -86,8 +80,7 @@ final class Root_List {
 	}
 
 	/**
-	 * The override on a root-list entry as the old-URL lookup reads it: a
-	 * read that failed is thrown, never read as none.
+	 * Returns the override of a root-list entry, or throws when the read fails.
 	 *
 	 * @param string $post_type Post type name.
 	 * @param string $path      Normalized path.
@@ -99,7 +92,7 @@ final class Root_List {
 	}
 
 	/**
-	 * One of the two options, for the old-URL lookup.
+	 * Reads one of the two options, or throws when the read fails.
 	 *
 	 * @param string $option OPTION or TARGETS.
 	 * @return array<mixed>
@@ -114,9 +107,9 @@ final class Root_List {
 	}
 
 	/**
-	 * A type's paths in the root list as stored.
+	 * Returns the paths of a post type from the option value.
 	 *
-	 * @param array<mixed> $all       The option as stored.
+	 * @param array<mixed> $all       The option value.
 	 * @param string       $post_type Post type name.
 	 * @return string[]
 	 */
@@ -125,9 +118,9 @@ final class Root_List {
 	}
 
 	/**
-	 * A root-list entry's override in the overrides as stored.
+	 * Returns the override of a path from the option value.
 	 *
-	 * @param array<mixed> $all       The overrides option as stored.
+	 * @param array<mixed> $all       The TARGETS option value.
 	 * @param string       $post_type Post type name.
 	 * @param string       $path      Normalized path.
 	 * @return array{url:string,code:int}|null
@@ -137,12 +130,12 @@ final class Root_List {
 	}
 
 	/**
-	 * Adds a path at the end of its type's list. Past CAP paths, the oldest
-	 * leave, with their overrides.
+	 * Adds a path to the end of its post type's list. Above CAP entries, the oldest
+	 * are removed with their overrides.
 	 *
 	 * @param string $post_type Post type name.
 	 * @param string $path      Normalized path.
-	 * @return string[]|null The paths the cap pushed out, oldest first; null when the list held the path already.
+	 * @return string[]|null Removed paths, oldest first; null when the path was already in the list.
 	 */
 	public static function add( string $post_type, string $path ): ?array {
 		$evicted = null;
@@ -167,11 +160,11 @@ final class Root_List {
 	}
 
 	/**
-	 * Removes a path from its type's list, with its override.
+	 * Removes a path and its override.
 	 *
 	 * @param string $post_type Post type name.
 	 * @param string $path      Normalized path.
-	 * @return bool Whether the list held it.
+	 * @return bool Whether the path was in the list.
 	 */
 	public static function remove( string $post_type, string $path ): bool {
 		$held = false;
@@ -193,12 +186,11 @@ final class Root_List {
 	}
 
 	/**
-	 * Sets a root-list entry's override, or removes it for null. The option
-	 * goes once it holds no override.
+	 * Sets the override of a root-list entry, or removes it when null.
 	 *
 	 * @param string                            $post_type Post type name.
 	 * @param string                            $path      Normalized path.
-	 * @param array{url:string,code:int}|null $target    The override as stored, or null.
+	 * @param array{url:string,code:int}|null $target    The override to store, or null.
 	 */
 	public static function set_target( string $post_type, string $path, ?array $target ): void {
 		Option_Writer::apply(
@@ -217,7 +209,7 @@ final class Root_List {
 	}
 
 	/**
-	 * Removes the overrides of root-list entries that are going.
+	 * Removes the overrides of the given paths.
 	 *
 	 * @param string   $post_type Post type name.
 	 * @param string[] $paths     Normalized paths.
@@ -235,9 +227,9 @@ final class Root_List {
 	}
 
 	/**
-	 * Overrides by post type, without the types left with none.
+	 * Removes post types that have no overrides.
 	 *
-	 * @param array<string,mixed> $all Overrides by post type then path.
+	 * @param array<string,mixed> $all Overrides keyed by post type, then path.
 	 * @return array<string,array<string,mixed>>
 	 */
 	private static function without_empty( array $all ): array {

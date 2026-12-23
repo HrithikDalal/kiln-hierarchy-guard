@@ -1,6 +1,6 @@
 <?php
 /**
- * One read of the database, told apart from a failed one.
+ * Reads database rows and detects failed queries.
  *
  * @package KilnHierarchyGuard
  */
@@ -14,22 +14,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The one rule for whether a read failed: $wpdb->query() answers false.
- * Every failure does, the ones the database names in $wpdb->last_error and
- * the ones it doesn't, as a connection gone away that core can't make
- * again once template_redirect has begun, or a connection never made.
- * $wpdb->get_results() answers an empty list for all of them, the same as
- * for no rows.
+ * Returns the rows of a query, or null when it failed. $wpdb->get_results()
+ * returns an empty array in both cases.
  */
 final class Database_Read {
 
 	/**
-	 * The rows the SELECT just run returned, each an array by column, or
-	 * null when it failed. The caller runs it as
-	 * $wpdb->query( $wpdb->prepare( … ) ) and passes what query() answered.
+	 * Returns the rows of the SELECT that was just run with $wpdb->query().
 	 *
-	 * @param int|bool $answered What $wpdb->query() answered.
-	 * @return array<int,array<string,string|null>>|null
+	 * @param int|bool $answered Return value of $wpdb->query().
+	 * @return array<int,array<string,string|null>>|null Rows as arrays keyed by column, or null when the query failed.
 	 */
 	public static function rows( $answered ): ?array {
 		global $wpdb;

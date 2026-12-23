@@ -16,15 +16,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Duplicators and some translation tools copy every meta row of a post. A
- * copied ledger entry makes the copy the newest holder of an old URL, so the
- * URL redirects to the copy; a copied marker makes a restore move the copy
- * too. So the plugin's keys are added, updated and deleted only by the plugin
- * itself: markers through their own direct SQL, the rest inside writing(). A
- * WordPress import keeps its ledger rows, as an export carries them.
- *
- * The auth_callback of register_post_meta() can't do this: core asks it when
- * a user edits a field, not when a plugin copies rows with add_post_meta().
+ * Blocks changes to the plugin's post meta made by other code, such as plugins
+ * that duplicate posts with all their meta. A copied entry would redirect an
+ * old URL to the copy. Rows added by a WordPress import are allowed.
  */
 final class Meta_Guard {
 
@@ -64,7 +58,7 @@ final class Meta_Guard {
 	}
 
 	/**
-	 * Refuses a new row of one of the plugin's keys that the plugin isn't writing.
+	 * Blocks adding one of the plugin's meta keys from outside the plugin.
 	 *
 	 * @param mixed $check     Null to let the write go ahead, or an earlier callback's answer.
 	 * @param mixed $object_id Post ID.
@@ -76,7 +70,7 @@ final class Meta_Guard {
 	}
 
 	/**
-	 * What refuse_copies() answers, with whether an import is running.
+	 * Returns the result for refuse_copies().
 	 *
 	 * @param mixed  $check     Null to let the write go ahead, or an earlier callback's answer.
 	 * @param string $key       Meta key.
@@ -94,7 +88,7 @@ final class Meta_Guard {
 	}
 
 	/**
-	 * After a meta row is added: see note_import().
+	 * Passes an added meta row to note_import().
 	 *
 	 * @param mixed $meta_id   Meta ID.
 	 * @param mixed $object_id Post ID.
@@ -105,9 +99,8 @@ final class Meta_Guard {
 	}
 
 	/**
-	 * An imported ledger entry: lookups cached before it read the ledger
-	 * again, and it reaches the newest-records list through the rebuild,
-	 * brought forward.
+	 * Clears cached lookups and schedules a rebuild of the newest-records list when
+	 * an import adds a ledger entry.
 	 *
 	 * @param string $key       Meta key of the row just added.
 	 * @param bool   $importing Whether a WordPress import is running.
@@ -120,14 +113,9 @@ final class Meta_Guard {
 	}
 
 	/**
-	 * Refuses an update or a delete of one of the plugin's keys that the
-	 * plugin isn't making. An update of an existing row would rewrite an
-	 * entry or an override, such as from a tool that syncs or rewrites meta;
-	 * an import only adds rows. Yoast Duplicate Post's republish deletes each
-	 * of the copy's keys on the original before adding the copy's rows back;
-	 * with those rows refused, the delete alone would take the original's
-	 * marker. Deleting a post for good deletes its rows by meta ID, which
-	 * this filter never sees.
+	 * Blocks updating or deleting one of the plugin's meta keys from outside the
+	 * plugin. Permanently deleting a post isn't affected, because core deletes its
+	 * meta by meta ID.
 	 *
 	 * @param mixed $check     Null to let the write go ahead, or an earlier callback's answer.
 	 * @param mixed $object_id Post ID.
@@ -139,8 +127,8 @@ final class Meta_Guard {
 	}
 
 	/**
-	 * Whether a row of one of the plugin's keys may be added through the meta
-	 * API. A marker never may: Markers::add() inserts it directly.
+	 * Checks whether one of the plugin's keys may be added through the meta API.
+	 * Markers never may, because Markers::add() inserts them directly.
 	 *
 	 * @param string $key       Meta key.
 	 * @param bool   $writing   Whether the plugin is writing it.
@@ -155,9 +143,9 @@ final class Meta_Guard {
 	}
 
 	/**
-	 * Leaves the plugin's keys out of the copies Yoast Duplicate Post makes
-	 * with New Draft and Clone. Its list takes wildcards. Rewrite & Republish
-	 * copies skip this filter; refuse_copies() refuses their rows instead.
+	 * Excludes the plugin's keys from Yoast Duplicate Post's New Draft and Clone
+	 * copies. Rewrite & Republish skips this filter; refuse_copies() blocks its
+	 * rows.
 	 *
 	 * @param mixed $excluded Meta keys the duplicate leaves out.
 	 * @return string[]
