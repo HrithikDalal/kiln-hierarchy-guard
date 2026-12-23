@@ -299,17 +299,17 @@ final class PluginTest extends WP_UnitTestCase {
 		$this->assertSame(
 			[
 				"Yoast::with_children  c WHERE c.post_parent = p.ID AND c.post_type <> 'revision' AND c.post_status <> 'auto-draft' )",
-				'Pairs_Blocks::rows  ) AND post_type = %s AND post_status NOT IN ( ',
+				"Pairs_Blocks::rows ' ) AND post_type = %s AND post_status NOT IN ( '",
 				"Subtree::NOT_LIVE 'auto-draft'",
 				"Subtree::NOT_LIVE 'inherit'",
 				// Each query that keeps to live posts (Pairs_Blocks::rows above, then Subtree's, in file order): one %s per status, the statuses passed as its values.
 				'Subtree::live_children  WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( ',
 				'Subtree::children_to_trash  WHERE post_parent = %d AND post_type = %s AND ID > %d AND ( post_status NOT IN ( ',
 				'Subtree::count_live_children  WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( ',
-				'Subtree::count_live_descendants  ) AND post_type = %s AND post_status NOT IN ( ',
-				'Subtree::with_live_children  ) AND post_type = %s AND post_status NOT IN ( ',
+				"Subtree::count_live_descendants ' ) AND post_type = %s AND post_status NOT IN ( '",
+				"Subtree::with_live_children ' ) AND post_type = %s AND post_status NOT IN ( '",
 				'Subtree::child_counts  WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( ',
-				'Subtree::children_read  ) AND post_type = %s AND post_status NOT IN ( ',
+				"Subtree::children_read ' ) AND post_type = %s AND post_status NOT IN ( '",
 			],
 			$found,
 			'Subtree::NOT_LIVE is the one place the statuses are named; the queries and the pairs\' rows pass them as prepared values, one %s each, and is_live() reads them. The one exception is Yoast\'s own rule, not liveness: which children it keeps indexables for.'

@@ -140,7 +140,7 @@ final class ListTableTest extends WP_UnitTestCase {
 		$GLOBALS['wp_query']->set( 'post_status', 'trash' );
 		$reads = 0;
 		$count = static function ( string $query ) use ( &$reads ): string {
-			if ( str_contains( $query, '_kiln_hierarchy_guard_moved_' ) && str_starts_with( ltrim( $query ), '(' ) ) {
+			if ( str_contains( $query, '_kiln_hierarchy_guard_moved_' ) && str_contains( $query, 'COUNT(*) AS markers' ) ) {
 				++$reads;
 			}
 			return $query;

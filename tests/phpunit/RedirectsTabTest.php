@@ -611,20 +611,23 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$id    = $this->recorded( $this->ids['about'], 'old-about' );
 		$key   = Ledger::key( 'page', 'old-about' );
 		$about = $this->ids['about'];
-		// Another tab deletes its row between find() and delete(): the ledger finds no entry to forget.
-		$gone = static function ( $value, int $object_id, string $meta_key ) use ( $key, $about, $wpdb ) {
-			if ( $key === $meta_key && $about === $object_id ) {
+		// Another tab deletes its row between find() and delete(), as find() reads the override last: the ledger finds no entry to forget.
+		$done    = false;
+		$between = static function ( string $query ) use ( &$done, $key, $about, $wpdb ): string {
+			if ( ! $done && str_starts_with( $query, 'SELECT post_id, meta_key, meta_value FROM' ) && str_contains( $query, Ledger::target_key( 'page', 'old-about' ) ) ) {
+				$done = true;
 				$wpdb->delete( $wpdb->postmeta, [ 'meta_key' => $key ] );
 				wp_cache_delete( $about, 'post_meta' );
 			}
-			return $value;
+			return $query;
 		};
-		add_filter( 'get_post_metadata', $gone, 10, 3 );
+		add_filter( 'query', $between );
 		$this->follow( Redirect_Edit::delete_url( $id ) );
 
 		( new Redirect_Edit( $this->records ) )->handle();
-		remove_filter( 'get_post_metadata', $gone, 10 );
+		remove_filter( 'query', $between );
 
+		$this->assertTrue( $done, 'Precondition: the row went between the two.' );
 		$this->assertSame(
 			[
 				'message' => 'This redirect no longer exists.',

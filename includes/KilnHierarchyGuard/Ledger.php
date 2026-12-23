@@ -232,7 +232,7 @@ final class Ledger {
 
 		$type = (string) $post->post_type;
 		$key  = self::key( $type, $path );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Point lookup on the meta_key index; once per page published, moved or renamed.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_posts() would miss a page whose status belongs to an inactive plugin; once per page published, moved or renamed.
 		$ids = $wpdb->get_col( $wpdb->prepare( "SELECT pm.post_id FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key = %s AND pm.post_id <> %d AND p.post_status <> 'trash'", $key, (int) $post->ID ) );
 
 		$dropped = false;
@@ -384,7 +384,7 @@ final class Ledger {
 	public static function has_entries( int $post_id ): bool {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Range on the post_id index that stops at the first entry; once per post trashed, restored or deleted.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The metadata API can't look for a key prefix without loading all of the post's meta.
 		return null !== $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key LIKE %s LIMIT 1", $post_id, $wpdb->esc_like( self::KEY_PREFIX ) . '%' ) );
 	}
 
@@ -549,17 +549,15 @@ final class Ledger {
 			return false;
 		}
 
-		return self::looked_up(
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Seek on the meta_key index that stops at the first page in the trash; only for a 404.
-			$wpdb->query(
-				$wpdb->prepare(
-					"SELECT 1 FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key = %s AND p.post_type = %s AND p.post_status = 'trash' LIMIT 1",
-					self::key( $post_type, $path ),
-					$post_type
-				)
-			),
-			static fn( array $rows ): bool => [] !== $rows
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_posts() returns no posts when its read fails, and that must not count as "not in the Trash".
+		$answered = $wpdb->query(
+			$wpdb->prepare(
+				"SELECT 1 FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key = %s AND p.post_type = %s AND p.post_status = 'trash' LIMIT 1",
+				self::key( $post_type, $path ),
+				$post_type
+			)
 		);
+		return self::looked_up( $answered, static fn( array $rows ): bool => [] !== $rows );
 	}
 
 	/**
@@ -578,17 +576,15 @@ final class Ledger {
 			return [];
 		}
 
-		$ids = self::looked_up(
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Seek on the meta_key index, bounded by the holders of one path; only for a 404.
-			$wpdb->query(
-				$wpdb->prepare(
-					"SELECT pm.post_id FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key = %s AND p.post_type = %s AND p.post_status = 'trash'",
-					self::key( $post_type, $path ),
-					$post_type
-				)
-			),
-			static fn( array $rows ): array => array_column( $rows, 'post_id' )
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_posts() returns no posts when its read fails, and that must not count as "none in the Trash".
+		$answered = $wpdb->query(
+			$wpdb->prepare(
+				"SELECT pm.post_id FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key = %s AND p.post_type = %s AND p.post_status = 'trash'",
+				self::key( $post_type, $path ),
+				$post_type
+			)
 		);
+		$ids      = self::looked_up( $answered, static fn( array $rows ): array => array_column( $rows, 'post_id' ) );
 
 		return array_values( array_unique( array_map( 'intval', $ids ) ) );
 	}
@@ -611,17 +607,15 @@ final class Ledger {
 			return false;
 		}
 
-		return self::looked_up(
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Seek on the meta_key index that stops at the newest entry; only for a 404.
-			$wpdb->query(
-				$wpdb->prepare(
-					"SELECT p.post_status FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key = %s AND p.post_type = %s ORDER BY pm.meta_id DESC LIMIT 1",
-					self::key( $post_type, $path ),
-					$post_type
-				)
-			),
-			static fn( array $rows ): bool => 'trash' === ( $rows[0]['post_status'] ?? null )
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query can't sort by meta ID, which tells the newest entry.
+		$answered = $wpdb->query(
+			$wpdb->prepare(
+				"SELECT p.post_status FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key = %s AND p.post_type = %s ORDER BY pm.meta_id DESC LIMIT 1",
+				self::key( $post_type, $path ),
+				$post_type
+			)
 		);
+		return self::looked_up( $answered, static fn( array $rows ): bool => 'trash' === ( $rows[0]['post_status'] ?? null ) );
 	}
 
 	/**
@@ -651,9 +645,10 @@ final class Ledger {
 			return Overrides::from_store( $cached['target'] ?? null );
 		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Point lookup on the post_id index, one row; cached below.
-		$read   = self::looked_up( $wpdb->query( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = %s LIMIT 1", $holder, self::target_key( $post_type, $path ) ) ), static fn( array $rows ): array => [ $rows[0]['meta_value'] ?? null ] );
-		$target = null === $read[0] ? null : maybe_unserialize( (string) $read[0] );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- get_post_meta() returns nothing when its read fails, and that must not be cached as "no override"; cached below.
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = %s LIMIT 1", $holder, self::target_key( $post_type, $path ) ) );
+		$rows     = self::looked_up( $answered, static fn( array $rows ): array => $rows );
+		$target   = isset( $rows[0]['meta_value'] ) ? maybe_unserialize( (string) $rows[0]['meta_value'] ) : null;
 		// phpcs:ignore WordPressVIPMinimum.Performance.LowExpiryCacheTime.CacheTimeUndetermined -- CACHE_TTL is 12 hours, well above 300 seconds.
 		wp_cache_set( $cache_key, [ 'target' => $target ], self::CACHE_GROUP, self::CACHE_TTL );
 
@@ -738,8 +733,9 @@ final class Ledger {
 	public static function has_any_entry(): ?bool {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Range on the meta_key index, LIMIT 1; on activation, after an update, uncached once per daily rebuild from WP-Cron, and cached by has_any_record().
-		return self::checked( $wpdb->query( $wpdb->prepare( "SELECT 1 FROM {$wpdb->postmeta} WHERE meta_key LIKE %s LIMIT 1", $wpdb->esc_like( self::KEY_PREFIX ) . '%' ) ), static fn( array $rows ): bool => [] !== $rows );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The metadata API can't look for a key prefix across posts; has_any_record() caches the answer.
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT 1 FROM {$wpdb->postmeta} WHERE meta_key LIKE %s LIMIT 1", $wpdb->esc_like( self::KEY_PREFIX ) . '%' ) );
+		return self::checked( $answered, static fn( array $rows ): bool => [] !== $rows );
 	}
 
 	/**
@@ -794,9 +790,14 @@ final class Ledger {
 		foreach ( $paths as $i => $path ) {
 			$index[ self::key( $post_type, $path ) ] = $i;
 		}
-		$placeholders = implode( ',', array_fill( 0, count( $index ), '%s' ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $placeholders holds only %s, one per path, and the values come as one array; seeks on the meta_key index, cached by the caller.
-		$rows = self::looked_up( $wpdb->query( $wpdb->prepare( "SELECT pm.meta_key, pm.post_id FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key IN ( {$placeholders} ) AND p.post_type = %s ORDER BY ( p.post_status = 'trash' ) ASC, pm.meta_id DESC", array_merge( array_keys( $index ), [ $post_type ] ) ) ), static fn( array $rows ): array => $rows );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query can't sort by meta ID, which tells the newest entry; the caller caches the answer.
+		$answered = $wpdb->query(
+			$wpdb->prepare(
+				"SELECT pm.meta_key, pm.post_id FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key IN ( " . implode( ', ', array_fill( 0, count( $index ), '%s' ) ) . " ) AND p.post_type = %s ORDER BY ( p.post_status = 'trash' ) ASC, pm.meta_id DESC",
+				array_merge( array_keys( $index ), [ $post_type ] )
+			)
+		);
+		$rows     = self::looked_up( $answered, static fn( array $rows ): array => $rows );
 
 		$found = array_fill( 0, count( $paths ), null );
 		foreach ( $rows as $row ) {

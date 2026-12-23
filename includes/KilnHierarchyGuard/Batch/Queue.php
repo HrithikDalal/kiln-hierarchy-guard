@@ -190,7 +190,7 @@ final class Queue {
 			return null;
 		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Delete only the value read, so a newer offer survives.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- delete_option() can't delete only the value read, so a newer offer would be lost.
 		$deleted = $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", $name, $raw ) );
 
 		return 1 === $deleted ? $this->decode( $raw ) : null;
@@ -217,7 +217,7 @@ final class Queue {
 		global $wpdb;
 
 		$limit = max( 1, $limit );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Prefix range on the option_name index, bounded by LIMIT.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The options API can't list options by prefix.
 		$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id ASC LIMIT %d", $wpdb->esc_like( self::JOB_PREFIX ) . '%', 2 * $limit ) );
 
 		$roots = [];
@@ -242,7 +242,7 @@ final class Queue {
 		foreach ( [ self::job_option( $root_id ), self::offer_option( $root_id ) ] as $name ) {
 			$raw = $this->read( $name );
 			if ( null !== $raw && null === $this->decode( $raw ) ) {
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Delete only the value read.
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- delete_option() can't delete only the value read, so a newer job would be lost.
 				$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", $name, $raw ) );
 			}
 		}
@@ -297,14 +297,14 @@ final class Queue {
 			return;
 		}
 		if ( '' !== $this->note ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Replaces only this run's own note.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- update_option() can't replace only this run's own note.
 			$updated = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", $value, self::STEPPING, $this->note ) );
 			if ( 1 === $updated ) {
 				$this->note = $value;
 				return;
 			}
 		}
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Writes the note only where no run has one.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- add_option() would overwrite another run's note.
 		$inserted   = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'off' )", self::STEPPING, $value ) );
 		$this->note = 1 === $inserted ? $value : '';
 	}
@@ -318,7 +318,7 @@ final class Queue {
 		global $wpdb;
 
 		if ( '' !== $this->note ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Deletes only this run's own note.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- delete_option() can't delete only this run's own note.
 			$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", self::STEPPING, $this->note ) );
 		}
 		$this->note = '';
@@ -345,7 +345,7 @@ final class Queue {
 		if ( $note['passed'] === $was['passed'] && $note['root'] === $was['root'] ) {
 			return;
 		}
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Replaces only the value read.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- update_option() can't replace only the value read, so a newer note would be lost.
 		$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", maybe_serialize( $note ), self::STEPPING, $raw ) );
 	}
 
@@ -387,14 +387,14 @@ final class Queue {
 		$now   = time();
 		$token = $now + self::LOCK_TTL;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- add_option() is an upsert, so it cannot serve as a mutex.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- add_option() overwrites an existing row, so it can't take a lock; WP_Upgrader::create_lock() uses INSERT IGNORE too.
 		$inserted                     = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'off' )", $name, (string) $token ) );
 		$this->taken_over[ $root_id ] = false;
 		if ( 1 === $inserted ) {
 			return $token;
 		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Atomic takeover of an expired lock.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- update_option() can't take over a lock only if it has expired.
 		$taken                        = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND CAST( option_value AS UNSIGNED ) < %d", (string) $token, $name, $now ) );
 		$this->taken_over[ $root_id ] = 1 === $taken;
 
@@ -427,9 +427,14 @@ final class Queue {
 		if ( [] === $names ) {
 			return 0;
 		}
-		$placeholders = implode( ',', array_fill( 0, count( $names ), '%s' ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $placeholders holds only %s, one per lock; a lock is read fresh, as lock() reads it.
-		$locks = $wpdb->get_row( $wpdb->prepare( "SELECT COUNT(*) AS held, MIN( CAST( option_value AS UNSIGNED ) ) AS expiry FROM {$wpdb->options} WHERE option_name IN ( {$placeholders} )", $names ), ARRAY_A );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_option() may answer from this process's cache after another process took or released a lock.
+		$locks = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT COUNT(*) AS held, MIN( CAST( option_value AS UNSIGNED ) ) AS expiry FROM {$wpdb->options} WHERE option_name IN ( " . implode( ', ', array_fill( 0, count( $names ), '%s' ) ) . ' )',
+				$names
+			),
+			ARRAY_A
+		);
 		// A root with no lock row is free: a run can step it now.
 		return (int) ( $locks['held'] ?? 0 ) < count( $names ) ? time() : (int) $locks['expiry'];
 	}
@@ -443,7 +448,7 @@ final class Queue {
 	public function unlock( int $root_id, int $token ): void {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Releases only this process's own lock.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- delete_option() can't delete only this process's own lock.
 		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", self::lock_option( $root_id ), (string) $token ) );
 	}
 
@@ -459,7 +464,7 @@ final class Queue {
 
 		// Always a new value, so the update changes a row only while the lock is still ours.
 		$renewed = max( time() + self::LOCK_TTL, $token + 1 );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Renews only this process's own lock.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- update_option() can't renew only this process's own lock.
 		$updated = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", (string) $renewed, self::lock_option( $root_id ), (string) $token ) );
 
 		return 1 === $updated ? $renewed : 0;
@@ -595,7 +600,7 @@ final class Queue {
 		global $wpdb;
 
 		$data = maybe_serialize( $value );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- See the class docblock.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- update_option() compares with a cached value, which another process may have changed.
 		$wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'off' ) ON DUPLICATE KEY UPDATE option_value = %s", $name, $data, $data ) );
 	}
 
@@ -608,7 +613,7 @@ final class Queue {
 	private function read( string $name ): ?string {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- See the class docblock.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_option() may answer from this process's cache after another process wrote the row.
 		$raw = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name ) );
 
 		return null === $raw ? null : (string) $raw;
@@ -622,7 +627,7 @@ final class Queue {
 	private function erase( string $name ): void {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- See the class docblock.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- delete_option() would add one entry per page to the notoptions cache.
 		$wpdb->delete( $wpdb->options, [ 'option_name' => $name ], [ '%s' ] );
 	}
 

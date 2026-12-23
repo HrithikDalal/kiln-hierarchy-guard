@@ -307,6 +307,11 @@ final class RecordsTest extends WP_UnitTestCase {
 		$this->assertNull( $this->records->find( $this->ids['about'] . '.' . md5( 'hg_docs:old-about' ) ), 'The hash must be of the holder’s own type.' );
 		$this->assertNull( $this->records->find( '999999.' . md5( 'page:old-about' ) ) );
 		$this->assertNull( $this->records->find( 'about.old-about' ) );
+
+		$this->ledger->record( $this->ids['team'], 'old-team' );
+		$key = Ledger::key( 'page', 'old-team' );
+		Meta_Guard::writing( fn() => update_post_meta( $this->ids['team'], $key, [ 'old-team' ] ) );
+		$this->assertNull( $this->records->find( Records::id( $this->ids['team'], 'page', 'old-team' ) ), 'An entry that is not a path, as an import can bring one in, is no record.' );
 		$this->assertNull( $this->records->find( $this->ids['about'] . '.' . md5( 'page:old-about' ) . ' ' ) );
 	}
 
