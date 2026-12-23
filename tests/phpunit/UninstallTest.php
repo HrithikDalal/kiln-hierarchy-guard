@@ -93,6 +93,38 @@ final class UninstallTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The file names what it removes, as the plugin's classes are not loaded
+	 * then: each name is the one its class writes.
+	 */
+	public function test_the_file_s_names_are_the_ones_the_plugin_writes(): void {
+		$names = [];
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A file of the plugin.
+		foreach ( token_get_all( (string) file_get_contents( dirname( __DIR__, 2 ) . '/uninstall.php' ) ) as $token ) {
+			if ( is_array( $token ) && T_CONSTANT_ENCAPSED_STRING === $token[0] && 1 === preg_match( '/kiln.hierarchy.guard/', $token[1] ) ) {
+				$names[] = trim( $token[1], "'" );
+			}
+		}
+		$expected = array_merge(
+			self::NAMED_OPTIONS,
+			self::HOOKS,
+			[
+				Queue::JOB_PREFIX,
+				Queue::LOCK_PREFIX,
+				'_transient_' . substr( Change_Log::key( 1 ), 0, -1 ),
+				'_transient_timeout_' . substr( Change_Log::key( 1 ), 0, -1 ),
+				Meta_Guard::PREFIX,
+				Notices::NUDGE_META,
+				Ledger::CACHE_GROUP,
+				Queue::GROUP,
+			]
+		);
+		sort( $names );
+		sort( $expected );
+
+		$this->assertSame( $expected, $names );
+	}
+
+	/**
 	 * Stores, on the current site, each kind of data the plugin keeps, with
 	 * the plugin's own writers and key helpers, plus data that must stay.
 	 *
