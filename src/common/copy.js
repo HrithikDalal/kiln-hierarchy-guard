@@ -319,14 +319,15 @@ function trashedTail( page, cap ) {
 		return [];
 	}
 	return [
+		// "It" would mean the page itself when only one of several subpages is trashed.
 		/* translators: "It" or "They" are the subpages of the page being trashed. */
 		_n(
 			'It goes to the Trash too.',
 			'They go to the Trash too.',
-			trashedCount( page ),
+			page.descendants.count,
 			'kiln-hierarchy-guard'
 		),
-		restoreSentence( page ),
+		restoreSentence( page, page.descendants.count ),
 	];
 }
 
@@ -334,16 +335,17 @@ function trashedTail( page, cap ) {
  * Returns the sentence saying that restoring a page restores the subpages that
  * were trashed with it.
  *
- * @param {Object} page Page from the trash preview.
+ * @param {Object} page  Page from the trash preview.
+ * @param {number} count Number of subpages that the sentence is about.
  * @return {string} Sentence.
  */
-function restoreSentence( page ) {
+function restoreSentence( page, count ) {
 	return sprintf(
 		/* translators: %s: page title; "it" or "them" are its subpages. */
 		_n(
 			'Restoring “%s” restores it with its original status.',
 			'Restoring “%s” restores them with their original status.',
-			trashedCount( page ),
+			count,
 			'kiln-hierarchy-guard'
 		),
 		page.title
@@ -588,7 +590,8 @@ function pageDescriptions( page, cap ) {
 					formatCount( cap )
 				);
 			}
-			return 0 === trashedCount( page ) ? '' : restoreSentence( page );
+			const count = trashedCount( page );
+			return 0 === count ? '' : restoreSentence( page, count );
 		},
 		[ contract.POLICY_KEEP ]: () =>
 			page.example

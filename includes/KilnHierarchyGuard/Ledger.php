@@ -228,7 +228,7 @@ final class Ledger {
 			$dropped = $this->delete_entry( $id, $type, $path ) || $dropped;
 		}
 		if ( $dropped ) {
-			Edge_Purge::old_url( $type, $path );
+			Edge_Purge::old_url( $type, $path, (int) $post->ID );
 			self::bump();
 		}
 

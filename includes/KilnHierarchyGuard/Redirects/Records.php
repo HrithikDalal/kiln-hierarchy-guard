@@ -576,7 +576,7 @@ final class Records {
 	private function exact( array $types, string $search ): array {
 		global $wpdb;
 
-		$path = Paths::normalize( (string) wp_parse_url( Paths::relative( $search ), PHP_URL_PATH ) );
+		$path = Server::path_of( $search );
 		$keys = [];
 		foreach ( Server::splits( $path ) as $rest ) {
 			foreach ( $types as $type ) {
