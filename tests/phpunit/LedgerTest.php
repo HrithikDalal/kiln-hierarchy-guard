@@ -1032,4 +1032,44 @@ final class LedgerTest extends WP_UnitTestCase {
 		$this->assertNotSame( $before, wp_cache_get_last_changed( Ledger::CACHE_GROUP ), 'An edit bumps the ledger cache key.' );
 		$this->assertSame( 302, $this->ledger->target( 'page', 'about-us', $this->about )['code'] );
 	}
+
+	public function test_both_lookups_are_cached_for_five_minutes(): void {
+		$this->ledger->record( $this->about, 'old-about' );
+		$this->ledger->set_target( 'page', 'old-about', $this->about, '', 302 );
+		$old   = $GLOBALS['wp_object_cache'];
+		$cache = new class() extends \WP_Object_Cache {
+			/**
+			 * Lifetimes in seconds, by key.
+			 *
+			 * @var array<string,int>
+			 */
+			public array $lifetimes = [];
+
+			/**
+			 * Stores a value and records its lifetime.
+			 *
+			 * @param int|string $key    Key.
+			 * @param mixed      $data   Value.
+			 * @param string     $group  Group.
+			 * @param int        $expire Lifetime in seconds.
+			 * @return bool
+			 */
+			public function set( $key, $data, $group = 'default', $expire = 0 ) {
+				if ( Ledger::CACHE_GROUP === $group && 'last_changed' !== $key ) {
+					$this->lifetimes[ $key ] = $expire;
+				}
+				return parent::set( $key, $data, $group, $expire );
+			}
+		};
+
+		$GLOBALS['wp_object_cache'] = $cache; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restored below.
+		try {
+			$this->ledger->find( 'page', 'old-about' );
+			$this->ledger->target( 'page', 'old-about', $this->about );
+		} finally {
+			$GLOBALS['wp_object_cache'] = $old; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restores the original.
+		}
+
+		$this->assertSame( [ 300, 300 ], array_values( $cache->lifetimes ) );
+	}
 }
