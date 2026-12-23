@@ -393,15 +393,15 @@ final class Settings_Page {
 	 */
 	private static function provider_note( string $name ): string {
 		$active = '' !== $name
-			/* translators: %s: name of the detected redirect plugin. */
-			? sprintf( __( '%s is active.', 'kiln-hierarchy-guard' ), $name )
+			? /* translators: %s: name of the detected redirect plugin. */
+			sprintf( __( '%s is active.', 'kiln-hierarchy-guard' ), $name )
 			: __( 'A redirect plugin is active.', 'kiln-hierarchy-guard' );
 		if ( Settings::serve_redirects() ) {
 			return $active;
 		}
 		return $active . ' ' . ( '' !== $name
-			/* translators: %s: name of the detected redirect plugin. */
-			? sprintf( __( 'After each URL change, Hierarchy Guard’s notice offers to add these redirects to %s.', 'kiln-hierarchy-guard' ), $name )
+			? /* translators: %s: name of the detected redirect plugin. */
+			sprintf( __( 'After each URL change, Hierarchy Guard’s notice offers to add these redirects to %s.', 'kiln-hierarchy-guard' ), $name )
 			: __( 'After each URL change, Hierarchy Guard’s notice offers to add these redirects to that plugin.', 'kiln-hierarchy-guard' ) );
 	}
 
