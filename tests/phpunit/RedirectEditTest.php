@@ -13,6 +13,7 @@ use KilnHierarchyGuard\Admin\Redirect_Edit;
 use KilnHierarchyGuard\Admin\Redirects_Table;
 use KilnHierarchyGuard\Admin\Settings_Page;
 use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Recent_Records;
 use KilnHierarchyGuard\Redirects\Providers;
@@ -835,17 +836,19 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	 */
 	public static function marked_up_targets(): array {
 		return [
-			'a script in a URL'              => [ 'https://example.org/<script>alert(1)</script>x', 'https://example.org/scriptalert(1)/scriptx', null ],
-			'a tag in a path'                => [ '/careers/<b>web</b>/', '/careers/bweb/b/', null ],
+			'a script in a URL'              => [ 'https://example.org/<script>alert(1)</script>x', null, 'https://example.org/<script>alert(1)</script>x' ],
+			'a tag in a path'                => [ '/careers/<b>web</b>/', null, '/careers/<b>web</b>/' ],
 			'a control character in a URL'   => [ "https://example.org/a\x01b\x7F/", 'https://example.org/ab/', null ],
-			'a stray < in a URL'             => [ 'https://example.org/search?q=a<b', 'https://example.org/search?q=ab', null ],
+			'a stray < in a URL'             => [ 'https://example.org/search?q=a<b', null, 'https://example.org/search?q=a<b' ],
+			'a stray > in a URL'             => [ 'https://example.org/search?q=a>b', null, 'https://example.org/search?q=a>b' ],
 			'an encoded < is kept as typed'  => [ 'https://example.org/search?q=a%3Cb', 'https://example.org/search?q=a%3Cb', null ],
 			'an entity < is kept as typed'   => [ 'https://example.org/search?q=a&lt;b', 'https://example.org/search?q=a&lt;b', null ],
-			'a tag in a URL refused'         => [ 'ftp://<b>example.org</b>/', null, 'ftp://example.org/' ],
-			'a control character refused'    => [ "javascript:\x01alert(1)", null, "javascript:\x01alert(1)" ],
-			'tags alone are refused'         => [ '<b></b>', null, '' ],
-			'a script alone is refused'      => [ '<script>alert(1)</script>', null, '' ],
-			'control characters are refused' => [ "\x01\x02", null, "\x01\x02" ],
+			'a tag in a URL refused'         => [ 'ftp://<b>example.org</b>/', null, 'ftp://<b>example.org</b>/' ],
+			'encoded characters are kept'    => [ 'ftp://example.org/caf%C3%A9/?a=1&amp;b="2"', null, 'ftp://example.org/caf%C3%A9/?a=1&amp;b="2"' ],
+			'a control character refused'    => [ "javascript:\x01alert(1)", null, 'javascript:&#1;alert(1)' ],
+			'tags alone are refused'         => [ '<b></b>', null, '<b></b>' ],
+			'a script alone is refused'      => [ '<script>alert(1)</script>', null, '<script>alert(1)</script>' ],
+			'control characters are refused' => [ "\x01\x02", null, '&#1;&#2;' ],
 		];
 	}
 
@@ -854,9 +857,9 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	 *
 	 * @param string      $typed  Value of the URL field.
 	 * @param string|null $stored Stored URL, or null when the save is refused.
-	 * @param string|null $shown  Value shown after a refused save, or null.
+	 * @param string|null $shown  Value shown after a refused save, or null. Control characters have no visible form, so their codes are shown.
 	 */
-	public function test_a_target_is_stored_and_shown_without_markup( string $typed, ?string $stored, ?string $shown ): void {
+	public function test_a_target_with_markup_is_refused_and_shown_as_typed( string $typed, ?string $stored, ?string $shown ): void {
 		$this->submit( $typed, '302' );
 
 		$back = $this->edit->handle();
@@ -869,7 +872,34 @@ final class RedirectEditTest extends WP_UnitTestCase {
 		$this->assertNull( $back, 'Refused, not kept as an empty field would be.' );
 		$this->assertSame( [ Records::ERROR_NOT_HTTP ], array_column( get_settings_errors( Settings::GROUP ), 'code' ) );
 		$this->assertNull( $this->ledger->target( 'page', 'old-about', $this->ids['about'] ), 'Nothing is saved.' );
-		$this->assertStringContainsString( 'name="target" value="' . esc_attr( (string) $shown ) . '" dir="ltr"', $this->view() );
+		$this->assertSame( $shown, $this->field() );
+	}
+
+	/**
+	 * Returns the value of the form's URL field.
+	 *
+	 * @return string
+	 */
+	private function field(): string {
+		$field = new \WP_HTML_Tag_Processor( $this->view() );
+		while ( $field->next_tag( 'input' ) ) {
+			if ( 'target' === $field->get_attribute( 'name' ) ) {
+				return (string) $field->get_attribute( 'value' );
+			}
+		}
+		return '';
+	}
+
+	public function test_saving_a_refused_target_again_is_refused_for_the_same_reason(): void {
+		$this->ledger->record( $this->ids['about'], Paths::normalize( 'café/x' ) );
+		$typed = home_url( '/caf%C3%A9/x/' );
+
+		foreach ( [ 'first', 'second' ] as $save ) {
+			$this->submit( 'first' === $save ? $typed : $this->field(), '302' );
+			$this->assertNull( $this->edit->handle(), $save );
+			$this->assertSame( Records::ERROR_REDIRECTED, array_column( get_settings_errors( Settings::GROUP ), 'code' )[0], $save );
+			$this->assertSame( $typed, $this->field(), $save );
+		}
 	}
 
 	public function test_the_edit_view_is_named_in_the_browser_title(): void {
