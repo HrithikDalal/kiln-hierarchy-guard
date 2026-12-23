@@ -264,7 +264,7 @@ final class Ledger {
 		}
 
 		$key = self::key( (string) $post->post_type, $old_path );
-		if ( ! metadata_exists( 'post', $post_id, $key ) ) {
+		if ( ! self::has_meta( $post_id, $key ) ) {
 			return null;
 		}
 
@@ -675,10 +675,29 @@ final class Ledger {
 	 * @return bool Whether the post has no override now.
 	 */
 	private static function delete_target( int $post_id, string $key ): bool {
-		if ( metadata_exists( 'post', $post_id, $key ) ) {
+		if ( self::has_meta( $post_id, $key ) ) {
 			Meta_Guard::writing( static fn() => delete_post_meta( $post_id, $key ) );
 		}
-		return ! metadata_exists( 'post', $post_id, $key );
+		return ! self::has_meta( $post_id, $key );
+	}
+
+	/**
+	 * Checks whether a post has a meta key. Core caches the empty result of a failed
+	 * read, so it is removed from the cache.
+	 *
+	 * @param int    $post_id Post ID.
+	 * @param string $key     Meta key.
+	 * @return bool
+	 */
+	private static function has_meta( int $post_id, string $key ): bool {
+		global $wpdb;
+
+		$wpdb->flush();
+		$has = metadata_exists( 'post', $post_id, $key );
+		if ( '' !== $wpdb->last_error ) {
+			wp_cache_delete( $post_id, 'post_meta' );
+		}
+		return $has;
 	}
 
 	/**
