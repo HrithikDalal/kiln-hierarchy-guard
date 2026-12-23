@@ -1377,10 +1377,10 @@ final class NoticesTest extends WP_UnitTestCase {
 	 */
 	public function test_waiting_jobs_shown_check_the_schedule_once_and_ask_action_scheduler_only_without_a_watchdog(): void {
 		require_once __DIR__ . '/stubs/action-scheduler.php';
-		Action_Scheduler_Stub::$on = true;
-		$queue                     = new Queue();
-		$team                      = array_merge( $this->about( [ 'job' => true ] ), [ 'root' => $this->ids['team'] ] );
-		$id                        = $this->change( 'trash', [ $this->about( [ 'job' => true ] ), $team ] )['id'];
+		Action_Scheduler_Stub::turn_on();
+		$queue = new Queue();
+		$team  = array_merge( $this->about( [ 'job' => true ] ), [ 'root' => $this->ids['team'] ] );
+		$id    = $this->change( 'trash', [ $this->about( [ 'job' => true ] ), $team ] )['id'];
 		foreach ( [ $this->ids['about'], $this->ids['team'] ] as $root ) {
 			$queue->save(
 				[
