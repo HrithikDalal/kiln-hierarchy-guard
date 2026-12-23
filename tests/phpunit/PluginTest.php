@@ -960,7 +960,9 @@ final class PluginTest extends WP_UnitTestCase {
 		$this->assertSame(
 			[
 				"KilnHierarchyGuard/Trash/Markers.php:add_post_meta('_wp_desired_post_slug')",
-				'KilnHierarchyGuard/Trash/Mover.php:delete_post_meta($key)',
+				"KilnHierarchyGuard/Trash/Mover.php:delete_post_meta('_wp_desired_post_slug')",
+				"KilnHierarchyGuard/Trash/Mover.php:delete_post_meta('_wp_trash_meta_status')",
+				"KilnHierarchyGuard/Trash/Mover.php:delete_post_meta('_wp_trash_meta_time')",
 				"KilnHierarchyGuard/Trash/Operations.php:update_post_meta('_wp_desired_post_slug')",
 			],
 			$unwrapped,
