@@ -894,6 +894,24 @@ final class ProcessorTest extends WP_UnitTestCase {
 		$this->assertNotNull( $this->queue->load( $this->ids['about'] ), 'Jobs survive deactivation.' );
 	}
 
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_deactivation_cancels_actions_only_where_action_scheduler_has_tables(): void {
+		require_once __DIR__ . '/stubs/action-scheduler.php';
+		Action_Scheduler_Stub::$on = true;
+
+		Processor::deactivate();
+		$this->assertSame( [], Action_Scheduler_Stub::$unscheduled, 'A site without the tables.' );
+
+		update_option( 'schema-ActionScheduler_StoreSchema', '7.0.1' );
+		Processor::deactivate();
+		$this->assertSame( [ [ '', [], Queue::GROUP ] ], Action_Scheduler_Stub::$unscheduled );
+
+		Action_Scheduler_Stub::reset();
+	}
+
 	public function test_the_watchdog_checks_again_only_while_a_job_waits(): void {
 		$this->processor->watchdog();
 		$this->assertNotFalse( wp_next_scheduled( Queue::WATCHDOG ), 'A job waits.' );

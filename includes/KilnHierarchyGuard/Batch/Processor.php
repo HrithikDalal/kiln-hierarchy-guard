@@ -572,7 +572,8 @@ final class Processor {
 	public static function deactivate(): void {
 		wp_clear_scheduled_hook( Queue::WATCHDOG );
 		wp_unschedule_hook( Queue::HOOK );
-		if ( function_exists( 'as_unschedule_all_actions' ) ) {
+		// Action Scheduler stores this option on each site where it created its tables.
+		if ( function_exists( 'as_unschedule_all_actions' ) && false !== get_option( 'schema-ActionScheduler_StoreSchema' ) ) {
 			as_unschedule_all_actions( '', [], Queue::GROUP );
 		}
 	}
