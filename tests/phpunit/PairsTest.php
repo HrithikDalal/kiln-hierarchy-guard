@@ -756,10 +756,12 @@ final class PairsTest extends WP_UnitTestCase {
 			'team'       => [
 				'url'    => home_url( '/company/team/' ),
 				'status' => 301,
+				'host'   => '',
 			],
 			'leadership' => [
 				'url'    => home_url( '/company/leadership/' ),
 				'status' => 301,
+				'host'   => '',
 			],
 		];
 	}
@@ -801,6 +803,7 @@ final class PairsTest extends WP_UnitTestCase {
 				'team'       => [
 					'url'    => home_url( '/company/team/' ),
 					'status' => 301,
+					'host'   => '',
 				],
 				'leadership' => null,
 			],

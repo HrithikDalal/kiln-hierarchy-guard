@@ -95,7 +95,7 @@ Filters:
 | `kiln_hierarchy_guard_core_call_threshold` | `int $threshold` | Subpages one request trashes or restores through core. Default 25. |
 | `kiln_hierarchy_guard_count_cap` | `int $cap` | Where counts and subtree lists stop. Default 1,000. |
 | `kiln_hierarchy_guard_redirect_providers` | `array $providers` | Add or remove detected redirect plugins. |
-| `kiln_hierarchy_guard_redirect_url` | `string $url, ?WP_Post $post, string $path` | Change a built-in redirect's target. `$post` is null for a URL target. |
+| `kiln_hierarchy_guard_redirect_url` | `string $url, ?WP_Post $post, string $path` | Change a built-in redirect's target. `$post` is null for a URL target. A host other than the saved one must be allowed with `allowed_redirect_hosts`. |
 | `kiln_hierarchy_guard_redirect_status` | `int $status, ?WP_Post $post, string $path` | Change a redirect's status code. The redirect lists and CSV files use it too. |
 | `kiln_hierarchy_guard_should_record` | `bool $record, WP_Post $post, string $old_path` | Skip recording an old URL. |
 | `kiln_hierarchy_guard_max_segments` | `int $segments` | The deepest URL path the built-in redirects resolve. Default 20. |

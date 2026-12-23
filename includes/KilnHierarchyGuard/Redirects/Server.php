@@ -71,22 +71,28 @@ final class Server {
 	}
 
 	/**
-	 * Redirects and exits when the current 404 maps to a page.
+	 * Redirects and exits when the current 404 maps to a page or a URL.
 	 */
 	public function maybe_redirect(): void {
 		$target = $this->target_for_current_request();
 		if ( null === $target ) {
 			return;
 		}
-		// Browsers and caches that honour these headers keep no redirect, which a restore or an
-		// administrator's edit can make wrong. VIP's edge keeps redirects for times of its own; the
-		// ledger purges an old URL there when its record changes.
-		nocache_headers();
 
-		// phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- A page target passed wp_validate_redirect() in target_for_current_request(); a URL target, set on the Redirects tab or carried in by a WordPress import, passed Overrides::sendable() after the filter.
-		if ( wp_redirect( $target['url'], $target['status'], 'Hierarchy Guard' ) ) {
-			exit;
+		// An administrator can point a redirect at another site, so that site's host is allowed for this redirect.
+		$allow_host = static fn( $hosts ): array => array_merge( (array) $hosts, [ $target['host'] ] );
+		if ( '' !== $target['host'] ) {
+			add_filter( 'allowed_redirect_hosts', $allow_host );
 		}
+		// wp_safe_redirect() sends visitors to wp-admin when it refuses a URL, so the URL is checked first: a refused one leaves the 404.
+		if ( '' !== wp_validate_redirect( $target['url'], '' ) ) {
+			// A restore or an edit can make a redirect wrong, so browsers are asked not to keep it.
+			nocache_headers();
+			if ( wp_safe_redirect( $target['url'], $target['status'], 'Hierarchy Guard' ) ) {
+				exit;
+			}
+		}
+		remove_filter( 'allowed_redirect_hosts', $allow_host );
 	}
 
 	/**
@@ -96,7 +102,7 @@ final class Server {
 	 * URL target is another old URL, sends nothing: WordPress's own 404
 	 * stands for this request, and the next one looks again.
 	 *
-	 * @return array{url:string,status:int}|null
+	 * @return array{url:string,status:int,host:string}|null The host is the one saved with a URL target, '' for a page.
 	 */
 	public function target_for_current_request(): ?array {
 		$request = $this->request();
@@ -163,7 +169,7 @@ final class Server {
 	 *
 	 * @param array{type:string,path:string,target:WP_Post|string,temporary:bool,code:int}                $found   From resolve_request().
 	 * @param array{path:string,page:int,paged:int,cpage:int,trackback:bool,feed:string,embed:bool} $request Parsed request.
-	 * @return array{url:string,status:int}|null
+	 * @return array{url:string,status:int,host:string}|null
 	 */
 	private function sendable( array $found, array $request ): ?array {
 		// A URL target is sent as it was set; the suffixes are re-applied to a page only.
@@ -176,8 +182,9 @@ final class Server {
 
 		/**
 		 * Filters the URL a hierarchy redirect sends visitors to. A page
-		 * target's URL still passes wp_validate_redirect(); a URL target's is
-		 * sent only while it is http(s).
+		 * target's URL still passes wp_validate_redirect(). A URL target's is
+		 * sent only while it is http(s) and on the host that was saved, on
+		 * this site, or on one that allowed_redirect_hosts adds.
 		 *
 		 * @since 1.0.0
 		 *
@@ -193,6 +200,8 @@ final class Server {
 		return [
 			'url'    => $url,
 			'status' => $status,
+			// As core compares it, after wp_sanitize_redirect() encoded a non-English host.
+			'host'   => null !== $post ? '' : (string) wp_parse_url( wp_sanitize_redirect( (string) $found['target'] ), PHP_URL_HOST ),
 		];
 	}
 

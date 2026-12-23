@@ -96,6 +96,64 @@ final class ServerTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Where maybe_redirect() sends the current request, or null when it lets
+	 * the 404 stand.
+	 *
+	 * @return string|null
+	 */
+	private function sent(): ?string {
+		$sent = null;
+		$stop = static function ( $location ) use ( &$sent ) {
+			$sent = (string) $location;
+			return false;
+		};
+		add_filter( 'wp_redirect', $stop );
+		$this->server->maybe_redirect();
+		remove_filter( 'wp_redirect', $stop );
+		return $sent;
+	}
+
+	public function test_a_url_target_on_another_site_is_sent_and_its_host_is_allowed_for_that_redirect_only(): void {
+		$ledger = new Ledger();
+		$ledger->record( $this->about, 'old-about' );
+		$before = has_filter( 'allowed_redirect_hosts' );
+
+		foreach ( [
+			'https://jobs.example.org/about/'     => 'https://jobs.example.org/about/',
+			'https://münchen.example/über/'       => 'https://m%C3%BCnchen.example/%C3%BCber/',
+			'https://xn--mnchen-3ya.example/'     => 'https://xn--mnchen-3ya.example/',
+			'HTTPS://Jobs.Example.ORG/About'      => 'https://Jobs.Example.ORG/About',
+			'http://jobs.example.org:8080/about/' => 'http://jobs.example.org:8080/about/',
+			home_url( '/careers/' )               => home_url( '/careers/' ),
+		] as $url => $location ) {
+			$ledger->set_target( 'page', 'old-about', $this->about, $url, 0 );
+			$this->go_to( '/old-about/' );
+			$this->assertSame( $location, $this->sent(), $url );
+			$this->assertSame( $before, has_filter( 'allowed_redirect_hosts' ), 'No host stays allowed.' );
+		}
+	}
+
+	public function test_a_redirect_core_refuses_leaves_the_404_and_never_goes_to_wp_admin(): void {
+		$ledger = new Ledger();
+		$ledger->record( $this->about, 'old-about' );
+		$ledger->set_target( 'page', 'old-about', $this->about, 'https://jobs.example.org/', 0 );
+		$this->go_to( '/old-about/' );
+		$this->assertSame( 'https://jobs.example.org/', $this->sent(), 'Precondition.' );
+
+		$other = static fn(): string => 'https://evil.example/elsewhere';
+		add_filter( 'kiln_hierarchy_guard_redirect_url', $other );
+		$this->assertNull( $this->sent(), 'Only the host an administrator saved is allowed.' );
+		$this->assertTrue( is_404() );
+		$this->assertFalse( has_filter( 'allowed_redirect_hosts' ), 'No host stays allowed.' );
+
+		$allow = static fn( array $hosts ): array => array_merge( $hosts, [ 'evil.example' ] );
+		add_filter( 'allowed_redirect_hosts', $allow );
+		$this->assertSame( 'https://evil.example/elsewhere', $this->sent(), 'A site can allow another host, as for any redirect.' );
+		remove_filter( 'allowed_redirect_hosts', $allow );
+		remove_filter( 'kiln_hierarchy_guard_redirect_url', $other );
+	}
+
+	/**
 	 * In a process of its own, where nothing is printed before the test, so
 	 * core sends headers.
 	 *
@@ -668,6 +726,7 @@ final class ServerTest extends WP_UnitTestCase {
 			[
 				'url'    => home_url( '/company/about/team/' ),
 				'status' => 301,
+				'host'   => '',
 			],
 			$this->server->target_for_current_request(),
 			'The next request looks again: the failure was not kept.'
@@ -689,6 +748,7 @@ final class ServerTest extends WP_UnitTestCase {
 			[
 				'url'    => 'https://shop.example.com/sale/',
 				'status' => 302,
+				'host'   => 'shop.example.com',
 			],
 			$this->server->target_for_current_request(),
 			'The next request reads it again.'
@@ -800,6 +860,7 @@ final class ServerTest extends WP_UnitTestCase {
 			[
 				'url'    => home_url( '/company/' ),
 				'status' => 301,
+				'host'   => '',
 			],
 			$this->server->target_for_current_request(),
 			'The next request, on the same cache, reads the list again.'
@@ -820,6 +881,7 @@ final class ServerTest extends WP_UnitTestCase {
 			[
 				'url'    => home_url( '/company/' ),
 				'status' => 302,
+				'host'   => '',
 			],
 			$this->server->target_for_current_request(),
 			'The next request, on the same cache, reads the override again.'
@@ -853,9 +915,10 @@ final class ServerTest extends WP_UnitTestCase {
 			[
 				'url'    => 'https://jobs.example.org/about/?ref=mail',
 				'status' => 301,
+				'host'   => 'jobs.example.org',
 			],
 			$this->server->target_for_current_request(),
-			'Another host, through wp_redirect(): wp_validate_redirect() would refuse it.'
+			'Another host: the one saved, which maybe_redirect() allows.'
 		);
 
 		$this->go_to( '/old/sub/about/feed/' );
@@ -906,6 +969,7 @@ final class ServerTest extends WP_UnitTestCase {
 			[
 				'url'    => home_url( '/company/about/team/' ),
 				'status' => 302,
+				'host'   => '',
 			],
 			$this->server->target_for_current_request()
 		);
@@ -1094,6 +1158,7 @@ final class ServerTest extends WP_UnitTestCase {
 			[
 				'url'    => 'https://example.org/',
 				'status' => 302,
+				'host'   => 'example.org',
 			],
 			$this->server->target_for_current_request(),
 			'While no page is at the old URL, the URL target is sent.'
