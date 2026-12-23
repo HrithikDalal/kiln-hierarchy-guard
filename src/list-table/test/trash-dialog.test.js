@@ -95,7 +95,7 @@ describe( 'the trash dialog’s Move to Trash', () => {
 		root.unmount();
 	} );
 
-	it( 'announces the note about subpages the user can’t change for the chosen option', async () => {
+	it( 'announces for a chosen option only the note about subpages the user can’t change', async () => {
 		const host = window.document.createElement( 'div' );
 		window.document.body.appendChild( host );
 		const root = createRoot( host );
@@ -133,7 +133,13 @@ describe( 'the trash dialog’s Move to Trash', () => {
 			'You can’t move some of the subpages to the Trash. They’ll stay where they are.'
 		);
 		expect( speak ).toHaveBeenCalledTimes( 1 );
-		expect( speak ).toHaveBeenCalledWith( shown.join( ' ' ), 'polite' );
+		expect( speak ).toHaveBeenCalledWith( shown[ 1 ], 'polite' );
+
+		speak.mockClear();
+		window.document.querySelector( 'input[value="keep"]' ).click();
+		await settle();
+
+		expect( speak ).not.toHaveBeenCalled();
 		root.unmount();
 	} );
 

@@ -539,6 +539,8 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 		subpages.remove();
 	};
 
+	const noSubpages = () => __( 'No subpages', 'kiln-hierarchy-guard' );
+
 	/**
 	 * Changes a Hierarchy cell to "No subpages".
 	 *
@@ -556,7 +558,7 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 		dash.textContent = '—';
 		const text = doc.createElement( 'span' );
 		text.className = 'screen-reader-text';
-		text.textContent = __( 'No subpages', 'kiln-hierarchy-guard' );
+		text.textContent = noSubpages();
 		cell.replaceChildren( dash, text );
 	};
 
@@ -588,6 +590,7 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 		dropSubpagesAction( row );
 		emptyCell( row.querySelector( `.${ contract.CLASS_CELL }` ) );
 		restoreFocus( row, lost, hadStop );
+		speak( noSubpages(), 'polite' );
 	};
 
 	/**
