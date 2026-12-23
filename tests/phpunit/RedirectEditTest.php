@@ -1025,6 +1025,8 @@ final class RedirectEditTest extends WP_UnitTestCase {
 			'https://jobs.example/search?q=a<b',
 			'https://jobs.example/search?q=a>b',
 			'<https://jobs.example/page/>',
+			'%20<https://jobs.example/page/>',
+			'%20<ftp://jobs.example/page/>',
 			'<b></b>',
 			'<script>alert(1)</script>',
 			'/files/{id}/',
@@ -1086,6 +1088,9 @@ final class RedirectEditTest extends WP_UnitTestCase {
 			'/x/../company/about/history/'          => '{history}',
 			'/company/about/history/?a=1'           => '{history}',
 			'/company/about/history/#top'           => '{history}',
+			// Below a page of this site.
+			'/company/about/history/feed/'          => true,
+			'/company/about/history/2/?a=1'         => true,
 		];
 		$sets     = [];
 		foreach ( $targets as $typed => $stored ) {
@@ -1111,7 +1116,11 @@ final class RedirectEditTest extends WP_UnitTestCase {
 			$this->assertNull( $back, 'Refused, not kept as an empty field would be.' );
 			$this->assertSame( [ Records::ERROR_NOT_HTTP ], array_column( get_settings_errors( Settings::GROUP ), 'code' ) );
 			$this->assertNull( $this->ledger->target( 'page', 'old-about', $this->ids['about'] ), 'Nothing is saved.' );
-			$this->assertSame( str_contains( $typed, '<' ) ? wp_strip_all_tags( $typed ) : trim( $typed ), $this->field() );
+			$shown = [
+				'/careers/<b>web</b>/'            => '/careers/web/',
+				'%20<https://jobs.example/page/>' => '%20',
+			];
+			$this->assertSame( $shown[ $typed ] ?? ( str_contains( $typed, '<' ) ? wp_strip_all_tags( $typed ) : trim( $typed ) ), $this->field() );
 			return;
 		}
 		$this->assertSame( 'Redirect updated.', $this->said() );

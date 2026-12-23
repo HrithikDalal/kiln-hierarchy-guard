@@ -361,7 +361,7 @@ final class Redirect_Edit {
 		$url = isset( $_POST['target'] ) && is_string( $_POST['target'] ) ? sanitize_url( wp_unslash( $_POST['target'] ), [ 'http', 'https' ] ) : '';
 		// The same field as text, to compare with the URL and to display again.
 		$typed  = isset( $_POST['target'] ) && is_string( $_POST['target'] ) ? wp_strip_all_tags( wp_unslash( $_POST['target'] ) ) : '';
-		$refuse = self::differs( $typed, $url );
+		$refuse = self::differs( $typed, $url ) || ( '' === $url && '' !== $typed );
 		// Null keeps the record's current code.
 		$code = isset( $_POST['code'] ) ? Overrides::code( absint( wp_unslash( $_POST['code'] ) ) ) : null;
 
@@ -372,7 +372,8 @@ final class Redirect_Edit {
 	 * Checks whether sanitize_url() changed the meaning of a target. It returns an
 	 * empty string for other schemes, adds http:// to plain text, and removes
 	 * characters that aren't allowed in a URL. The case of the scheme, encoded
-	 * spaces and brackets, and spaces at the ends are ignored.
+	 * spaces and brackets, and whitespace at the ends are ignored. Characters that
+	 * are missing from both values aren't noticed.
 	 *
 	 * @param string $target Target as text, without tags.
 	 * @param string $url    Result of sanitize_url().
