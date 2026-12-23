@@ -144,7 +144,7 @@ final class Assets {
 	 * @param mixed $hook_suffix Admin page.
 	 */
 	public function enqueue_admin( $hook_suffix ): void {
-		if ( Settings_Page::screen() === $hook_suffix && Settings_Page::TAB_REDIRECTS === Settings_Page::current_tab() ) {
+		if ( '' !== $hook_suffix && Settings_Page::redirects_screen() === $hook_suffix ) {
 			// It reads only the questions the page prints: no settings, no strings.
 			$this->enqueue( 'redirects', [], false, false );
 			return;

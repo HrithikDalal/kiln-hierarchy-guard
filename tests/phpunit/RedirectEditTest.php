@@ -60,12 +60,11 @@ final class RedirectEditTest extends WP_UnitTestCase {
 		$this->edit    = new Redirect_Edit( $this->records );
 		$this->ids     = $this->make_tree();
 		$this->ledger->record( $this->ids['about'], 'old-about' );
-		$this->id    = Records::id( $this->ids['about'], 'page', 'old-about' );
-		$_GET['tab'] = 'redirects';
+		$this->id = Records::id( $this->ids['about'], 'page', 'old-about' );
 	}
 
 	public function tear_down(): void {
-		foreach ( [ 'tab', 'action', 'redirect', '_wpnonce', 'target', 'code', 's', 'kiln_hierarchy_guard_type', 'paged' ] as $key ) {
+		foreach ( [ 'action', 'redirect', '_wpnonce', 'target', 'code', 's', 'kiln_hierarchy_guard_type', 'paged' ] as $key ) {
 			unset( $_GET[ $key ], $_POST[ $key ], $_REQUEST[ $key ] );
 		}
 		$GLOBALS['wp_settings_errors'] = [];
@@ -156,7 +155,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_edit_link_opens_the_view_behind_its_nonce(): void {
-		$this->assertStringContainsString( 'options-general.php?page=kiln-hierarchy-guard&tab=redirects&action=edit&redirect=' . $this->id . '&_wpnonce=', WP_HTML_Decoder::decode_attribute( Redirect_Edit::edit_url( $this->id ) ) );
+		$this->assertStringContainsString( 'options-general.php?page=kiln-hierarchy-guard-redirects&action=edit&redirect=' . $this->id . '&_wpnonce=', WP_HTML_Decoder::decode_attribute( Redirect_Edit::edit_url( $this->id ) ) );
 		$this->follow( Redirect_Edit::edit_url( $this->id ) );
 
 		$this->assertNull( $this->edit->handle(), 'The view prints on this load.' );
@@ -166,7 +165,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 		remove_filter( 'pre_option_home', $home );
 
 		$this->assertStringContainsString( '<h2>Edit redirect</h2>', $html );
-		$this->assertStringContainsString( '<form method="post" action="' . esc_url( Settings_Page::url( 'redirects' ) ) . '">', $html );
+		$this->assertStringContainsString( '<form method="post" action="' . esc_url( Settings_Page::url( Settings_Page::SLUG_REDIRECTS ) ) . '">', $html );
 		$this->assertStringContainsString( '<tr><th scope="row">Old URL</th><td><code>/old-about/</code> and the URLs under it</td></tr>', $html );
 		$this->assertStringContainsString( '<td><p id="kiln-hierarchy-guard-target-now">This redirect now points to <code>http://example.org/company/about/</code>.</p><input type="text" class="regular-text code" id="kiln-hierarchy-guard-target" name="target" value="" dir="ltr" aria-describedby="kiln-hierarchy-guard-target-now kiln-hierarchy-guard-target-description">', $html, 'Where it points now, as text; the field starts empty. A text field, so a path is not stopped by the browser; not marked invalid before a save.' );
 		$this->assertStringContainsString( '<div id="kiln-hierarchy-guard-target-description"><p class="description">Leave this empty to keep where it points now.</p><p class="description">If you enter a page on this site, the redirect follows that page when it moves, and URLs under <code>/old-about/</code> go to the matching URLs under that page.</p><p class="description">If you enter any other URL, only <code>/old-about/</code> itself redirects there, and this redirect no longer covers the URLs under it.</p><p class="description">You can enter a path on this site, such as <code>/about/team/</code>, instead of a full URL.</p></div>', $html, 'One sentence a line, for each kind of target.' );
@@ -247,7 +246,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 		$this->follow( Redirect_Edit::edit_url( $this->id ) );
 		$this->ledger->forget( $this->ids['about'], 'old-about' );
 
-		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard&tab=redirects&settings-updated=true' ), $this->edit->handle() );
+		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects&settings-updated=true' ), $this->edit->handle() );
 
 		$kept = get_transient( 'settings_errors' );
 		$this->assertSame( 'This redirect no longer exists.', end( $kept )['message'] );
@@ -256,14 +255,14 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_refused_save_through_the_page_prints_the_form_again_with_why(): void {
-		set_current_screen( 'settings_page_kiln-hierarchy-guard' );
+		set_current_screen( 'settings_page_kiln-hierarchy-guard-redirects' );
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		$page = new Settings_Page( new Providers(), $this->records );
 		$this->submit( 'ftp://example.org/', '301' );
 
-		$page->load();
+		$page->load_redirects();
 		ob_start();
-		$page->render();
+		$page->render_redirects();
 		$html = (string) ob_get_clean();
 		set_current_screen( 'front' );
 
@@ -277,15 +276,15 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_save_that_fails_to_store_says_why_without_calling_the_field_invalid(): void {
-		set_current_screen( 'settings_page_kiln-hierarchy-guard' );
+		set_current_screen( 'settings_page_kiln-hierarchy-guard-redirects' );
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		$page = new Settings_Page( new Providers(), $this->records );
 		$this->submit( get_permalink( $this->ids['history'] ), '301' );
 		add_filter( 'kiln_hierarchy_guard_should_record', '__return_false' );
 
-		$page->load();
+		$page->load_redirects();
 		ob_start();
-		$page->render();
+		$page->render_redirects();
 		$html = (string) ob_get_clean();
 		remove_filter( 'kiln_hierarchy_guard_should_record', '__return_false' );
 		set_current_screen( 'front' );
@@ -436,7 +435,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	public function test_saving_a_page_returns_to_the_tab_with_redirect_updated(): void {
 		$this->submit( get_permalink( $this->ids['history'] ), '302' );
 
-		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard&tab=redirects&settings-updated=true' ), $this->edit->handle() );
+		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects&settings-updated=true' ), $this->edit->handle() );
 
 		$this->assertSame( [], $this->ledger->paths_for( $this->ids['about'] ) );
 		$this->assertSame( [ 'old-about' ], $this->ledger->paths_for( $this->ids['history'] ) );
@@ -509,18 +508,18 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_table_offers_edit_and_the_tab_prints_the_view_instead_of_the_table(): void {
-		set_current_screen( 'settings_page_kiln-hierarchy-guard' );
+		set_current_screen( 'settings_page_kiln-hierarchy-guard-redirects' );
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		$page = new Settings_Page( new Providers(), $this->records );
 
 		ob_start();
-		$page->render();
+		$page->render_redirects();
 		$list = (string) ob_get_clean();
 		$this->assertStringContainsString( '<a href="' . esc_url( Redirect_Edit::edit_url( $this->id ) ) . '" aria-label="Edit the redirect from /old-about/">Edit</a>', $list );
 
 		$this->follow( Redirect_Edit::edit_url( $this->id ) );
 		ob_start();
-		$page->render();
+		$page->render_redirects();
 		$edit = (string) ob_get_clean();
 		set_current_screen( 'front' );
 
@@ -533,7 +532,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 		$this->submit( 'https://example.org/', '302' );
 		$this->ledger->forget( $this->ids['about'], 'old-about' );
 
-		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard&tab=redirects&settings-updated=true' ), $this->edit->handle() );
+		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects&settings-updated=true' ), $this->edit->handle() );
 
 		$this->assertSame( [], $this->ledger->paths_for( $this->ids['about'] ) );
 		$this->assertFalse( metadata_exists( 'post', $this->ids['about'], Ledger::target_key( 'page', 'old-about' ) ), 'No override without its record.' );
@@ -558,7 +557,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 		// Only the code was changed.
 		$this->submit( '', '301' );
 
-		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard&tab=redirects&settings-updated=true' ), $this->edit->handle() );
+		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects&settings-updated=true' ), $this->edit->handle() );
 		$this->assertSame( 'Redirect updated.', $this->said() );
 		$this->assertSame( [ 'old-history' ], $this->ledger->paths_for( $this->ids['history'] ), 'Still on the renamed page.' );
 		$this->assertSame(
@@ -698,15 +697,15 @@ final class RedirectEditTest extends WP_UnitTestCase {
 			$_GET[ $key ]     = $value;
 			$_REQUEST[ $key ] = $value;
 		}
-		$back = admin_url( 'options-general.php?page=kiln-hierarchy-guard&tab=redirects&s=old%20about&kiln_hierarchy_guard_type=page&paged=2' );
+		$back = admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects&s=old%20about&kiln_hierarchy_guard_type=page&paged=2' );
 		$this->assertStringContainsString( '&s=old+about&kiln_hierarchy_guard_type=page&paged=2', WP_HTML_Decoder::decode_attribute( Redirect_Edit::edit_url( $this->id ) ), 'The row’s Edit link.' );
 		$this->follow( Redirect_Edit::edit_url( $this->id ) );
 
 		$html = $this->view();
-		set_current_screen( 'settings_page_kiln-hierarchy-guard' );
+		set_current_screen( 'settings_page_kiln-hierarchy-guard-redirects' );
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		ob_start();
-		( new Settings_Page( new Providers(), $this->records ) )->render();
+		( new Settings_Page( new Providers(), $this->records ) )->render_redirects();
 		$page = (string) ob_get_clean();
 		set_current_screen( 'front' );
 		$this->assertStringContainsString( '<h2>Edit redirect</h2>', $page );
@@ -738,8 +737,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 		foreach ( array_keys( $sent ) as $key ) {
 			unset( $_GET[ $key ], $_REQUEST[ $key ] );
 		}
-		$_GET['tab'] = Settings_Page::TAB_REDIRECTS;
-		$doc         = new \DOMDocument();
+		$doc = new \DOMDocument();
 		libxml_use_internal_errors( true );
 		$doc->loadHTML( '<?xml encoding="utf-8"?>' . $html );
 		libxml_clear_errors();
@@ -883,11 +881,11 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_edit_view_is_named_in_the_browser_title(): void {
-		set_current_screen( 'settings_page_kiln-hierarchy-guard' );
+		set_current_screen( 'settings_page_kiln-hierarchy-guard-redirects' );
 		$page = new Settings_Page( new Providers(), $this->records );
 		$this->follow( Redirect_Edit::edit_url( $this->id ) );
 
-		$page->load();
+		$page->load_redirects();
 
 		$this->assertSame( 'Edit redirect ‹ Hierarchy Guard ‹ Site — WordPress', $page->admin_title( 'Hierarchy Guard ‹ Site — WordPress' ) );
 		remove_filter( 'admin_title', [ $page, 'admin_title' ] );

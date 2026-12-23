@@ -306,7 +306,7 @@ final class Notices {
 		}
 		$reasons = Server::switch_refusals();
 		if ( in_array( Server::REFUSAL_PLAIN, $reasons, true ) ) {
-			return Settings_Page::url( Settings_Page::TAB_REDIRECTS );
+			return Settings_Page::url( Settings_Page::SLUG_REDIRECTS );
 		}
 		return [] === $reasons ? '' : Settings_Page::redirects_url();
 	}

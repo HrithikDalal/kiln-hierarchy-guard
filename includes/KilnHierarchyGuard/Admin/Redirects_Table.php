@@ -91,7 +91,7 @@ final class Redirects_Table extends WP_List_Table {
 				'singular' => 'kiln_hierarchy_guard_redirect',
 				'plural'   => 'kiln_hierarchy_guard_redirects',
 				'ajax'     => false,
-				'screen'   => Settings_Page::screen(),
+				'screen'   => Settings_Page::redirects_screen(),
 			]
 		);
 		$this->records = $records;

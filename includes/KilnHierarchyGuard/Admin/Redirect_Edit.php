@@ -117,7 +117,7 @@ final class Redirect_Edit {
 			Contract::CORE_BULK_ACTION => $action,
 			Contract::PARAM_REDIRECT   => $id,
 		];
-		return wp_nonce_url( add_query_arg( $args + ( $listing ?? Redirects_Table::list_args() ), Settings_Page::url( Settings_Page::TAB_REDIRECTS ) ), $nonce . $id );
+		return wp_nonce_url( add_query_arg( $args + ( $listing ?? Redirects_Table::list_args() ), Settings_Page::url( Settings_Page::SLUG_REDIRECTS ) ), $nonce . $id );
 	}
 
 	/**
@@ -204,7 +204,7 @@ final class Redirect_Edit {
 		$old                     = (string) $record['old'];
 
 		echo '<h2>' . esc_html__( 'Edit redirect', 'kiln-hierarchy-guard' ) . '</h2>';
-		printf( '<form method="post" action="%s">', esc_url( Settings_Page::url( Settings_Page::TAB_REDIRECTS ) ) );
+		printf( '<form method="post" action="%s">', esc_url( Settings_Page::url( Settings_Page::SLUG_REDIRECTS ) ) );
 		printf( '<input type="hidden" name="%1$s" value="%2$s">', esc_attr( Contract::CORE_BULK_ACTION ), esc_attr( self::ACTION_SAVE ) );
 		printf( '<input type="hidden" name="%1$s" value="%2$s">', esc_attr( Contract::PARAM_REDIRECT ), esc_attr( (string) $record['id'] ) );
 		// The list's search, filter and page, for Save to return to.
@@ -225,7 +225,7 @@ final class Redirect_Edit {
 		echo '</tbody></table>';
 		echo '<p class="submit">';
 		submit_button( __( 'Save', 'kiln-hierarchy-guard' ), 'primary', 'submit', false );
-		printf( ' <a class="button" href="%1$s">%2$s</a>', esc_url( add_query_arg( Redirects_Table::list_args(), Settings_Page::url( Settings_Page::TAB_REDIRECTS ) ) ), esc_html__( 'Cancel', 'kiln-hierarchy-guard' ) );
+		printf( ' <a class="button" href="%1$s">%2$s</a>', esc_url( add_query_arg( Redirects_Table::list_args(), Settings_Page::url( Settings_Page::SLUG_REDIRECTS ) ) ), esc_html__( 'Cancel', 'kiln-hierarchy-guard' ) );
 		printf( ' <span id="delete-link"><a class="delete" href="%s"', esc_url( self::delete_url( (string) $record['id'] ) ) );
 		Contract::print_attributes( [ Contract::DATA_CONFIRM => self::confirm_one( $old ) ] );
 		printf( '>%s</a></span>', esc_html__( 'Delete', 'kiln-hierarchy-guard' ) );
@@ -560,6 +560,6 @@ final class Redirect_Edit {
 	 */
 	private function tab_url( bool $notice ): string {
 		$args = Redirects_Table::list_args() + ( $notice ? [ 'settings-updated' => 'true' ] : [] );
-		return add_query_arg( $args, Settings_Page::url( Settings_Page::TAB_REDIRECTS ) );
+		return add_query_arg( $args, Settings_Page::url( Settings_Page::SLUG_REDIRECTS ) );
 	}
 }
