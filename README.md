@@ -147,6 +147,7 @@ npm run test:php           # PHPUnit inside the wp-env tests container
 npm run test:php:multisite # the same suite on a multisite network
 npm run test:js            # JavaScript unit tests
 composer lint              # PHPCS
+composer lint:strict       # nonces, input and escaping in the shipped PHP, ignore comments not counted
 npm run lint:js
 npm run lint:style
 ```

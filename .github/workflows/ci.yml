@@ -21,6 +21,7 @@ jobs:
           tools: composer:v2
       - run: composer install --no-interaction --prefer-dist
       - run: composer lint
+      - run: composer lint:strict
 
   js:
     name: JavaScript
