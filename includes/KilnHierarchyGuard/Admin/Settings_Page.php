@@ -317,6 +317,7 @@ final class Settings_Page {
 		Contract::print_attributes( [ Contract::DATA_CONFIRM => $bulk ] );
 		echo '>';
 		printf( '<input type="hidden" name="page" value="%s">', esc_attr( self::SLUG_REDIRECTS ) );
+		wp_nonce_field( Redirects_Table::NONCE, Redirects_Table::NONCE_ARG, false );
 		$table->search_box( __( 'Search Redirects', 'kiln-hierarchy-guard' ), 'kiln-hierarchy-guard-search' );
 		$table->display();
 		echo '</form>';

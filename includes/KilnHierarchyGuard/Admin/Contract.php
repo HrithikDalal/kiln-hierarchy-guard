@@ -47,7 +47,7 @@ final class Contract {
 	 */
 	public const COLUMN_HIERARCHY   = List_Table::COLUMN;
 	public const ACTION_SUBPAGES    = 'kiln_hierarchy_guard_subpages';
-	public const ACTION_DELETE      = Redirect_Edit::ACTION_DELETE;
+	public const ACTION_DELETE      = Redirect_Edit::ACTION_BULK_DELETE;
 	public const POINTER_NUDGE      = Notices::NUDGE_POINTER;
 	public const CSV_GENERIC        = Csv::GENERIC;
 	public const REASON_IN_USE      = Pairs::REASON_IN_USE;
@@ -155,17 +155,16 @@ final class Contract {
 
 	/**
 	 * Core's names around the rows that the trash guard and the Redirects
-	 * tab read, and their servers too: the rows' table body, the top and
-	 * bottom bulk action selectors, the bulk Trash among their options, and
-	 * the Filter button, which runs no action.
-	 * WP_List_Table::current_action() reads the top selector only; the
-	 * Redirects tab's table reads the bottom one after it.
+	 * tab read, and their servers too: the rows' table body, the
+	 * bulk action selector, the bulk Trash among its options, and the Filter
+	 * button, which runs no action. The selector is the top one, the only
+	 * one WP_List_Table::current_action() reads; core's script copies the
+	 * bottom one's choice to it.
 	 */
-	public const CORE_LIST               = 'the-list';
-	public const CORE_BULK_ACTION        = 'action';
-	public const CORE_BULK_ACTION_BOTTOM = 'action2';
-	public const CORE_BULK_TRASH         = 'trash';
-	public const CORE_FILTER             = 'filter_action';
+	public const CORE_LIST        = 'the-list';
+	public const CORE_BULK_ACTION = 'action';
+	public const CORE_BULK_TRASH  = 'trash';
+	public const CORE_FILTER      = 'filter_action';
 
 	/**
 	 * Core's names the Bulk Edit warning reads: the rows' checkbox column

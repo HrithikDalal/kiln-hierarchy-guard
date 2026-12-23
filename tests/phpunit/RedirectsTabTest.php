@@ -72,7 +72,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	}
 
 	public function tear_down(): void {
-		foreach ( [ 'action', 'action2', 'redirect', '_wpnonce', '_wp_http_referer', 's', 'kiln_hierarchy_guard_type', 'paged', 'filter_action' ] as $key ) {
+		foreach ( [ 'action', 'action2', 'redirect', '_wpnonce', '_wp_http_referer', 's', 'kiln_hierarchy_guard_type', 'paged', 'filter_action', 'kiln_hierarchy_guard_list_nonce' ] as $key ) {
 			unset( $_GET[ $key ], $_REQUEST[ $key ], $_POST[ $key ] );
 		}
 		$GLOBALS['wp_settings_errors'] = [];
@@ -105,10 +105,45 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	 */
 	private function follow( string $url ): void {
 		wp_parse_str( (string) wp_parse_url( html_entity_decode( $url ), PHP_URL_QUERY ), $query );
-		foreach ( $query as $key => $value ) {
-			$_GET[ $key ]     = $value;
-			$_REQUEST[ $key ] = $value;
+		$this->ask( $query );
+	}
+
+	/**
+	 * Puts arguments into the request, as an address or the list's GET form does.
+	 *
+	 * @param array<string,mixed> $args Arguments, unslashed.
+	 */
+	private function ask( array $args ): void {
+		foreach ( $args as $key => $value ) {
+			$_GET[ $key ]     = wp_slash( $value );
+			$_REQUEST[ $key ] = wp_slash( $value );
 		}
+	}
+
+	/**
+	 * Puts a search, a filter or a page into the request with the list's
+	 * nonce, as the list's form sends them.
+	 *
+	 * @param array<string,mixed> $args Arguments, unslashed.
+	 */
+	private function ask_list( array $args ): void {
+		$this->ask( $args + [ Redirects_Table::NONCE_ARG => wp_create_nonce( Redirects_Table::NONCE ) ] );
+	}
+
+	/**
+	 * Ticks rows and applies the bulk Delete, as the list's form sends it.
+	 *
+	 * @param array<mixed> $ids   Record IDs ticked.
+	 * @param string       $nonce The bulk nonce, or another to send in its place.
+	 */
+	private function apply_delete( array $ids, string $nonce = '' ): void {
+		$this->ask(
+			[
+				'action'   => 'bulk_delete',
+				'redirect' => $ids,
+				'_wpnonce' => '' !== $nonce ? $nonce : wp_create_nonce( Redirect_Edit::NONCE_BULK ),
+			]
+		);
 	}
 
 	/**
@@ -150,9 +185,9 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 			$this->assertMatchesRegularExpression( '#<th scope="col" id=\'[a-z_]+\' class=\'manage-column column-[a-z_]+[^\']*\'\s*>' . $column . '</th>#', $html, $column );
 		}
 		$this->assertStringContainsString( '<td class=\'http_code column-http_code\'', $html, 'Not a cell of class "code": core’s CSS sets that in a monospace font.' );
-		$this->assertStringContainsString( '<option value="delete">Delete</option>', $html );
+		$this->assertStringContainsString( '<option value="bulk_delete">Delete</option>', $html );
 		$this->assertMatchesRegularExpression( '#id="search-submit" class="button[^"]*" value="Search Redirects"#', $html );
-		$this->assertStringContainsString( '<input type="hidden" name="page" value="kiln-hierarchy-guard-redirects">', $html );
+		$this->assertStringContainsString( '<input type="hidden" name="page" value="kiln-hierarchy-guard-redirects"><input type="hidden" id="kiln_hierarchy_guard_list_nonce" name="kiln_hierarchy_guard_list_nonce" value="' . wp_create_nonce( Redirects_Table::NONCE ) . '" />', $html );
 		$this->assertStringContainsString( 'name="_wpnonce" value="' . wp_create_nonce( Redirect_Edit::NONCE_BULK ) . '"', $html );
 		$this->assertStringNotContainsString( 'page-title-action', $html, 'There is no Add button.' );
 		$this->assertStringNotContainsString( 'options.php', $html, 'The Settings tab’s form is not on this tab.' );
@@ -238,9 +273,8 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<option value="">All post types</option>', $html );
 		$this->assertStringContainsString( '<option value="hg_docs">Docs</option>', $html );
 
-		$_GET['kiln_hierarchy_guard_type']     = 'hg_docs';
-		$_REQUEST['kiln_hierarchy_guard_type'] = 'hg_docs';
-		$html                                  = $this->rendered();
+		$this->ask_list( [ 'kiln_hierarchy_guard_type' => 'hg_docs' ] );
+		$html = $this->rendered();
 		$this->assertStringContainsString( '<option value="hg_docs" selected=\'selected\'>Docs</option>', $html );
 		$this->assertStringContainsString( 'No redirects found.', $html, 'Under a filter, not “No redirects have been recorded yet.”' );
 	}
@@ -254,10 +288,9 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 			]
 		);
 		Post_Types::reset();
-		$id                                    = $this->recorded( $this->ids['about'], 'old-about' );
-		$_GET['kiln_hierarchy_guard_type']     = 'page';
-		$_REQUEST['kiln_hierarchy_guard_type'] = 'page';
-		$html                                  = $this->rendered();
+		$id = $this->recorded( $this->ids['about'], 'old-about' );
+		$this->ask_list( [ 'kiln_hierarchy_guard_type' => 'page' ] );
+		$html = $this->rendered();
 		$this->follow( Redirect_Edit::delete_url( $id ) );
 		$after = ( new Redirect_Edit( $this->records ) )->handle();
 
@@ -278,9 +311,8 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '21 items', $html );
 		$this->assertSame( 20, substr_count( $html, 'name="redirect[]"' ) );
 
-		$_GET['paged']     = '2';
-		$_REQUEST['paged'] = '2';
-		$html              = $this->rendered();
+		$this->ask_list( [ 'paged' => '2' ] );
+		$html = $this->rendered();
 		$this->assertSame( 1, substr_count( $html, 'name="redirect[]"' ) );
 		$this->assertStringContainsString( '/old-21/', $html );
 	}
@@ -396,8 +428,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$id    = $this->recorded( $this->ids['about'], 'old-about' );
 		$other = $this->recorded( $this->ids['team'], 'old-team' );
 		$this->follow( Redirect_Edit::delete_url( $other ) );
-		$_GET['redirect']     = $id;
-		$_REQUEST['redirect'] = $id;
+		$this->ask( [ 'redirect' => $id ] );
 
 		try {
 			( new Redirect_Edit( $this->records ) )->handle();
@@ -408,13 +439,10 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$this->assertSame( [ 'old-about' ], $this->ledger->paths_for( $this->ids['about'] ) );
 	}
 
-	public function test_bulk_delete_works_from_either_selector(): void {
+	public function test_bulk_delete_deletes_the_rows_ticked(): void {
 		$ids = [ $this->recorded( $this->ids['about'], 'old-about' ), $this->recorded( $this->ids['team'], 'old-team' ) ];
 		$this->recorded( $this->ids['history'], 'old-history' );
-		$_REQUEST['action']   = '-1';
-		$_REQUEST['action2']  = 'delete';
-		$_REQUEST['redirect'] = $ids;
-		$_REQUEST['_wpnonce'] = wp_create_nonce( Redirect_Edit::NONCE_BULK );
+		$this->apply_delete( $ids );
 
 		$url = ( new Redirect_Edit( $this->records ) )->handle();
 
@@ -423,6 +451,46 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$this->assertSame( [], $this->ledger->paths_for( $this->ids['team'] ) );
 		$this->assertSame( [ 'old-history' ], $this->ledger->paths_for( $this->ids['history'] ) );
 		$this->assertSame( '2 redirects deleted.', $this->kept_notice()['message'] );
+	}
+
+	/**
+	 * Requests that name rows without the bulk Delete chosen in the top selector.
+	 *
+	 * @return array<string,array{0:array<string,mixed>,1:bool}> Arguments, and whether the request is refused.
+	 */
+	public static function other_deletes(): array {
+		return [
+			'the bottom selector alone, as core reads it' => [
+				[
+					'action'  => '-1',
+					'action2' => 'bulk_delete',
+				],
+				false,
+			],
+			'a row’s Delete with the bulk nonce'          => [ [ 'action' => 'delete' ], true ],
+			'the action as an array'                      => [ [ 'action' => [ 'bulk_delete' ] ], false ],
+			'the action in capitals'                      => [ [ 'action' => 'BULK_DELETE' ], false ],
+		];
+	}
+
+	/**
+	 * @dataProvider other_deletes
+	 *
+	 * @param array<string,mixed> $args    Arguments that differ from the form's.
+	 * @param bool                $refused Whether the request is refused.
+	 */
+	public function test_only_the_bulk_delete_deletes_the_rows_ticked( array $args, bool $refused ): void {
+		$this->apply_delete( [ $this->recorded( $this->ids['about'], 'old-about' ) ] );
+		$this->ask( $args );
+
+		try {
+			( new Redirect_Edit( $this->records ) )->handle();
+			$this->assertFalse( $refused );
+		} catch ( WPDieException $stopped ) {
+			$this->assertTrue( $refused );
+		}
+
+		$this->assertSame( [ 'old-about' ], $this->ledger->paths_for( $this->ids['about'] ) );
 	}
 
 	/**
@@ -449,11 +517,15 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	 * @param string|null $action Nonce action the request was signed for, null for none; the Edit view's save gets the record's ID.
 	 */
 	public function test_a_bulk_delete_signed_for_another_action_deletes_nothing( ?string $action ): void {
-		$id                   = $this->recorded( $this->ids['about'], 'old-about' );
-		$_REQUEST['action']   = 'delete';
-		$_REQUEST['redirect'] = [ $id ];
+		$id = $this->recorded( $this->ids['about'], 'old-about' );
+		$this->ask(
+			[
+				'action'   => 'bulk_delete',
+				'redirect' => [ $id ],
+			]
+		);
 		if ( null !== $action ) {
-			$_REQUEST['_wpnonce'] = wp_create_nonce( Redirect_Edit::NONCE_SAVE === $action ? $action . $id : $action );
+			$this->ask( [ '_wpnonce' => wp_create_nonce( Redirect_Edit::NONCE_SAVE === $action ? $action . $id : $action ) ] );
 		}
 
 		try {
@@ -488,17 +560,14 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	 * @param string $expected The type filtered on, '' for all.
 	 */
 	public function test_a_crafted_post_type_filter_falls_back_to_every_type( $value, string $expected ): void {
-		$_GET['kiln_hierarchy_guard_type']     = $value;
-		$_REQUEST['kiln_hierarchy_guard_type'] = $value;
+		$this->ask_list( [ 'kiln_hierarchy_guard_type' => $value ] );
 
-		$this->assertSame( $expected, Redirects_Table::post_type() );
+		$this->assertSame( $expected, Redirects_Table::list_args()['kiln_hierarchy_guard_type'] ?? '' );
 		$this->assertStringContainsString( 'id="kiln-hierarchy-guard-redirects-list"', $this->rendered(), 'The tab renders without a warning.' );
 	}
 
 	public function test_a_bulk_delete_without_the_table_s_nonce_deletes_nothing(): void {
-		$_REQUEST['action']   = 'delete';
-		$_REQUEST['redirect'] = [ $this->recorded( $this->ids['about'], 'old-about' ) ];
-		$_REQUEST['_wpnonce'] = 'nope';
+		$this->apply_delete( [ $this->recorded( $this->ids['about'], 'old-about' ) ], 'nope' );
 
 		$this->expectException( WPDieException::class );
 		try {
@@ -647,9 +716,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		];
 		$this->ledger->forget( $this->ids['history'], 'old-history' );
 		add_filter( 'delete_post_metadata', [ self::class, 'refuse_entry_deletes' ], 20, 3 );
-		$_REQUEST['action']   = 'delete';
-		$_REQUEST['redirect'] = $ids;
-		$_REQUEST['_wpnonce'] = wp_create_nonce( Redirect_Edit::NONCE_BULK );
+		$this->apply_delete( $ids );
 
 		( new Redirect_Edit( $this->records ) )->handle();
 		remove_filter( 'delete_post_metadata', [ self::class, 'refuse_entry_deletes' ], 20 );
@@ -666,7 +733,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		delete_transient( 'settings_errors' );
 		$GLOBALS['wp_settings_errors'] = [];
 		add_filter( 'delete_post_metadata', [ self::class, 'refuse_entry_deletes' ], 20, 3 );
-		$_REQUEST['redirect'] = [ $ids[2] ];
+		$this->apply_delete( [ $ids[2] ] );
 		( new Redirect_Edit( $this->records ) )->handle();
 		remove_filter( 'delete_post_metadata', [ self::class, 'refuse_entry_deletes' ], 20 );
 		$this->assertSame(
@@ -680,15 +747,22 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_search_drops_the_table_form_s_nonce_from_the_address_and_keeps_the_rest(): void {
-		$_REQUEST['_wp_http_referer'] = '/wp-admin/options-general.php';
-		$_REQUEST['_wpnonce']         = 'x';
-		$_REQUEST['action']           = '-1';
-		$_REQUEST['s']                = 'about us';
+		$this->ask_list(
+			[
+				'_wp_http_referer' => '/wp-admin/options-general.php',
+				'_wpnonce'         => wp_create_nonce( Redirect_Edit::NONCE_BULK ),
+				'action'           => '-1',
+				's'                => 'about us',
+			]
+		);
 
-		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects&s=about%20us' ), ( new Redirect_Edit( $this->records ) )->handle() );
+		$address = ( new Redirect_Edit( $this->records ) )->handle();
 
-		unset( $_REQUEST['_wp_http_referer'] );
-		$this->assertNull( ( new Redirect_Edit( $this->records ) )->handle(), 'A plain load prints the page.' );
+		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects&s=about%20us&kiln_hierarchy_guard_list_nonce=' . wp_create_nonce( Redirects_Table::NONCE ) ), $address );
+		unset( $_GET['_wpnonce'], $_REQUEST['_wpnonce'] );
+		$this->follow( $address );
+		$this->assertNull( ( new Redirect_Edit( $this->records ) )->handle(), 'The address it gives prints the page.' );
+		$this->assertSame( 'about us', Redirects_Table::search() );
 	}
 
 	public function test_the_actions_run_on_the_page_s_load_hook(): void {
@@ -709,10 +783,8 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		for ( $i = 1; $i <= 25; $i++ ) {
 			$ids[] = $this->recorded( $this->ids['about'], 'bulk-' . $i );
 		}
-		$ids[]                = [ 'nested' => $ids[0] ];
-		$_REQUEST['action']   = 'delete';
-		$_REQUEST['redirect'] = $ids;
-		$_REQUEST['_wpnonce'] = wp_create_nonce( Redirect_Edit::NONCE_BULK );
+		$ids[] = [ 'nested' => $ids[0] ];
+		$this->apply_delete( $ids );
 
 		( new Redirect_Edit( $this->records ) )->handle();
 
@@ -721,18 +793,16 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	}
 
 	public function test_filter_never_runs_a_bulk_delete_and_an_empty_selection_returns_to_the_list(): void {
-		$id                        = $this->recorded( $this->ids['about'], 'old-about' );
-		$_REQUEST['action']        = 'delete';
-		$_REQUEST['redirect']      = [ $id ];
-		$_REQUEST['_wpnonce']      = wp_create_nonce( Redirect_Edit::NONCE_BULK );
-		$_REQUEST['filter_action'] = 'Filter';
+		$id = $this->recorded( $this->ids['about'], 'old-about' );
+		$this->apply_delete( [ $id ] );
+		$this->ask( [ 'filter_action' => 'Filter' ] );
 
-		$this->assertNull( ( new Redirect_Edit( $this->records ) )->handle(), 'Filter prints the list, as core’s tables do.' );
+		$this->assertSame( Settings_Page::url( Settings_Page::SLUG_REDIRECTS ), ( new Redirect_Edit( $this->records ) )->handle(), 'Filter shows the list, as core’s tables do.' );
 		$this->assertSame( [ 'old-about' ], $this->ledger->paths_for( $this->ids['about'] ) );
 
-		unset( $_REQUEST['filter_action'], $_REQUEST['redirect'] );
-		$_REQUEST['s'] = 'about';
-		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects&s=about' ), ( new Redirect_Edit( $this->records ) )->handle(), 'Delete with nothing ticked, without JavaScript: back to the list.' );
+		unset( $_GET['filter_action'], $_REQUEST['filter_action'], $_GET['redirect'], $_REQUEST['redirect'] );
+		$this->ask_list( [ 's' => 'about' ] );
+		$this->assertSame( add_query_arg( Redirects_Table::list_args(), Settings_Page::url( Settings_Page::SLUG_REDIRECTS ) ), ( new Redirect_Edit( $this->records ) )->handle(), 'Delete with nothing ticked, without JavaScript: back to the list.' );
 		$this->assertSame( [ 'old-about' ], $this->ledger->paths_for( $this->ids['about'] ) );
 		$this->assertFalse( get_transient( 'settings_errors' ) );
 	}
@@ -794,11 +864,9 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$this->assertSame( 'filter_action', $button->getAttribute( 'name' ), 'Core\'s name for Filter, which runs no action.' );
 
 		// The button sent back as the browser sends it, with Delete chosen and a row ticked.
-		$_REQUEST['action']                          = 'delete';
-		$_REQUEST['redirect']                        = [ $id ];
-		$_REQUEST['_wpnonce']                        = wp_create_nonce( Redirect_Edit::NONCE_BULK );
-		$_REQUEST[ $button->getAttribute( 'name' ) ] = $button->getAttribute( 'value' );
-		$this->assertNull( ( new Redirect_Edit( $this->records ) )->handle(), 'Filter prints the list.' );
+		$this->apply_delete( [ $id ] );
+		$this->ask( [ $button->getAttribute( 'name' ) => $button->getAttribute( 'value' ) ] );
+		$this->assertSame( Settings_Page::url( Settings_Page::SLUG_REDIRECTS ), ( new Redirect_Edit( $this->records ) )->handle(), 'Filter shows the list.' );
 		$this->assertSame( [ 'old-about' ], $this->ledger->paths_for( $this->ids['about'] ) );
 	}
 
@@ -806,19 +874,17 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$ids = [ $this->recorded( $this->ids['about'], 'old-about' ), $this->recorded( $this->ids['team'], 'old-team' ) ];
 		$this->ledger->forget( $this->ids['about'], 'old-about' );
 		$this->ledger->forget( $this->ids['team'], 'old-team' );
-		$_REQUEST['action']   = 'delete';
-		$_REQUEST['redirect'] = $ids;
-		$_REQUEST['_wpnonce'] = wp_create_nonce( Redirect_Edit::NONCE_BULK );
+		$this->apply_delete( $ids );
 
 		( new Redirect_Edit( $this->records ) )->handle();
 
 		$this->assertSame( 'These redirects no longer exist.', $this->kept_notice()['message'] );
 	}
 
-	public function test_a_percent_encoded_search_finds_the_old_url_it_names(): void {
+	public function test_a_search_for_a_full_url_finds_the_old_url_it_names(): void {
 		$this->recorded( $this->ids['about'], Paths::normalize( 'café/équipe' ) );
 		$this->recorded( $this->ids['team'], 'other' );
-		$_REQUEST['s'] = home_url( '/caf%C3%A9/%C3%A9quipe/' );
+		$this->ask_list( [ 's' => home_url( '/café/équipe/' ) ] );
 
 		$html = $this->rendered();
 
@@ -827,13 +893,72 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<span class="subtitle">Search results for: <strong><span dir="ltr">' . esc_html( home_url( '/café/équipe/' ) ) . '</span></strong></span>', $html, 'A URL searched reads left to right in a right-to-left admin too.' );
 	}
 
+	/**
+	 * What a search, a filter and a page can come with in place of the
+	 * list's nonce.
+	 *
+	 * @return array<string,array{0:array<string,mixed>}>
+	 */
+	public static function bad_list_nonces(): array {
+		return [
+			'none'       => [ [] ],
+			'expired'    => [ [ Redirects_Table::NONCE_ARG => 'expired' ] ],
+			'an array'   => [ [ Redirects_Table::NONCE_ARG => [ 'x' ] ] ],
+			'bulk nonce' => [ [ '_wpnonce' => 'bulk' ] ],
+		];
+	}
+
+	/**
+	 * @dataProvider bad_list_nonces
+	 *
+	 * @param array<string,mixed> $nonce The nonce argument sent.
+	 */
+	public function test_a_search_without_the_list_s_nonce_shows_the_whole_list( array $nonce ): void {
+		$this->recorded( $this->ids['about'], 'old-about' );
+		$this->recorded( $this->ids['team'], 'old-team' );
+		$this->ask(
+			$nonce + [
+				's'                         => 'about',
+				'kiln_hierarchy_guard_type' => 'page',
+			]
+		);
+		if ( isset( $nonce['_wpnonce'] ) ) {
+			$this->ask( [ '_wpnonce' => wp_create_nonce( Redirect_Edit::NONCE_BULK ) ] );
+		}
+
+		$html = $this->rendered();
+
+		$this->assertStringContainsString( '/old-about/', $html );
+		$this->assertStringContainsString( '/old-team/', $html );
+		$this->assertStringNotContainsString( 'Search results for', $html );
+		$this->assertStringContainsString( 'name="s" value=""', $html );
+		$this->assertSame( [], Redirects_Table::list_args(), 'No link carries it.' );
+	}
+
+	public function test_the_pagination_works_without_the_list_s_nonce(): void {
+		for ( $i = 1; $i <= 21; $i++ ) {
+			$this->recorded( $this->ids['about'], sprintf( 'old-%02d', $i ) );
+		}
+		$this->ask( [ 'paged' => '2' ] );
+
+		$html = $this->rendered();
+
+		$this->assertSame( 1, substr_count( $html, 'name="redirect[]"' ) );
+		$this->assertStringContainsString( 'paged=2&amp;kiln_hierarchy_guard_list_nonce=' . wp_create_nonce( Redirects_Table::NONCE ), str_replace( '&#038;', '&amp;', $html ), 'The row’s links come back to this page.' );
+	}
+
+	public function test_reading_the_action_adds_no_screen_options_for_the_columns(): void {
+		( new Redirect_Edit( $this->records ) )->handle();
+
+		$this->assertFalse( has_filter( 'manage_' . Settings_Page::redirects_screen() . '_columns' ) );
+	}
+
 	public function test_a_page_past_the_last_one_shows_the_last_one_with_its_rows(): void {
 		for ( $i = 1; $i <= 21; $i++ ) {
 			$this->recorded( $this->ids['about'], sprintf( 'old-%02d', $i ) );
 		}
 		$this->ledger->forget( $this->ids['about'], 'old-21' );
-		$_GET['paged']     = '2';
-		$_REQUEST['paged'] = '2';
+		$this->ask_list( [ 'paged' => '2' ] );
 
 		$html = $this->rendered();
 
@@ -860,14 +985,13 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 			$this->recorded( $this->ids['about'], sprintf( 'old-%02d', $i ) );
 		}
 		$id = Records::id( $this->ids['about'], 'page', 'old-21' );
-		foreach ( [
-			's'                         => 'old',
-			'kiln_hierarchy_guard_type' => 'page',
-			'paged'                     => '2',
-		] as $key => $value ) {
-			$_GET[ $key ]     = $value;
-			$_REQUEST[ $key ] = $value;
-		}
+		$this->ask_list(
+			[
+				's'                         => 'old',
+				'kiln_hierarchy_guard_type' => 'page',
+				'paged'                     => '2',
+			]
+		);
 
 		$html = $this->rendered();
 		$edit = Redirect_Edit::edit_url( $id );
@@ -881,7 +1005,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<a href="' . esc_url( Redirect_Edit::delete_url( $id ) ) . '" class="submitdelete"', $html );
 
 		$this->follow( Redirect_Edit::delete_url( $id ) );
-		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects&s=old&kiln_hierarchy_guard_type=page&paged=2&settings-updated=true' ), ( new Redirect_Edit( $this->records ) )->handle(), 'A row’s Delete returns to the same list.' );
+		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects&s=old&kiln_hierarchy_guard_type=page&paged=2&kiln_hierarchy_guard_list_nonce=' . wp_create_nonce( Redirects_Table::NONCE ) . '&settings-updated=true' ), ( new Redirect_Edit( $this->records ) )->handle(), 'A row’s Delete returns to the same list.' );
 	}
 
 	public function test_while_the_list_is_first_built_an_empty_table_says_so(): void {
@@ -896,52 +1020,33 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'No redirects have been recorded yet.', $this->rendered() );
 	}
 
-	public function test_a_search_that_sanitizing_empties_finds_nothing_and_shows_nothing_of_it(): void {
+	public function test_a_search_that_sanitizing_empties_is_no_search(): void {
 		$this->recorded( $this->ids['about'], 'old-about' );
 
-		foreach ( [ '<script>alert(1)</script>', '<b></b>', '%e9' ] as $search ) {
-			$_REQUEST['s'] = $search;
-			$html          = $this->rendered();
+		foreach ( [ '<script>alert(1)</script>', '<b></b>', " \t ", [ 'about' ] ] as $search ) {
+			$this->ask_list( [ 's' => $search ] );
+			$html = $this->rendered();
 
-			$this->assertStringContainsString( 'No redirects match your search.', $html, $search );
-			$this->assertStringNotContainsString( '/old-about/', $html, $search . ': not the whole list.' );
-			$this->assertStringNotContainsString( 'Search results for', $html, $search . ': nothing is left to show.' );
-			$this->assertStringContainsString( 'name="s" value=""', $html, $search );
-			$this->assertSame( [], Redirects_Table::list_args(), $search . ': no link carries it.' );
+			$this->assertStringContainsString( '/old-about/', $html );
+			$this->assertStringNotContainsString( 'Search results for', $html );
+			$this->assertStringContainsString( 'name="s" value=""', $html );
+			$this->assertSame( [], Redirects_Table::list_args(), 'No link carries it.' );
 			$this->assertStringNotContainsString( '<script>', $html );
 			$this->assertStringNotContainsString( '<b></b>', $html );
 		}
 	}
 
-	public function test_a_search_is_read_with_its_tags_stripped_before_it_is_decoded(): void {
-		$_REQUEST['s'] = 'about<5';
-		$this->assertSame( 'about', Redirects_Table::search(), 'A < that opens no tag ends the search, as wp_strip_all_tags() reads it.' );
-
-		$_REQUEST['s'] = '%3Cb%3Eabout%3C%2Fb%3E';
-		$this->assertSame( 'about', Redirects_Table::search(), 'Tags that decoding brings are stripped as well.' );
-	}
-
-	public function test_a_search_of_spaces_alone_is_no_search(): void {
-		$this->recorded( $this->ids['about'], 'old-about' );
-		$_REQUEST['s'] = " \t ";
-
-		$html = $this->rendered();
-
-		$this->assertStringContainsString( '/old-about/', $html );
-		$this->assertStringNotContainsString( 'No redirects match your search.', $html );
-	}
-
 	public function test_the_search_box_and_the_links_carry_the_search_as_sanitized(): void {
 		$this->recorded( $this->ids['about'], Paths::normalize( 'café/équipe' ) );
 		$this->recorded( $this->ids['team'], 'other' );
-		$_REQUEST['s'] = ' <b>' . home_url( '/caf%C3%A9/' ) . '</b>%C3%A9quipe/ ';
-		$search        = home_url( '/café/' ) . 'équipe/';
-		$id            = Records::id( $this->ids['about'], 'page', Paths::normalize( 'café/équipe' ) );
+		$this->ask_list( [ 's' => ' <b>' . home_url( '/café/' ) . '</b>équipe/ ' ] );
+		$search = home_url( '/café/' ) . 'équipe/';
+		$id     = Records::id( $this->ids['about'], 'page', Paths::normalize( 'café/équipe' ) );
 
 		$html = $this->rendered();
 
 		$this->assertStringContainsString( 'name="s" value="' . esc_attr( $search ) . '"', $html );
-		$this->assertSame( [ 's' => rawurlencode( $search ) ], Redirects_Table::list_args() );
+		$this->assertSame( rawurlencode( $search ), Redirects_Table::list_args()['s'] );
 		$this->assertStringNotContainsString( '<b>', $html );
 		$this->assertStringContainsString( '<span class="code">/café/équipe/</span>', $html );
 		$this->assertStringNotContainsString( '/other/', $html );
@@ -949,7 +1054,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '&amp;s=' . rawurlencode( $search ) . '&amp;', Redirect_Edit::edit_url( $id ), 'The link carries the search as sanitized.' );
 		$this->follow( Redirect_Edit::edit_url( $id ) );
 		$this->assertSame( $search, Redirects_Table::search(), 'And reads it back the same.' );
-		$this->assertSame( [ 's' => rawurlencode( $search ) ], Redirects_Table::list_args() );
+		$this->assertSame( rawurlencode( $search ), Redirects_Table::list_args()['s'] );
 	}
 
 	public function test_under_the_table_the_tab_says_what_status_checks(): void {
