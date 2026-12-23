@@ -13,6 +13,7 @@ use KilnHierarchyGuard\Overview;
 use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Read_Failed;
+use KilnHierarchyGuard\Redirects\Server;
 use KilnHierarchyGuard\Settings;
 use KilnHierarchyGuard\Subtree;
 use KilnHierarchyGuard\Trash\Operations;
@@ -262,7 +263,7 @@ final class Hierarchy_Controller {
 		$id   = (int) $post->ID;
 		$type = (string) $post->post_type;
 		$to   = Trash_Handler::moves_under( $post );
-		$path = Paths::url( $type, Paths::untrashed_uri( $post ) );
+		$path = Paths::url( $type, Paths::untrashed_uri( $post ), Server::front( $id ) );
 
 		// Subpages that the user can't edit or delete stay where they are.
 		$checked = $checks > 0 ? Subtree::live_children( $id, $type, $checks ) : [];
@@ -338,10 +339,11 @@ final class Hierarchy_Controller {
 				$base   = $to > 0 ? Paths::uri( get_post( $to ) ) . '/' : '';
 				$parent = get_post( (int) $post->post_parent );
 				$above  = $parent instanceof WP_Post ? Paths::untrashed_uri( $parent ) . '/' : '';
+				$front  = Server::front( $candidate );
 				return [
-					'from' => Paths::relative( Paths::url( $type, Paths::untrashed_uri( $post ) . '/' . $slug ) ),
-					'to'   => Paths::relative( Paths::url( $type, $base . $slug ) ),
-					'kept' => Paths::relative( Paths::url( $type, $above . Paths::trashed_slug( $post ) . '/' . $slug ) ),
+					'from' => Paths::relative( Paths::url( $type, Paths::untrashed_uri( $post ) . '/' . $slug, $front ) ),
+					'to'   => Paths::relative( Paths::url( $type, $base . $slug, $front ) ),
+					'kept' => Paths::relative( Paths::url( $type, $above . Paths::trashed_slug( $post ) . '/' . $slug, $front ) ),
 				];
 			}
 		}

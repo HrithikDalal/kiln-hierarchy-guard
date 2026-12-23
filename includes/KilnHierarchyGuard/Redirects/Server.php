@@ -37,6 +37,11 @@ final class Server {
 	public const MAX_SEGMENTS = 20;
 
 	/**
+	 * Maximum number of segments in front of a page's path, as in `/language/de/`.
+	 */
+	private const FRONT_SEGMENTS = 2;
+
+	/**
 	 * Reasons for not sending a redirect: too many segments, target is the old URL
 	 * itself, target is another recorded old URL, built-in redirects are off, or
 	 * permalinks are plain.
@@ -134,20 +139,21 @@ final class Server {
 	 * Returns the target of a request path from the first post type that has one.
 	 *
 	 * @param string $path Normalized request path without suffixes.
-	 * @return array{type:string,path:string,target:WP_Post|string,temporary:bool,code:int}|null
+	 * @return array{type:string,path:string,front:string,target:WP_Post|string,temporary:bool,code:int}|null
 	 */
 	private function resolve_request( string $path ): ?array {
-		foreach ( self::candidates( $path ) as [ $type, $candidate ] ) {
+		foreach ( self::attempts( $path ) as [ $type, $candidate, $front ] ) {
 			if ( null !== self::refusal( $type, $candidate, '' ) ) {
 				continue;
 			}
 			$temporary = false;
 			$code      = 0;
-			$target    = $this->resolver->resolve( $type, $candidate, $temporary, $code );
+			$target    = $this->resolver->resolve( $type, $candidate, $temporary, $code, $front );
 			if ( null !== $target ) {
 				return [
 					'type'      => $type,
 					'path'      => $candidate,
+					'front'     => $front,
 					'target'    => $target,
 					'temporary' => (bool) $temporary,
 					'code'      => (int) $code,
@@ -161,7 +167,7 @@ final class Server {
 	 * Builds the URL and status code of a redirect. Returns null when the URL isn't
 	 * valid or would cause a loop.
 	 *
-	 * @param array{type:string,path:string,target:WP_Post|string,temporary:bool,code:int}                $found   Result of resolve_request().
+	 * @param array{type:string,path:string,front:string,target:WP_Post|string,temporary:bool,code:int}   $found   Result of resolve_request().
 	 * @param array{path:string,page:int,paged:int,cpage:int,trackback:bool,feed:string,embed:bool} $request Parsed request.
 	 * @return array{url:string,status:int,host:string}|null
 	 */
@@ -186,7 +192,7 @@ final class Server {
 		 */
 		$url = (string) apply_filters( 'kiln_hierarchy_guard_redirect_url', $this->append_query_string( $url ), $post, $request['path'] );
 		$url = null !== $post ? wp_validate_redirect( $url, '' ) : Overrides::sendable( $url );
-		if ( '' === $url || null !== self::url_refusal( $found['type'], $found['path'], null !== $post ? '' : $url, $this->resolver ) || $this->requested( $url, null !== $post ) ) {
+		if ( '' === $url || null !== self::url_refusal( $found['type'], $found['path'], null !== $post ? '' : $url, $this->resolver, $found['front'] ) || $this->requested( $url, null !== $post ) ) {
 			return null;
 		}
 		return [
@@ -285,13 +291,14 @@ final class Server {
 	 * @param string        $url      Custom URL, or an empty string.
 	 * @param int           $under    Number of segments that requests have after the path: 1 for a root-list record without a custom URL.
 	 * @param Resolver|null $resolver Resolver to use, or null for a new one.
+	 * @param string        $front    Result of front() for the post that the record belongs to.
 	 * @return string|null One of the REFUSAL_ constants, or null.
 	 */
-	public static function refusal( string $type, string $path, string $url, int $under = 0, ?Resolver $resolver = null ): ?string {
+	public static function refusal( string $type, string $path, string $url, int $under = 0, ?Resolver $resolver = null, string $front = '' ): ?string {
 		if ( self::too_deep( $type, $path, $under ) ) {
 			return self::REFUSAL_TOO_DEEP;
 		}
-		return self::url_refusal( $type, $path, $url, $resolver ) ?? self::switch_refusal();
+		return self::url_refusal( $type, $path, $url, $resolver, $front ) ?? self::switch_refusal();
 	}
 
 	/**
@@ -302,14 +309,15 @@ final class Server {
 	 * @param string        $path     Normalized old path without the rewrite prefix.
 	 * @param string        $url      Custom URL, or an empty string.
 	 * @param Resolver|null $resolver Resolver to use, or null for a new one.
+	 * @param string        $front    Result of front() for the post that the record belongs to.
 	 * @return string|null REFUSAL_LOOP, REFUSAL_CHAINED, or null.
 	 */
-	public static function url_refusal( string $type, string $path, string $url, ?Resolver $resolver = null ): ?string {
+	public static function url_refusal( string $type, string $path, string $url, ?Resolver $resolver = null, string $front = '' ): ?string {
 		$url = self::resolved( $url );
 		if ( ! self::is_here( $url ) ) {
 			return null;
 		}
-		if ( self::same_path( $url, self::old_url( $type, $path ) ) ) {
+		if ( self::same_path( $url, self::old_url( $type, $path, $front ) ) ) {
 			return self::REFUSAL_LOOP;
 		}
 		return self::redirected( $resolver ?? new Resolver( new Ledger() ), $url ) ? self::REFUSAL_CHAINED : null;
@@ -381,12 +389,13 @@ final class Server {
 	 * Returns the absolute URL of an old path. With plain permalinks, this is the
 	 * URL that it would have with pretty permalinks.
 	 *
-	 * @param string $type Post type name.
-	 * @param string $path Normalized old path.
+	 * @param string $type  Post type name.
+	 * @param string $path  Normalized old path.
+	 * @param string $front Result of front() for the post that the path belongs to.
 	 * @return string
 	 */
-	public static function old_url( string $type, string $path ): string {
-		$url = Paths::url( $type, $path );
+	public static function old_url( string $type, string $path, string $front = '' ): string {
+		$url = Paths::url( $type, $path, $front );
 		if ( '' !== $url ) {
 			return $url;
 		}
@@ -436,8 +445,8 @@ final class Server {
 		if ( '' === $path ) {
 			return false;
 		}
-		foreach ( self::candidates( $path ) as [ $type, $candidate ] ) {
-			if ( null !== $resolver->resolve( $type, $candidate ) ) {
+		foreach ( self::attempts( $path ) as [ $type, $candidate, $front ] ) {
+			if ( null !== $resolver->resolve( $type, $candidate, front: $front ) ) {
 				// url_to_postid() reads query arguments such as ?p= before the path.
 				return ! self::shows_post( (string) strtok( $url, '?#' ) );
 			}
@@ -658,6 +667,57 @@ final class Server {
 		}
 
 		return $candidates;
+	}
+
+	/**
+	 * Returns the candidates of a request path, and then those of the path without
+	 * its first segments, which can be a language.
+	 *
+	 * @param string $path Normalized request path without suffixes.
+	 * @return array<int,array{0:string,1:string,2:string}> Post type, path and the segments left out.
+	 */
+	public static function attempts( string $path ): array {
+		$segments = explode( '/', $path );
+		$longest  = self::links_change() ? min( self::FRONT_SEGMENTS, count( $segments ) - 1 ) : 0;
+		$attempts = [];
+		for ( $length = 0; $length <= $longest; $length++ ) {
+			$front = implode( '/', array_slice( $segments, 0, $length ) );
+			foreach ( self::candidates( implode( '/', array_slice( $segments, $length ) ) ) as [ $type, $candidate ] ) {
+				$attempts[] = [ $type, $candidate, $front ];
+			}
+		}
+		return $attempts;
+	}
+
+	/**
+	 * Returns what another plugin adds in front of a post's path in its permalink,
+	 * such as the language `de` in `/de/company/about/`.
+	 *
+	 * @param int $post_id Post ID, or 0 for none.
+	 * @return string Segments, or an empty string.
+	 */
+	public static function front( int $post_id ): string {
+		$post = $post_id > 0 && Paths::pretty() && self::links_change() ? get_post( $post_id ) : null;
+		if ( null === $post ) {
+			return '';
+		}
+		// The sample permalink contains the path even when the post is in the Trash.
+		$sample         = clone $post;
+		$sample->filter = 'sample';
+		$link           = (string) get_permalink( $sample );
+		$path           = Paths::normalize( (string) preg_replace( '#^/index\.php/#', '', (string) wp_parse_url( Paths::relative( $link ), PHP_URL_PATH ) ) );
+		$own            = '/' . Rules::request_path( (string) $post->post_type, Paths::uri( $post ) );
+		return self::is_here( $link ) && str_ends_with( $path, $own ) ? substr( $path, 0, -strlen( $own ) ) : '';
+	}
+
+	/**
+	 * Checks whether another plugin can change the permalinks of pages and custom
+	 * post types.
+	 *
+	 * @return bool
+	 */
+	public static function links_change(): bool {
+		return has_filter( 'page_link' ) || has_filter( '_get_page_link' ) || has_filter( 'post_type_link' );
 	}
 
 	/**

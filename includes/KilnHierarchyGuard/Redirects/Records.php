@@ -114,10 +114,11 @@ final class Records {
 	 *
 	 * @param string $post_type Post type name.
 	 * @param string $path      Normalized path.
+	 * @param string $front     Result of Server::front() for the record's post.
 	 * @return string
 	 */
-	public static function old_url( string $post_type, string $path ): string {
-		return Paths::decoded( Paths::relative( Server::old_url( $post_type, $path ) ) );
+	public static function old_url( string $post_type, string $path, string $front = '' ): string {
+		return Paths::decoded( Paths::relative( Server::old_url( $post_type, $path, $front ) ) );
 	}
 
 	/**
@@ -247,7 +248,7 @@ final class Records {
 	private static function refusal_of( array $row, string $url, Resolver $resolver ): ?string {
 		$under = self::is_top_level( $row ) ? 1 : 0;
 		try {
-			return Server::refusal( $row['post_type'], $row['path'], $url, $under, $resolver );
+			return Server::refusal( $row['post_type'], $row['path'], $url, $under, $resolver, Server::front( $row['holder'] ) );
 		} catch ( Read_Failed ) {
 			return Server::refusal( $row['post_type'], $row['path'], '', $under );
 		}
@@ -267,7 +268,7 @@ final class Records {
 			// A trashed page has priority over other content at the old URL.
 			return self::STATUS_UNPUBLISHED;
 		}
-		if ( Server::shows_post( self::full_old_url( $row['post_type'], $row['path'] ) ) ) {
+		if ( Server::shows_post( self::full_old_url( $row ) ) ) {
 			return self::STATUS_IN_USE;
 		}
 		if ( null !== $holder && ! self::reachable( $holder, $url ) ) {
@@ -279,12 +280,11 @@ final class Records {
 	/**
 	 * Returns the absolute old URL of a record, with the scheme of the home URL.
 	 *
-	 * @param string $post_type Post type name.
-	 * @param string $path      Normalized old path.
+	 * @param array{holder:int,post_type:string,path:string} $record The record.
 	 * @return string
 	 */
-	private static function full_old_url( string $post_type, string $path ): string {
-		return Paths::home_absolute( Paths::relative( Server::old_url( $post_type, $path ) ) );
+	private static function full_old_url( array $record ): string {
+		return Paths::home_absolute( Paths::relative( Server::old_url( $record['post_type'], $record['path'], Server::front( $record['holder'] ) ) ) );
 	}
 
 	/**
@@ -395,7 +395,7 @@ final class Records {
 	 * @return true|WP_Error
 	 */
 	private function set_url( array $record, string $url, int $code ) {
-		$refusal = Server::url_refusal( $record['post_type'], $record['path'], $url, new Resolver( $this->ledger ) );
+		$refusal = Server::url_refusal( $record['post_type'], $record['path'], $url, new Resolver( $this->ledger ), Server::front( $record['holder'] ) );
 		if ( Server::REFUSAL_LOOP === $refusal ) {
 			return self::refused( self::ERROR_OWN_URL, __( 'That URL is the old URL itself.', 'kiln-hierarchy-guard' ) );
 		}
@@ -588,6 +588,12 @@ final class Records {
 	 * @return array<string,array<string,mixed>> Rows keyed by ID.
 	 */
 	private static function rows( array $entries, array $types ): array {
+		if ( Server::links_change() ) {
+			// Server::front() reads the permalink of every post.
+			$ids = array_values( array_unique( array_map( 'intval', array_column( $entries, 'post_id' ) ) ) );
+			_prime_post_caches( $ids, true, false );
+			Batch_Resolver::prime_with_ancestors( $ids );
+		}
 		$out = [];
 		foreach ( $entries as $entry ) {
 			$type = (string) $entry['post_type'];
@@ -632,7 +638,7 @@ final class Records {
 			'holder'    => $holder,
 			'post_type' => $post_type,
 			'path'      => $path,
-			'old'       => self::old_url( $post_type, $path ),
+			'old'       => self::old_url( $post_type, $path, Server::front( $holder ) ),
 			'target'    => null,
 		];
 	}
