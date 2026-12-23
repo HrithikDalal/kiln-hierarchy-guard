@@ -923,15 +923,27 @@ final class ProcessorTest extends WP_UnitTestCase {
 		$this->assertFalse( wp_next_scheduled( Queue::WATCHDOG ) );
 	}
 
+	public function test_activation_continues_a_job_that_a_deactivation_interrupted(): void {
+		$this->queue->schedule();
+		Processor::deactivate();
+
+		Processor::activate();
+
+		$this->assertNotFalse( wp_next_scheduled( Queue::HOOK ) );
+		$this->assertLessThanOrEqual( time(), wp_next_scheduled( Queue::HOOK ), 'The run is due now.' );
+	}
+
 	public function test_activation_schedules_the_watchdog_only_when_a_job_waits(): void {
 		Processor::activate();
 		$this->assertNotFalse( wp_next_scheduled( Queue::WATCHDOG ), 'A job from before waits.' );
 
 		wp_unschedule_hook( Queue::WATCHDOG );
+		wp_unschedule_hook( Queue::HOOK );
 		$this->queue->delete( $this->ids['about'] );
 		Processor::activate();
 
 		$this->assertFalse( wp_next_scheduled( Queue::WATCHDOG ) );
+		$this->assertFalse( $this->queue->is_scheduled() );
 	}
 
 	public function test_a_run_whose_lock_was_taken_over_stops_without_writing(): void {
