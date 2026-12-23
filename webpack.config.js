@@ -1,7 +1,5 @@
 /**
- * One bundle per screen: the block editor panel, the list screen, the Tree
- * view (loaded with the list screen's bundle, only in that view), the
- * classic editor, and the Redirects tab of Settings › Hierarchy Guard.
+ * Webpack configuration with the entry points of the admin scripts.
  */
 const defaultConfig = require( '@wordpress/scripts/config/webpack.config' );
 

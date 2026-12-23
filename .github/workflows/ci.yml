@@ -44,9 +44,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # PHP 8.0 can't run here: wordpress:php8.0 is Debian 11, whose security
-        # repository is gone, so the container never builds. The lint job's
-        # PHPCompatibilityWP (testVersion 8.0-) keeps 8.0 syntax covered.
+        # The wordpress:php8.0 image doesn't build. The lint job checks PHP 8.0 compatibility.
         php: [ '8.1', '8.3' ]
         wp: [ 'latest' ]
         multisite: [ false ]
@@ -60,8 +58,6 @@ jobs:
           - php: '8.2'
             wp: 'WordPress/WordPress#6.6-branch'
             multisite: true
-    # .wp-env.json mounts the plugin as wp-content/plugins/kiln-hierarchy-guard,
-    # whatever the checkout folder is called.
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -75,8 +71,7 @@ jobs:
           tools: composer:v2
       - run: composer install --no-interaction --prefer-dist
       - run: npm ci
-      # With core null, wp-env uses whatever WordPress the wordpress:phpX.Y image
-      # ships, so name the core explicitly for every cell.
+      # Without WP_ENV_CORE, wp-env uses the WordPress version of the Docker image.
       - run: npm run env:start
         env:
           WP_ENV_PHP_VERSION: ${{ matrix.php }}
