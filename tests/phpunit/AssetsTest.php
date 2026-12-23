@@ -226,7 +226,7 @@ final class AssetsTest extends WP_UnitTestCase {
 	public function test_the_tree_view_asks_for_the_tree_s_bundle(): void {
 		global $wp_filter;
 		$found = false;
-		foreach ( $wp_filter[ Tree_View::SCRIPT ]->callbacks[10] ?? [] as $callback ) {
+		foreach ( $wp_filter['kiln_hierarchy_guard_tree_script']->callbacks[10] ?? [] as $callback ) {
 			$found = $found || ( is_array( $callback['function'] ) && $callback['function'][0] instanceof Assets && 'want_tree' === $callback['function'][1] );
 		}
 		$this->assertTrue( $found );
@@ -245,7 +245,7 @@ final class AssetsTest extends WP_UnitTestCase {
 		ob_end_clean();
 		$_GET               = [];
 		$GLOBALS['pagenow'] = $pagenow;
-		$this->assertSame( 1, did_action( Tree_View::SCRIPT ) );
+		$this->assertSame( 1, did_action( 'kiln_hierarchy_guard_tree_script' ) );
 	}
 
 	public function test_an_unsupported_screen_gets_nothing(): void {
