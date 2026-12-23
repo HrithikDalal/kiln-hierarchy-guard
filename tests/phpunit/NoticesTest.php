@@ -1617,9 +1617,9 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->record_an_old_url();
 		$this->assertTrue( $this->notice->wants_nudge() );
 
-		update_user_meta( $this->admin, 'kiln_hierarchy_guard_nudge_dismissed', '1' );
+		update_user_option( $this->admin, 'kiln_hierarchy_guard_nudge_dismissed', '1' );
 		$this->assertFalse( $this->notice->wants_nudge(), 'Dismissed.' );
-		delete_user_meta( $this->admin, 'kiln_hierarchy_guard_nudge_dismissed' );
+		delete_user_option( $this->admin, 'kiln_hierarchy_guard_nudge_dismissed' );
 
 		update_option( Settings::OPTION, [ 'serve_redirects' => true ] );
 		$this->assertFalse( $this->notice->wants_nudge(), 'Built-in redirects are on.' );

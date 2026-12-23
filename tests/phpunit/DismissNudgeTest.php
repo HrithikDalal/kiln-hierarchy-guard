@@ -41,17 +41,28 @@ final class DismissNudgeTest extends WP_Ajax_UnitTestCase {
 	}
 
 	/**
-	 * Returns the stored dismissal of the current user, or an empty string.
+	 * Returns the current user's dismissal on this site, or an empty string.
 	 *
-	 * @return mixed
+	 * @return string
 	 */
-	private static function stored() {
-		return get_user_meta( get_current_user_id(), Notices::NUDGE_META, true );
+	private static function stored(): string {
+		return (string) get_user_option( Notices::NUDGE_META );
 	}
 
 	public function test_an_administrator_dismisses_it_for_good(): void {
 		$this->assertSame( '{"success":true}', $this->dismiss( 'administrator', 'kiln_hierarchy_guard_dismiss_nudge' ) );
 		$this->assertSame( '1', self::stored() );
+	}
+
+	public function test_it_is_dismissed_on_one_site_only(): void {
+		$this->dismiss( 'administrator', 'kiln_hierarchy_guard_dismiss_nudge' );
+
+		$this->assertSame( '', get_user_meta( get_current_user_id(), Notices::NUDGE_META, true ), 'Every site of a network reads this key.' );
+		if ( is_multisite() ) {
+			switch_to_blog( self::factory()->blog->create() );
+			$this->assertSame( '', self::stored() );
+			restore_current_blog();
+		}
 	}
 
 	public function test_without_its_nonce_nothing_is_stored(): void {

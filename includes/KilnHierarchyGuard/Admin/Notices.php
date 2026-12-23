@@ -619,14 +619,14 @@ final class Notices {
 	}
 
 	/**
-	 * Stores that the current user dismissed the setup notice.
+	 * Stores that the current user dismissed the setup notice on this site.
 	 */
 	public static function dismiss_nudge(): void {
 		check_ajax_referer( self::NUDGE_ACTION );
 		if ( ! current_user_can( Settings_Page::CAPABILITY ) ) {
 			wp_send_json_error( null, 403 );
 		}
-		update_user_meta( get_current_user_id(), self::NUDGE_META, '1' );
+		update_user_option( get_current_user_id(), self::NUDGE_META, '1' );
 		wp_send_json_success();
 	}
 
@@ -840,7 +840,7 @@ final class Notices {
 		if ( '' === self::setup_url( $this->providers->detect() ) ) {
 			return false;
 		}
-		return '' === get_user_meta( get_current_user_id(), self::NUDGE_META, true ) && Ledger::has_any_record();
+		return false === get_user_option( self::NUDGE_META ) && Ledger::has_any_record();
 	}
 
 	/**

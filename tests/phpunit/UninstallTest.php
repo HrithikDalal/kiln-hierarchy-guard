@@ -53,6 +53,7 @@ final class UninstallTest extends WP_UnitTestCase {
 		$other  = self::factory()->user->create();
 		update_user_meta( $seeded['user'], Notices::NUDGE_META, '1' );
 		update_user_meta( $other, Notices::NUDGE_META, '1' );
+		update_user_option( $other, Notices::NUDGE_META, '1' );
 		update_user_meta( $other, 'dismissed_wp_pointers', 'wp496_privacy' );
 		require_once __DIR__ . '/stubs/action-scheduler.php';
 		Action_Scheduler_Stub::reset();
@@ -67,6 +68,7 @@ final class UninstallTest extends WP_UnitTestCase {
 		$this->assertSame( [ [ '', [], Queue::GROUP ] ], Action_Scheduler_Stub::$unscheduled, 'Every hook of the plugin\'s group, cancelled once.' );
 		$this->assertFalse( metadata_exists( 'user', $seeded['user'], Notices::NUDGE_META ) );
 		$this->assertFalse( metadata_exists( 'user', $other, Notices::NUDGE_META ), 'For every user.' );
+		$this->assertFalse( get_user_option( Notices::NUDGE_META, $other ), 'Also the one of the site.' );
 		$this->assertSame( 'wp496_privacy', get_user_meta( $other, 'dismissed_wp_pointers', true ), 'Core’s own user meta stays.' );
 		Action_Scheduler_Stub::reset();
 	}
@@ -129,6 +131,8 @@ final class UninstallTest extends WP_UnitTestCase {
 				'_transient_' . substr( Change_Log::key( 1 ), 0, -1 ),
 				'_transient_timeout_' . substr( Change_Log::key( 1 ), 0, -1 ),
 				Meta_Guard::PREFIX,
+				// With and without the prefix of a site.
+				Notices::NUDGE_META,
 				Notices::NUDGE_META,
 				Ledger::CACHE_GROUP,
 				Queue::GROUP,
