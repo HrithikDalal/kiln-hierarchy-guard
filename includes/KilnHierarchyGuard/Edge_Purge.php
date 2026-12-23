@@ -9,6 +9,8 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard;
 
+use KilnHierarchyGuard\Redirects\Server;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -37,13 +39,14 @@ final class Edge_Purge {
 	 *
 	 * @param string $post_type Post type name.
 	 * @param string $path      Normalized path.
+	 * @param int    $holder    ID of the post that the path belongs to, or 0 for none.
 	 */
-	public static function old_url( string $post_type, string $path ): void {
+	public static function old_url( string $post_type, string $path, int $holder = 0 ): void {
 		$available = function_exists( 'wpvip_purge_edge_cache_for_url' ) || function_exists( 'wpcom_vip_purge_edge_cache_for_url' );
 		if ( '' === $path || ! $available || count( self::$purged ) >= self::LIMIT ) {
 			return;
 		}
-		$url = Paths::url( $post_type, $path );
+		$url = Paths::url( $post_type, $path, Server::front( $holder ) );
 		if ( '' === $url || isset( self::$purged[ $url ] ) ) {
 			return;
 		}

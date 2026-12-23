@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace KilnHierarchyGuard\Tests;
 
 use KilnHierarchyGuard\Edge_Purge;
+use KilnHierarchyGuard\Ledger;
 use WP_UnitTestCase;
 
 /**
@@ -128,6 +129,34 @@ final class EdgePurgeTest extends WP_UnitTestCase {
 		Edge_Purge::old_url( null !== $type ? 'hg_docs' : 'page', 'old-about' );
 
 		$this->assertSame( array_map( 'home_url', $urls ), $GLOBALS['kiln_hierarchy_guard_purged'] );
+	}
+
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_an_old_url_is_purged_with_the_language_in_front_of_it(): void {
+		require_once __DIR__ . '/stubs/vip.php';
+		$page = self::factory()->post->create(
+			[
+				'post_type' => 'page',
+				'post_name' => 'firma',
+			]
+		);
+		add_filter( 'page_link', static fn( string $url ): string => str_replace( home_url( '/' ), home_url( '/de/' ), $url ) );
+		$ledger = new Ledger();
+
+		foreach (
+			[
+				'record'     => static fn() => $ledger->record( $page, 'company' ),
+				'set_target' => static fn() => $ledger->set_target( 'page', 'company', $page, '', 302 ),
+				'forget'     => static fn() => $ledger->forget( $page, 'company' ),
+			] as $name => $change
+		) {
+			$this->forget_purges();
+			$change();
+			$this->assertSame( [ home_url( '/de/company/' ) ], $GLOBALS['kiln_hierarchy_guard_purged'], $name );
+		}
 	}
 
 	/**
