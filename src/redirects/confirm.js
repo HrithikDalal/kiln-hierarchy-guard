@@ -1,17 +1,15 @@
 /**
- * What a Delete on the Redirects tab asks first. The questions come from the
- * page: a link's question, and for a bulk Delete the form's, or the one
- * ticked row's, each in the data attribute the contract names.
+ * Confirmations for deleting redirects.
  */
 import contract from '../common/contract.json';
 import { onFollow, onSubmit } from '../common/follow';
 import { submitAction } from '../common/submit-action';
 
 /**
- * The question a click asks, or null: a Delete link carries it.
+ * Returns the question for a clicked Delete link, or null.
  *
- * @param {Object|null} target What was clicked.
- * @return {string|null} Question.
+ * @param {Object|null} target Clicked element.
+ * @return {string|null} Question, or null.
  */
 export function linkQuestion( target ) {
 	const link =
@@ -22,13 +20,12 @@ export function linkQuestion( target ) {
 }
 
 /**
- * The question a bulk Delete asks, once for the selection, or null: any
- * submit that runs the Delete asks (submitAction()), except one with
- * nothing ticked.
+ * Returns the question for a bulk delete, or null when nothing is selected or
+ * another action runs.
  *
- * @param {Object|null}           form      The form submitted.
- * @param {Object|null|undefined} submitter The button that submitted it, if any.
- * @return {string|null} Question.
+ * @param {Object|null}           form      Submitted form.
+ * @param {Object|null|undefined} submitter Button that submitted the form, if any.
+ * @return {string|null} Question, or null.
  */
 export function bulkQuestion( form, submitter ) {
 	if (
@@ -53,12 +50,12 @@ export function bulkQuestion( form, submitter ) {
 }
 
 /**
- * Asks a question, and cancels the event when the answer is no.
+ * Asks a question and cancels the event if the user declines.
  *
- * @param {Object}                        event    The click or submit.
- * @param {string|null}                   question What to ask; nothing is asked without one.
- * @param {(question: string) => boolean} ask      Asks and answers true or false.
- * @return {boolean} Whether the event goes on.
+ * @param {Object}                        event    Click or submit event.
+ * @param {string|null}                   question Question, or null to continue without asking.
+ * @param {(question: string) => boolean} ask      Displays the question and returns the answer.
+ * @return {boolean} Whether the event continues.
  */
 export function guard( event, question, ask ) {
 	if ( ! question || ask( question ) ) {
@@ -69,12 +66,10 @@ export function guard( event, question, ask ) {
 }
 
 /**
- * Asks before every Delete on the page: whatever follows a Delete link
- * (onFollow()), a middle-click included, and a submit of the table's form
- * (onSubmit()), unless another handler already stopped it.
+ * Asks for confirmation before links and forms delete redirects.
  *
  * @param {Object}                        doc The document.
- * @param {(question: string) => boolean} ask Asks and answers true or false.
+ * @param {(question: string) => boolean} ask Displays the question and returns the answer.
  */
 export function listen( doc, ask ) {
 	onFollow( doc, ( event ) => {
