@@ -3,7 +3,7 @@
 Shows page hierarchy in wp-admin, warns before a change breaks subpage URLs, and records old URLs so they can be redirected.
 
 - Requires WordPress 6.6 or later and PHP 8.0 or later.
-- Tested up to WordPress 7.1.
+- Tested up to WordPress 7.2.
 - License: GPLv2 or later.
 - WordPress.org: https://wordpress.org/plugins/kiln-hierarchy-guard/
 
