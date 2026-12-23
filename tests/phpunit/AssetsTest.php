@@ -243,8 +243,10 @@ final class AssetsTest extends WP_UnitTestCase {
 			'post_type'          => 'page',
 			Tree_View::QUERY_VAR => Tree_View::VIEW,
 		];
+		$tree               = new Tree_View();
+		$tree->filter_request( Harness::list_vars() );
 		ob_start();
-		( new Tree_View() )->controls( 'page' );
+		$tree->controls( 'page' );
 		ob_end_clean();
 		$_GET               = [];
 		$GLOBALS['pagenow'] = $pagenow; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Put back.

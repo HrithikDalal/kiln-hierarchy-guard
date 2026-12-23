@@ -45,6 +45,11 @@ final class Tree_View {
 	public const PER_PAGE = Overview::MAX_CHILDREN_PER_PAGE;
 
 	/**
+	 * The order core gives a hierarchical type's list that no column sorts.
+	 */
+	private const UNSORTED = 'menu_order title';
+
+	/**
 	 * Which Tree view a list shows: the tree, a search in it, or none.
 	 */
 	public const MODE_TREE   = 'tree';
@@ -62,9 +67,39 @@ final class Tree_View {
 	private array $rows = [];
 
 	/**
+	 * Which Tree view the list on screen shows, one of the MODE_ constants.
+	 *
+	 * @var string
+	 */
+	private string $mode = self::MODE_NONE;
+
+	/**
+	 * The page opened without JavaScript, or 0 for none.
+	 *
+	 * @var int
+	 */
+	private int $open = 0;
+
+	/**
+	 * The page of the opened page's subpages, from 1.
+	 *
+	 * @var int
+	 */
+	private int $children_page = 1;
+
+	/**
+	 * The list's own arguments place_url() keeps: a sort, its order, a month
+	 * and a page past the first.
+	 *
+	 * @var array<string,int|string>
+	 */
+	private array $carried = [];
+
+	/**
 	 * Hooks into core.
 	 */
 	public function register(): void {
+		add_filter( 'query_vars', [ $this, 'query_vars' ] );
 		add_filter( 'request', [ $this, 'filter_request' ] );
 		add_filter( 'the_posts', [ $this, 'open_levels' ], 10, 2 );
 		add_action( 'load-edit.php', [ $this, 'load' ] );
@@ -87,84 +122,71 @@ final class Tree_View {
 	}
 
 	/**
-	 * Which Tree view the request asks for on a post type's list: the tree,
-	 * a search in it, or none. The subtree filter and the Trash are views of
-	 * their own.
+	 * Has core read the view's arguments with its own list arguments, in
+	 * wp-admin only.
 	 *
-	 * @param string $post_type Post type of the list.
+	 * @param mixed $names Names of the query vars core reads.
+	 * @return mixed
+	 */
+	public function query_vars( $names ) {
+		return is_admin() && is_array( $names ) ? array_merge( $names, [ self::QUERY_VAR, self::OPEN_VAR, self::CHILDREN_PAGE_VAR ] ) : $names;
+	}
+
+	/**
+	 * Which Tree view the list on screen shows, known once core has read the
+	 * list's query (filter_request()).
+	 *
 	 * @return string One of the MODE_ constants.
 	 */
-	public function mode( string $post_type ): string {
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only list views, like core's own.
-		if ( ! self::on_list() || ! Post_Types::is_supported( $post_type ) ) {
+	public function mode(): string {
+		return $this->mode;
+	}
+
+	/**
+	 * Which Tree view a list's query asks for: the tree, a search in it, or
+	 * none. The subtree filter and the Trash are views of their own.
+	 *
+	 * @param array<string,mixed> $vars Query vars.
+	 * @return string One of the MODE_ constants.
+	 */
+	private static function mode_of( array $vars ): string {
+		if ( self::VIEW !== self::text( $vars, self::QUERY_VAR ) || ! Post_Types::is_supported( self::text( $vars, 'post_type' ) ) ) {
 			return self::MODE_NONE;
 		}
-		$view   = isset( $_GET[ self::QUERY_VAR ] ) ? sanitize_key( wp_unslash( $_GET[ self::QUERY_VAR ] ) ) : '';
-		$status = isset( $_GET['post_status'] ) ? sanitize_key( wp_unslash( $_GET['post_status'] ) ) : '';
-		// phpcs:enable WordPress.Security.NonceVerification.Recommended
-		if ( self::VIEW !== $view || List_Table::under() > 0 || ! in_array( $status, [ '', 'all' ], true ) ) {
+		if ( List_Table::under( $vars ) > 0 || '' !== self::text( $vars, 'post_status' ) ) {
 			return self::MODE_NONE;
 		}
-		return self::searching() ? self::MODE_SEARCH : self::MODE_TREE;
+		return '' !== trim( self::text( $vars, 's' ) ) ? self::MODE_SEARCH : self::MODE_TREE;
 	}
 
 	/**
-	 * Whether the list searches: the box holds more than spaces. A search
-	 * of tags only is still a search, which finds nothing.
+	 * A query var that is text, or ''.
 	 *
-	 * @return bool
+	 * @param array<string,mixed> $vars Query vars.
+	 * @param string              $name Its name.
+	 * @return string
 	 */
-	private static function searching(): bool {
-		return self::read_search()[0];
+	private static function text( array $vars, string $name ): string {
+		return isset( $vars[ $name ] ) && is_string( $vars[ $name ] ) ? $vars[ $name ] : '';
 	}
 
 	/**
-	 * Whether the search is markup alone, which leaves nothing to search
-	 * for: both sanitize_text_field() and wp_strip_all_tags() empty it.
-	 * sanitize_text_field() alone also empties "%20", which the list
-	 * searches as text; wp_strip_all_tags() alone also empties "<5".
-	 *
-	 * @return bool
-	 */
-	private static function markup_alone(): bool {
-		return self::read_search()[1];
-	}
-
-	/**
-	 * The search box, read once: whether it holds more than spaces, and
-	 * whether it is markup alone (markup_alone()).
-	 *
-	 * @return array{0:bool,1:bool}
-	 */
-	private static function read_search(): array {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A read-only list argument.
-		return isset( $_GET['s'] ) && is_string( $_GET['s'] ) ? (array) filter_var( wp_unslash( $_GET['s'] ), FILTER_CALLBACK, [ 'options' => [ self::class, 'search_facts' ] ] ) : [ false, true ];
-	}
-
-	/**
-	 * What read_search() gives for the box's text.
-	 *
-	 * @param string $raw The box, unslashed.
-	 * @return array{0:bool,1:bool}
-	 */
-	private static function search_facts( string $raw ): array {
-		return [ 1 === preg_match( Redirects_Table::TYPED, $raw ), '' === sanitize_text_field( $raw ) && '' === wp_strip_all_tags( $raw ) ];
-	}
-
-	/**
-	 * Hooks the Tree view's pieces into the list screen being loaded.
+	 * Hooks the views row, and Undo's way back, into the list screen being loaded.
 	 */
 	public function load(): void {
 		$this->keep_page_on_undo();
 		$type = self::screen_type();
-		if ( ! Post_Types::is_supported( $type ) ) {
-			return;
+		if ( Post_Types::is_supported( $type ) ) {
+			add_filter( "views_edit-{$type}", [ $this, 'views' ] );
 		}
-		add_filter( "views_edit-{$type}", [ $this, 'views' ] );
-		$mode = $this->mode( $type );
-		if ( self::MODE_NONE === $mode ) {
-			return;
-		}
+	}
+
+	/**
+	 * Hooks the Tree view's pieces into core's list, before core prints any of it.
+	 *
+	 * @param string $type Post type name.
+	 */
+	private function hook_view( string $type ): void {
 		add_filter( "manage_{$type}_posts_columns", [ $this, 'columns' ], 20 );
 		add_filter( "bulk_actions-edit-{$type}", [ $this, 'bulk_actions' ] );
 		add_filter( 'quick_edit_enabled_for_post_type', '__return_false' );
@@ -172,7 +194,7 @@ final class Tree_View {
 		add_filter( 'quick_edit_dropdown_pages_args', [ $this, 'no_parent_pages' ] );
 		add_action( 'restrict_manage_posts', [ $this, 'controls' ], 10, 2 );
 		add_action( 'manage_posts_extra_tablenav', [ $this, 'collapse_all' ] );
-		if ( self::MODE_TREE === $mode ) {
+		if ( self::MODE_TREE === $this->mode ) {
 			add_filter( 'admin_body_class', [ $this, 'body_class' ] );
 			// A search's rows are core's, and the browser's referrer already returns to the results.
 			add_filter( 'page_row_actions', [ $this, 'row_actions' ], 20, 2 );
@@ -208,17 +230,18 @@ final class Tree_View {
 		$views['kiln_hierarchy_guard_tree'] = sprintf(
 			'<a href="%1$s"%2$s>%3$s</a>',
 			esc_url( self::url( $type ) ),
-			self::MODE_NONE !== $this->mode( $type ) ? ' class="current" aria-current="page"' : '',
+			self::MODE_NONE !== $this->mode ? ' class="current" aria-current="page"' : '',
 			esc_html_x( 'Tree', 'list view', 'kiln-hierarchy-guard' )
 		);
 		return $views;
 	}
 
 	/**
-	 * Limits core's list query to the top level, or for a search to the
-	 * matches at any level, in menu order then title as an array, so core
-	 * pages it by the screen's Number of items instead of loading every page
-	 * for its indented tree mode. A column's own sort is left to core.
+	 * Reads the view from core's list query and limits the query to the top
+	 * level, or for a search leaves it to the matches at any level, in menu
+	 * order then title as an array, so core pages it by the screen's Number
+	 * of items instead of loading every page for its indented tree mode. A
+	 * column's own sort is left to core.
 	 *
 	 * @param mixed $vars Query vars.
 	 * @return mixed
@@ -227,37 +250,27 @@ final class Tree_View {
 		if ( ! is_array( $vars ) || ! self::on_list() ) {
 			return $vars;
 		}
-		$type = isset( $vars['post_type'] ) && is_string( $vars['post_type'] ) ? $vars['post_type'] : '';
-		$mode = $this->mode( $type );
-		if ( self::MODE_NONE === $mode ) {
+		$this->mode = self::mode_of( $vars );
+		if ( self::MODE_NONE === $this->mode ) {
 			return $vars;
 		}
-		$vars = match ( $mode ) {
-			self::MODE_TREE   => [ 'post_parent' => 0 ] + $vars,
-			self::MODE_SEARCH => self::search_vars( $vars ),
-		};
-		if ( 'menu_order title' === ( $vars['orderby'] ?? '' ) ) {
+		$type = self::text( $vars, 'post_type' );
+		// A negative number opens nothing: its sign is not stripped.
+		$this->open          = max( 0, (int) self::text( $vars, self::OPEN_VAR ) );
+		$this->children_page = max( 1, (int) self::text( $vars, self::CHILDREN_PAGE_VAR ) );
+		$this->carried       = self::carried( $vars );
+		$this->hook_view( $type );
+
+		if ( self::MODE_TREE === $this->mode ) {
+			$vars['post_parent'] = 0;
+		}
+		if ( self::UNSORTED === ( $vars['orderby'] ?? '' ) ) {
 			$vars['orderby'] = [
 				'menu_order' => 'ASC',
 				'title'      => 'ASC',
 			];
 			unset( $vars['fields'], $vars['posts_per_archive_page'] );
 			$vars['posts_per_page'] = List_Table::per_page( $type );
-		}
-		return $vars;
-	}
-
-	/**
-	 * A search's query vars. Markup alone leaves nothing to search for: no
-	 * page matches it, as on the Redirects tab. Text such as "%20" is
-	 * searched as the list searches it.
-	 *
-	 * @param array<string,mixed> $vars Query vars.
-	 * @return array<string,mixed>
-	 */
-	private static function search_vars( array $vars ): array {
-		if ( self::markup_alone() ) {
-			$vars['post__in'] = [ 0 ];
 		}
 		return $vars;
 	}
@@ -280,15 +293,14 @@ final class Tree_View {
 			return $posts;
 		}
 		$type = $query->get( 'post_type' );
-		$mode = is_string( $type ) ? $this->mode( $type ) : self::MODE_NONE;
-		if ( self::MODE_NONE === $mode ) {
+		if ( self::MODE_NONE === $this->mode || ! is_string( $type ) ) {
 			return $posts;
 		}
 		if ( [] === $posts && (int) $query->get( 'paged' ) > 1 ) {
 			self::count_past_the_last_page( $query );
 			return $posts;
 		}
-		return self::MODE_TREE === $mode ? $this->place_top_level( $posts, $query, $type ) : $posts;
+		return self::MODE_TREE === $this->mode ? $this->place_top_level( $posts, $query, $type ) : $posts;
 	}
 
 	/**
@@ -329,7 +341,7 @@ final class Tree_View {
 	private function place_top_level( array $posts, WP_Query $query, string $type ): array {
 		$start      = ( max( 1, (int) $query->get( 'paged' ) ) - 1 ) * List_Table::per_page( $type );
 		$total      = (int) $query->found_posts;
-		$chain      = $this->chain( self::opened(), $type );
+		$chain      = $this->chain( $this->open, $type );
 		$this->rows = [];
 		$out        = [];
 		foreach ( array_values( $posts ) as $index => $post ) {
@@ -364,47 +376,45 @@ final class Tree_View {
 	 * @param int    $children_page Page of its subpages, from 1.
 	 * @return string
 	 */
-	public static function place_url( string $post_type, int $open = 0, int $children_page = 1 ): string {
-		$args = self::carried() + [
-			self::OPEN_VAR          => $open > 0 ? $open : null,
-			self::CHILDREN_PAGE_VAR => $open > 0 && $children_page > 1 ? $children_page : null,
-		];
-		return add_query_arg( array_filter( $args, static fn( $value ): bool => null !== $value ), self::url( $post_type ) );
+	public function place_url( string $post_type, int $open = 0, int $children_page = 1 ): string {
+		$args = $this->carried;
+		if ( $open > 0 ) {
+			$args[ self::OPEN_VAR ] = $open;
+			if ( $children_page > 1 ) {
+				$args[ self::CHILDREN_PAGE_VAR ] = $children_page;
+			}
+		}
+		return add_query_arg( $args, self::url( $post_type ) );
 	}
 
 	/**
-	 * The view's own arguments the request carries, as core carries them: a
-	 * sort, its order, a month and a page past the first. One left out is
-	 * null.
+	 * The list's own arguments place_url() keeps, from core's list query,
+	 * each only when it is set. The order core gives an unsorted list is no
+	 * sort.
 	 *
-	 * @return array<string,int|string|null>
+	 * @param array<string,mixed> $vars Query vars.
+	 * @return array<string,int|string>
 	 */
-	private static function carried(): array {
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only list arguments.
-		$orderby = isset( $_GET['orderby'] ) ? sanitize_text_field( wp_unslash( $_GET['orderby'] ) ) : '';
-		$order   = isset( $_GET['order'] ) ? sanitize_key( wp_unslash( $_GET['order'] ) ) : '';
-		// phpcs:enable WordPress.Security.NonceVerification.Recommended
-		$month = self::number( 'm' );
-		$paged = self::number( 'paged' );
-		return [
+	private static function carried( array $vars ): array {
+		$orderby = sanitize_text_field( wp_unslash( self::text( $vars, 'orderby' ) ) );
+		$order   = sanitize_key( self::text( $vars, 'order' ) );
+		$month   = absint( self::text( $vars, 'm' ) );
+		$paged   = absint( self::text( $vars, 'paged' ) );
+		$args    = [];
+		if ( '' !== $orderby && self::UNSORTED !== $orderby ) {
 			// add_query_arg() doesn't encode: a sort with & or # would add arguments or a fragment.
-			'orderby' => '' !== $orderby ? rawurlencode( $orderby ) : null,
-			'order'   => in_array( $order, [ 'asc', 'desc' ], true ) ? $order : null,
-			'm'       => $month > 0 ? $month : null,
-			'paged'   => $paged > 1 ? $paged : null,
-		];
-	}
-
-	/**
-	 * A list argument of the request as a number, through absint(): 0 when
-	 * it is missing or not a string.
-	 *
-	 * @param string $key Argument.
-	 * @return int
-	 */
-	private static function number( string $key ): int {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A read-only list argument.
-		return isset( $_GET[ $key ] ) && is_string( $_GET[ $key ] ) ? absint( wp_unslash( $_GET[ $key ] ) ) : 0;
+			$args['orderby'] = rawurlencode( $orderby );
+			if ( in_array( $order, [ 'asc', 'desc' ], true ) ) {
+				$args['order'] = $order;
+			}
+		}
+		if ( $month > 0 ) {
+			$args['m'] = $month;
+		}
+		if ( $paged > 1 ) {
+			$args['paged'] = $paged;
+		}
+		return $args;
 	}
 
 	/**
@@ -443,7 +453,7 @@ final class Tree_View {
 			return $actions;
 		}
 		$row   = $this->row( (int) $post->ID );
-		$place = self::place_url( (string) $post->post_type, null !== $row ? $row['parent'] : 0, null !== $row ? $row['page'] : 1 );
+		$place = $this->place_url( (string) $post->post_type, null !== $row ? $row['parent'] : 0, null !== $row ? $row['page'] : 1 );
 
 		$actions['trash'] = (string) preg_replace_callback(
 			'/href="([^"]*)"/',
@@ -463,8 +473,7 @@ final class Tree_View {
 	 */
 	public function controls( $post_type, $which = 'top' ): void {
 		$type = (string) $post_type;
-		$mode = $this->mode( $type );
-		if ( 'top' !== $which || self::MODE_NONE === $mode ) {
+		if ( 'top' !== $which || self::MODE_NONE === $this->mode ) {
 			return;
 		}
 		/** This action is documented in includes/KilnHierarchyGuard/Admin/List_Table.php */
@@ -477,12 +486,12 @@ final class Tree_View {
 		do_action( self::SCRIPT ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- The plugin's own hook, by its constant: kiln_hierarchy_guard_tree_script.
 
 		printf( '<input type="hidden" name="%1$s" value="%2$s">', esc_attr( self::QUERY_VAR ), esc_attr( self::VIEW ) );
-		if ( self::MODE_SEARCH === $mode ) {
+		if ( self::MODE_SEARCH === $this->mode ) {
 			printf( '<span class="%1$s"><a href="%2$s">%3$s</a></span>', esc_attr( Contract::CLASS_BACK ), esc_url( self::url( $type ) ), esc_html__( 'Back to the tree', 'kiln-hierarchy-guard' ) );
 			return;
 		}
 		printf( '<span class="%s" hidden', esc_attr( Contract::CLASS_TREE ) );
-		Contract::print_attributes( self::tree_data( $type ) );
+		Contract::print_attributes( $this->tree_data( $type ) );
 		echo '></span>';
 	}
 
@@ -493,10 +502,10 @@ final class Tree_View {
 	 * @param string $type Post type name.
 	 * @return array<string,string> By data attribute.
 	 */
-	private static function tree_data( string $type ): array {
+	private function tree_data( string $type ): array {
 		return [
 			Contract::DATA_TYPE  => $type,
-			Contract::DATA_PLACE => esc_url( self::place_url( $type ) ),
+			Contract::DATA_PLACE => esc_url( $this->place_url( $type ) ),
 		];
 	}
 
@@ -507,14 +516,13 @@ final class Tree_View {
 	 * @param mixed $which Which table navigation, top or bottom.
 	 */
 	public function collapse_all( $which ): void {
-		$type = self::screen_type();
-		if ( 'top' !== $which || self::MODE_TREE !== $this->mode( $type ) ) {
+		if ( 'top' !== $which || self::MODE_TREE !== $this->mode ) {
 			return;
 		}
 		printf(
 			'<div class="alignleft actions"><a class="%1$s" href="%2$s">%3$s</a></div>',
 			esc_attr( Contract::CLASS_COLLAPSE ),
-			esc_url( self::place_url( $type ) ),
+			esc_url( $this->place_url( self::screen_type() ) ),
 			esc_html__( 'Collapse all', 'kiln-hierarchy-guard' )
 		);
 	}
@@ -532,13 +540,14 @@ final class Tree_View {
 	/**
 	 * Undo on core's trash notice redirects to the page it was clicked on,
 	 * but core sets the page number from the Undo request, which has none.
-	 * For the tree, the page number comes back from that referring page.
+	 * For the tree, the page number comes back from that referring page. The
+	 * list's own form sends the same nonce, and is no Undo.
 	 */
 	public function keep_page_on_undo(): void {
-		// Exactly undo, as core's edit.php compares it: UNDO is no Undo there.
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Core checks the bulk-posts nonce before it redirects.
-		$undo = isset( $_GET['doaction'] ) && is_string( $_GET['doaction'] ) && false !== filter_var( wp_unslash( $_GET['doaction'] ), FILTER_VALIDATE_REGEXP, [ 'options' => [ 'regexp' => '/\Aundo\z/' ] ] );
-		if ( ! $undo ) {
+		if ( ! isset( $_GET['_wpnonce'], $_GET['doaction'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ), 'bulk-posts' ) ) {
+			return;
+		}
+		if ( 'undo' !== sanitize_key( wp_unslash( $_GET['doaction'] ) ) ) {
 			return;
 		}
 		$referer = wp_get_referer();
@@ -557,29 +566,6 @@ final class Tree_View {
 				return $paged > 1 ? add_query_arg( 'paged', $paged, $location ) : remove_query_arg( 'paged', $location );
 			}
 		);
-	}
-
-	/**
-	 * The page kiln_hierarchy_guard_open names, or 0. A negative number names
-	 * nothing: its sign is not stripped.
-	 *
-	 * @return int
-	 */
-	public static function opened(): int {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A read-only list argument.
-		$open = isset( $_GET[ self::OPEN_VAR ] ) && is_string( $_GET[ self::OPEN_VAR ] ) ? intval( wp_unslash( $_GET[ self::OPEN_VAR ] ) ) : 0;
-		return max( 0, $open );
-	}
-
-	/**
-	 * The page of the opened page's subpages, from 1; a number below 1 is
-	 * the first page.
-	 *
-	 * @return int
-	 */
-	public static function children_page(): int {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A read-only list argument.
-		return isset( $_GET[ self::CHILDREN_PAGE_VAR ] ) && is_string( $_GET[ self::CHILDREN_PAGE_VAR ] ) ? max( 1, intval( wp_unslash( $_GET[ self::CHILDREN_PAGE_VAR ] ) ) ) : 1;
 	}
 
 	/**
@@ -678,7 +664,7 @@ final class Tree_View {
 	private function open_page( array $chain, int $level, array $ordered, int $total, array &$out ): void {
 		$node = $chain[ $level ];
 		$cap  = Subtree::count_cap();
-		$page = min( isset( $chain[ $level + 1 ] ) ? 1 : self::children_page(), max( 1, (int) ceil( count( $ordered ) / self::PER_PAGE ) ) );
+		$page = min( isset( $chain[ $level + 1 ] ) ? 1 : $this->children_page, max( 1, (int) ceil( count( $ordered ) / self::PER_PAGE ) ) );
 		$ids  = array_slice( $ordered, ( $page - 1 ) * self::PER_PAGE, self::PER_PAGE );
 		// Every row put in core's results, the path down included, with its meta and terms in one go, as core's own query reads its rows.
 		_prime_post_caches( array_merge( array_slice( $chain, 1, $level ), $ids ), true, true );
