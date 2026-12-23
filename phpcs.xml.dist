@@ -19,20 +19,20 @@
 	<config name="testVersion" value="8.0-"/>
 
 	<rule ref="WordPress-Extra">
-		<!-- PSR-4 class files. -->
+		<!-- File names follow PSR-4. -->
 		<exclude name="WordPress.Files.FileName"/>
-		<!-- Short array syntax is used throughout. -->
+		<!-- Allows short array syntax. -->
 		<exclude name="Universal.Arrays.DisallowShortArraySyntax"/>
 	</rule>
 	<rule ref="WordPress-VIP-Go">
-		<!-- VIP's own function for this exists only on VIP. -->
+		<!-- The replacement function exists only on VIP. -->
 		<exclude name="WordPressVIPMinimum.Functions.RestrictedFunctions.url_to_postid_url_to_postid"/>
-		<!-- The CSV download writes to php://output, never to a file. -->
+		<!-- The CSV export writes to php://output. -->
 		<exclude name="WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_fputcsv"/>
 	</rule>
 	<rule ref="PHPCompatibilityWP"/>
 
-	<!-- Every function, tests included, stays at a cyclomatic complexity of 9 or less. -->
+	<!-- Maximum cyclomatic complexity of a function. -->
 	<rule ref="Generic.Metrics.CyclomaticComplexity">
 		<properties>
 			<property name="complexity" value="9"/>
@@ -58,7 +58,7 @@
 		</properties>
 	</rule>
 
-	<!-- Tests build the request they read, and may touch globals and the database directly. -->
+	<!-- Rules that don't apply to tests. -->
 	<rule ref="WordPress.Security.NonceVerification">
 		<exclude-pattern>/tests/*</exclude-pattern>
 	</rule>
@@ -75,11 +75,7 @@
 		<exclude-pattern>/tests/*</exclude-pattern>
 	</rule>
 
-	<!--
-	WordPressVIPMinimum excludes these two codes, and PHPCS excludes are global, so
-	WordPress-Extra lost them too. A plain rule ref does not undo an exclude (it leaves
-	severity 0); an explicit severity does.
-	-->
+	<!-- WordPressVIPMinimum excludes these rules. An explicit severity enables them. -->
 	<rule ref="Squiz.WhiteSpace.SuperfluousWhitespace.EndLine">
 		<severity>5</severity>
 	</rule>
