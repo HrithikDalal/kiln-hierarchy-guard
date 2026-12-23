@@ -108,6 +108,39 @@ final class Plugin {
 	}
 
 	/**
+	 * Deactivation: clears the plugin's scheduled events. Core runs the
+	 * deactivation hook once, so for a whole network each site is visited.
+	 *
+	 * @param mixed $network_wide Whether the plugin is deactivated for the whole network.
+	 */
+	public static function deactivate( $network_wide ): void {
+		if ( ! is_multisite() || ! $network_wide ) {
+			self::clear_events();
+			return;
+		}
+		$sites = get_sites(
+			[
+				'fields' => 'ids',
+				'number' => 0,
+			]
+		);
+		foreach ( $sites as $site ) {
+			switch_to_blog( (int) $site );
+			self::clear_events();
+			restore_current_blog();
+		}
+	}
+
+	/**
+	 * Clears the plugin's scheduled events on the current site.
+	 */
+	private static function clear_events(): void {
+		Batch\Processor::deactivate();
+		Recent_Records::unschedule_rebuild();
+		Compat\Yoast::unschedule();
+	}
+
+	/**
 	 * Runs setup() when the stored version differs from the code's: after
 	 * an update, on a subsite of a network activation, or where the plugin
 	 * is loaded without its activation hook. On a network it runs, too, once

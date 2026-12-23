@@ -525,9 +525,9 @@ final class Processor {
 
 	/**
 	 * Schedules the watchdog an hour ahead, unless it is scheduled already.
-	 * It is a single event, so on a site where the plugin is no longer active,
-	 * as after a network deactivation, it runs once more with nothing hooked
-	 * and is gone.
+	 * It is a single event, so on a site where the plugin's files were removed
+	 * without deactivating it, it runs once more with nothing hooked and is
+	 * gone.
 	 */
 	public static function schedule_watchdog(): void {
 		if ( false === wp_next_scheduled( Queue::WATCHDOG ) ) {
