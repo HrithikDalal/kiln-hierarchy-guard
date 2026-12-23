@@ -226,7 +226,7 @@ final class Hierarchy_Controller {
 			$descendants      = Subtree::count_live_descendants( $id, $type, $budget );
 			$read            += min( $descendants, $budget );
 			$roots[ $type ][] = $id;
-			$pages[]          = $this->preview_page( $post, $children, $descendants, $budget, $checks );
+			$pages[]          = $this->preview_page( $post, $children, $descendants, $budget, $checks, $listed );
 		}
 
 		$total = 0;
@@ -256,10 +256,11 @@ final class Hierarchy_Controller {
 	 * @param int     $descendants Number of descendants, up to the budget plus one.
 	 * @param int     $budget      Maximum number of descendants counted.
 	 * @param int     $checks      Remaining number of subpages to check, by reference.
+	 * @param int[]   $selected    IDs of all selected pages.
 	 * @return array<string,mixed>
 	 * @throws Read_Failed When the subpages or ancestors could not be read.
 	 */
-	private function preview_page( WP_Post $post, int $children, int $descendants, int $budget, int &$checks ): array {
+	private function preview_page( WP_Post $post, int $children, int $descendants, int $budget, int &$checks, array $selected ): array {
 		$id   = (int) $post->ID;
 		$type = (string) $post->post_type;
 		$to   = Trash_Handler::moves_under( $post );
@@ -269,10 +270,12 @@ final class Hierarchy_Controller {
 		$checked = $checks > 0 ? Subtree::live_children( $id, $type, $checks ) : [];
 		$checks -= count( $checked );
 		_prime_post_caches( $checked, false, false );
-		$staying = $descendants - self::count_trashed( $id, $type, $descendants, $budget );
+		$count    = min( $descendants, $budget );
+		$trashed  = self::count_trashed( $id, $type, $descendants, $budget, $selected );
+		$fallback = self::fallback( $descendants, $budget );
 
 		$denied                 = self::denied( $checked );
-		$denied['denied_trash'] = $denied['denied_trash'] || $staying > 0;
+		$denied['denied_trash'] = $denied['denied_trash'] || ( $trashed < $descendants && true !== $fallback );
 
 		return [
 			'id'          => $id,
@@ -281,11 +284,11 @@ final class Hierarchy_Controller {
 			'policy'      => Trash_Handler::policy_for( $post ),
 			'children'    => min( $children, Subtree::count_cap() ),
 			'descendants' => [
-				'count'  => min( $descendants, $budget ),
+				'count'  => $count,
 				'capped' => $descendants > $budget,
 			],
-			'staying'     => $staying,
-			'fallback'    => self::fallback( $descendants, $budget ),
+			'staying'     => max( 0, $count - $trashed ),
+			'fallback'    => $fallback,
 			'to'          => $to > 0 ? Overview::ref( $to ) : null,
 			'example'     => '' !== $path ? self::example( $post, $to, $checked ) : null,
 		] + $denied;
@@ -293,17 +296,19 @@ final class Hierarchy_Controller {
 
 	/**
 	 * Counts the descendants that are trashed with the page: all but the front page,
-	 * posts page and privacy policy page, and the pages below them.
+	 * posts page and privacy policy page, and the pages below them. One of these
+	 * pages is trashed if it is selected itself.
 	 *
 	 * @param int    $id          ID of the page.
 	 * @param string $type        Post type name.
 	 * @param int    $descendants Number of descendants, up to the budget plus one.
 	 * @param int    $budget      Maximum number of descendants counted.
+	 * @param int[]  $selected    IDs of all selected pages.
 	 * @return int
 	 * @throws Read_Failed When the descendants could not be read.
 	 */
-	private static function count_trashed( int $id, string $type, int $descendants, int $budget ): int {
-		$special = array_filter( Operations::special_ids(), static fn( int $page ): bool => in_array( $id, get_post_ancestors( $page ), true ) );
+	private static function count_trashed( int $id, string $type, int $descendants, int $budget, array $selected ): int {
+		$special = array_filter( array_diff( Operations::special_ids(), $selected ), static fn( int $page ): bool => in_array( $id, get_post_ancestors( $page ), true ) );
 		return [] !== $special ? Subtree::count_live_below( [ $id ], [], $type, $budget, $special ) : $descendants;
 	}
 

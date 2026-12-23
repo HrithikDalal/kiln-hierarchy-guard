@@ -310,7 +310,6 @@ function trashedCount( page ) {
  * @return {string[]} Sentences.
  */
 function trashedTail( page, cap ) {
-	const all = page.descendants.count;
 	// Pass the sentences as arguments so that the minifier keeps the translator
 	// comments.
 	if ( true === page.fallback ) {
@@ -324,20 +323,31 @@ function trashedTail( page, cap ) {
 		_n(
 			'It goes to the Trash too.',
 			'They go to the Trash too.',
-			all,
+			trashedCount( page ),
 			'kiln-hierarchy-guard'
 		),
-		sprintf(
-			/* translators: %s: page title; "it" or "them" are its subpages. */
-			_n(
-				'Restoring “%s” restores it with its original status.',
-				'Restoring “%s” restores them with their original status.',
-				all,
-				'kiln-hierarchy-guard'
-			),
-			page.title
-		),
+		restoreSentence( page ),
 	];
+}
+
+/**
+ * Returns the sentence saying that restoring a page restores the subpages that
+ * were trashed with it.
+ *
+ * @param {Object} page Page from the trash preview.
+ * @return {string} Sentence.
+ */
+function restoreSentence( page ) {
+	return sprintf(
+		/* translators: %s: page title; "it" or "them" are its subpages. */
+		_n(
+			'Restoring “%s” restores it with its original status.',
+			'Restoring “%s” restores them with their original status.',
+			trashedCount( page ),
+			'kiln-hierarchy-guard'
+		),
+		page.title
+	);
 }
 
 /**
@@ -541,13 +551,15 @@ export function optionLabel( policy, page ) {
  * @return {string} Description, or an empty string.
  */
 export function optionDescription( policy, page, cap ) {
-	const own = page ? byPolicy( pageDescriptions( page, cap ), policy )() : '';
-	return own || printed( policy ).description;
+	return page
+		? byPolicy( pageDescriptions( page, cap ), policy )()
+		: printed( policy ).description;
 }
 
 /**
- * Returns the descriptions of the policies for one page. Empty when the
- * Settings tab's description applies.
+ * Returns the descriptions of the policies for one page. Without an example,
+ * the Settings tab's description applies. The one for trashing the subpages is
+ * empty when none of them is trashed.
  *
  * @param {Object} page Page from the trash preview.
  * @param {number} cap  Count cap.
@@ -564,27 +576,20 @@ function pageDescriptions( page, cap ) {
 						'Their URLs change, for example <from /> becomes <to />.',
 						'kiln-hierarchy-guard'
 					)
-				: '',
-		[ contract.POLICY_TRASH_CHILDREN ]: () =>
-			true === page.fallback
-				? sprintf(
-						/* translators: %s: the most subpages trashed together with a page, such as 1,000. */
-						__(
-							'Not available: there are more than %s.',
-							'kiln-hierarchy-guard'
-						),
-						formatCount( cap )
-					)
-				: sprintf(
-						/* translators: %s: page title; "it" or "them" are its subpages. */
-						_n(
-							'Restoring “%s” restores it with its original status.',
-							'Restoring “%s” restores them with their original status.',
-							page.descendants.count,
-							'kiln-hierarchy-guard'
-						),
-						page.title
+				: printed( contract.POLICY_REPARENT ).description,
+		[ contract.POLICY_TRASH_CHILDREN ]: () => {
+			if ( true === page.fallback ) {
+				return sprintf(
+					/* translators: %s: the most subpages trashed together with a page, such as 1,000. */
+					__(
+						'Not available: there are more than %s.',
+						'kiln-hierarchy-guard'
 					),
+					formatCount( cap )
+				);
+			}
+			return 0 === trashedCount( page ) ? '' : restoreSentence( page );
+		},
 		[ contract.POLICY_KEEP ]: () =>
 			page.example
 				? /* translators: "Their" and "them" are the subpages; <from /> and <to /> are replaced by URLs. */
@@ -592,7 +597,7 @@ function pageDescriptions( page, cap ) {
 						'Their URLs change until you move them, for example <from /> becomes <to />.',
 						'kiln-hierarchy-guard'
 					)
-				: '',
+				: printed( contract.POLICY_KEEP ).description,
 	};
 }
 
