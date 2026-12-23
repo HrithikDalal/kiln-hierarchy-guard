@@ -84,8 +84,8 @@ final class CLI_Command {
 	 *
 	 * @subcommand process-jobs
 	 *
-	 * @param string[]             $args       Positional arguments.
-	 * @param array<string,string> $assoc_args Options.
+	 * @param string[]                 $args       Positional arguments.
+	 * @param array<string,int|string> $assoc_args Options.
 	 */
 	public function process_jobs( array $args, array $assoc_args ): void {
 		$pause = self::pause( $assoc_args['sleep'] ?? '250' );
@@ -119,11 +119,11 @@ final class CLI_Command {
 	/**
 	 * Validates the --sleep option and exits with an error when it is invalid.
 	 *
-	 * @param mixed $sleep Option value: a string, or true when no value was given.
+	 * @param mixed $sleep Option value: a string, WP-CLI's default as an integer, or true when no value was given.
 	 * @return int
 	 */
 	private static function pause( $sleep ): int {
-		$pause = is_string( $sleep ) ? filter_var(
+		$pause = is_string( $sleep ) || is_int( $sleep ) ? filter_var(
 			$sleep,
 			FILTER_VALIDATE_INT,
 			[
