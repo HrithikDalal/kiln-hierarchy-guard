@@ -166,6 +166,23 @@ final class MoverTest extends WP_UnitTestCase {
 		$this->assertSame( $this->ids['history'], (int) get_post( $team )->post_parent );
 	}
 
+	public function test_a_move_keeps_a_slug_changed_while_it_runs(): void {
+		global $wpdb;
+		$team = $this->ids['team'];
+		// The new slug is chosen after the page is read and before it is moved.
+		$change = static function ( string $slug, int $id ) use ( $wpdb, $team ): string {
+			if ( $id === $team ) {
+				$wpdb->update( $wpdb->posts, [ 'post_name' => 'people' ], [ 'ID' => $team ] );
+			}
+			return $slug;
+		};
+		add_filter( 'wp_unique_post_slug', $change, 10, 2 );
+
+		$this->mover->move( $team, 0 );
+
+		$this->assertSame( [ 'people', $this->ids['about'] ], [ get_post( $team )->post_name, (int) get_post( $team )->post_parent ] );
+	}
+
 	public function test_a_move_to_where_the_page_already_is_succeeds(): void {
 		$this->assertTrue( $this->mover->move( $this->ids['team'], $this->ids['about'] )['moved'], 'MySQL reports no changed rows.' );
 		$this->assertTrue( $this->mover->reparent( $this->ids['team'], $this->ids['about'] ) );
