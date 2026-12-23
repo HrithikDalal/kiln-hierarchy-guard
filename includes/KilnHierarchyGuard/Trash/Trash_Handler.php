@@ -150,7 +150,7 @@ final class Trash_Handler {
 				'fallback' => false,
 			];
 		}
-		// Core can't empty more posts than this from the Trash in one request.
+		// Above the count cap, the subpages move up one level instead.
 		$fallback = Settings::POLICY_TRASH_CHILDREN === $policy && $descendants > Subtree::count_cap();
 		return [
 			'policy'   => $fallback ? Settings::POLICY_REPARENT : $policy,

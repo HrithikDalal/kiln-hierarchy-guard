@@ -409,7 +409,7 @@ final class CLICommandTest extends WP_UnitTestCase {
 		$queue->save( Operations::new_job( Operations::TYPE_REPARENT, $root, 'page', 0, [ 'to' => 0 ] ) );
 		// Throws an escaped message, like Option_Writer.
 		$fail = static function (): void {
-			throw new \RuntimeException( esc_html( "kiln_hierarchy_guard_root_paths could not be written: Table 'wp.x' doesn't exist" ) );
+			throw new \RuntimeException( esc_html( "kiln_hierarchy_guard_root_paths could not be updated: Table 'wp.x' doesn't exist" ) );
 		};
 		add_action( 'clean_post_cache', $fail );
 		$command = new CLI_Command( $queue, new Processor( $queue, new Operations( new Ledger(), new Mover() ), new Change_Log() ) );
@@ -418,7 +418,7 @@ final class CLICommandTest extends WP_UnitTestCase {
 		remove_action( 'clean_post_cache', $fail );
 		$this->assertTrue( $halted, implode( "\n", WP_CLI::$lines ) );
 
-		$this->assertSame( "Warning: Page {$root}: its job failed, so it is left for the next run: kiln_hierarchy_guard_root_paths could not be written: Table 'wp.x' doesn't exist", WP_CLI::$lines[0] );
+		$this->assertSame( "Warning: Page {$root}: its job failed, so it is left for the next run: kiln_hierarchy_guard_root_paths could not be updated: Table 'wp.x' doesn't exist", WP_CLI::$lines[0] );
 	}
 
 	/**
