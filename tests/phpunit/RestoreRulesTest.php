@@ -266,6 +266,20 @@ final class RestoreRulesTest extends WP_UnitTestCase {
 		$this->assertSame( [], $this->trashed() );
 	}
 
+	public function test_a_subpage_never_gets_the_slug_of_the_trashed_page(): void {
+		$this->policy = Settings::POLICY_REPARENT;
+		$this->page( 'foo' );
+		$root = $this->page( 'foo-2' );
+		$sub  = $this->page( 'foo', $root );
+
+		$this->trash( $root );
+		$this->assertSame( 'foo-2-2', get_post( $sub )->post_name );
+		$this->restore( $root );
+
+		$this->assertSame( 'foo-2', get_post( $root )->post_name );
+		$this->assertSame( [ $root, 'foo' ], [ get_post( $sub )->post_parent, get_post( $sub )->post_name ] );
+	}
+
 	public function test_a_page_restored_during_a_trash_keeps_its_subpages(): void {
 		$this->limit = 2;
 		$this->trash( $this->ids['about'] );
