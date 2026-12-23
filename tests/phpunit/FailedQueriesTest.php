@@ -13,11 +13,13 @@ use KilnHierarchyGuard\Batch\Processor;
 use KilnHierarchyGuard\Batch\Queue;
 use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Redirects\Resolver;
 use KilnHierarchyGuard\Root_List;
 use KilnHierarchyGuard\Settings;
 use KilnHierarchyGuard\Trash\Change_Log;
 use KilnHierarchyGuard\Trash\Mover;
 use KilnHierarchyGuard\Trash\Operations;
+use WP_Post;
 use WP_UnitTestCase;
 
 /**
@@ -108,6 +110,8 @@ final class FailedQueriesTest extends WP_UnitTestCase {
 			$this->finish_jobs();
 			wp_set_current_user( $this->admin );
 		}
+		$before = $this->pages();
+		wp_set_current_user( $this->admin );
 		$run = fn() => $this->act( $action );
 		if ( $background ) {
 			$run();
@@ -119,6 +123,8 @@ final class FailedQueriesTest extends WP_UnitTestCase {
 		$wpdb->query( 'SAVEPOINT before_run' );
 		$this->attempt( 0, $user, $run );
 		$healthy = $this->pages();
+		$counts  = $this->counts();
+		$urls    = $this->urls();
 		$this->assertSame( [], ( new Queue() )->roots() );
 
 		$n = 0;
@@ -128,6 +134,8 @@ final class FailedQueriesTest extends WP_UnitTestCase {
 			$message = "Query {$n} failed: {$this->failed}";
 
 			$this->assertSame( [], ( new Queue() )->roots(), "The job finishes. {$message}" );
+			$this->assert_counted( $before, $healthy, $counts, $action, $message );
+			$this->assert_urls_kept( $urls, $message );
 			$this->assert_nothing_lost( $healthy, $action, $message );
 		} while ( $n <= $queries );
 	}
@@ -145,6 +153,7 @@ final class FailedQueriesTest extends WP_UnitTestCase {
 		$ids['c']     = $this->page( 'c', $ids['about'] );
 		$ids['deep']  = $this->page( 'deep', $ids['b'] );
 		$this->ids    = $ids;
+		( new Ledger() )->record( $ids['about'], ( $top ? '' : 'company/' ) . 'old-about' );
 	}
 
 	/**
@@ -251,9 +260,10 @@ final class FailedQueriesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Returns the status and parent of the pages that exist, keyed by slug.
+	 * Returns the status, parent and slug of the pages that exist, keyed by their
+	 * first slug.
 	 *
-	 * @return array<string,array{0:string,1:int}>
+	 * @return array<string,array{0:string,1:int,2:string}>
 	 */
 	private function pages(): array {
 		$this->start_request( 0 );
@@ -261,10 +271,75 @@ final class FailedQueriesTest extends WP_UnitTestCase {
 		foreach ( $this->ids as $slug => $id ) {
 			$post = get_post( $id );
 			if ( null !== $post ) {
-				$pages[ $slug ] = [ $post->post_status, (int) $post->post_parent ];
+				$pages[ $slug ] = [ $post->post_status, (int) $post->post_parent, $post->post_name ];
 			}
 		}
 		return $pages;
+	}
+
+	/**
+	 * Returns the counts of the last change.
+	 *
+	 * @return array<string,int>
+	 */
+	private function counts(): array {
+		$this->start_request( 0 );
+		return ( new Change_Log() )->latest( $this->admin )['counts'] ?? [];
+	}
+
+	/**
+	 * Returns the ID of the page that each old URL leads to, or 0.
+	 *
+	 * @return array<string,int>
+	 */
+	private function urls(): array {
+		$this->start_request( 0 );
+		$above = 0 === (int) ( get_post( $this->ids['about'] )->post_parent ?? 0 ) ? '' : 'company/';
+		$urls  = [];
+		foreach ( [ 'about/a', 'about/b', 'about/b/deep', 'old-about/a', 'old-about/b/deep' ] as $path ) {
+			$page          = ( new Resolver( new Ledger() ) )->resolve( 'page', $above . $path );
+			$urls[ $path ] = $page instanceof WP_Post ? $page->ID : 0;
+		}
+		return $urls;
+	}
+
+	/**
+	 * Checks the counts after a failed query: they are the number of subpages that
+	 * changed, and don't differ from the healthy run if the pages don't.
+	 *
+	 * @param array<string,array{0:string,1:int,2:string}> $before  Result of pages() before the action.
+	 * @param array<string,array{0:string,1:int,2:string}> $healthy Result of pages() without a failed query.
+	 * @param array<string,int>                            $counts  Result of counts() without a failed query.
+	 * @param string                                       $action  Action: trash, restore or delete.
+	 * @param string                                       $message Message for a failed assertion.
+	 */
+	private function assert_counted( array $before, array $healthy, array $counts, string $action, string $message ): void {
+		// The counts are in the row of the change, and are repeated from the job if its row can't be deleted.
+		if ( ! str_starts_with( $this->failed, 'SELECT' ) && ( str_contains( $this->failed, '_change_' ) || 1 === preg_match( '/^DELETE .*' . Queue::JOB_PREFIX . '/', $this->failed ) ) ) {
+			return;
+		}
+		$found = $this->counts();
+		$pages = $this->pages();
+		if ( $healthy === $pages ) {
+			$this->assertSame( $counts, $found, "The counts are right. {$message}" );
+		}
+		if ( 'delete' !== $action ) {
+			$changed = array_filter( [ 'a', 'b', 'c', 'deep' ], static fn( string $slug ): bool => $before[ $slug ] !== $pages[ $slug ] );
+			$this->assertSame( count( $changed ), $found['moved'] + $found['trashed'] + $found['restored'], "Every changed subpage is counted. {$message}" );
+		}
+	}
+
+	/**
+	 * Checks that old URLs still lead to the same pages after a failed read.
+	 *
+	 * @param array<string,int> $urls    Result of urls() without a failed query.
+	 * @param string            $message Message for a failed assertion.
+	 */
+	private function assert_urls_kept( array $urls, string $message ): void {
+		if ( str_starts_with( $this->failed, 'SELECT' ) ) {
+			$urls = array_filter( $urls );
+			$this->assertSame( $urls, array_intersect_key( $this->urls(), $urls ), "The old URLs work. {$message}" );
+		}
 	}
 
 	/**
@@ -272,7 +347,7 @@ final class FailedQueriesTest extends WP_UnitTestCase {
 	 * end. After a failed write, a page may be left, if that is counted. Restoring a
 	 * trashed page still brings all its subpages back.
 	 *
-	 * @param array<string,array{0:string,1:int}> $healthy Result of pages() without a failed query.
+	 * @param array<string,array{0:string,1:int,2:string}> $healthy Result of pages() without a failed query.
 	 * @param string                              $action  Action: trash, restore or delete.
 	 * @param string                              $message Message for a failed assertion.
 	 */
@@ -291,10 +366,7 @@ final class FailedQueriesTest extends WP_UnitTestCase {
 		$this->finish_jobs();
 		$pages = $this->pages();
 		foreach ( [ 'a', 'b', 'c', 'deep' ] as $slug ) {
-			// Core restores a page as a draft if it could not save the previous status.
-			$status = str_contains( $this->failed, "'_wp_trash_meta_status'" ) ? $pages[ $slug ][0] : 'publish';
-			$this->assertNotSame( 'trash', $status, $message );
-			$this->assertSame( [ $status, $this->ids[ 'deep' === $slug ? 'b' : 'about' ] ], $pages[ $slug ], "Restoring brings {$slug} back. {$message}" );
+			$this->assertSame( [ 'publish', $this->ids[ 'deep' === $slug ? 'b' : 'about' ], $slug ], $pages[ $slug ], "Restoring brings {$slug} back. {$message}" );
 		}
 	}
 }
