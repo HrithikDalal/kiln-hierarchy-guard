@@ -231,7 +231,7 @@ final class Change_Listener {
 			return;
 		}
 
-		$paths = array_merge( [ Paths::uri( $post ), Paths::untrashed_uri( $post ) ], $this->ledger->paths_for( $post_id ) );
+		$paths = array_merge( [ Paths::uri( $post ), Paths::untrashed_uri( $post ) ], Database_Read::twice( fn(): array => $this->ledger->paths_for( $post_id ), [] ) );
 		$paths = array_unique(
 			array_filter(
 				$paths,

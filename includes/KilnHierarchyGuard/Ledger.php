@@ -378,15 +378,14 @@ final class Ledger {
 	 *
 	 * @param int $post_id Post ID.
 	 * @return string[]
+	 * @throws Read_Failed When the query failed.
 	 */
 	public function paths_for( int $post_id ): array {
-		$paths = [];
-		foreach ( (array) get_post_meta( $post_id ) as $key => $values ) {
-			if ( str_starts_with( (string) $key, self::KEY_PREFIX ) && isset( $values[0] ) ) {
-				$paths[] = (string) $values[0];
-			}
-		}
-		return $paths;
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_post_meta() can't tell a failed read from an empty result.
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key LIKE %s ORDER BY meta_id ASC", $post_id, $wpdb->esc_like( self::KEY_PREFIX ) . '%' ) );
+		return self::looked_up( $answered, static fn( array $rows ): array => array_map( 'strval', array_column( $rows, 'meta_value' ) ) );
 	}
 
 	/**

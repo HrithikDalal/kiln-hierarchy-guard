@@ -11,7 +11,10 @@ namespace KilnHierarchyGuard\Trash;
 
 use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Meta_Guard;
+use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Read_Failed;
+use KilnHierarchyGuard\Write_Failed;
+use WP_Post;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -40,7 +43,8 @@ final class Markers {
 	}
 
 	/**
-	 * Returns the meta key for subpages trashed together with a page.
+	 * Returns the meta key for subpages trashed together with a page. A subpage has
+	 * one for every page above it that was trashed with it.
 	 *
 	 * @param int $root_id ID of the trashed page.
 	 * @return string
@@ -55,11 +59,13 @@ final class Markers {
 	public function register(): void {
 		add_filter( 'wxr_export_skip_postmeta', [ $this, 'skip_on_export' ], 10, 2 );
 		add_filter( 'wp_untrash_post_status', [ $this, 'previous_status' ], 20, 3 );
+		add_action( 'untrash_post', [ $this, 'keep_slug' ] );
 	}
 
 	/**
 	 * Restores the previous status of a subpage that was trashed with its parent,
-	 * instead of core's default of draft.
+	 * instead of core's default of draft. Core has already deleted its own record of
+	 * the status when an earlier restore failed.
 	 *
 	 * @param mixed $new_status      Status that core is about to assign.
 	 * @param mixed $post_id         Post ID.
@@ -67,10 +73,41 @@ final class Markers {
 	 * @return string
 	 */
 	public function previous_status( $new_status, $post_id, $previous_status ): string {
-		if ( '' !== (string) $previous_status && self::has_trashed_row( (int) $post_id ) ) {
-			return (string) $previous_status;
+		$keys = self::trashed_keys( (int) $post_id );
+		if ( [] === $keys ) {
+			return (string) $new_status;
 		}
-		return (string) $new_status;
+		$status = '' !== (string) $previous_status ? (string) $previous_status : self::before_trash( (int) $post_id )['status'];
+		return '' !== $status ? $status : (string) $new_status;
+	}
+
+	/**
+	 * Adds the slug that core gives a restored subpage if it is missing. Core has
+	 * already deleted it when an earlier restore failed.
+	 *
+	 * @param mixed $post_id Post ID.
+	 */
+	public function keep_slug( $post_id ): void {
+		$slug = self::before_trash( (int) $post_id )['slug'];
+		if ( '' !== $slug && '' === get_post_meta( (int) $post_id, '_wp_desired_post_slug', true ) ) {
+			Meta_Guard::writing( static fn() => add_post_meta( (int) $post_id, '_wp_desired_post_slug', $slug, true ) );
+		}
+	}
+
+	/**
+	 * Returns the status and slug that a subpage had before it was trashed with its
+	 * parent.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return array{status:string,slug:string} Empty strings when they aren't known.
+	 */
+	private static function before_trash( int $post_id ): array {
+		$keys  = self::trashed_keys( $post_id );
+		$parts = [] === $keys ? [] : explode( '|', (string) get_post_meta( $post_id, $keys[0], true ), 2 );
+		return [
+			'status' => isset( $parts[1] ) ? $parts[0] : '',
+			'slug'   => $parts[1] ?? '',
+		];
 	}
 
 	/**
@@ -118,6 +155,17 @@ final class Markers {
 	}
 
 	/**
+	 * Returns the value of the markers of a subpage that is about to be trashed. A
+	 * trash that failed can leave core's suffix in the slug.
+	 *
+	 * @param WP_Post $post The subpage.
+	 * @return string
+	 */
+	public static function encode_trashed( WP_Post $post ): string {
+		return $post->post_status . '|' . Paths::strip_trashed_suffix( (string) $post->post_name );
+	}
+
+	/**
 	 * Adds a marker.
 	 *
 	 * @param int    $post_id Subpage ID.
@@ -142,6 +190,89 @@ final class Markers {
 		);
 		wp_cache_delete( $post_id, 'post_meta' );
 		return false !== $inserted;
+	}
+
+	/**
+	 * Adds the markers of a subpage for each page that it was trashed with.
+	 *
+	 * @param int    $post_id  Subpage ID.
+	 * @param int[]  $root_ids IDs of the pages.
+	 * @param string $value    Value from encode_trashed().
+	 * @return bool Whether all markers were saved.
+	 */
+	public static function add_trashed( int $post_id, array $root_ids, string $value ): bool {
+		foreach ( $root_ids as $root_id ) {
+			if ( ! self::add( $post_id, self::trashed_key( $root_id ), $value ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Marks the subpages in the Trash that were trashed with other pages as trashed
+	 * with a page, unless they are already. Used when a restore brings those other
+	 * pages back, so that it brings their subpages back too.
+	 *
+	 * @param int[] $from    IDs of the other pages.
+	 * @param int   $root_id ID of the page.
+	 * @return int Number of subpages marked.
+	 * @throws Read_Failed When the query failed.
+	 * @throws Write_Failed When the markers could not be saved.
+	 */
+	public static function adopt( array $from, int $root_id ): int {
+		global $wpdb;
+
+		if ( [] === $from ) {
+			return 0;
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The metadata API can't search by key.
+		$answered = $wpdb->query(
+			$wpdb->prepare(
+				"SELECT DISTINCT m.post_id FROM {$wpdb->postmeta} m INNER JOIN {$wpdb->posts} p ON p.ID = m.post_id WHERE m.meta_key IN ( " . implode( ', ', array_fill( 0, count( $from ), '%s' ) ) . " ) AND p.post_status = 'trash' AND NOT EXISTS ( SELECT 1 FROM {$wpdb->postmeta} r WHERE r.post_id = m.post_id AND r.meta_key = %s )",
+				array_merge( array_map( [ self::class, 'trashed_key' ], $from ), [ self::trashed_key( $root_id ) ] )
+			)
+		);
+		$ids      = Ledger::looked_up( $answered, static fn( array $rows ): array => array_map( 'intval', array_column( $rows, 'post_id' ) ) );
+		if ( [] === $ids ) {
+			return 0;
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- The metadata API adds one row at a time.
+		$added = $wpdb->query(
+			$wpdb->prepare(
+				"INSERT INTO {$wpdb->postmeta} (post_id, meta_key, meta_value) SELECT post_id, %s, MIN( meta_value ) FROM {$wpdb->postmeta} WHERE post_id IN ( " . implode( ', ', array_fill( 0, count( $ids ), '%d' ) ) . ' ) AND meta_key LIKE %s GROUP BY post_id',
+				array_merge( [ self::trashed_key( $root_id ) ], $ids, [ $wpdb->esc_like( self::TRASHED_PREFIX ) . '%' ] )
+			)
+		);
+		if ( false === $added ) {
+			throw new Write_Failed( 'The markers could not be saved.' );
+		}
+		wp_cache_delete_multiple( $ids, 'post_meta' );
+		return count( $ids );
+	}
+
+	/**
+	 * Returns the markers of a subpage for the pages it was trashed with.
+	 *
+	 * @param int $post_id Subpage ID.
+	 * @return array<int,array{meta_id:int,value:string}> Keyed by the ID of the page.
+	 * @throws Read_Failed When the query failed.
+	 */
+	public static function trashed_with( int $post_id ): array {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_post_meta() can't tell a failed read from an empty result.
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT meta_id, meta_key, meta_value FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key LIKE %s ORDER BY meta_id ASC", $post_id, $wpdb->esc_like( self::TRASHED_PREFIX ) . '%' ) );
+
+		$rows = [];
+		foreach ( Ledger::looked_up( $answered, static fn( array $rows ): array => $rows ) as $row ) {
+			$rows[ (int) substr( (string) $row['meta_key'], strlen( self::TRASHED_PREFIX ) ) ] = [
+				'meta_id' => (int) $row['meta_id'],
+				'value'   => (string) $row['meta_value'],
+			];
+		}
+		return $rows;
 	}
 
 	/**
@@ -318,7 +449,7 @@ final class Markers {
 	 * @return bool
 	 */
 	public static function has_trashed_row( int $post_id ): bool {
-		return [] !== self::keys_with_prefix( $post_id, self::TRASHED_PREFIX );
+		return [] !== self::trashed_keys( $post_id );
 	}
 
 	/**
@@ -360,34 +491,36 @@ final class Markers {
 	}
 
 	/**
-	 * Deletes the markers of a subpage that was trashed with its parent and is
-	 * restored on its own.
+	 * Deletes the markers of subpages that were trashed with their parent and have
+	 * left the Trash.
 	 *
-	 * @param int $post_id Post ID.
-	 * @return int Number of keys deleted.
+	 * @param int ...$post_ids Post IDs.
+	 * @return int Number of markers deleted.
 	 */
-	public static function clear_trashed_rows( int $post_id ): int {
-		$keys = self::keys_with_prefix( $post_id, self::TRASHED_PREFIX );
-		foreach ( $keys as $key ) {
-			self::remove_key( $post_id, $key );
+	public static function clear_trashed_rows( int ...$post_ids ): int {
+		global $wpdb;
+
+		if ( [] === $post_ids ) {
+			return 0;
 		}
-		return count( $keys );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- The metadata API can't delete by key prefix.
+		$deleted = $wpdb->query(
+			$wpdb->prepare(
+				"DELETE FROM {$wpdb->postmeta} WHERE post_id IN ( " . implode( ', ', array_fill( 0, count( $post_ids ), '%d' ) ) . ' ) AND meta_key LIKE %s',
+				array_merge( $post_ids, [ $wpdb->esc_like( self::TRASHED_PREFIX ) . '%' ] )
+			)
+		);
+		wp_cache_delete_multiple( $post_ids, 'post_meta' );
+		return (int) $deleted;
 	}
 
 	/**
-	 * Returns a post's meta keys that start with a prefix.
+	 * Returns the meta keys of a post's markers for the pages it was trashed with.
 	 *
-	 * @param int    $post_id Post ID.
-	 * @param string $prefix  Key prefix.
+	 * @param int $post_id Post ID.
 	 * @return string[]
 	 */
-	private static function keys_with_prefix( int $post_id, string $prefix ): array {
-		$keys = [];
-		foreach ( array_keys( (array) get_post_meta( $post_id ) ) as $key ) {
-			if ( str_starts_with( (string) $key, $prefix ) ) {
-				$keys[] = (string) $key;
-			}
-		}
-		return $keys;
+	private static function trashed_keys( int $post_id ): array {
+		return array_values( array_filter( array_map( 'strval', array_keys( (array) get_post_meta( $post_id ) ) ), static fn( string $key ): bool => str_starts_with( $key, self::TRASHED_PREFIX ) ) );
 	}
 }

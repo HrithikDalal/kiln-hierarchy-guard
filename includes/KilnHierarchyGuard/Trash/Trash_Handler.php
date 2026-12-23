@@ -11,6 +11,7 @@ namespace KilnHierarchyGuard\Trash;
 
 use KilnHierarchyGuard\Batch\CLI_Command;
 use KilnHierarchyGuard\Batch\Queue;
+use KilnHierarchyGuard\Database_Read;
 use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Option_Writer;
 use KilnHierarchyGuard\Paths;
@@ -59,13 +60,6 @@ final class Trash_Handler {
 	];
 
 	/**
-	 * Old URL records.
-	 *
-	 * @var Ledger
-	 */
-	private Ledger $ledger;
-
-	/**
 	 * Trash and restore operations.
 	 *
 	 * @var Operations
@@ -89,13 +83,11 @@ final class Trash_Handler {
 	/**
 	 * Constructor.
 	 *
-	 * @param Ledger     $ledger     Old URL records.
 	 * @param Operations $operations Trash and restore operations.
 	 * @param Queue      $queue      Background job queue.
 	 * @param Change_Log $log        Change log.
 	 */
-	public function __construct( Ledger $ledger, Operations $operations, Queue $queue, Change_Log $log ) {
-		$this->ledger     = $ledger;
+	public function __construct( Operations $operations, Queue $queue, Change_Log $log ) {
 		$this->operations = $operations;
 		$this->queue      = $queue;
 		$this->log        = $log;
@@ -211,6 +203,10 @@ final class Trash_Handler {
 		if ( ! $post instanceof WP_Post || ! Post_Types::is_supported( (string) $post->post_type ) ) {
 			return;
 		}
+		if ( Markers::has_trashed_row( $id ) ) {
+			// Left by an interrupted restore. The page is now trashed on its own.
+			Markers::clear_trashed_rows( $id );
+		}
 		$type = (string) $post->post_type;
 		if ( ! self::may_have_subpages( $id, $type ) ) {
 			$this->log->retire( get_current_user_id(), Change_Log::ACTION_TRASH );
@@ -218,23 +214,17 @@ final class Trash_Handler {
 		}
 
 		$cap         = Subtree::count_cap();
-		$descendants = Subtree::count_live_descendants( $id, $type, $cap );
+		$descendants = Database_Read::twice( static fn(): int => Subtree::count_live_descendants( $id, $type, $cap ), 0 );
 		$applied     = self::effective_policy( self::policy_for( $post ), $descendants );
-
-		$paths = array_values(
-			array_unique(
-				array_filter(
-					array_merge( [ Paths::untrashed_uri( $post ) ], $this->ledger->paths_for( $id ) ),
-					static fn( string $path ): bool => '' !== $path && ! Paths::has_trashed_segment( $path )
-				)
-			)
-		);
+		// Also caches the ancestors, which are part of the path. A job replaces a target that isn't live before it moves subpages.
+		$to = Database_Read::twice( static fn(): int => self::moves_under( $post ), (int) $post->post_parent );
 
 		$this->snapshots[ $id ] = [
 			'policy'    => $applied['policy'],
 			'fallback'  => $applied['fallback'],
-			'to'        => self::first_target( $post ),
-			'paths'     => $paths,
+			'to'        => $to,
+			// The job adds the paths recorded earlier.
+			'paths'     => [ Paths::untrashed_uri( $post ) ],
 			'post_type' => $type,
 			'uri'       => Paths::uri( $post ),
 			'urls'      => [
@@ -257,21 +247,6 @@ final class Trash_Handler {
 			return Subtree::has_live_children( $post_id, $post_type );
 		} catch ( Read_Failed ) {
 			return true;
-		}
-	}
-
-	/**
-	 * Returns the result of moves_under(), or the page's parent when the read failed.
-	 * A job replaces a target that isn't live before it moves subpages.
-	 *
-	 * @param WP_Post $post The page being trashed.
-	 * @return int
-	 */
-	private static function first_target( WP_Post $post ): int {
-		try {
-			return self::moves_under( $post );
-		} catch ( Read_Failed ) {
-			return (int) $post->post_parent;
 		}
 	}
 

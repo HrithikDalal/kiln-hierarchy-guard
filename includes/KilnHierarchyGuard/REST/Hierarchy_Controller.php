@@ -181,6 +181,22 @@ final class Hierarchy_Controller {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function trash_preview( WP_REST_Request $request ) {
+		try {
+			return $this->preview( $request );
+		} catch ( Read_Failed ) {
+			// The script displays its own message for this error.
+			return new WP_Error( 'kiln_hierarchy_guard_unreadable', '', [ 'status' => 503 ] );
+		}
+	}
+
+	/**
+	 * Builds the response of trash_preview().
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response
+	 * @throws Read_Failed When a read failed.
+	 */
+	private function preview( WP_REST_Request $request ): WP_REST_Response {
 		$cap    = Subtree::count_cap();
 		$ids    = array_values( array_unique( array_map( 'absint', (array) $request['ids'] ) ) );
 		$listed = array_merge( $ids, array_map( 'absint', (array) $request['selected'] ) );
@@ -209,13 +225,7 @@ final class Hierarchy_Controller {
 			$descendants      = Subtree::count_live_descendants( $id, $type, $budget );
 			$read            += min( $descendants, $budget );
 			$roots[ $type ][] = $id;
-
-			try {
-				$pages[] = $this->preview_page( $post, $children, $descendants, $budget, $checks );
-			} catch ( Read_Failed ) {
-				// The script displays its own message for this error.
-				return new WP_Error( 'kiln_hierarchy_guard_unreadable', '', [ 'status' => 503 ] );
-			}
+			$pages[]          = $this->preview_page( $post, $children, $descendants, $budget, $checks );
 		}
 
 		$total = 0;

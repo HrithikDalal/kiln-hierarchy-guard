@@ -33,4 +33,22 @@ final class Database_Read {
 		}
 		return array_map( 'get_object_vars', (array) $wpdb->last_result );
 	}
+
+	/**
+	 * Returns the result of a read, which is repeated once if it fails.
+	 *
+	 * @param callable $read      The read. Throws Read_Failed when it fails.
+	 * @param mixed    $otherwise Result when both reads failed.
+	 * @return mixed
+	 */
+	public static function twice( callable $read, $otherwise ) {
+		for ( $i = 0; $i < 2; $i++ ) {
+			try {
+				return $read();
+			} catch ( Read_Failed ) {
+				continue;
+			}
+		}
+		return $otherwise;
+	}
 }

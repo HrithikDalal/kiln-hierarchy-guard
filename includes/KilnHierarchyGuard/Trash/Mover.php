@@ -10,8 +10,10 @@ declare( strict_types=1 );
 namespace KilnHierarchyGuard\Trash;
 
 use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Meta_Guard;
 use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Read_Failed;
+use KilnHierarchyGuard\Subtree;
 use WP_Post;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -119,13 +121,14 @@ final class Mover {
 	 * Returns a post's parent from the database, without using the cache.
 	 *
 	 * @param int $post_id Post ID.
-	 * @return int ID of the parent, or 0 for the top level or a missing post.
+	 * @return int|null ID of the parent, 0 for the top level or a missing post, or null when the read failed.
 	 */
-	public function parent_of( int $post_id ): int {
+	public function parent_of( int $post_id ): ?int {
 		global $wpdb;
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_post() can return a cached post from before the update.
-		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT post_parent FROM {$wpdb->posts} WHERE ID = %d", $post_id ) );
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT post_parent FROM {$wpdb->posts} WHERE ID = %d", $post_id ) );
+		return Ledger::checked( $answered, static fn( array $rows ): int => (int) ( $rows[0]['post_parent'] ?? 0 ) );
 	}
 
 	/**
@@ -139,6 +142,26 @@ final class Mover {
 	public function reparent( int $post_id, int $new_parent_id ): ?bool {
 		$post = get_post( $post_id );
 		return $post instanceof WP_Post ? self::update( $post_id, [ 'post_parent' => $new_parent_id ], [ 'post_parent' => (int) $post->post_parent ] ) : false;
+	}
+
+	/**
+	 * Removes what core changes before it saves the status of a post that it could
+	 * not trash: the suffix of the slug, and the meta that restores the post.
+	 *
+	 * @param WP_Post $before The post before core tried to trash it.
+	 */
+	public function reset_slug( WP_Post $before ): void {
+		$id = (int) $before->ID;
+		Subtree::reload( [ $id ] );
+		$post = get_post( $id );
+		if ( ! $post instanceof WP_Post || $post->post_name === $before->post_name || Paths::strip_trashed_suffix( $post->post_name ) !== $before->post_name ) {
+			return;
+		}
+		if ( self::update( $id, [ 'post_name' => $before->post_name ], [ 'post_name' => $post->post_name ] ) ) {
+			foreach ( [ '_wp_desired_post_slug', '_wp_trash_meta_status', '_wp_trash_meta_time' ] as $key ) {
+				Meta_Guard::writing( static fn() => delete_post_meta( $id, $key ) );
+			}
+		}
 	}
 
 	/**

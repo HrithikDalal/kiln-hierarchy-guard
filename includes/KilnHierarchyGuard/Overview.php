@@ -69,7 +69,7 @@ final class Overview {
 		$cap      = Subtree::count_cap();
 		$subpages = $this->subpages( $post, $children_page, $per_page );
 
-		$descendants = $subpages['children_total'] > 0 ? Subtree::count_live_descendants( $id, $type, $cap ) : 0;
+		$descendants = self::descendants( $id, $type, $cap, $subpages['children_total'] );
 		$outcome     = $subpages['children_total'] > 0 ? Trash_Handler::effective_policy( Trash_Handler::policy_for( $post ), $descendants )['policy'] : null;
 		$provider    = $this->providers->detect();
 		$all         = [
@@ -98,6 +98,23 @@ final class Overview {
 			'trash_note'    => null !== $outcome ? self::trash_note( $outcome, $subpages, $all, $post ) : '',
 			'list_url'      => List_Table::filter_url( $type, $id ),
 		];
+	}
+
+	/**
+	 * Counts a post's descendants. A failed read returns the number of children.
+	 *
+	 * @param int    $post_id   Post ID.
+	 * @param string $post_type Post type name.
+	 * @param int    $cap       Stop counting past this number.
+	 * @param int    $children  Number of children.
+	 * @return int The count, or $cap + 1 when there are more.
+	 */
+	private static function descendants( int $post_id, string $post_type, int $cap, int $children ): int {
+		try {
+			return $children > 0 ? Subtree::count_live_descendants( $post_id, $post_type, $cap ) : 0;
+		} catch ( Read_Failed ) {
+			return $children;
+		}
 	}
 
 	/**
