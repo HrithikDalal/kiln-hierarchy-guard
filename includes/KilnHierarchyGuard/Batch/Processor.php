@@ -557,11 +557,13 @@ final class Processor {
 	}
 
 	/**
-	 * Schedules the watchdog on activation if there are unfinished jobs.
+	 * Schedules a run and the watchdog on activation if there are unfinished jobs.
 	 */
 	public static function activate(): void {
-		if ( ( new Queue() )->has_any() ) {
+		$queue = new Queue();
+		if ( $queue->has_any() ) {
 			self::schedule_watchdog();
+			$queue->schedule();
 		}
 	}
 
