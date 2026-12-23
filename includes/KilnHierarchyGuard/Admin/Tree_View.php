@@ -12,6 +12,7 @@ namespace KilnHierarchyGuard\Admin;
 use KilnHierarchyGuard\Overview;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Subtree;
+use WP_HTML_Tag_Processor;
 use WP_Post;
 use WP_Query;
 
@@ -454,12 +455,12 @@ final class Tree_View {
 		$row   = $this->row( (int) $post->ID );
 		$place = $this->place_url( (string) $post->post_type, null !== $row ? $row['parent'] : 0, null !== $row ? $row['page'] : 1 );
 
-		$actions['trash'] = (string) preg_replace_callback(
-			'/href="([^"]*)"/',
-			static fn( array $href ): string => 'href="' . esc_url( add_query_arg( '_wp_http_referer', rawurlencode( $place ), html_entity_decode( $href[1], ENT_QUOTES, 'UTF-8' ) ) ) . '"',
-			(string) $actions['trash'],
-			1
-		);
+		$link = new WP_HTML_Tag_Processor( (string) $actions['trash'] );
+		if ( $link->next_tag( 'a' ) ) {
+			// set_attribute() escapes an href with esc_url().
+			$link->set_attribute( 'href', add_query_arg( '_wp_http_referer', rawurlencode( $place ), (string) $link->get_attribute( 'href' ) ) );
+			$actions['trash'] = $link->get_updated_html();
+		}
 		return $actions;
 	}
 
