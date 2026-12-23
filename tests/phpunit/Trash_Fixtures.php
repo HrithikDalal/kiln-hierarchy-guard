@@ -177,7 +177,7 @@ trait Trash_Fixtures {
 	 * reads it when the list loads, before core's loop trashes or restores
 	 * anything.
 	 *
-	 * @param string $action  trash or untrash.
+	 * @param string $action  trash, untrash or edit, core's Bulk Edit.
 	 * @param int[]  $ids     Selected IDs.
 	 * @param bool   $as_list Pass them the way Undo does, as a comma-separated ids parameter.
 	 */
@@ -185,14 +185,18 @@ trait Trash_Fixtures {
 		if ( 0 === get_current_user_id() ) {
 			wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
 		}
-		$GLOBALS['pagenow'] = 'edit.php';
-		$_REQUEST['action'] = $action;
+		$GLOBALS['pagenow']   = 'edit.php';
+		$_REQUEST['action']   = $action;
+		$_REQUEST['_wpnonce'] = wp_create_nonce( 'bulk-posts' );
+		if ( 'edit' === $action ) {
+			$_REQUEST['bulk_edit'] = 'Update';
+		}
 		if ( $as_list ) {
 			$_REQUEST['ids'] = implode( ',', $ids );
 		} else {
 			$_REQUEST['post'] = array_map( 'strval', $ids );
 		}
-		Request::prime();
+		Request::read();
 	}
 
 	/**
@@ -214,40 +218,47 @@ trait Trash_Fixtures {
 	 */
 	protected function end_core_bulk(): void {
 		$GLOBALS['pagenow'] = 'index.php';
-		unset( $_REQUEST['action'], $_REQUEST['ids'], $_REQUEST['post'], $_REQUEST['filter_action'], $_REQUEST['bulk_edit'] );
+		unset( $_REQUEST['action'], $_REQUEST['_wpnonce'], $_REQUEST['ids'], $_REQUEST['post'], $_REQUEST['filter_action'], $_REQUEST['bulk_edit'] );
+		Request::read();
 	}
 
 	/**
-	 * Runs a save as the classic editor's form sends it: to post.php, as editpost.
+	 * Runs a save as the classic editor's form sends it: to post.php, where
+	 * core announces the editpost action before it saves.
 	 *
 	 * @param callable $save The save.
 	 * @return mixed What the save returns.
 	 */
 	protected function as_classic_save( callable $save ) {
-		$GLOBALS['pagenow'] = 'post.php';
-		$_REQUEST['action'] = 'editpost';
+		global $wp_actions;
+		do_action( 'admin_action_editpost' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook, run as admin.php runs it.
 		try {
 			return $save();
 		} finally {
-			$GLOBALS['pagenow'] = 'index.php';
-			unset( $_REQUEST['action'] );
+			unset( $wp_actions['admin_action_editpost'] );
 		}
 	}
 
 	/**
-	 * Runs a save as the Pages list's Quick Edit sends it: admin-ajax.php's inline-save.
+	 * Runs a save as the Pages list's Quick Edit sends it: inside
+	 * admin-ajax.php's inline-save action.
 	 *
 	 * @param callable $save The save.
 	 * @return mixed What the save returns.
 	 */
 	protected function as_quick_edit( callable $save ) {
+		$result = null;
+		$run    = static function () use ( $save, &$result ): void {
+			$result = $save();
+		};
 		add_filter( 'wp_doing_ajax', '__return_true' );
-		$_REQUEST['action'] = 'inline-save';
+		add_action( 'wp_ajax_inline-save', $run );
 		try {
-			return $save();
+			do_action( 'wp_ajax_inline-save' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound,WordPress.NamingConventions.ValidHookName.UseUnderscores -- Core's hook, run as admin-ajax.php runs it.
+			return $result;
 		} finally {
+			remove_action( 'wp_ajax_inline-save', $run );
 			remove_filter( 'wp_doing_ajax', '__return_true' );
-			unset( $_REQUEST['action'] );
 		}
 	}
 
@@ -357,7 +368,6 @@ trait Trash_Fixtures {
 	protected function bulk_edit( array $ids, int $parent_id ): array {
 		require_once ABSPATH . 'wp-admin/includes/post.php';
 		$this->start_core_bulk( 'edit', $ids );
-		$_REQUEST['bulk_edit'] = 'Update';
 		try {
 			return bulk_edit_posts(
 				[
