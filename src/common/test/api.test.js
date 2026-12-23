@@ -46,12 +46,12 @@ describe( 'the trash preview', () => {
 			( _, index ) => 100000 + index
 		);
 
-		trashPreview( ids );
+		trashPreview( ids, [ 1 ] );
 
 		expect( apiFetch ).toHaveBeenCalledWith( {
 			path: '/kiln-hierarchy-guard/v1/trash-preview',
 			method: 'POST',
-			data: { ids },
+			data: { ids, selected: [ 1 ] },
 		} );
 	} );
 } );

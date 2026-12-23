@@ -32,6 +32,7 @@ export function rowTrash( doc, target ) {
 		link,
 		dialog: {
 			ids: [ id ],
+			selectedIds: [ id ],
 			selected: 1,
 			withChildren: 1,
 			title: rowTitle( doc, id ),
@@ -70,6 +71,7 @@ export function bulkTrash( doc, form, submitter ) {
 	const one = 1 === selected.length ? rowFacts( doc, selected[ 0 ] ) : null;
 	return {
 		ids: parents,
+		selectedIds: selected,
 		selected: selected.length,
 		withChildren: parents.length,
 		title: one ? rowTitle( doc, selected[ 0 ] ) : '',

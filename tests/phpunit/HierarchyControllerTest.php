@@ -1388,7 +1388,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertFalse( $about['fallback'] );
 		$this->assertSame(
 			[
-				'count'  => 4,
+				'count'  => 1,
 				'capped' => false,
 			],
 			$data['total']
@@ -1430,12 +1430,41 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertTrue( $data['pages'][0]['denied'] );
 	}
 
+	public function test_the_trash_preview_counts_each_subpage_once_and_leaves_out_selected_ones(): void {
+		$ids      = $this->ids;
+		$previews = [
+			'a page alone'               => [ [ 'about' ], [ 'about' ], 3 ],
+			'its subpage too'            => [ [ 'about', 'team' ], [ 'about', 'team' ], 2 ],
+			'the subpage first'          => [ [ 'team', 'about' ], [ 'team', 'about' ], 2 ],
+			'a subpage without subpages' => [ [ 'about' ], [ 'about', 'history' ], 2 ],
+			'every subpage'              => [ [ 'about', 'team' ], [ 'about', 'team', 'history', 'leadership' ], 0 ],
+			'all levels, about unticked' => [ [ 'company', 'team' ], [ 'company', 'team' ], 3 ],
+		];
+		foreach ( $previews as $label => [ $parents, $selected, $count ] ) {
+			$to_ids = static fn( array $slugs ): array => array_map( static fn( string $slug ): int => $ids[ $slug ], $slugs );
+			$data   = $this->preview(
+				[
+					'ids'      => $to_ids( $parents ),
+					'selected' => $to_ids( $selected ),
+				]
+			)->get_data();
+			$this->assertSame(
+				[
+					'count'  => $count,
+					'capped' => false,
+				],
+				$data['total'],
+				$label
+			);
+		}
+	}
+
 	public function test_the_trash_preview_shares_one_capped_budget(): void {
 		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 2 );
 
-		$data = $this->preview( [ 'ids' => [ $this->ids['about'], $this->ids['team'] ] ] )->get_data();
+		$data = $this->preview( [ 'ids' => [ $this->ids['company'], $this->ids['team'] ] ] )->get_data();
 
-		$this->assertTrue( $data['pages'][0]['fallback'], 'About has more subpages than the cap.' );
+		$this->assertTrue( $data['pages'][0]['fallback'], 'Company has more subpages than the cap.' );
 		$this->assertSame(
 			[
 				'count'  => 2,

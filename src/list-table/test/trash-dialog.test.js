@@ -4,11 +4,12 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 
+const total = { count: 2, capped: false };
 vi.mock( '../../common/api', () => ( {
 	trashPreview: () =>
 		Promise.resolve( {
 			more: 0,
-			total: { count: 2, capped: false },
+			total,
 			pages: [
 				{
 					id: 7,
@@ -54,6 +55,7 @@ describe( 'the trash dialog’s Move to Trash', () => {
 			root.render(
 				createElement( TrashDialog, {
 					ids: [ 7 ],
+					selectedIds: [ 7 ],
 					selected: 1,
 					withChildren: 1,
 					title: 'About',
@@ -86,5 +88,32 @@ describe( 'the trash dialog’s Move to Trash', () => {
 
 		expect( onConfirm ).toHaveBeenCalledTimes( 1 );
 		root.unmount();
+	} );
+
+	it( 'trashes without asking when every subpage is selected too', async () => {
+		total.count = 0;
+		const onConfirm = vi.fn();
+		const root = createRoot( window.document.createElement( 'div' ) );
+		flushSync( () =>
+			root.render(
+				createElement( TrashDialog, {
+					ids: [ 7 ],
+					selectedIds: [ 7, 8, 9 ],
+					selected: 3,
+					withChildren: 1,
+					title: '',
+					children: 0,
+					capped: false,
+					policy: 'keep',
+					onCancel: () => {},
+					onConfirm,
+				} )
+			)
+		);
+		await settle();
+
+		expect( onConfirm ).toHaveBeenCalledWith( 'keep' );
+		root.unmount();
+		total.count = 2;
 	} );
 } );
