@@ -14,6 +14,7 @@ use KilnHierarchyGuard\Admin\Redirect_Edit;
 use KilnHierarchyGuard\Admin\Settings_Page;
 use KilnHierarchyGuard\Admin\Tree_View;
 use KilnHierarchyGuard\Batch\Queue;
+use KilnHierarchyGuard\Compat\Yoast;
 use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Meta_Guard;
 use KilnHierarchyGuard\Plugin;
@@ -104,6 +105,51 @@ final class PluginTest extends WP_UnitTestCase {
 		$this->assertSame( 1700000000, (int) get_option( Plugin::NETWORK_OPTION ) );
 		$jobs->delete( $root );
 		wp_clear_scheduled_hook( Queue::WATCHDOG );
+	}
+
+	/**
+	 * Network-wide or not, and whether the other site's events go.
+	 *
+	 * @return array<string,array{0:bool}>
+	 */
+	public static function deactivations(): array {
+		return [
+			'on one site'           => [ false ],
+			'for the whole network' => [ true ],
+		];
+	}
+
+	/**
+	 * @dataProvider deactivations
+	 *
+	 * @param bool $network_wide Whether the plugin is deactivated for the network.
+	 */
+	public function test_deactivation_clears_the_events_of_the_sites_it_covers( bool $network_wide ): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only: run with npm run test:php:multisite.' );
+		}
+		$hooks = [ Queue::HOOK, Queue::WATCHDOG, Recent_Records::REBUILD_HOOK, Yoast::HOOK ];
+		$here  = get_current_blog_id();
+		$sites = [ $here, self::factory()->blog->create(), self::factory()->blog->create() ];
+		foreach ( $sites as $site ) {
+			switch_to_blog( $site );
+			foreach ( $hooks as $hook ) {
+				wp_schedule_single_event( time() + HOUR_IN_SECONDS, $hook );
+			}
+			wp_schedule_single_event( time() + HOUR_IN_SECONDS, 'hg_test_other_event' );
+			restore_current_blog();
+		}
+
+		do_action( 'deactivate_' . plugin_basename( KILN_HIERARCHY_GUARD_FILE ), $network_wide ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's deactivation hook for this plugin.
+
+		$this->assertSame( $here, get_current_blog_id() );
+		foreach ( $sites as $site ) {
+			switch_to_blog( $site );
+			$left = array_values( array_filter( $hooks, 'wp_next_scheduled' ) );
+			$this->assertSame( $network_wide || $here === $site ? [] : $hooks, $left, "Site {$site}." );
+			$this->assertNotFalse( wp_next_scheduled( 'hg_test_other_event' ), 'Another plugin’s event stays.' );
+			restore_current_blog();
+		}
 	}
 
 	public function test_an_integration_can_reach_and_unhook_the_plugin_s_own_objects(): void {
