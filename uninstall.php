@@ -60,6 +60,9 @@ function kiln_hierarchy_guard_uninstall_site(): void {
 	} while ( $deleted && 1000 === $read );
 	wp_cache_set_last_changed( 'kiln_hierarchy_guard' );
 
+	// Core adds this prefix to the user options of a site.
+	delete_metadata( 'user', 0, $wpdb->get_blog_prefix() . 'kiln_hierarchy_guard_nudge_dismissed', '', true );
+
 	wp_unschedule_hook( 'kiln_hierarchy_guard_process_batch' );
 	wp_unschedule_hook( 'kiln_hierarchy_guard_watchdog' );
 	wp_unschedule_hook( 'kiln_hierarchy_guard_rebuild_recent' );
