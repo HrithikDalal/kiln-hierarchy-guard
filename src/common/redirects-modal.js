@@ -1,5 +1,5 @@
 /**
- * The "Redirects needed" modal: old and new URLs, paged, with what to do next.
+ * Modal that lists a change's redirects.
  */
 import { speak } from '@wordpress/a11y';
 import {
@@ -27,9 +27,9 @@ import Url from './url';
 const PER_PAGE = 20;
 
 /**
- * "Showing 1–20 of 45".
+ * Returns the displayed range, such as "Showing 1–20 of 45".
  *
- * @param {Object} data A page of pairs.
+ * @param {Object} data Page of redirects.
  * @return {string} Range.
  */
 function rangeLabel( data ) {
@@ -44,10 +44,10 @@ function rangeLabel( data ) {
 }
 
 /**
- * What the modal says above the pairs, by what handles their redirects.
+ * Returns the text above the table.
  *
- * @param {boolean}     served   Whether the server serves the type.
- * @param {Object|null} provider The redirect plugin detected.
+ * @param {boolean}     served   Whether old URLs are redirected.
+ * @param {Object|null} provider Detected redirect plugin.
  * @return {string} Sentence.
  */
 function introSentence( served, provider ) {
@@ -73,12 +73,12 @@ function introSentence( served, provider ) {
 }
 
 /**
- * One page of a change's pairs, loaded when the page asked for changes,
- * with the range said when there are several pages.
+ * Loads a page of redirects. When there are several pages, the displayed range
+ * is announced to screen readers.
  *
- * @param {Object} source The change.
- * @param {number} page   The page asked for.
- * @return {{data: Object|null, loading: boolean, error: string, setError: function(string): void}} The page, whether it loads, and its error.
+ * @param {Object} source Object with the change ID.
+ * @param {number} page   Page number.
+ * @return {{data: Object|null, loading: boolean, error: string, setError: function(string): void}} The page of redirects and its loading state.
  */
 function usePairsPage( source, page ) {
 	const [ data, setData ] = useState( null );
@@ -122,12 +122,12 @@ function usePairsPage( source, page ) {
 }
 
 /**
- * "Copy as text": every pair of the change, to the clipboard, or into a
- * field to copy from where the clipboard can't be written.
+ * Copies all redirects to the clipboard, or displays them in a text field when
+ * the clipboard isn't available.
  *
- * @param {Object}                 source   The change.
- * @param {function(string): void} setError Shows an error.
- * @return {{copy: Object, copyAll: function(): void, fallback: Object}} The copy's state, the action, and the field's ref.
+ * @param {Object}                 source   Object with the change ID.
+ * @param {function(string): void} setError Displays an error.
+ * @return {{copy: Object, copyAll: function(): void, fallback: Object}} The state, the copy function and the ref of the text field.
  */
 function useCopyAll( source, setError ) {
 	const [ copy, setCopy ] = useState( { busy: false, done: '', text: '' } );
@@ -149,7 +149,7 @@ function useCopyAll( source, setError ) {
 	};
 
 	const copyAll = () => {
-		// The button stays focusable while busy, so a press then does nothing.
+		// The button isn't disabled while copying, so ignore clicks.
 		if ( copy.busy ) {
 			return;
 		}
@@ -193,12 +193,12 @@ function useCopyAll( source, setError ) {
 }
 
 /**
- * The pairs as a table, or that none needs a redirect.
+ * Table of redirects.
  *
  * @param {Object}  props         Props.
- * @param {Object}  props.data    A page of pairs.
- * @param {boolean} props.loading Whether another page loads.
- * @return {Element} Table or sentence.
+ * @param {Object}  props.data    Page of redirects.
+ * @param {boolean} props.loading Whether another page is loading.
+ * @return {Element} Table or message.
  */
 function PairsTable( { data, loading } ) {
 	if ( ! data.total ) {
@@ -243,15 +243,15 @@ function PairsTable( { data, loading } ) {
 }
 
 /**
- * The pager, with the range shown. A button that the new page disables
- * would drop focus out of the modal, so focus moves to the other one.
+ * Pagination. Moves the focus to the other button when the pressed one becomes
+ * disabled, so that the focus stays in the modal.
  *
  * @param {Object}                 props         Props.
- * @param {Object}                 props.data    A page of pairs.
- * @param {number}                 props.page    The page asked for.
- * @param {boolean}                props.loading Whether a page loads.
- * @param {function(number): void} props.setPage Asks for a page.
- * @return {Element} Pager.
+ * @param {Object}                 props.data    Page of redirects.
+ * @param {number}                 props.page    Requested page number.
+ * @param {boolean}                props.loading Whether a page is loading.
+ * @param {function(number): void} props.setPage Sets the page number.
+ * @return {Element} Pagination.
  */
 function Pager( { data, page, loading, setPage } ) {
 	const previous = useRef();
@@ -306,10 +306,10 @@ function Pager( { data, page, loading, setPage } ) {
 }
 
 /**
- * The link that opens the detected redirect plugin's own screen.
+ * Link to the redirect plugin's screen.
  *
  * @param {Object} props          Props.
- * @param {Object} props.provider The redirect plugin detected, with its `url`.
+ * @param {Object} props.provider Detected redirect plugin.
  * @return {Element} Link.
  */
 function OpenPlugin( { provider } ) {
@@ -327,16 +327,14 @@ function OpenPlugin( { provider } ) {
 }
 
 /**
- * The modal's buttons: open the redirect plugin while the server doesn't
- * serve the type, copy, download, and set redirects up where the server
- * offers it (config.setupUrl, Notices::setup_url()).
+ * Buttons of the modal.
  *
  * @param {Object}      props          Props.
- * @param {Object}      props.data     A page of pairs, with the URL its CSV downloads from.
- * @param {boolean}     props.served   Whether the server serves the type.
- * @param {Object|null} props.provider The redirect plugin detected.
- * @param {Object}      props.copy     The copy's state.
- * @param {() => void}  props.copyAll  Copies every pair.
+ * @param {Object}      props.data     Page of redirects.
+ * @param {boolean}     props.served   Whether old URLs are redirected.
+ * @param {Object|null} props.provider Detected redirect plugin.
+ * @param {Object}      props.copy     State from useCopyAll().
+ * @param {() => void}  props.copyAll  Copies all redirects.
  * @return {Element} Buttons.
  */
 function Actions( { data, served, provider, copy, copyAll } ) {
@@ -350,7 +348,7 @@ function Actions( { data, served, provider, copy, copyAll } ) {
 						variant="tertiary"
 						onClick={ copyAll }
 						isBusy={ copy.busy }
-						// Not disabled: a disabled button would drop the keyboard out of the modal while it copies.
+						// A disabled button would lose the focus.
 						aria-disabled={ copy.busy || undefined }
 					>
 						{ copy.done ||
@@ -371,18 +369,18 @@ function Actions( { data, served, provider, copy, copyAll } ) {
 }
 
 /**
- * What the modal shows once a page of pairs is loaded.
+ * Content of the modal after the redirects are loaded.
  *
  * @param {Object}                 props          Props.
- * @param {Object}                 props.data     A page of pairs.
- * @param {number}                 props.page     The page asked for.
- * @param {boolean}                props.loading  Whether a page loads.
- * @param {function(number): void} props.setPage  Asks for a page.
- * @param {boolean}                props.served   Whether the server serves the type.
- * @param {Object|null}            props.provider The redirect plugin detected.
- * @param {boolean}                props.editor   Whether the block editor shows it.
- * @param {Object}                 props.copying  From useCopyAll().
- * @return {Element} Body.
+ * @param {Object}                 props.data     Page of redirects.
+ * @param {number}                 props.page     Requested page number.
+ * @param {boolean}                props.loading  Whether a page is loading.
+ * @param {function(number): void} props.setPage  Sets the page number.
+ * @param {boolean}                props.served   Whether old URLs are redirected.
+ * @param {Object|null}            props.provider Detected redirect plugin.
+ * @param {boolean}                props.editor   Whether the modal is opened in the block editor.
+ * @param {Object}                 props.copying  Result of useCopyAll().
+ * @return {Element} Content.
  */
 function ModalBody( {
 	data,
@@ -443,12 +441,12 @@ function ModalBody( {
 }
 
 /**
- * The modal.
+ * Modal that lists the redirects of a change.
  *
  * @param {Object}     props           Props.
- * @param {Object}     props.source    The change: { change }.
- * @param {Object}     props.redirects The page's redirects from the REST route: `served` and `provider`; the type's by default.
- * @param {boolean}    props.editor    Whether the block editor shows it, which says "trash" in lower case.
+ * @param {Object}     props.source    Object with the change ID.
+ * @param {Object}     props.redirects Whether old URLs are redirected, and the detected redirect plugin.
+ * @param {boolean}    props.editor    Whether the modal is opened in the block editor.
  * @param {() => void} props.onClose   Closes the modal.
  * @return {Element} Modal.
  */
@@ -463,7 +461,6 @@ export default function RedirectsModal( {
 	const copying = useCopyAll( source, setError );
 	const served = Boolean( redirects.served );
 
-	// The spinner shows until the first page of pairs or an error does.
 	const spinning = waiting( loading, data, error );
 	useSpokenLoading( spinning );
 

@@ -1,16 +1,14 @@
 /**
- * The scripts' sentences that depend on counts, policies or redirect state,
- * kept here so they can be tested.
+ * Texts that depend on counts, trash policies or redirect settings.
  */
 import { __, _n, _x, sprintf } from '@wordpress/i18n';
 import config from './config';
 import contract from './contract.json';
 
 /**
- * A number in the user's locale, as PHP's number_format_i18n() writes it:
- * thousands always grouped, even where the locale's own rule leaves 1000
- * alone. A WordPress locale that is not a valid language tag, such as
- * pt-PT-ao90, falls back to its language and region, then to the default.
+ * Formats a number for the user's locale, like number_format_i18n() in PHP.
+ * WordPress locales that aren't valid language tags, such as pt-PT-ao90, are
+ * shortened to language and region.
  *
  * @param {number} count Number.
  * @return {string} Formatted number.
@@ -26,7 +24,7 @@ function formatNumber( count ) {
 				count
 			);
 		} catch {
-			// Not a tag Intl accepts: try the next one.
+			// Try the next tag.
 		}
 	}
 	return new Intl.NumberFormat( undefined, { useGrouping: true } ).format(
@@ -35,10 +33,10 @@ function formatNumber( count ) {
 }
 
 /**
- * A count for a sentence: 1,000 stays 1,000, a capped count becomes 1,000+.
+ * Formats a count, such as "1,000", or "1,000+" when capped.
  *
  * @param {number}  count  Count.
- * @param {boolean} capped Whether more exist.
+ * @param {boolean} capped Whether there are more than counted.
  * @return {string} Formatted count.
  */
 export function formatCount( count, capped = false ) {
@@ -53,10 +51,10 @@ export function formatCount( count, capped = false ) {
 }
 
 /**
- * "3 subpages".
+ * Returns a label such as "3 subpages".
  *
  * @param {number}  count  Count.
- * @param {boolean} capped Whether more exist.
+ * @param {boolean} capped Whether there are more than counted.
  * @return {string} Label.
  */
 export function subpagesLabel( count, capped = false ) {
@@ -68,10 +66,10 @@ export function subpagesLabel( count, capped = false ) {
 }
 
 /**
- * "4 direct · 12 in total".
+ * Returns the summary line, such as "4 direct · 12 in total".
  *
  * @param {Object} data Hierarchy from the REST route.
- * @return {string} Line.
+ * @return {string} Summary.
  */
 export function countsLine( data ) {
 	return sprintf(
@@ -83,10 +81,10 @@ export function countsLine( data ) {
 }
 
 /**
- * "View all 12 subpages in the list".
+ * Returns a label such as "View all 12 subpages in the list".
  *
- * @param {number}  count  Subpages at every level.
- * @param {boolean} capped Whether more exist.
+ * @param {number}  count  Number of subpages at all levels.
+ * @param {boolean} capped Whether there are more than counted.
  * @return {string} Label.
  */
 export function viewAllLabel( count, capped ) {
@@ -103,9 +101,9 @@ export function viewAllLabel( count, capped ) {
 }
 
 /**
- * The dialog's title, known when the Trash link is clicked.
+ * Returns the title of the trash dialog.
  *
- * @param {number} selected Pages selected.
+ * @param {number} selected Number of selected pages.
  * @return {string} Title.
  */
 export function dialogTitle( selected ) {
@@ -124,14 +122,11 @@ export function dialogTitle( selected ) {
 }
 
 /**
- * The entry for a trash policy in a map keyed by the contract's policies.
- * A policy with no entry is one the scripts have no words for: it fails
- * here, loudly, and a test passes every policy the contract lists through
- * each sentence.
+ * Returns the entry of a trash policy and throws an error when it is missing.
  *
- * @param {Object} map    Entries, by policy.
- * @param {string} policy Policy.
- * @return {string|Object} The policy's entry: a sentence, a function that builds one, or copy.
+ * @param {Object} map    Entries keyed by policy.
+ * @param {string} policy Trash policy.
+ * @return {string|Object} Entry of the policy.
  */
 function byPolicy( map, policy ) {
 	if ( ! Object.prototype.hasOwnProperty.call( map, policy ) ) {
@@ -141,20 +136,18 @@ function byPolicy( map, policy ) {
 }
 
 /**
- * A policy's label and description as the server prints them for the
- * Settings tab: config.policyCopy, from Settings::policy_copy().
+ * Returns the label and description that the Settings tab uses for a policy.
  *
- * @param {string} policy Policy.
- * @return {{label: string, description: string}} Copy.
+ * @param {string} policy Trash policy.
+ * @return {{label: string, description: string}} Label and description.
  */
 const printed = ( policy ) => byPolicy( config.policyCopy, policy );
 
 /**
- * What a policy does, without any page's details. Under plain permalinks no
- * URL changes, so the sentence names none.
+ * Returns what a policy does to subpages, without page details.
  *
- * @param {string}  policy     Policy.
- * @param {boolean} urlsChange Whether a page's URL changes when it moves: config.urlsChange.
+ * @param {string}  policy     Trash policy.
+ * @param {boolean} urlsChange Whether moving a page changes its URL.
  * @return {string} Sentence.
  */
 function genericTail( policy, urlsChange ) {
@@ -165,7 +158,6 @@ function genericTail( policy, urlsChange ) {
 					'kiln-hierarchy-guard'
 				)
 			: __( 'The subpages move up one level.', 'kiln-hierarchy-guard' ),
-		// What restoring brings back is the description the server prints for this policy.
 		[ contract.POLICY_TRASH_CHILDREN ]:
 			__( 'The subpages go to the Trash too.', 'kiln-hierarchy-guard' ) +
 			' ' +
@@ -181,10 +173,10 @@ function genericTail( policy, urlsChange ) {
 }
 
 /**
- * That trashing the subpages too would trash more than the cap, so they
- * move up instead.
+ * Returns the sentence saying that there are too many subpages to trash, so
+ * they move up instead.
  *
- * @param {number} cap Count cap.
+ * @param {number} cap Maximum number of subpages that can be trashed with a page.
  * @return {string} Sentence.
  */
 function fallbackSentence( cap ) {
@@ -199,10 +191,9 @@ function fallbackSentence( cap ) {
 }
 
 /**
- * Whether a row already shows that trashing its subpages too falls back:
- * its direct subpages alone pass the cap.
+ * Checks whether the direct subpages alone exceed the limit for trashing them.
  *
- * @param {string}  policy Policy.
+ * @param {string}  policy Trash policy.
  * @param {boolean} capped Whether the row has more direct subpages than the cap.
  * @return {boolean} Whether they move up instead.
  */
@@ -210,16 +201,15 @@ const fallsBack = ( policy, capped ) =>
 	contract.POLICY_TRASH_CHILDREN === policy && capped;
 
 /**
- * The sentence shown while the dialog checks the subpages, from the row
- * alone. A row past the cap already shows that trashing its subpages too
- * moves them up instead.
+ * Returns the sentence displayed while the trash dialog loads, based on the
+ * data of the list row.
  *
  * @param {string}  title      Page title.
- * @param {number}  children   Direct subpages, from the Hierarchy column, at most the cap.
- * @param {boolean} capped     Whether more than the cap exist.
- * @param {string}  policy     Policy.
+ * @param {number}  children   Number of direct subpages, up to the cap.
+ * @param {boolean} capped     Whether there are more than the cap.
+ * @param {string}  policy     Trash policy.
  * @param {number}  cap        Count cap.
- * @param {boolean} urlsChange Whether a page's URL changes when it moves: config.urlsChange.
+ * @param {boolean} urlsChange Whether moving a page changes its URL.
  * @return {string} Sentence.
  */
 export function initialSentence(
@@ -250,12 +240,12 @@ export function initialSentence(
 }
 
 /**
- * What trashing one page does to its subpages under a policy.
+ * Returns what trashing a page does to its subpages.
  *
- * @param {Object}  page       A page from the trash preview.
- * @param {string}  policy     Policy.
+ * @param {Object}  page       Page from the trash preview.
+ * @param {string}  policy     Trash policy.
  * @param {number}  cap        Count cap.
- * @param {boolean} urlsChange Whether a page's URL changes when it moves: config.urlsChange.
+ * @param {boolean} urlsChange Whether moving a page changes its URL.
  * @return {string} Sentence.
  */
 export function trashSentence( page, policy, cap, urlsChange ) {
@@ -268,9 +258,9 @@ export function trashSentence( page, policy, cap, urlsChange ) {
 }
 
 /**
- * How many subpages a previewed page has, naming what each number counts.
+ * Returns the sentence with a page's number of subpages.
  *
- * @param {Object} page A page from the trash preview.
+ * @param {Object} page Page from the trash preview.
  * @return {string} Sentence.
  */
 function trashHead( page ) {
@@ -304,15 +294,16 @@ function trashHead( page ) {
 }
 
 /**
- * Where the subpages go when trashing them too, or why they move up instead.
+ * Returns the sentences for subpages that are trashed with their page.
  *
- * @param {Object} page A page from the trash preview.
+ * @param {Object} page Page from the trash preview.
  * @param {number} cap  Count cap.
  * @return {string[]} Sentences.
  */
 function trashedTail( page, cap ) {
 	const all = page.descendants.count;
-	// Each sentence is passed as an argument, so the minifier keeps its translator comment beside it.
+	// Pass the sentences as arguments so that the minifier keeps the translator
+	// comments.
 	if ( true === page.fallback ) {
 		return [ fallbackSentence( cap ) ];
 	}
@@ -338,11 +329,10 @@ function trashedTail( page, cap ) {
 }
 
 /**
- * That the subpages stay where they are, and, where URLs change, that
- * theirs do.
+ * Returns the sentences for subpages that stay where they are.
  *
- * @param {number}  children   Direct subpages.
- * @param {boolean} urlsChange Whether a page's URL changes when it moves.
+ * @param {number}  children   Number of direct subpages.
+ * @param {boolean} urlsChange Whether moving a page changes its URL.
  * @return {string[]} Sentences.
  */
 function keptTail( children, urlsChange ) {
@@ -366,10 +356,10 @@ function keptTail( children, urlsChange ) {
 }
 
 /**
- * Where the subpages move up to, and, where URLs change, that theirs do.
+ * Returns the sentences for subpages that move up.
  *
- * @param {Object}  page       A page from the trash preview.
- * @param {boolean} urlsChange Whether a page's URL changes when it moves.
+ * @param {Object}  page       Page from the trash preview.
+ * @param {boolean} urlsChange Whether moving a page changes its URL.
  * @return {string[]} Sentences.
  */
 function movedUpTail( page, urlsChange ) {
@@ -422,13 +412,13 @@ function movedUpTail( page, urlsChange ) {
 }
 
 /**
- * What a bulk trash does to the subpages of the selected pages.
+ * Returns what trashing several pages does to their subpages.
  *
  * @param {Object}  preview      Trash preview.
- * @param {string}  policy       Policy.
- * @param {number}  withChildren Selected pages with subpages, counted on the screen.
+ * @param {string}  policy       Trash policy.
+ * @param {number}  withChildren Number of selected pages with subpages.
  * @param {number}  cap          Count cap.
- * @param {boolean} urlsChange   Whether a page's URL changes when it moves: config.urlsChange.
+ * @param {boolean} urlsChange   Whether moving a page changes its URL.
  * @return {string} Sentence.
  */
 export function bulkSentence( preview, policy, withChildren, cap, urlsChange ) {
@@ -471,12 +461,10 @@ export function bulkSentence( preview, policy, withChildren, cap, urlsChange ) {
 }
 
 /**
- * The label of a policy option in the trash dialog: for one page, what it
- * does to that page's subpages; for several, the label the Settings tab
- * shows.
+ * Returns the label of a policy in the trash dialog.
  *
- * @param {string}      policy Policy.
- * @param {Object|null} page   The only page with subpages, or null for several.
+ * @param {string}      policy Trash policy.
+ * @param {Object|null} page   The page, or null for several pages.
  * @return {string} Label.
  */
 export function optionLabel( policy, page ) {
@@ -515,17 +503,13 @@ export function optionLabel( policy, page ) {
 }
 
 /**
- * The description under a policy option: for one page, what it does to
- * that page's subpages where the preview tells more than the Settings tab;
- * otherwise the description the Settings tab shows, which under plain
- * permalinks says nothing about URLs, and may be empty. A sentence with
- * URLs in it is a template: <from /> and <to /> mark where the dialog puts
- * the URLs. The server sends an example only where URLs change.
+ * Returns the description of a policy in the trash dialog. It may contain the
+ * placeholders <from /> and <to /> for URLs.
  *
- * @param {string}      policy Policy.
- * @param {Object|null} page   The only page with subpages, or null for several.
+ * @param {string}      policy Trash policy.
+ * @param {Object|null} page   The page, or null for several pages.
  * @param {number}      cap    Count cap.
- * @return {string} Description or template, or ''.
+ * @return {string} Description, or an empty string.
  */
 export function optionDescription( policy, page, cap ) {
 	const own = page ? byPolicy( pageDescriptions( page, cap ), policy )() : '';
@@ -533,16 +517,16 @@ export function optionDescription( policy, page, cap ) {
 }
 
 /**
- * What each policy does to one previewed page's subpages, where the
- * preview tells more than the Settings tab: '' where it doesn't.
+ * Returns the descriptions of the policies for one page. Empty when the
+ * Settings tab's description applies.
  *
- * @param {Object} page A page from the trash preview.
+ * @param {Object} page Page from the trash preview.
  * @param {number} cap  Count cap.
- * @return {Object<string, () => string>} Descriptions, by policy.
+ * @return {Object<string, () => string>} Functions that return a description, keyed by policy.
  */
 function pageDescriptions( page, cap ) {
-	// Each sentence is passed as an argument, as in trashSentence(), so the
-	// minifier keeps its translator comment beside it.
+	// Pass the sentences as arguments so that the minifier keeps the translator
+	// comments.
 	return {
 		[ contract.POLICY_REPARENT ]: () =>
 			page.example
@@ -584,9 +568,9 @@ function pageDescriptions( page, cap ) {
 }
 
 /**
- * The trash dialog's note when some subpages can't be moved or trashed.
+ * Returns the note that the user can't move or trash some of the subpages.
  *
- * @param {string} policy Policy.
+ * @param {string} policy Trash policy.
  * @return {string} Sentence.
  */
 export function deniedSentence( policy ) {
@@ -609,11 +593,11 @@ export function deniedSentence( policy ) {
 }
 
 /**
- * What continuing does when the subpages couldn't be checked; for a row
- * past the cap under Trash subpages too, that they move up instead.
+ * Returns the error displayed when the subpages couldn't be loaded, with what
+ * happens on continuing.
  *
- * @param {string}  policy Policy that will apply.
- * @param {boolean} capped Whether the row has more direct subpages than the cap; false for several pages.
+ * @param {string}  policy Trash policy.
+ * @param {boolean} capped Whether the row has more direct subpages than the cap.
  * @param {number}  cap    Count cap.
  * @return {string} Sentence.
  */
@@ -645,11 +629,11 @@ export function previewError( policy, capped, cap ) {
 }
 
 /**
- * The editor's warning before a save changes the URLs of a page with subpages.
+ * Returns the block editor's warning before a save changes subpage URLs.
  *
- * @param {number}  count  Subpages at every level.
- * @param {boolean} capped Whether more exist.
- * @param {boolean} served Whether the server serves the page's type.
+ * @param {number}  count  Number of subpages at all levels.
+ * @param {boolean} capped Whether there are more than counted.
+ * @param {boolean} served Whether old URLs are redirected.
  * @return {string} Sentence.
  */
 export function saveWarning( count, capped, served ) {
@@ -659,9 +643,9 @@ export function saveWarning( count, capped, served ) {
 }
 
 /**
- * What happens to the old URLs once a save that changes them is made.
+ * Returns what happens to the old URLs after a save.
  *
- * @param {boolean} served Whether the server serves the page's type.
+ * @param {boolean} served Whether old URLs are redirected.
  * @return {string} Sentence.
  */
 export function afterSaveSentence( served ) {
@@ -677,12 +661,12 @@ export function afterSaveSentence( served ) {
 }
 
 /**
- * The classic editor's confirmation before a save changes subpage URLs.
+ * Returns the classic editor's confirmation before a save changes subpage URLs.
  *
- * @param {number}  count  Subpages at every level.
- * @param {boolean} capped Whether more exist.
- * @param {boolean} served Whether the server serves the page's type.
- * @return {string} Sentence ending in a question.
+ * @param {number}  count  Number of subpages at all levels.
+ * @param {boolean} capped Whether there are more than counted.
+ * @param {boolean} served Whether old URLs are redirected.
+ * @return {string} Question.
  */
 export function classicConfirm( count, capped, served ) {
 	return (
@@ -693,10 +677,10 @@ export function classicConfirm( count, capped, served ) {
 }
 
 /**
- * The warning when the slug or parent of a page with subpages changes.
+ * Returns the warning that a save changes the URLs of a page and its subpages.
  *
- * @param {number}  count  Subpages at every level.
- * @param {boolean} capped Whether more exist.
+ * @param {number}  count  Number of subpages at all levels.
+ * @param {boolean} capped Whether there are more than counted.
  * @return {string} Sentence.
  */
 export function quickEditWarning( count, capped ) {
@@ -713,12 +697,11 @@ export function quickEditWarning( count, capped ) {
 }
 
 /**
- * The Bulk Edit warning, when a new parent is chosen for selected pages of
- * which some have subpages.
+ * Returns the Bulk Edit warning for a new parent.
  *
- * @param {number}  pages  Number of the published pages it moves that have subpages.
- * @param {boolean} served Whether the server serves the list's type.
- * @return {string} Two sentences.
+ * @param {number}  pages  Number of published pages with subpages that are moved.
+ * @param {boolean} served Whether old URLs are redirected.
+ * @return {string} Warning.
  */
 export function bulkEditWarning( pages, served ) {
 	const change = sprintf(
@@ -735,10 +718,10 @@ export function bulkEditWarning( pages, served ) {
 }
 
 /**
- * The CSV button's label: it names the redirect plugin only when the file is
- * in that plugin's own import layout.
+ * Returns the label of the CSV button. It contains the redirect plugin's name
+ * when the file is in that plugin's format.
  *
- * @param {(Object|null)} provider The detected redirect plugin: `name` and `csv`, its layout.
+ * @param {(Object|null)} provider Detected redirect plugin.
  * @return {string} Label.
  */
 export function csvLabel( provider ) {
@@ -753,11 +736,9 @@ export function csvLabel( provider ) {
 }
 
 /**
- * What to know before importing the CSV into the detected redirect plugin:
- * its own note, then that a plugin which adds a redirect for a changed page
- * on its own already has that row.
+ * Returns the notes about importing the CSV into the detected redirect plugin.
  *
- * @param {(Object|null)} provider The detected redirect plugin: `name` and `note`.
+ * @param {(Object|null)} provider Detected redirect plugin.
  * @return {string[]} Sentences.
  */
 export function importNotes( provider ) {
@@ -781,12 +762,10 @@ export function importNotes( provider ) {
 }
 
 /**
- * The import notes the modal shows under its buttons: whenever the CSV
- * button shows, so whenever the change has redirects, whether or not
- * built-in redirects are on.
+ * Returns the import notes to display. Empty when there are no redirects.
  *
- * @param {Object}        data     A page of pairs: `total`.
- * @param {(Object|null)} provider The detected redirect plugin: `name` and `note`.
+ * @param {Object}        data     Page of redirects.
+ * @param {(Object|null)} provider Detected redirect plugin.
  * @return {string[]} Sentences.
  */
 export function shownImportNotes( data, provider ) {
@@ -794,12 +773,11 @@ export function shownImportNotes( data, provider ) {
 }
 
 /**
- * Why an old URL has no new one, by the reason the pairs route gives:
- * Pairs::REASONS. A reason this has no words for falls back to the plainest
- * sentence, with a warning in development.
+ * Returns the reason why an old URL has no new one. An unknown reason is logged
+ * when SCRIPT_DEBUG is on.
  *
- * @param {Object}  row   Unresolved row from the pairs route.
- * @param {boolean} lower Whether to say "trash" in lower case, as the block editor does.
+ * @param {Object}  row   Unresolved URL from the REST route.
+ * @param {boolean} lower Whether to write "trash" in lower case, as the block editor does.
  * @return {string} Sentence.
  */
 export function unresolvedSentence( row, lower = false ) {
@@ -843,7 +821,7 @@ export function unresolvedSentence( row, lower = false ) {
 		case contract.REASON_NONE:
 			return noNewUrl( row.old );
 	}
-	// A development build only: the production build drops this.
+	// Removed from the production build.
 	if ( globalThis.SCRIPT_DEBUG ) {
 		// eslint-disable-next-line no-console
 		console.warn(
@@ -854,7 +832,7 @@ export function unresolvedSentence( row, lower = false ) {
 }
 
 /**
- * An old URL that leads nowhere.
+ * Returns the sentence for an old URL without a new one.
  *
  * @param {string} old The old URL.
  * @return {string} Sentence.
@@ -868,10 +846,10 @@ function noNewUrl( old ) {
 }
 
 /**
- * What "Copy as text" says it copied.
+ * Returns the confirmation of "Copy as text".
  *
- * @param {number}  count  Pairs copied.
- * @param {boolean} capped Whether more exist.
+ * @param {number}  count  Number of redirects copied.
+ * @param {boolean} capped Whether there are more than copied.
  * @return {string} Sentence.
  */
 export function copiedSentence( count, capped ) {
@@ -885,9 +863,9 @@ export function copiedSentence( count, capped ) {
 }
 
 /**
- * Pairs as plain text, one "old new" line each.
+ * Returns redirects as plain text, one "old new" pair per line.
  *
- * @param {Array<{old: string, new: string}>} pairs Pairs.
+ * @param {Array<{old: string, new: string}>} pairs Redirects.
  * @return {string} Text.
  */
 export function pairsText( pairs ) {
@@ -895,9 +873,10 @@ export function pairsText( pairs ) {
 }
 
 /**
- * The Tree view's toggle: "Show the subpages of “About”", or "Hide …" once open.
+ * Returns the label of a Tree view toggle, such as "Show the subpages of
+ * “About”".
  *
- * @param {boolean} open  Whether the row is open.
+ * @param {boolean} open  Whether the subpages are displayed.
  * @param {string}  title Page title.
  * @return {string} Label.
  */
@@ -916,9 +895,10 @@ export function treeToggleLabel( open, title ) {
 }
 
 /**
- * The name of the Tree view's "Show more" button: "Show more subpages of “About”".
+ * Returns the label of a "Show more" button, such as "Show more subpages of
+ * “About”".
  *
- * @param {string} title The opened page's title.
+ * @param {string} title Title of the parent page.
  * @return {string} Label.
  */
 export function treeMoreLabel( title ) {
@@ -930,9 +910,10 @@ export function treeMoreLabel( title ) {
 }
 
 /**
- * The name of the Tree view's "Try again" button: "Try again loading subpages of “About”".
+ * Returns the label of a "Try again" button, such as "Try again loading
+ * subpages of “About”".
  *
- * @param {string} title The opened page's title.
+ * @param {string} title Title of the parent page.
  * @return {string} Label.
  */
 export function treeRetryLabel( title ) {
@@ -944,11 +925,11 @@ export function treeRetryLabel( title ) {
 }
 
 /**
- * The Tree view's "Show more" row: "50 of 128 subpages shown".
+ * Returns the text of a "Show more" row, such as "50 of 128 subpages shown".
  *
- * @param {number}  shown  Subpages on the screen.
- * @param {number}  total  Subpages in all, at most the cap.
- * @param {boolean} capped Whether more than the cap exist.
+ * @param {number}  shown  Number of subpages displayed.
+ * @param {number}  total  Total number of subpages, up to the cap.
+ * @param {boolean} capped Whether there are more than the cap.
  * @return {string} Line.
  */
 export function treeShownLine( shown, total, capped = false ) {
@@ -966,10 +947,10 @@ export function treeShownLine( shown, total, capped = false ) {
 }
 
 /**
- * The Tree view's last row past the cap: "Only the 1,000 oldest subpages are shown.",
- * in menu order, as the route reads a large parent's subpages without sorting every one.
+ * Returns the text of the row that is displayed when a page has more subpages
+ * than the cap.
  *
- * @param {number} cap The most subpages the tree shows.
+ * @param {number} cap Maximum number of subpages displayed.
  * @return {string} Sentence.
  */
 export function treeCappedSentence( cap ) {
@@ -986,8 +967,8 @@ export function treeCappedSentence( cap ) {
 }
 
 /**
- * The row actions and labels of a subpage the Tree view loaded, as core
- * words them for the rows it prints.
+ * Returns the row actions and labels of a loaded subpage, worded like core's
+ * rows.
  *
  * @param {string} title Page title.
  * @return {Object<string,string>} Labels.
@@ -1021,16 +1002,16 @@ export function treeRowLabels( title ) {
 		details: __( 'Show more details', 'kiln-hierarchy-guard' ),
 		noSubpages: __( 'No subpages', 'kiln-hierarchy-guard' ),
 		noAuthor: __( '(no author)', 'kiln-hierarchy-guard' ),
-		// The name WordPress 7.1 gives an untitled row's title cell.
+		// Same text as in WordPress 7.1.
 		noTitle: __( 'no title', 'kiln-hierarchy-guard' ),
 	};
 }
 
 /**
- * "View the 3 subpages of “About”", the label of a row's count link.
+ * Returns the label of a count link, such as "View the 3 subpages of “About”".
  *
- * @param {number}  count  Subpages.
- * @param {boolean} capped Whether more exist.
+ * @param {number}  count  Number of subpages.
+ * @param {boolean} capped Whether there are more than counted.
  * @param {string}  title  Page title.
  * @return {string} Label.
  */
@@ -1049,9 +1030,9 @@ export function viewSubpagesLabel( count, capped, title ) {
 }
 
 /**
- * A loaded row's description, as core gives its own rows: "Child of About".
+ * Returns the description of a loaded subpage, such as "Child of About".
  *
- * @param {string} title The parent page's title.
+ * @param {string} title Title of the parent page.
  * @return {string} Description.
  */
 export function childOfLabel( title ) {
@@ -1063,9 +1044,9 @@ export function childOfLabel( title ) {
 }
 
 /**
- * Core's lock notice on a row: "Priya is currently editing".
+ * Returns the edit lock notice, such as "Priya is currently editing".
  *
- * @param {string} name The display name of the user holding the lock.
+ * @param {string} name Name of the user who is editing.
  * @return {string} Notice.
  */
 export function lockedLabel( name ) {

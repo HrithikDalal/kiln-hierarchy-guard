@@ -1,13 +1,13 @@
 /**
- * Renders a component into its own root at the end of the page.
+ * Renders components outside the page's own markup.
  */
 import { createRoot } from '@wordpress/element';
 
 /**
- * Opens a component until it calls close().
+ * Renders a component at the end of the page until close() is called.
  *
- * @param {(close: () => void) => Element} render Receives close() and returns an element.
- * @return {() => void} close().
+ * @param {(close: () => void) => Element} render Receives close() and returns the element.
+ * @return {() => void} Removes the component.
  */
 export function open( render ) {
 	const node = document.createElement( 'div' );
