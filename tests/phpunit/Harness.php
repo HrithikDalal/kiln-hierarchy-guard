@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard\Tests;
 
+use KilnHierarchyGuard\Export\Csv;
 use KilnHierarchyGuard\Trash\Change_Log;
 use KilnHierarchyGuard\Trash\Operations;
 use KilnHierarchyGuard\Trash\Trash_Handler;
@@ -33,6 +34,22 @@ final class Harness {
 		if ( null !== $handler ) {
 			self::fresh_budget( $handler );
 		}
+	}
+
+	/**
+	 * The CSV file of pairs in a layout, as Csv_Download writes it.
+	 *
+	 * @param string                                                  $layout One of the Csv::LAYOUTS names.
+	 * @param array<int,array{old:string,new:string,temporary?:bool}> $pairs  Pairs.
+	 * @return string
+	 */
+	public static function csv( string $layout, array $pairs ): string {
+		$stream = fopen( 'php://memory', 'w+' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- Memory, not a file.
+		foreach ( Csv::rows( $layout, $pairs ) as $row ) {
+			fputcsv( $stream, $row, ',', '"', '' ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_fputcsv -- Writes to memory.
+		}
+		rewind( $stream );
+		return (string) stream_get_contents( $stream );
 	}
 
 	/**

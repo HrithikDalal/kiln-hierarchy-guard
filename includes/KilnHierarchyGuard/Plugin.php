@@ -186,9 +186,10 @@ final class Plugin {
 		$tree->register();
 		$this->keep( new Admin\List_Table( $tree ) )->register();
 		$this->keep( new REST\Hierarchy_Controller( $overview ) )->register();
-		$this->keep( new REST\Csv_Download() )->register();
 		$this->keep( new Admin\Trash_Choice() )->register();
-		$this->keep( new REST\Changes_Controller( $log, $pairs, $notices ) )->register();
+		$changes = $this->keep( new REST\Changes_Controller( $log, $pairs, $notices ) );
+		$changes->register();
+		$this->keep( new Admin\Csv_Download( $changes, $pairs ) )->register();
 		$this->keep( new Admin\Meta_Box( $overview ) )->register();
 		$this->keep( new Admin\Assets( $providers ) )->register();
 

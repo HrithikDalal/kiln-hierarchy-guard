@@ -32,8 +32,8 @@ final class Csv {
 	public const GENERIC = 'generic';
 
 	/**
-	 * The layouts, by name. A name reaches Csv checked: the CSV route's
-	 * format by its REST enum, a provider's by Providers::detect().
+	 * The layouts, by name. A name reaches Csv checked: the download's by
+	 * Csv_Download::send(), a provider's by Providers::detect().
 	 */
 	public const LAYOUTS = [
 		'redirection' => [
@@ -71,11 +71,6 @@ final class Csv {
 	];
 
 	/**
-	 * Layouts whose importer refuses Windows line endings.
-	 */
-	private const UNIX_LINES = [ 'yoast' ];
-
-	/**
 	 * Layouts whose plugin matches the whole request path, so their paths
 	 * carry the site's home path: /blog/about/ on a site at /blog/.
 	 */
@@ -88,21 +83,21 @@ final class Csv {
 	private const FULL_TARGETS = [ 'srm' ];
 
 	/**
-	 * The whole file: a header row, then one row per pair. A protocol-relative
+	 * The file's rows: the header, then one per pair. A protocol-relative
 	 * target gets the home URL's scheme, since Yoast SEO Premium and Simple
 	 * 301 Redirects would read it as a path.
 	 *
 	 * @param string                                                  $layout One of the LAYOUTS names.
 	 * @param array<int,array{old:string,new:string,temporary?:bool}> $pairs  Old URLs relative to the home URL, new ones relative too or a URL target as set, and whether each is temporary.
-	 * @return string
+	 * @return array<int,string[]>
 	 */
-	public static function build( string $layout, array $pairs ): string {
+	public static function rows( string $layout, array $pairs ): array {
 		// The home URL's scheme, not the request's, as Paths::home_absolute() decides it.
 		$home   = Paths::home_absolute( '/' );
 		$scheme = (string) wp_parse_url( $home, PHP_URL_SCHEME );
 		$base   = in_array( $layout, self::FROM_ROOT, true ) ? untrailingslashit( (string) wp_parse_url( $home, PHP_URL_PATH ) ) : '';
 		$full   = in_array( $layout, self::FULL_TARGETS, true );
-		$lines  = [ self::line( array_keys( self::LAYOUTS[ $layout ] ) ) ];
+		$rows   = [ array_keys( self::LAYOUTS[ $layout ] ) ];
 		foreach ( $pairs as $pair ) {
 			$old = $base . (string) $pair['old'];
 			$new = (string) $pair['new'];
@@ -111,10 +106,9 @@ final class Csv {
 			} elseif ( str_starts_with( $new, '/' ) ) {
 				$new = $full ? Paths::home_absolute( $new ) : $base . $new;
 			}
-			$lines[] = self::line( self::row( $layout, $old, $new, ! empty( $pair['temporary'] ) ) );
+			$rows[] = array_map( [ self::class, 'cell' ], self::row( $layout, $old, $new, ! empty( $pair['temporary'] ) ) );
 		}
-		$end = in_array( $layout, self::UNIX_LINES, true ) ? "\n" : "\r\n";
-		return implode( $end, $lines ) . $end;
+		return $rows;
 	}
 
 	/**
@@ -138,28 +132,13 @@ final class Csv {
 	}
 
 	/**
-	 * One CSV line, quoting a cell only when it needs it (RFC 4180). A cell
-	 * that a spreadsheet would read as a formula gets a leading apostrophe.
+	 * A cell, with an apostrophe before one a spreadsheet would read as a formula.
 	 *
-	 * @param string[] $cells Cells.
+	 * @param string $cell Cell.
 	 * @return string
 	 */
-	public static function line( array $cells ): string {
-		return implode(
-			',',
-			array_map(
-				static function ( string $cell ): string {
-					if ( '' !== $cell && in_array( $cell[0], [ '=', '+', '-', '@', "\t", "\r" ], true ) ) {
-						$cell = "'" . $cell;
-					}
-					if ( strpbrk( $cell, ",\"\r\n" ) !== false ) {
-						return '"' . str_replace( '"', '""', $cell ) . '"';
-					}
-					return $cell;
-				},
-				$cells
-			)
-		);
+	public static function cell( string $cell ): string {
+		return '' !== $cell && in_array( $cell[0], [ '=', '+', '-', '@', "\t", "\r" ], true ) ? "'" . $cell : $cell;
 	}
 
 	/**

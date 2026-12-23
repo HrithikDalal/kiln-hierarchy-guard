@@ -16,7 +16,6 @@ use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Overview;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Read_Failed;
-use KilnHierarchyGuard\REST\Hierarchy_Controller;
 use KilnHierarchyGuard\Redirects\Pairs;
 use KilnHierarchyGuard\Redirects\Pairs_Blocks;
 use KilnHierarchyGuard\Redirects\Providers;
@@ -354,10 +353,9 @@ final class Notices {
 	 * @return string HTML.
 	 */
 	private function download_link( string $change_id, string $label ): string {
-		$provider = $this->providers->detect();
 		return sprintf(
 			'<a href="%1$s" class="%2$s"%3$s download>%4$s</a>',
-			esc_url( self::change_csv_url( $change_id, null !== $provider ? $provider['csv'] : Csv::GENERIC ) ),
+			esc_url( $this->csv_url( $change_id ) ),
 			esc_attr( Contract::CLASS_VIEW_REDIRECTS ),
 			Contract::attributes(
 				[
@@ -370,20 +368,14 @@ final class Notices {
 	}
 
 	/**
-	 * The download URL for a change's pairs, signed for the REST cookie check.
+	 * Where a change's CSV downloads from, in the detected redirect plugin's layout.
 	 *
 	 * @param string $change_id Change ID.
-	 * @param string $layout    CSV layout.
-	 * @return string
+	 * @return string Not escaped.
 	 */
-	public static function change_csv_url( string $change_id, string $layout ): string {
-		return add_query_arg(
-			[
-				'format'   => $layout,
-				'_wpnonce' => wp_create_nonce( 'wp_rest' ),
-			],
-			rest_url( Hierarchy_Controller::NAMESPACE . '/changes/' . rawurlencode( $change_id ) . '/csv' )
-		);
+	public function csv_url( string $change_id ): string {
+		$provider = $this->providers->detect();
+		return Csv_Download::url( $change_id, null !== $provider ? $provider['csv'] : Csv::GENERIC );
 	}
 
 	/**

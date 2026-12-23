@@ -12,7 +12,6 @@ const empty = {
 	policyCopy: {},
 	postTypes: [],
 	locale: '',
-	restNonce: '',
 };
 
 export default { ...empty, ...( globalThis.kilnHierarchyGuard || {} ) };

@@ -11,9 +11,8 @@ import {
 } from '@wordpress/components';
 import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, _x, sprintf } from '@wordpress/i18n';
-import { csvUrl, fetchPairs } from './api';
+import { fetchPairs } from './api';
 import config from './config';
-import contract from './contract.json';
 import { loadingText, useSpokenLoading, waiting } from './loading';
 import {
 	copiedSentence,
@@ -333,15 +332,14 @@ function OpenPlugin( { provider } ) {
  * offers it (config.setupUrl, Notices::setup_url()).
  *
  * @param {Object}      props          Props.
- * @param {Object}      props.source   The change.
- * @param {Object}      props.data     A page of pairs.
+ * @param {Object}      props.data     A page of pairs, with the URL its CSV downloads from.
  * @param {boolean}     props.served   Whether the server serves the type.
  * @param {Object|null} props.provider The redirect plugin detected.
  * @param {Object}      props.copy     The copy's state.
  * @param {() => void}  props.copyAll  Copies every pair.
  * @return {Element} Buttons.
  */
-function Actions( { source, data, served, provider, copy, copyAll } ) {
+function Actions( { data, served, provider, copy, copyAll } ) {
 	const opens = ! served && !! provider && !! provider.url;
 	return (
 		<div className="kiln-hierarchy-guard-modal__actions">
@@ -358,14 +356,7 @@ function Actions( { source, data, served, provider, copy, copyAll } ) {
 						{ copy.done ||
 							__( 'Copy as text', 'kiln-hierarchy-guard' ) }
 					</Button>
-					<Button
-						variant="secondary"
-						href={ csvUrl(
-							source,
-							provider ? provider.csv : contract.CSV_GENERIC
-						) }
-						download
-					>
+					<Button variant="secondary" href={ data.csv } download>
 						{ csvLabel( provider ) }
 					</Button>
 				</>
@@ -383,7 +374,6 @@ function Actions( { source, data, served, provider, copy, copyAll } ) {
  * What the modal shows once a page of pairs is loaded.
  *
  * @param {Object}                 props          Props.
- * @param {Object}                 props.source   The change.
  * @param {Object}                 props.data     A page of pairs.
  * @param {number}                 props.page     The page asked for.
  * @param {boolean}                props.loading  Whether a page loads.
@@ -395,7 +385,6 @@ function Actions( { source, data, served, provider, copy, copyAll } ) {
  * @return {Element} Body.
  */
 function ModalBody( {
-	source,
 	data,
 	page,
 	loading,
@@ -438,7 +427,6 @@ function ModalBody( {
 				/>
 			) }
 			<Actions
-				source={ source }
 				data={ data }
 				served={ served }
 				provider={ provider }
@@ -505,7 +493,6 @@ export default function RedirectsModal( {
 			) }
 			{ data && (
 				<ModalBody
-					source={ source }
 					data={ data }
 					page={ page }
 					loading={ loading }

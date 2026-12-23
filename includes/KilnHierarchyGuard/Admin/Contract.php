@@ -130,8 +130,6 @@ final class Contract {
 	public const CONFIG_POST_TYPES  = 'postTypes';
 	public const CONFIG_CAP         = 'cap';
 	public const CONFIG_LOCALE      = 'locale';
-	public const CONFIG_REST_NONCE  = 'restNonce';
-	public const CONFIG_REST_URL    = 'restUrl';
 
 	/**
 	 * Core's own names the scripts read from the list screen: a row's id (a

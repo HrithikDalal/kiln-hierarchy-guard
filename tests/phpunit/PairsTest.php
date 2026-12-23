@@ -2556,7 +2556,7 @@ final class PairsTest extends WP_UnitTestCase {
 			$pairs            = $this->pairs->all( $this->pairs->collect_change( $change ) );
 			$files            = [];
 			foreach ( array_keys( Csv::LAYOUTS ) as $layout ) {
-				$files[ $layout ] = Csv::build( $layout, $pairs );
+				$files[ $layout ] = Harness::csv( $layout, $pairs );
 			}
 		} finally {
 			remove_filter( 'pre_option_home', $home );
@@ -2570,12 +2570,12 @@ final class PairsTest extends WP_UnitTestCase {
 		$this->assertSame( '/careers/', get_post_meta( $this->ids['about'], Ledger::target_key( 'page', 'company/about' ), true )['url'], 'Precondition: stored as its path.' );
 		$this->assertSame(
 			[
-				'redirection' => "source,target,regex,code\r\n/blog/company/about/,http://example.org/blog/careers/,0,302\r\n",
-				'srm'         => "source,target,regex,code\r\n/company/about/,http://example.org/blog/careers/,0,302\r\n",
+				'redirection' => "source,target,regex,code\n/blog/company/about/,http://example.org/blog/careers/,0,302\n",
+				'srm'         => "source,target,regex,code\n/company/about/,http://example.org/blog/careers/,0,302\n",
 				'yoast'       => "Origin,Target,Type,Format\n/company/about/,http://example.org/blog/careers/,302,plain\n",
-				'rank-math'   => "source,destination,type\r\n/company/about/,http://example.org/blog/careers/,302\r\n",
-				'simple-301'  => "request,destination\r\n/company/about/,http://example.org/blog/careers/\r\n",
-				'generic'     => "source,target,code\r\n/company/about/,http://example.org/blog/careers/,302\r\n",
+				'rank-math'   => "source,destination,type\n/company/about/,http://example.org/blog/careers/,302\n",
+				'simple-301'  => "request,destination\n/company/about/,http://example.org/blog/careers/\n",
+				'generic'     => "source,target,code\n/company/about/,http://example.org/blog/careers/,302\n",
 			],
 			$files,
 			'A full URL with the home URL’s scheme and path in every layout, in an admin forced to SSL too.'
@@ -2610,8 +2610,8 @@ final class PairsTest extends WP_UnitTestCase {
 		$pairs = $this->pairs->all( $this->pairs->collect_change( $change ) );
 
 		$this->assertSame( '/careers/', get_post_meta( $this->ids['about'], Ledger::target_key( 'page', 'company/about' ), true )['url'], 'Precondition: a URL on this site is stored as its path.' );
-		$this->assertSame( "source,target,regex,code\r\n/company/about/," . home_url( '/careers/' ) . ",0,302\r\n", Csv::build( 'redirection', $pairs ) );
-		$this->assertSame( "source,target,regex,code\r\n/company/about/," . home_url( '/careers/' ) . ",0,302\r\n", Csv::build( 'srm', $pairs ), 'Safe Redirect Manager gets a full URL.' );
+		$this->assertSame( "source,target,regex,code\n/company/about/," . home_url( '/careers/' ) . ",0,302\n", Harness::csv( 'redirection', $pairs ) );
+		$this->assertSame( "source,target,regex,code\n/company/about/," . home_url( '/careers/' ) . ",0,302\n", Harness::csv( 'srm', $pairs ), 'Safe Redirect Manager gets a full URL.' );
 		$this->assertSame( home_url( '/careers/' ), $this->target_on_request( 'company/about' )['url'] );
 	}
 

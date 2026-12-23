@@ -110,7 +110,9 @@ describe( 'a bulk Delete', () => {
 			} )
 		).toBe( null );
 		expect(
-			bulkQuestion( form( { action: 'bulk_delete' } ), { id: 'doaction' } )
+			bulkQuestion( form( { action: 'bulk_delete' } ), {
+				id: 'doaction',
+			} )
 		).toBe( null );
 		expect(
 			bulkQuestion( form( { action: 'other', ticked: 2 } ), {

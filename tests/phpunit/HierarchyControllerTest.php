@@ -12,7 +12,6 @@ namespace KilnHierarchyGuard\Tests;
 use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Overview;
 use KilnHierarchyGuard\Post_Types;
-use KilnHierarchyGuard\REST\Csv_Download;
 use KilnHierarchyGuard\Root_List;
 use KilnHierarchyGuard\Settings;
 use KilnHierarchyGuard\Trash\Change_Log;
@@ -22,7 +21,6 @@ use WP_UnitTestCase;
 
 /**
  * @covers \KilnHierarchyGuard\REST\Hierarchy_Controller
- * @covers \KilnHierarchyGuard\REST\Csv_Download
  * @covers \KilnHierarchyGuard\Overview
  */
 final class HierarchyControllerTest extends WP_UnitTestCase {
@@ -1088,17 +1086,6 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 			$this->assertSame( 404, $response->get_status(), $kind );
 			$this->assertSame( 'rest_no_route', $response->get_data()['code'], $kind );
 		}
-	}
-
-	public function test_a_json_response_is_left_to_the_server(): void {
-		$request  = new WP_REST_Request( 'GET', '/kiln-hierarchy-guard/v1/posts/' . $this->ids['about'] . '/hierarchy' );
-		$response = rest_do_request( $request );
-
-		ob_start();
-		$served = ( new Csv_Download() )->serve( false, $response, $request );
-		ob_end_clean();
-
-		$this->assertFalse( $served );
 	}
 
 	public function test_an_ancestor_the_user_may_not_read_keeps_its_title(): void {

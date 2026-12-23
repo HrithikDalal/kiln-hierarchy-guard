@@ -285,8 +285,6 @@ final class Assets {
 			Contract::CONFIG_POST_TYPES  => Post_Types::supported(),
 			Contract::CONFIG_CAP         => Subtree::count_cap(),
 			Contract::CONFIG_LOCALE      => str_replace( '_', '-', get_user_locale() ),
-			Contract::CONFIG_REST_NONCE  => wp_create_nonce( 'wp_rest' ),
-			Contract::CONFIG_REST_URL    => esc_url_raw( rest_url() ),
 		];
 	}
 }
