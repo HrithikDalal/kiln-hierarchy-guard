@@ -1,6 +1,6 @@
 <?php
 /**
- * WP-CLI access to the batch queue.
+ * WP-CLI command for the background jobs.
  *
  * @package KilnHierarchyGuard
  */
@@ -24,32 +24,29 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class CLI_Command {
 
 	/**
-	 * The command that runs every queued job, as an admin types it: the
-	 * name the plugin registers the command under and process_jobs()'s
-	 * subcommand. The notices and the CLI lines that name it read it here.
+	 * Full name of the command, for messages.
 	 */
 	public const PROCESS_JOBS = 'wp kiln-hierarchy-guard process-jobs';
 
 	/**
-	 * The longest pause --sleep takes, in milliseconds.
+	 * Maximum value of --sleep, in milliseconds.
 	 */
 	private const MAX_SLEEP = 60000;
 
 	/**
-	 * Runs a root's job gets after its first: each steps until the memory
-	 * check stops it, so how far they get varies.
+	 * Maximum number of additional runs per job.
 	 */
 	private const RUNS = 1000;
 
 	/**
-	 * Queue.
+	 * Background job queue.
 	 *
 	 * @var Queue
 	 */
 	private Queue $queue;
 
 	/**
-	 * Processor.
+	 * Background job processor.
 	 *
 	 * @var Processor
 	 */
@@ -58,8 +55,8 @@ final class CLI_Command {
 	/**
 	 * Constructor.
 	 *
-	 * @param Queue     $queue     Queue.
-	 * @param Processor $processor Processor.
+	 * @param Queue     $queue     Background job queue.
+	 * @param Processor $processor Background job processor.
 	 */
 	public function __construct( Queue $queue, Processor $processor ) {
 		$this->queue     = $queue;
@@ -97,7 +94,7 @@ final class CLI_Command {
 			\WP_CLI::success( self::summary( $ran['processed'], [] !== $ran['busy'] ) );
 			return;
 		}
-		// Work is left, or failed: the command doesn't end as a success.
+		// Don't report success while jobs are left or have failed.
 		\WP_CLI::log( self::summary( $ran['processed'], true ) );
 		if ( $busy > 0 ) {
 			\WP_CLI::warning(
@@ -107,16 +104,15 @@ final class CLI_Command {
 			);
 		}
 		if ( $failed > 0 ) {
-			// Another process working, or work left, is no failure; a job whose step failed is, so the command exits 1.
+			// Exits with code 1 only when a job failed.
 			\WP_CLI::error( 1 === $failed ? '1 job failed.' : sprintf( '%d jobs failed.', $failed ) );
 		}
 	}
 
 	/**
-	 * The pause between steps --sleep asks for: a whole number of
-	 * milliseconds up to a minute, or the command stops with an error.
+	 * Validates the --sleep option and exits with an error when it is invalid.
 	 *
-	 * @param mixed $sleep The option as WP-CLI passes it: a string, or true for a bare flag.
+	 * @param mixed $sleep Option value: a string, or true when no value was given.
 	 * @return int
 	 */
 	private static function pause( $sleep ): int {
@@ -137,13 +133,10 @@ final class CLI_Command {
 	}
 
 	/**
-	 * Runs every queued root until none is left that this run can step,
-	 * passing over the roots another process holds, those with nothing to
-	 * step, those whose step fails and those whose job is still queued
-	 * when its runs end.
+	 * Runs the queued jobs until none is left that can be processed.
 	 *
-	 * @param int $pause Pause between steps, in milliseconds.
-	 * @return array{processed:int,busy:int[],idle:int[],failed:int[],queued:int[]} Jobs run to completion, and the roots passed over.
+	 * @param int $pause Pause between batches, in milliseconds.
+	 * @return array{processed:int,busy:int[],idle:int[],failed:int[],queued:int[]} Number of finished jobs, and the IDs of the pages that were skipped.
 	 */
 	private function drain_all( int $pause ): array {
 		$ran = [
@@ -167,19 +160,18 @@ final class CLI_Command {
 	}
 
 	/**
-	 * Runs one root's job to completion, prints what it did, and notes the
-	 * root when it is passed over.
+	 * Runs the job of one page and adds the result to the totals.
 	 *
-	 * @param int                                                                      $root_id Root page.
-	 * @param int                                                                      $pause   Pause between steps, in milliseconds.
-	 * @param array{processed:int,busy:int[],idle:int[],failed:int[],queued:int[]} $ran     What the command has run so far.
+	 * @param int                                                                      $root_id ID of the page.
+	 * @param int                                                                      $pause   Pause between batches, in milliseconds.
+	 * @param array{processed:int,busy:int[],idle:int[],failed:int[],queued:int[]} $ran     Results so far.
 	 * @return array{processed:int,busy:int[],idle:int[],failed:int[],queued:int[]}
 	 */
 	private function drain_root( int $root_id, int $pause, array $ran ): array {
 		try {
 			$result = $this->drain( $root_id, $pause );
 		} catch ( Throwable $e ) {
-			// As a cron run does: the root is passed over, and the roots behind it go on.
+			// Continue with the other jobs after an error.
 			\WP_CLI::warning( sprintf( 'Page %d: its job failed, so it is left for the next run: %s', $root_id, Option_Writer::text( $e ) ) );
 			$result = [
 				'state' => Processor::STATE_FAILED,
@@ -189,7 +181,7 @@ final class CLI_Command {
 		$passed = match ( $result['state'] ) {
 			Processor::STATE_DONE   => null,
 			Processor::STATE_FAILED => 'failed',
-			// Nothing to step, such as a row that did not decode: not a job.
+			// The page has no job that can be read.
 			Processor::STATE_IDLE   => 'idle',
 			Processor::STATE_BUSY   => self::skipped( $root_id ),
 			Processor::STATE_QUEUED => self::still_queued( $root_id ),
@@ -204,10 +196,10 @@ final class CLI_Command {
 	}
 
 	/**
-	 * Says a root another process holds is passed over.
+	 * Logs that a page is skipped because another process is working on it.
 	 *
-	 * @param int $root_id Root page.
-	 * @return string The list it is noted in.
+	 * @param int $root_id ID of the page.
+	 * @return string Key of the result list to add the page to.
 	 */
 	private static function skipped( int $root_id ): string {
 		\WP_CLI::log( sprintf( 'Page %d: skipped, another process is working on it.', $root_id ) );
@@ -215,11 +207,10 @@ final class CLI_Command {
 	}
 
 	/**
-	 * Says a root whose job is still queued when its runs end is passed
-	 * over: work is left, so it is no processed job.
+	 * Logs that a page's job isn't finished.
 	 *
-	 * @param int $root_id Root page.
-	 * @return string The list it is noted in.
+	 * @param int $root_id ID of the page.
+	 * @return string Key of the result list to add the page to.
 	 */
 	private static function still_queued( int $root_id ): string {
 		\WP_CLI::warning( sprintf( 'Page %d: its job is still queued; run this command again to finish it.', $root_id ) );
@@ -227,9 +218,9 @@ final class CLI_Command {
 	}
 
 	/**
-	 * Prints what a finished job did.
+	 * Logs what a finished job did.
 	 *
-	 * @param array<string,mixed>|null $job The last job stepped.
+	 * @param array<string,mixed>|null $job The finished job.
 	 */
 	private static function finished( ?array $job ): void {
 		foreach ( null !== $job ? self::describe( $job ) : [] as $line ) {
@@ -238,10 +229,10 @@ final class CLI_Command {
 	}
 
 	/**
-	 * The run's last line.
+	 * Returns the final message.
 	 *
-	 * @param int  $processed Jobs run to completion.
-	 * @param bool $passed    Whether a root was passed over, busy, failing or still queued.
+	 * @param int  $processed Number of finished jobs.
+	 * @param bool $passed    Whether any page was skipped.
 	 * @return string
 	 */
 	private static function summary( int $processed, bool $passed ): string {
@@ -252,8 +243,7 @@ final class CLI_Command {
 	}
 
 	/**
-	 * The lines about a finished job: what its trash or restore did, as an
-	 * inline one prints it, or that a cleanup ran.
+	 * Returns the lines that describe a finished job.
 	 *
 	 * @param array<string,mixed> $job Job.
 	 * @return string[]
@@ -268,9 +258,9 @@ final class CLI_Command {
 	}
 
 	/**
-	 * "1 subpage", "1,200 subpages".
+	 * Returns a count with its noun, such as "1 subpage" or "1,200 subpages".
 	 *
-	 * @param int $count Count.
+	 * @param int $count Number of subpages.
 	 * @return string
 	 */
 	public static function subpages( int $count ): string {
@@ -278,13 +268,12 @@ final class CLI_Command {
 	}
 
 	/**
-	 * Runs a root's job until it is done or another process holds it, after
-	 * dropping a row of it that does not decode; after RUNS more runs, it
-	 * is left queued.
+	 * Runs a page's job until it is finished, locked by another process or out of
+	 * runs.
 	 *
-	 * @param int $root_id Root page.
-	 * @param int $pause   Pause between steps, in milliseconds.
-	 * @return array{state:string,job:array<string,mixed>|null} As Processor::run() returns it.
+	 * @param int $root_id ID of the page.
+	 * @param int $pause   Pause between batches, in milliseconds.
+	 * @return array{state:string,job:array<string,mixed>|null} Result of Processor::run().
 	 */
 	private function drain( int $root_id, int $pause ): array {
 		$this->queue->drop_unreadable( $root_id );
