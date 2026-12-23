@@ -22,6 +22,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * too. So the plugin's keys are added, updated and deleted only by the plugin
  * itself: markers through their own direct SQL, the rest inside writing(). A
  * WordPress import keeps its ledger rows, as an export carries them.
+ *
+ * The auth_callback of register_post_meta() can't do this: core asks it when
+ * a user edits a field, not when a plugin copies rows with add_post_meta().
  */
 final class Meta_Guard {
 
