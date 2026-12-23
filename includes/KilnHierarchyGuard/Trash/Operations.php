@@ -689,17 +689,24 @@ final class Operations {
 	}
 
 	/**
-	 * Moves one subpage back under the restored root and counts it.
+	 * Moves one subpage back under the restored root and counts it. One the
+	 * job's user can't edit is left as it is, with its row for a restore by
+	 * someone who can, and keeps its URL from before the trash.
 	 *
 	 * @param array<string,mixed>                                         $job   Job.
 	 * @param int                                                         $id    Subpage.
 	 * @param array{to:int,original:string,assigned:string,time:int} $moved Its moved row.
-	 * @return array{job:array<string,mixed>,back:bool,stays:bool} The job with the subpage counted; back when the subpage sits under the root out of the Trash, for listeners; stays when its row stays, as an update that failed leaves it for a later restore.
+	 * @return array{job:array<string,mixed>,back:bool,stays:bool} The job with the subpage counted; back when the subpage sits under the root out of the Trash, for listeners; stays when its row stays, as a missing right or an update that failed leaves it for a later restore.
 	 */
 	private function restore_row( array $job, int $id, array $moved ): array {
 		$post = get_post( $id );
 		if ( ! $post instanceof WP_Post ) {
 			return self::row( $job, false, false );
+		}
+		if ( ! $this->can( (int) $job['user'], 'edit_post', $id ) ) {
+			++$job['counts']['left'];
+			$this->keep_original_url( $id, (int) $job['root'], $moved['original'] );
+			return self::row( $job, false, true );
 		}
 		if ( (int) $post->post_parent !== $moved['to'] ) {
 			return $this->moved_since( $job, $post, $moved );
@@ -859,7 +866,8 @@ final class Operations {
 
 	/**
 	 * Restores subpages trashed together with the root. Their marker row makes
-	 * core give them their previous status.
+	 * core give them their previous status. One the job's user can't delete,
+	 * the right core asks for to restore it, stays in the Trash with its row.
 	 *
 	 * @param array<string,mixed> $job   Job.
 	 * @param int                 $calls Most rows to handle.
@@ -886,6 +894,10 @@ final class Operations {
 			}
 			if ( 'trash' !== get_post_status( $id ) ) {
 				$done[] = $row;
+				continue;
+			}
+			if ( ! $this->can( (int) $job['user'], 'delete_post', $id ) ) {
+				++$job['counts']['left'];
 				continue;
 			}
 
