@@ -276,6 +276,11 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 		return $out;
 	}
 
+	/**
+	 * @dataProvider seeds
+	 *
+	 * @param int $seed Seed for mt_rand().
+	 */
 	public function test_a_history_lists_what_the_resolver_serves( int $seed ): void {
 		$this->seed = $seed;
 		mt_srand( $seed );
