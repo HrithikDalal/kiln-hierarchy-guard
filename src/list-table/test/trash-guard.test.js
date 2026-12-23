@@ -135,6 +135,7 @@ describe( 'the bulk Trash', () => {
 		const dialog = bulkTrash( window.document, form(), byId( 'doaction' ) );
 		expect( dialog ).toEqual( {
 			ids: [ 5 ],
+			selectedIds: [ 5 ],
 			selected: 1,
 			withChildren: 1,
 			title: 'About',
@@ -153,6 +154,7 @@ describe( 'the bulk Trash', () => {
 			bulkTrash( window.document, form(), byId( 'doaction' ) )
 		).toEqual( {
 			ids: [ 7 ],
+			selectedIds: [ 7 ],
 			selected: 1,
 			withChildren: 1,
 			title: 'Archive',
@@ -160,6 +162,13 @@ describe( 'the bulk Trash', () => {
 			capped: true,
 			policy: 'keep',
 		} );
+	} );
+
+	it( 'names every selected page, also one without subpages', () => {
+		render( { ticked: [ 5, 6 ] } );
+		const dialog = bulkTrash( window.document, form(), byId( 'doaction' ) );
+		expect( dialog.ids ).toEqual( [ 5 ] );
+		expect( dialog.selectedIds ).toEqual( [ 5, 6 ] );
 	} );
 
 	it( 'asks whatever submits the form: Enter in the search box or the page number, or no button', () => {
@@ -202,6 +211,7 @@ describe( 'the row’s Trash link', () => {
 		);
 		expect( trash.dialog ).toEqual( {
 			ids: [ 5 ],
+			selectedIds: [ 5 ],
 			selected: 1,
 			withChildren: 1,
 			title: 'About',
@@ -216,6 +226,7 @@ describe( 'the row’s Trash link', () => {
 			).dialog
 		).toEqual( {
 			ids: [ 7 ],
+			selectedIds: [ 7 ],
 			selected: 1,
 			withChildren: 1,
 			title: 'Archive',

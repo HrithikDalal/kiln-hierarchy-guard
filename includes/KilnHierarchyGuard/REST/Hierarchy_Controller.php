@@ -68,6 +68,15 @@ final class Hierarchy_Controller {
 			'minimum'  => 1,
 			'required' => true,
 		];
+		// List screens display up to 999 rows.
+		$list = [
+			'type'     => 'array',
+			'items'    => [
+				'type'    => 'integer',
+				'minimum' => 1,
+			],
+			'maxItems' => 1000,
+		];
 
 		register_rest_route(
 			self::NAMESPACE,
@@ -107,16 +116,10 @@ final class Hierarchy_Controller {
 				'callback'            => [ $this, 'trash_preview' ],
 				'permission_callback' => [ $this, 'can_trash_some' ],
 				'args'                => [
-					'ids' => [
-						'type'     => 'array',
-						'items'    => [
-							'type'    => 'integer',
-							'minimum' => 1,
-						],
-						// List screens display up to 999 rows. Only the first MAX_PREVIEW IDs are read.
-						'maxItems' => 1000,
-						'required' => true,
-					],
+					// Only the first MAX_PREVIEW IDs are read.
+					'ids'      => array_merge( $list, [ 'required' => true ] ),
+					// Other pages that are trashed together with these. None of them is counted as a subpage.
+					'selected' => array_merge( $list, [ 'default' => [] ] ),
 				],
 			]
 		);
@@ -171,7 +174,8 @@ final class Hierarchy_Controller {
 	}
 
 	/**
-	 * Returns what trashing the given pages would do to their subpages.
+	 * Returns what trashing the given pages would do to their subpages. The total
+	 * counts each subpage once.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response|WP_Error
@@ -179,11 +183,12 @@ final class Hierarchy_Controller {
 	public function trash_preview( WP_REST_Request $request ) {
 		$cap    = Subtree::count_cap();
 		$ids    = array_values( array_unique( array_map( 'absint', (array) $request['ids'] ) ) );
+		$listed = array_merge( $ids, array_map( 'absint', (array) $request['selected'] ) );
 		$more   = max( 0, count( $ids ) - self::MAX_PREVIEW );
 		$ids    = array_slice( $ids, 0, self::MAX_PREVIEW );
 		$pages  = [];
-		$total  = 0;
-		$capped = $more > 0;
+		$roots  = [];
+		$read   = 0;
 		// One batch is moved per request, so only as many subpages are checked.
 		$checks = Operations::threshold();
 
@@ -200,10 +205,10 @@ final class Hierarchy_Controller {
 			}
 
 			// All pages share the count cap, which limits the total number of posts read.
-			$budget      = max( 1, $cap - $total );
-			$descendants = Subtree::count_live_descendants( $id, $type, $budget );
-			$total      += min( $descendants, $budget );
-			$capped      = $capped || $descendants > $budget;
+			$budget           = max( 1, $cap - $read );
+			$descendants      = Subtree::count_live_descendants( $id, $type, $budget );
+			$read            += min( $descendants, $budget );
+			$roots[ $type ][] = $id;
 
 			try {
 				$pages[] = $this->preview_page( $post, $children, $descendants, $budget, $checks );
@@ -213,13 +218,18 @@ final class Hierarchy_Controller {
 			}
 		}
 
+		$total = 0;
+		foreach ( $roots as $type => $root_ids ) {
+			$total += Subtree::count_live_below( $root_ids, $listed, (string) $type, $cap );
+		}
+
 		return new WP_REST_Response(
 			[
 				'pages'  => $pages,
 				'more'   => $more,
 				'total'  => [
 					'count'  => min( $total, $cap ),
-					'capped' => $capped || $total > $cap,
+					'capped' => $more > 0 || $total > $cap,
 				],
 				'policy' => Settings::trash_policy(),
 				'cap'    => $cap,

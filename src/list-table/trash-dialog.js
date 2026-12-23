@@ -167,21 +167,22 @@ function Status( { preview, failed, policy, capped } ) {
  * Loads the trash preview once.
  *
  * @param {number[]}                  ids      IDs of the selected pages with subpages.
+ * @param {number[]}                  selected IDs of all selected pages.
  * @param {(preview: Object) => void} onArrive Receives the preview.
- * @param {() => void}                onGone   Called when none of the pages has subpages.
+ * @param {() => void}                onGone   Called when no subpage is affected.
  * @return {{preview: (Object|null), failed: boolean}} Preview, and whether it failed.
  */
-function usePreview( ids, onArrive, onGone ) {
+function usePreview( ids, selected, onArrive, onGone ) {
 	const [ preview, setPreview ] = useState( null );
 	const [ failed, setFailed ] = useState( false );
 	useEffect( () => {
 		let live = true;
-		trashPreview( ids )
+		trashPreview( ids, selected )
 			.then( ( result ) => {
 				if ( ! live ) {
 					return;
 				}
-				if ( ! result.pages.length ) {
+				if ( ! result.pages.length || ! result.total.count ) {
 					onGone();
 					return;
 				}
@@ -207,6 +208,7 @@ function usePreview( ids, onArrive, onGone ) {
  *
  * @param {Object}                   props              Props.
  * @param {number[]}                 props.ids          IDs of the selected pages with subpages.
+ * @param {number[]}                 props.selectedIds  IDs of all selected pages.
  * @param {number}                   props.selected     Number of selected pages.
  * @param {number}                   props.withChildren Number of selected pages with subpages.
  * @param {string}                   props.title        Page title, for a single page.
@@ -219,6 +221,7 @@ function usePreview( ids, onArrive, onGone ) {
  */
 export default function TrashDialog( {
 	ids,
+	selectedIds,
 	selected,
 	withChildren,
 	title,
@@ -250,6 +253,7 @@ export default function TrashDialog( {
 	};
 	const { preview, failed } = usePreview(
 		ids,
+		selectedIds,
 		( result ) => {
 			const own = openingPolicy( result, selected );
 			setPolicy( own );
@@ -263,7 +267,7 @@ export default function TrashDialog( {
 				'polite'
 			);
 		},
-		// Trash the pages without asking when they have no subpages.
+		// Trash the pages without asking when there is nothing to choose.
 		() => confirm( stated )
 	);
 	const sentence = sentenceOf( preview, policy );

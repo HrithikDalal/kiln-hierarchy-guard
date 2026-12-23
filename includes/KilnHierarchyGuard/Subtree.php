@@ -245,11 +245,27 @@ final class Subtree {
 	 * @return int The count, or $cap + 1 when there are more.
 	 */
 	public static function count_live_descendants( int $root_id, string $post_type, int $cap ): int {
+		return self::count_live_below( [ $root_id ], [], $post_type, $cap );
+	}
+
+	/**
+	 * Counts the live descendants of several posts level by level, stopping above
+	 * the cap. Each post is counted once.
+	 *
+	 * @param int[]  $root_ids  Root post IDs.
+	 * @param int[]  $excluded  IDs of posts that aren't counted. Their descendants are.
+	 * @param string $post_type Post type name.
+	 * @param int    $cap       Stop counting past this number.
+	 * @return int The count, or $cap + 1 when there are more.
+	 */
+	public static function count_live_below( array $root_ids, array $excluded, string $post_type, int $cap ): int {
 		global $wpdb;
 
 		$cap   = max( 1, $cap );
 		$count = 0;
-		$level = [ $root_id ];
+		$level = $root_ids;
+		$skip  = array_fill_keys( $excluded, true );
+		$seen  = array_fill_keys( $root_ids, true );
 		$depth = 0;
 
 		while ( [] !== $level && $count <= $cap && $depth < self::WALK_DEPTH ) {
@@ -258,11 +274,12 @@ final class Subtree {
 			$ids    = $wpdb->get_col(
 				$wpdb->prepare(
 					"SELECT ID FROM {$wpdb->posts} WHERE post_parent IN ( " . implode( ', ', array_fill( 0, count( $level ), '%d' ) ) . ' ) AND post_type = %s AND post_status NOT IN ( ' . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' ) LIMIT %d',
-					array_merge( $level, [ $post_type ], self::NOT_LIVE, [ $cap + 1 - $count ] )
+					array_merge( $level, [ $post_type ], self::NOT_LIVE, [ $cap + 1 - $count + count( $seen ) + count( $skip ) ] )
 				)
 			);
-			$level  = array_map( 'intval', $ids );
-			$count += count( $level );
+			$level  = array_filter( array_map( 'intval', $ids ), static fn( int $id ): bool => ! isset( $seen[ $id ] ) );
+			$seen  += array_fill_keys( $level, true );
+			$count += count( array_diff_key( array_flip( $level ), $skip ) );
 		}
 
 		return min( $count, $cap + 1 );

@@ -59,14 +59,15 @@ export function fetchPairs( source, page = 1, perPage = 20 ) {
  * Loads what trashing the given pages would do to their subpages. Uses POST
  * because the list of IDs can be too long for a URL.
  *
- * @param {number[]} ids Page IDs.
+ * @param {number[]} ids      IDs of the pages with subpages.
+ * @param {number[]} selected IDs of all pages that are trashed together. They aren't counted as subpages.
  * @return {Promise<Object>} Preview.
  */
-export function trashPreview( ids ) {
+export function trashPreview( ids, selected ) {
 	return apiFetch( {
 		path: `${ base() }/trash-preview`,
 		method: 'POST',
-		data: { ids },
+		data: { ids, selected },
 	} );
 }
 
