@@ -475,7 +475,7 @@ final class Ledger {
 			}
 			// Empty results aren't cached, so crawled 404s can't fill the cache.
 			if ( [] !== array_filter( $found, static fn( ?int $id ): bool => null !== $id ) ) {
-				wp_cache_set( $cache_key, $found, self::CACHE_GROUP, 12 * HOUR_IN_SECONDS );
+				wp_cache_set( $cache_key, $found, self::CACHE_GROUP, 5 * MINUTE_IN_SECONDS );
 			}
 		}
 
@@ -609,7 +609,7 @@ final class Ledger {
 		$answered = $wpdb->query( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = %s LIMIT 1", $holder, self::target_key( $post_type, $path ) ) );
 		$rows     = self::looked_up( $answered, static fn( array $rows ): array => $rows );
 		$target   = isset( $rows[0]['meta_value'] ) ? maybe_unserialize( (string) $rows[0]['meta_value'] ) : null;
-		wp_cache_set( $cache_key, [ 'target' => $target ], self::CACHE_GROUP, 12 * HOUR_IN_SECONDS );
+		wp_cache_set( $cache_key, [ 'target' => $target ], self::CACHE_GROUP, 5 * MINUTE_IN_SECONDS );
 
 		return Overrides::from_store( $target );
 	}
