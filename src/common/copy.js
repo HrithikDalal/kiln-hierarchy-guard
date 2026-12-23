@@ -293,6 +293,16 @@ function trashHead( page ) {
 }
 
 /**
+ * Returns the number of subpages that are trashed with their page.
+ *
+ * @param {Object} page Page from the trash preview.
+ * @return {number} Number of subpages at every level, without those that stay.
+ */
+function trashedCount( page ) {
+	return page.descendants.count - ( page.staying || 0 );
+}
+
+/**
  * Returns the sentences for subpages that are trashed with their page.
  *
  * @param {Object} page Page from the trash preview.
@@ -305,6 +315,9 @@ function trashedTail( page, cap ) {
 	// comments.
 	if ( true === page.fallback ) {
 		return [ fallbackSentence( cap ) ];
+	}
+	if ( 0 === trashedCount( page ) ) {
+		return [];
 	}
 	return [
 		/* translators: "It" or "They" are the subpages of the page being trashed. */
@@ -486,16 +499,21 @@ export function optionLabel( policy, page ) {
 						'kiln-hierarchy-guard'
 					),
 		[ contract.POLICY_TRASH_CHILDREN ]: () =>
-			sprintf(
-				/* translators: %s: number of subpages at every level. */
-				_n(
-					'Trash its %s subpage too',
-					'Trash all %s subpages too',
-					page.descendants.count,
-					'kiln-hierarchy-guard'
-				),
-				formatCount( page.descendants.count, page.descendants.capped )
-			),
+			0 === trashedCount( page )
+				? printed( contract.POLICY_TRASH_CHILDREN ).label
+				: sprintf(
+						/* translators: %s: number of subpages at every level. */
+						_n(
+							'Trash its %s subpage too',
+							'Trash all %s subpages too',
+							trashedCount( page ),
+							'kiln-hierarchy-guard'
+						),
+						formatCount(
+							trashedCount( page ),
+							page.descendants.capped
+						)
+					),
 		[ contract.POLICY_KEEP ]: () => printed( contract.POLICY_KEEP ).label,
 	};
 	return byPolicy( labels, policy )();

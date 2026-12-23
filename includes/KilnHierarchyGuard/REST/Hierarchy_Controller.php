@@ -269,6 +269,10 @@ final class Hierarchy_Controller {
 		$checked = $checks > 0 ? Subtree::live_children( $id, $type, $checks ) : [];
 		$checks -= count( $checked );
 		_prime_post_caches( $checked, false, false );
+		$staying = $descendants - self::count_trashed( $id, $type, $descendants, $budget );
+
+		$denied                 = self::denied( $checked );
+		$denied['denied_trash'] = $denied['denied_trash'] || $staying > 0;
 
 		return [
 			'id'          => $id,
@@ -280,10 +284,27 @@ final class Hierarchy_Controller {
 				'count'  => min( $descendants, $budget ),
 				'capped' => $descendants > $budget,
 			],
+			'staying'     => $staying,
 			'fallback'    => self::fallback( $descendants, $budget ),
 			'to'          => $to > 0 ? Overview::ref( $to ) : null,
 			'example'     => '' !== $path ? self::example( $post, $to, $checked ) : null,
-		] + self::denied( $checked );
+		] + $denied;
+	}
+
+	/**
+	 * Counts the descendants that are trashed with the page: all but the front page,
+	 * posts page and privacy policy page, and the pages below them.
+	 *
+	 * @param int    $id          ID of the page.
+	 * @param string $type        Post type name.
+	 * @param int    $descendants Number of descendants, up to the budget plus one.
+	 * @param int    $budget      Maximum number of descendants counted.
+	 * @return int
+	 * @throws Read_Failed When the descendants could not be read.
+	 */
+	private static function count_trashed( int $id, string $type, int $descendants, int $budget ): int {
+		$special = array_filter( Operations::special_ids(), static fn( int $page ): bool => in_array( $id, get_post_ancestors( $page ), true ) );
+		return [] !== $special ? Subtree::count_live_below( [ $id ], [], $type, $budget, $special ) : $descendants;
 	}
 
 	/**
@@ -321,8 +342,9 @@ final class Hierarchy_Controller {
 	}
 
 	/**
-	 * Returns example URLs for the first published subpage: its current URL, its
-	 * URL after moving up, and its URL while the page is in the Trash.
+	 * Returns example URLs for the first published subpage that isn't the front
+	 * page: its current URL, its URL after moving up, and its URL while the page is
+	 * in the Trash.
 	 *
 	 * @param WP_Post $post    The page.
 	 * @param int     $to      ID of the page that the subpages would move under, or 0.
@@ -331,8 +353,9 @@ final class Hierarchy_Controller {
 	 * @throws Read_Failed When the subpages could not be read.
 	 */
 	private static function example( WP_Post $post, int $to, array $checked ): ?array {
-		$type = (string) $post->post_type;
-		foreach ( [] !== $checked ? $checked : Subtree::live_children( (int) $post->ID, $type, 1 ) as $candidate ) {
+		$type       = (string) $post->post_type;
+		$candidates = [] !== $checked ? $checked : Subtree::live_children( (int) $post->ID, $type, 1 );
+		foreach ( array_diff( $candidates, [ Operations::front_page_id() ] ) as $candidate ) {
 			$child = get_post( $candidate );
 			if ( $child instanceof WP_Post && 'publish' === $child->post_status && '' !== $child->post_name ) {
 				$slug   = (string) $child->post_name;
