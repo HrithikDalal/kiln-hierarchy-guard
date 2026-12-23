@@ -1,16 +1,14 @@
 /**
- * The block editor's warning before a save that changes subpage URLs.
+ * Warning before a save changes the URLs of subpages.
  */
 import { saveWarning } from '../common/copy';
 
 /**
- * The warning to show before a save, from the server's answers: the page's
- * URL changes with a move (`urls_change`), its slug or parent is edited,
- * and it has subpages; it says whether the type is served.
+ * Returns the warning to display before a save, or an empty string.
  *
- * @param {Object|null} data      The page's hierarchy from the REST route, or null before it loads.
+ * @param {Object|null} data      Hierarchy from the REST route, or null while it loads.
  * @param {boolean}     urlEdited Whether the slug or parent differs from the saved one.
- * @return {string} The warning, or '' for none.
+ * @return {string} Warning, or an empty string.
  */
 export function warningOf( data, urlEdited ) {
 	if ( ! data || ! data.urls_change || ! urlEdited ) {
