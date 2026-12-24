@@ -331,10 +331,10 @@ final class Settings_Page {
 			$older     = __( 'Older redirects will appear when it’s finished.', 'kiln-hierarchy-guard' );
 			$notices[] = [ esc_html( $building . ' ' . $older ), 'info' ];
 		}
-		foreach ( Server::switch_refusals() as $reason ) {
-			$notices[] = [ self::switch_notice( $reason ), 'warning' ];
-		}
 		$provider = $this->providers->detect();
+		foreach ( Server::switch_refusals() as $reason ) {
+			$notices[] = [ self::switch_notice( $reason, null === $provider ), 'warning' ];
+		}
 		if ( null !== $provider ) {
 			$notices[] = [ esc_html( self::provider_note( $provider['name'] ) ), 'info' ];
 		}
@@ -352,11 +352,12 @@ final class Settings_Page {
 	 * Returns the notice for a setting that prevents redirects from being served.
 	 *
 	 * @param string $reason Server::REFUSAL_OFF or Server::REFUSAL_PLAIN.
+	 * @param bool   $needed Whether nothing else serves redirects.
 	 * @return string Escaped HTML.
 	 */
-	private static function switch_notice( string $reason ): string {
+	private static function switch_notice( string $reason, bool $needed ): string {
 		return match ( $reason ) {
-			Server::REFUSAL_OFF   => self::off_notice(),
+			Server::REFUSAL_OFF   => self::off_notice( $needed ),
 			Server::REFUSAL_PLAIN => self::plain_notice(),
 		};
 	}
@@ -364,10 +365,14 @@ final class Settings_Page {
 	/**
 	 * Returns the notice for built-in redirects that are turned off.
 	 *
+	 * @param bool $needed Whether nothing else serves redirects. Adds where to turn them on.
 	 * @return string Escaped HTML.
 	 */
-	private static function off_notice(): string {
+	private static function off_notice( bool $needed ): string {
 		$off = esc_html__( 'Built-in redirects are off, so these redirects aren’t served.', 'kiln-hierarchy-guard' );
+		if ( ! $needed ) {
+			return $off;
+		}
 		/* translators: %s: URL of the Built-in redirects field on the Settings tab. */
 		$on = sprintf( __( 'Turn on built-in redirects in the <a href="%s">Settings tab</a>.', 'kiln-hierarchy-guard' ), esc_url( self::redirects_url() ) );
 		return $off . ' ' . wp_kses( $on, [ 'a' => [ 'href' => [] ] ] );
@@ -401,8 +406,8 @@ final class Settings_Page {
 		}
 		return $active . ' ' . ( '' !== $name
 			? /* translators: %s: name of the detected redirect plugin. */
-			sprintf( __( 'After each URL change, Hierarchy Guard’s notice offers to add these redirects to %s.', 'kiln-hierarchy-guard' ), $name )
-			: __( 'After each URL change, Hierarchy Guard’s notice offers to add these redirects to that plugin.', 'kiln-hierarchy-guard' ) );
+			sprintf( __( 'After each URL change, Hierarchy Guard’s notice offers a CSV to import into %s.', 'kiln-hierarchy-guard' ), $name )
+			: __( 'After each URL change, Hierarchy Guard’s notice offers a CSV to import into that plugin.', 'kiln-hierarchy-guard' ) );
 	}
 
 	/**
@@ -555,15 +560,15 @@ final class Settings_Page {
 			$help = sprintf( __( '%s is active and can redirect old URLs to their new pages instead.', 'kiln-hierarchy-guard' ), $name );
 		} elseif ( null !== $provider ) {
 			$help = __( 'A redirect plugin is active and can redirect old URLs to their new pages instead.', 'kiln-hierarchy-guard' );
-		} elseif ( Settings::serve_redirects() ) {
+		} elseif ( Settings::serve_redirects() || ! Paths::pretty() ) {
 			$help = __( 'No redirect plugin was found.', 'kiln-hierarchy-guard' );
 		} else {
 			$help = __( 'No redirect plugin was found.', 'kiln-hierarchy-guard' ) . ' ' . __( 'Turn this on so old URLs reach their new pages.', 'kiln-hierarchy-guard' );
 		}
-		if ( Paths::pretty() ) {
-			// URL changes aren't recorded with plain permalinks.
-			$help .= ' ' . __( 'URL changes are recorded either way.', 'kiln-hierarchy-guard' );
-		}
-		echo '<p class="description">' . esc_html( $help ) . '</p>';
+		// URL changes aren't recorded with plain permalinks.
+		$applies = Paths::pretty()
+			? __( 'URL changes are recorded either way.', 'kiln-hierarchy-guard' )
+			: __( 'Built-in redirects need a permalink structure other than Plain.', 'kiln-hierarchy-guard' );
+		echo '<p class="description">' . esc_html( $help . ' ' . $applies ) . '</p>';
 	}
 }

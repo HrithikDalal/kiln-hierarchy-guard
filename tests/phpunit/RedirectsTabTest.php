@@ -330,7 +330,8 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		};
 		add_filter( 'kiln_hierarchy_guard_redirect_providers', $provider );
 		$html = $this->rendered();
-		$this->assertStringContainsString( 'Redirection is active. After each URL change, Hierarchy Guard’s notice offers to add these redirects to Redirection.', $html, 'Built-in redirects off: the notices offer the redirects to add.' );
+		$this->assertStringContainsString( 'Redirection is active. After each URL change, Hierarchy Guard’s notice offers a CSV to import into Redirection.', $html, 'Built-in redirects off: the notices offer the redirects to add.' );
+		$this->assertStringContainsString( '<p>Built-in redirects are off, so these redirects aren’t served.</p>', $html, 'With a redirect plugin, there is no need to turn them on.' );
 
 		update_option( Settings::OPTION, [ 'serve_redirects' => true ] );
 		$html = $this->rendered();
@@ -338,7 +339,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 
 		$this->assertStringNotContainsString( 'Built-in redirects are off', $html );
 		$this->assertStringContainsString( '<p>Redirection is active.</p>', $html );
-		$this->assertStringNotContainsString( 'offers to add these redirects', $html, 'Built-in redirects on: the notices say the old URLs redirect and offer nothing to add.' );
+		$this->assertStringNotContainsString( 'offers a CSV', $html, 'Built-in redirects on: the notices say the old URLs redirect and offer nothing to add.' );
 
 		$cap = static fn(): int => 1;
 		add_filter( 'kiln_hierarchy_guard_count_cap', $cap );
@@ -379,7 +380,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$on = $this->rendered();
 		remove_filter( 'kiln_hierarchy_guard_redirect_providers', $provider );
 
-		$this->assertStringContainsString( '<p>A redirect plugin is active. After each URL change, Hierarchy Guard’s notice offers to add these redirects to that plugin.</p>', $off );
+		$this->assertStringContainsString( '<p>A redirect plugin is active. After each URL change, Hierarchy Guard’s notice offers a CSV to import into that plugin.</p>', $off );
 		$this->assertStringContainsString( '<p>A redirect plugin is active.</p>', $on );
 	}
 
