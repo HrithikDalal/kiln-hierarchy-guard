@@ -1086,6 +1086,33 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->assertStringEndsWith( ' Trash. The front page and the posts page stayed where they are. The privacy policy page stayed where it is.', $this->landed( 'trashed', $parent ) );
 	}
 
+	/**
+	 * @dataProvider leaving_policies
+	 *
+	 * @param string $policy Trash policy.
+	 */
+	public function test_a_page_that_is_trashed_later_isn_t_named_as_left_where_it_is( string $policy ): void {
+		$privacy = $this->page( 'privacy', $this->ids['about'] );
+		update_option( 'wp_page_for_privacy_policy', $privacy );
+		$change = $this->change(
+			'trash',
+			[
+				$this->about(
+					[
+						'policy'   => $policy,
+						'counts'   => [ 'kept' => 1 ],
+						'kept_ids' => [ $privacy ],
+					]
+				),
+			]
+		);
+		$this->assertSame( [ 'The privacy policy page stayed where it is.' ], Notices::sentences( $change ), 'Precondition: named while it is below the page.' );
+
+		wp_trash_post( $privacy );
+
+		$this->assertStringNotContainsString( 'privacy policy page', implode( ' ', Notices::sentences( $change ) ) );
+	}
+
 	public function test_several_pages_trashed_above_subpages_that_stay_are_told_with_the_changed_urls(): void {
 		update_option( Settings::OPTION, [ 'trash_policy' => Settings::POLICY_KEEP ] );
 		$this->set_permalink_structure( '/%postname%/' );
