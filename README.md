@@ -1,17 +1,18 @@
+<p align="center"><img src="docs/brand/banner.png" width="880" alt="Hierarchy Guard, by Kiln: protects subpage URLs when pages move"></p>
+
 # Kiln Hierarchy Guard
 
-Shows page hierarchy in wp-admin, warns before a change breaks subpage URLs, and records old URLs so they can be redirected.
+<sub>Made by <a href="https://hrithikdalal.com/kiln/">Kiln</a></sub>
 
-- Requires WordPress 6.6 or later and PHP 8.0 or later.
-- Tested up to WordPress 7.2.
-- License: GPLv2 or later.
-- WordPress.org: https://wordpress.org/plugins/kiln-hierarchy-guard/
-- Website: https://hrithikdalal.com/kiln/hierarchy-guard/
-- Kiln: https://hrithikdalal.com/kiln/
+**A WordPress plugin that protects subpage URLs when pages move.** It shows page hierarchy in wp-admin, warns before a change breaks subpage URLs, and records old URLs so they can be redirected.
 
 A page's URL is built from its parent pages. Rename a parent, move it under another page or trash it, and the URL of every subpage below it changes. WordPress keeps old slugs for posts, but not for pages or other hierarchical post types, so the old URLs show "Page not found" or lead to a page that WordPress guesses.
 
 Kiln Hierarchy Guard shows the structure of your pages in wp-admin, warns before a change moves subpages to new URLs, and records old URLs so they can still reach their pages. It is for editors and site owners who manage many nested pages, such as documentation, locations or company sections.
+
+<p align="center"><img src=".wordpress-org/screenshot-3.png" width="760" alt="The trash dialog for a page with 11 subpages: move them up, trash them too or leave them where they are, with example URLs"></p>
+
+<p align="center"><sub>Screenshots show a demo site on WordPress 7.2.</sub></p>
 
 ## Features
 
@@ -21,10 +22,14 @@ Kiln Hierarchy Guard shows the structure of your pages in wp-admin, warns before
 - A Tree view, next to All and Published in the list's views, shows the top-level pages. Each page's subpages open below it on demand, 50 at a time. It works with the arrow keys and without JavaScript.
 - In the block editor, a Hierarchy panel shows the page's subpages, and its parent pages when it has more than one level above it, and says what trashing the page does to them. The classic editor gets the same as a box.
 
+<p align="center"><img src=".wordpress-org/screenshot-1.png" width="760" alt="The Tree view of the Pages list, with the subpages of Our Company open"></p>
+
 ### Warnings before a change
 
 - Changing the slug or parent of a page with subpages shows a warning before you save, in the block editor, Quick Edit and Bulk Edit. The classic editor asks you to confirm.
 - Trashing a page with subpages from the Pages list, from its row or in bulk, opens a dialog. It says what will happen to the subpages and lets you choose another option.
+
+<p align="center"><img src=".wordpress-org/screenshot-4.png" width="760" alt="The block editor: a warning that saving changes the URLs of the page and its 11 subpages, above the Hierarchy panel"></p>
 
 ### Trashing a page with subpages
 
@@ -42,6 +47,8 @@ With pretty permalinks, old URLs are recorded when a page is renamed or moved, a
 
 If built-in redirects are off, "View redirects" in that notice lists each old URL with its new one, up to 1,000, with a CSV download. In the classic editor, the notice offers only the CSV. The list is kept for 30 minutes or until your next change.
 
+<p align="center"><img src=".wordpress-org/screenshot-6.png" width="760" alt="The Redirects needed window after a trash, with each old URL, its new URL and a CSV download"></p>
+
 Hierarchy Guard is not a redirect plugin. Redirects are a small add-on for sites that need them:
 
 - If a redirect plugin is active, the notice asks you to add the redirects there and offers a CSV to import. Redirection, Safe Redirect Manager, Yoast SEO Premium, Rank Math and Simple 301 Redirects get their own import layout. Safe Redirect Manager imports a CSV only with WP-CLI, and Rank Math only in its PRO version. All in One SEO, SEOPress PRO and others get a plain source, target and code file.
@@ -50,6 +57,8 @@ Hierarchy Guard is not a redirect plugin. Redirects are a small add-on for sites
 Redirects use 301, or 302 while restoring a page from the Trash could still undo the move. Built-in redirects are off by default, and need a permalink structure other than Plain.
 
 The Redirects tab in Settings › Hierarchy Guard lists the newest 1,000 redirects the plugin recorded, with where each one leads, its code and whether it is served. To find an older one, search for its full old URL. Administrators can point one at another page or URL, change its code or delete it. Redirects can't be added by hand there: that is a redirect plugin's job.
+
+<p align="center"><img src=".wordpress-org/screenshot-7.png" width="760" alt="The Redirects tab: each old URL, where it leads, its code and whether it is active"></p>
 
 ### Yoast SEO
 
@@ -89,6 +98,50 @@ Old URLs redirect if the translation plugin puts the language in front of the pa
 ### ElasticPress
 
 Moved subpages are updated directly in the database, so ElasticPress keeps their old URLs until its next sync. Re-sync them from the `kiln_hierarchy_guard_children_reparented` action.
+
+## What you need
+
+- WordPress 6.6 or later. Tested up to WordPress 7.2.
+- PHP 8.0 or later.
+- A permalink structure other than Plain, for URL warnings and redirects.
+
+## Install
+
+### Option 1: From WordPress.org
+
+The plugin is being reviewed for the [WordPress.org plugin directory](https://wordpress.org/plugins/kiln-hierarchy-guard/). Once it is listed there, search for "Kiln Hierarchy Guard" in **Plugins › Add New Plugin**, then install and activate it.
+
+### Option 2: Build it yourself
+
+In your site's `wp-content/plugins` folder, with a Node.js version listed under [Development](#development):
+
+```bash
+git clone https://github.com/HrithikDalal/kiln-hierarchy-guard.git
+cd kiln-hierarchy-guard
+npm install
+npm run build
+```
+
+Then activate **Kiln Hierarchy Guard** on the Plugins screen.
+
+### First steps
+
+1. Go to **Settings › Hierarchy Guard** to choose the post types and what happens to subpages when their page is trashed.
+2. If the site has no redirect plugin, turn on **Built-in redirects**.
+
+<p align="center"><img src=".wordpress-org/screenshot-8.png" width="760" alt="The Settings tab: post types, trashing a page with subpages, and built-in redirects"></p>
+
+## Removing it
+
+Deactivating the plugin keeps its data. Deleting it from the Plugins screen removes its settings, the old URLs it recorded, its redirects and its background jobs, on every site of a network.
+
+## Report an issue
+
+If something looks wrong, [open an issue](https://github.com/HrithikDalal/kiln-hierarchy-guard/issues/new). Include:
+
+- what you did, what you expected, and what happened instead;
+- your WordPress and PHP versions, and any redirect, SEO or translation plugins you use;
+- a screenshot, if it helps.
 
 ## Hooks
 
@@ -167,6 +220,14 @@ npm run lint:style
 
 `build/` is not committed. The files in it are compiled from `src/` with `@wordpress/scripts`, and release zips include them.
 
+The banner is drawn from [docs/brand/banner.html](docs/brand/banner.html): open it in a browser and save a 1280 × 640 screenshot of the banner as `docs/brand/banner.png`. The screenshots are the ones for the WordPress.org page, in `.wordpress-org/`.
+
+## Made by Kiln
+
+<a href="https://hrithikdalal.com/kiln/"><img src="docs/brand/kiln-badge.svg" height="56" alt="Kiln"></a>
+
+Hierarchy Guard is made by [Kiln](https://hrithikdalal.com/kiln/), Hrithik's personal brand for things made with AI in spare time. Each Kiln tool is small and started with something that was annoying enough to fix. They're all free, and the code is on GitHub. Hierarchy Guard also has a page on [Kiln's site](https://hrithikdalal.com/kiln/hierarchy-guard/).
+
 ## License
 
-GPLv2 or later. See https://www.gnu.org/licenses/gpl-2.0.html.
+Kiln Hierarchy Guard is released under the [GPLv2 or later](https://www.gnu.org/licenses/gpl-2.0.html). You can use, change and share it freely.
