@@ -201,7 +201,7 @@ final class Ledger {
 	/**
 	 * Removes other live posts' entries and the root list's entry for a page's
 	 * current path. Posts in the trash keep theirs, because they may be restored to
-	 * it. Old URLs below the path get entries of their own first.
+	 * it.
 	 *
 	 * @param WP_Post $post The page that now uses the path.
 	 * @return bool True when an entry was dropped.
@@ -221,12 +221,10 @@ final class Ledger {
 		$type = (string) $post->post_type;
 		$key  = self::key( $type, $path );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query can't match every status except trash.
-		$ids = $wpdb->get_col( $wpdb->prepare( "SELECT pm.post_id FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key = %s AND pm.post_id <> %d AND p.post_status <> 'trash' ORDER BY pm.meta_id DESC", $key, (int) $post->ID ) );
+		$ids = $wpdb->get_col( $wpdb->prepare( "SELECT pm.post_id FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key = %s AND pm.post_id <> %d AND p.post_status <> 'trash'", $key, (int) $post->ID ) );
 
 		$dropped = false;
 		foreach ( array_unique( array_map( 'intval', $ids ) ) as $id ) {
-			$holder = get_post( $id );
-			Database_Read::twice( fn() => $holder instanceof WP_Post ? $this->pass_on( $holder, $path, Paths::uri( $holder ) ) : null, null );
 			$dropped = $this->delete_entry( $id, $type, $path ) || $dropped;
 		}
 		if ( $dropped ) {
@@ -239,64 +237,6 @@ final class Ledger {
 		}
 
 		return $dropped;
-	}
-
-	/**
-	 * Records the old URLs below an old path on the posts that they lead to, so that
-	 * they don't need the path's own entry. An entry with a custom URL applies only
-	 * to its exact path, and a path below one of the post's own paths belonged to a
-	 * trashed subpage, so both are skipped.
-	 *
-	 * @param WP_Post $post The post the path's entry is on.
-	 * @param string  $path Normalized old path.
-	 * @param string  $base Path that the entry led to.
-	 * @throws Read_Failed When a lookup failed.
-	 */
-	private function pass_on( WP_Post $post, string $path, string $base ): void {
-		$id    = (int) $post->ID;
-		$type  = (string) $post->post_type;
-		$above = array_filter( [ $base, ...$this->paths_for( $id ) ], static fn( string $own ): bool => str_starts_with( $path, $own . '/' ) );
-		if ( [] !== $above || '' !== ( $this->target( $type, $path, $id )['url'] ?? '' ) ) {
-			return;
-		}
-		self::deferred(
-			function () use ( $post, $type, $path, $base ): void {
-				foreach ( $this->below( $post, $base ) as $current => $page_id ) {
-					$old   = $path . substr( $current, strlen( $base ) );
-					$held  = $this->seek( $type, [ $old ] )[0];
-					$shown = get_page_by_path( $old, OBJECT, [ $type ] );
-					if ( ( null === $held || 'trash' === get_post_status( $held ) ) && ( null === $shown || ! is_post_publicly_viewable( $shown ) ) ) {
-						$this->record( $page_id, $old );
-					}
-				}
-			}
-		);
-	}
-
-	/**
-	 * Returns the published subpages directly below a path, and the posts with
-	 * entries for paths below it, up to the count cap each.
-	 *
-	 * @param WP_Post $post The post whose current or last path is $base.
-	 * @param string  $base Normalized path.
-	 * @return array<string,int> Post IDs keyed by path.
-	 * @throws Read_Failed When a query failed.
-	 */
-	private function below( WP_Post $post, string $base ): array {
-		global $wpdb;
-
-		$out      = [];
-		$children = Paths::uri( $post ) === $base ? Subtree::live_children( (int) $post->ID, (string) $post->post_type, Subtree::count_cap() ) : [];
-		_prime_post_caches( $children, false, true );
-		foreach ( array_filter( array_map( 'get_post', $children ) ) as $child ) {
-			if ( Paths::is_recordable( $child ) ) {
-				$out[ Paths::uri( $child ) ] = (int) $child->ID;
-			}
-		}
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The metadata API can't search by value across posts.
-		$answered = $wpdb->query( $wpdb->prepare( "SELECT pm.meta_value, pm.post_id FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key LIKE %s AND pm.meta_value LIKE %s AND p.post_type = %s AND p.post_status <> 'trash' ORDER BY pm.meta_id DESC LIMIT %d", $wpdb->esc_like( self::KEY_PREFIX ) . '%', $wpdb->esc_like( $base . '/' ) . '%', $post->post_type, Subtree::count_cap() ) );
-		// array_column() keeps the last entry of a path, which must be the newest.
-		return $out + self::looked_up( $answered, static fn( array $rows ): array => array_map( 'intval', array_column( array_reverse( $rows ), 'post_id', 'meta_value' ) ) );
 	}
 
 	/**
@@ -449,14 +389,12 @@ final class Ledger {
 	}
 
 	/**
-	 * Removes a post's entry for its own current path. With the path from before a
-	 * save, old URLs below the current one get entries of their own first.
+	 * Removes a post's entry for its own current path.
 	 *
-	 * @param int    $post_id Post ID.
-	 * @param string $before  The post's path before the save, or an empty string to record nothing below the path.
+	 * @param int $post_id Post ID.
 	 * @return int Number of entries removed (0 or 1).
 	 */
-	public function prune( int $post_id, string $before = '' ): int {
+	public function prune( int $post_id ): int {
 		$post = get_post( $post_id );
 		if ( ! $post instanceof WP_Post ) {
 			return 0;
@@ -468,9 +406,6 @@ final class Ledger {
 			return 0;
 		}
 
-		if ( '' !== $before ) {
-			Database_Read::twice( fn() => $this->pass_on( $post, $path, $before ), null );
-		}
 		if ( ! $this->delete_entry( $post_id, (string) $post->post_type, $path ) ) {
 			return 0;
 		}

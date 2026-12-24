@@ -137,7 +137,7 @@ final class Change_Listener {
 
 		$path = $bulk_path ?? Paths::uri( $before );
 		$this->ledger->record( $post_id, $path );
-		$this->ledger->prune( $post_id, $path );
+		$this->ledger->prune( $post_id );
 
 		// Log the change only when the ledger holds the old path.
 		$user = get_current_user_id();
