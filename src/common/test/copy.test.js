@@ -23,6 +23,7 @@ import {
 	quickEditWarning,
 	saveWarning,
 	shownImportNotes,
+	specialSentence,
 	subpagesLabel,
 	trashSentence,
 	treeCappedSentence,
@@ -207,13 +208,52 @@ describe( 'the trash dialog', () => {
 		expect( optionDescription( 'trash_children', none, 1000 ) ).toBe( '' );
 	} );
 
-	it( 'never says that the page itself goes to the Trash with one of its subpages', () => {
+	it( 'says how many of the subpages go to the Trash when some stay', () => {
 		const one = { ...team, staying: 2 };
 		expect( trashSentence( one, 'trash_children', 1000, true ) ).toBe(
-			'“Team” has 2 subpages directly under it, 3 in all. They go to the Trash too. Restoring “Team” restores them with their original status.'
+			'“Team” has 2 subpages directly under it, 3 in all. 1 of them goes to the Trash too. Restoring “Team” restores it with its original status.'
+		);
+		expect(
+			trashSentence(
+				{ ...team, staying: 1 },
+				'trash_children',
+				1000,
+				true
+			)
+		).toBe(
+			'“Team” has 2 subpages directly under it, 3 in all. 2 of them go to the Trash too. Restoring “Team” restores them with their original status.'
 		);
 		expect( optionDescription( 'trash_children', one, 1000 ) ).toBe(
 			'Restoring “Team” restores it with its original status.'
+		);
+	} );
+
+	it.each( [
+		[ 'front', 'the front page' ],
+		[ 'posts', 'the posts page' ],
+		[ 'privacy', 'the privacy policy page' ],
+	] )(
+		'says why the only subpage stays out of the Trash: %s',
+		( only, name ) => {
+			const page = {
+				...team,
+				children: 1,
+				descendants: { count: 1, capped: false },
+				staying: 1,
+				only,
+			};
+			expect( trashSentence( page, 'trash_children', 1000, true ) ).toBe(
+				`“Team” has 1 subpage. That subpage is ${ name }, so it stays out of the Trash.`
+			);
+			expect( trashSentence( page, 'keep', 1000, false ) ).toBe(
+				'“Team” has 1 subpage. It stays where it is.'
+			);
+		}
+	);
+
+	it( 'names the pages that never go to the Trash with their parent', () => {
+		expect( specialSentence() ).toBe(
+			'The front page, posts page and privacy policy page don’t go to the Trash with their parent.'
 		);
 	} );
 
@@ -262,7 +302,7 @@ describe( 'the trash dialog', () => {
 				true
 			)
 		).toBe(
-			'3 of the selected pages have subpages, 19 in all. The subpages move up one level and get new URLs.'
+			'3 of the selected pages have subpages. Apart from the selected pages, that’s 19 subpages. The subpages move up one level and get new URLs.'
 		);
 		expect(
 			bulkSentence(
@@ -277,7 +317,7 @@ describe( 'the trash dialog', () => {
 				true
 			)
 		).toBe(
-			'2 of the selected pages have subpages, 1,000+ in all. The subpages go to the Trash too. Restoring their parent restores them with their original status. A page with more than 1,000 subpages has them moved up instead.'
+			'2 of the selected pages have subpages. Apart from the selected pages, that’s 1,000+ subpages. The subpages go to the Trash too. Restoring their parent restores them with their original status. A page with more than 1,000 subpages has them moved up instead.'
 		);
 		// The noun agrees with the cap, which can be filtered.
 		expect(
@@ -294,6 +334,33 @@ describe( 'the trash dialog', () => {
 			)
 		).toContain(
 			'A page with more than 1 subpage has them moved up instead.'
+		);
+	} );
+
+	it( 'counts the subpages of a bulk selection that aren’t selected themselves', () => {
+		const sentence = ( count, more = 0 ) =>
+			bulkSentence(
+				{
+					pages: [ team, { ...team, fallback: null } ],
+					total: { count, capped: more > 0 },
+					more,
+				},
+				'trash_children',
+				2,
+				1000,
+				true
+			);
+		expect( sentence( 1 ) ).toContain(
+			'2 of the selected pages have subpages. Apart from the selected pages, that’s 1 subpage. The subpages go to the Trash too.'
+		);
+		expect( sentence( 0 ) ).toBe(
+			'2 of the selected pages have subpages. All of their subpages are selected too.'
+		);
+		expect(
+			sentence( 0, 5 ),
+			'The server didn’t check the subpages of five pages.'
+		).toMatch(
+			/^2 of the selected pages have subpages\. The subpages go to the Trash too\./
 		);
 	} );
 
@@ -375,7 +442,7 @@ describe( 'the trash dialog', () => {
 					true
 				)
 			).toBe(
-				'1 of the selected pages has subpages, 3 in all. The subpages go to the Trash too. Printed restore words.'
+				'1 of the selected pages has subpages. Apart from the selected pages, that’s 3 subpages. The subpages go to the Trash too. Printed restore words.'
 			);
 		} finally {
 			config.policyCopy = printedCopy( true );
@@ -492,7 +559,7 @@ describe( 'the trash dialog', () => {
 				false
 			)
 		).toBe(
-			'3 of the selected pages have subpages, 19 in all. The subpages stay where they are.'
+			'3 of the selected pages have subpages. Apart from the selected pages, that’s 19 subpages. The subpages stay where they are.'
 		);
 		try {
 			config.policyCopy = printedCopy( false );

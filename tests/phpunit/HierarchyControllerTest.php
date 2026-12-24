@@ -1445,7 +1445,8 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$page = $previewed();
 		$this->assertSame( 3, $page['descendants']['count'] );
 		$this->assertSame( 3, $page['staying'], 'The page below the posts page stays too.' );
-		$this->assertTrue( $page['denied_trash'] );
+		$this->assertFalse( $page['denied_trash'], 'Not because of the user’s permissions.' );
+		$this->assertNull( $page['only'], 'There are two subpages.' );
 		$this->assertFalse( $page['denied'], 'They can be moved up.' );
 		$this->assertSame( '/root/news/', $page['example']['from'], 'The URL of the front page never changes.' );
 
@@ -1469,15 +1470,46 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		update_option( 'page_for_posts', $news );
 		$previewed = fn( array $ids ): array => array_column( $this->preview( [ 'ids' => $ids ] )->get_data()['pages'], null, 'id' )[ $root ];
 
-		$this->assertSame( [ 6, true ], [ $previewed( [ $root ] )['staying'], $previewed( [ $root ] )['denied_trash'] ] );
+		$alone = $previewed( [ $root ] );
+		$this->assertSame( [ 6, false, 'posts' ], [ $alone['staying'], $alone['denied_trash'], $alone['only'] ] );
 		$both = $previewed( [ $root, $news ] );
-		$this->assertSame( [ 0, false ], [ $both['staying'], $both['denied_trash'] ], 'The posts page is trashed because it is selected.' );
+		$this->assertSame( [ 0, false, null ], [ $both['staying'], $both['denied_trash'], $both['only'] ], 'The posts page is trashed because it is selected.' );
 
 		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 3 );
 		$capped = $previewed( [ $root ] );
 		$this->assertSame( [ 3, 3 ], [ $capped['descendants']['count'], $capped['staying'] ], 'Not more pages stay than are counted.' );
 		$this->assertTrue( $capped['fallback'] );
 		$this->assertFalse( $capped['denied_trash'], 'All of them move up.' );
+	}
+
+	public function test_the_preview_names_the_only_subpage_when_it_stays_out_of_the_trash(): void {
+		$root = $this->page( 'root' );
+		$kid  = $this->page( 'kid', $root );
+		$only = fn(): ?string => $this->preview( [ 'ids' => [ $root ] ] )->get_data()['pages'][0]['only'];
+		$this->assertNull( $only() );
+
+		update_option( 'wp_page_for_privacy_policy', $kid );
+		$this->assertSame( 'privacy', $only() );
+
+		update_option( 'page_on_front', $kid );
+		$this->assertSame( 'privacy', $only(), 'The front page shows the latest posts.' );
+
+		update_option( 'show_on_front', 'page' );
+		$this->assertSame( 'front', $only() );
+
+		$this->page( 'other', $root );
+		$this->assertNull( $only() );
+	}
+
+	public function test_an_editor_s_preview_doesn_t_blame_permissions_for_the_posts_page(): void {
+		$root = $this->page( 'root' );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_for_posts', $this->page( 'news', $root ) );
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+
+		$page = $this->preview( [ 'ids' => [ $root ] ] )->get_data()['pages'][0];
+
+		$this->assertSame( [ 1, false ], [ $page['staying'], $page['denied_trash'] ] );
 	}
 
 	public function test_the_kept_example_follows_core_s_trashed_slug(): void {

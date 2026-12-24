@@ -14,6 +14,7 @@ import {
 	rowFacts,
 	rowTitle,
 	showsDenied,
+	showsSpecial,
 } from '../trash-choice';
 
 // Policy labels and descriptions with pretty permalinks.
@@ -287,7 +288,7 @@ describe( 'the dialog’s sentence', () => {
 				withChildren: 3,
 			} )
 		).toBe(
-			'3 of the selected pages have subpages, 5+ in all. The subpages move up one level.'
+			'3 of the selected pages have subpages. Apart from the selected pages, that’s 5+ subpages. The subpages move up one level.'
 		);
 		expect( dialogSentence( { ...args, preview: null } ) ).toBe(
 			'“Studio” has 2 subpages. The subpages move up one level.'
@@ -307,7 +308,7 @@ describe( 'the dialog’s sentence', () => {
 			} ),
 			'Two parents were past the preview’s limit.'
 		).toBe(
-			'3 of the selected pages have subpages, 5+ in all. The subpages move up one level and get new URLs.'
+			'3 of the selected pages have subpages. Apart from the selected pages, that’s 5+ subpages. The subpages move up one level and get new URLs.'
 		);
 		expect(
 			dialogSentence( {
@@ -320,7 +321,7 @@ describe( 'the dialog’s sentence', () => {
 			} ),
 			'The server previewed every parent: what it counted is all.'
 		).toBe(
-			'3 of the selected pages have subpages, 5 in all. The subpages move up one level and get new URLs.'
+			'3 of the selected pages have subpages. Apart from the selected pages, that’s 5 subpages. The subpages move up one level and get new URLs.'
 		);
 	} );
 
@@ -350,6 +351,34 @@ describe( 'the note about subpages the user can’t edit', () => {
 		const preview = { pages: [ page( 'keep', true, true ) ] };
 		expect( showsDenied( preview, 'keep' ) ).toBe( false );
 		expect( showsDenied( null, 'reparent' ) ).toBe( false );
+	} );
+} );
+
+describe( 'the note about the front page, posts page and privacy policy page', () => {
+	const shows = ( fields, policy = 'trash_children', selected = 1 ) =>
+		showsSpecial(
+			{ pages: [ { ...page( policy ), ...fields } ] },
+			policy,
+			selected
+		);
+
+	it( 'is shown when one of them stays while the other subpages are trashed', () => {
+		expect( shows( { staying: 1, fallback: false } ) ).toBe( true );
+		expect( shows( { staying: 0, fallback: false } ) ).toBe( false );
+		expect( shows( { staying: 1, fallback: false }, 'keep' ) ).toBe(
+			false
+		);
+		expect( shows( { staying: 1, fallback: false }, 'reparent' ) ).toBe(
+			false
+		);
+		expect( shows( { staying: 1, fallback: true } ) ).toBe( false );
+		expect( showsSpecial( null, 'trash_children', 1 ) ).toBe( false );
+	} );
+
+	it( 'is not shown when the sentence names the only subpage', () => {
+		const only = { staying: 1, fallback: false, only: 'front' };
+		expect( shows( only ) ).toBe( false );
+		expect( shows( only, 'trash_children', 2 ) ).toBe( true );
 	} );
 } );
 

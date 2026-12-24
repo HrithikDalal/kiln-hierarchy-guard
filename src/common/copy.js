@@ -315,20 +315,67 @@ function trashedTail( page, cap ) {
 	if ( true === page.fallback ) {
 		return [ fallbackSentence( cap ) ];
 	}
-	if ( 0 === trashedCount( page ) ) {
-		return [];
+	const count = trashedCount( page );
+	if ( 0 === count ) {
+		return page.only ? [ onlySentence( page.only ) ] : [];
 	}
 	return [
-		// "It" would mean the page itself when only one of several subpages is trashed.
-		/* translators: "It" or "They" are the subpages of the page being trashed. */
-		_n(
-			'It goes to the Trash too.',
-			'They go to the Trash too.',
-			page.descendants.count,
-			'kiln-hierarchy-guard'
-		),
-		restoreSentence( page, page.descendants.count ),
+		count < page.descendants.count
+			? sprintf(
+					/* translators: %s: number of subpages that are trashed; "them" are all subpages of the page being trashed. */
+					_n(
+						'%s of them goes to the Trash too.',
+						'%s of them go to the Trash too.',
+						count,
+						'kiln-hierarchy-guard'
+					),
+					formatCount( count, page.descendants.capped )
+				)
+			: /* translators: "It" or "They" are the subpages of the page being trashed. */
+				_n(
+					'It goes to the Trash too.',
+					'They go to the Trash too.',
+					count,
+					'kiln-hierarchy-guard'
+				),
+		restoreSentence( page, count ),
 	];
+}
+
+/**
+ * Returns the sentence saying why the only subpage stays out of the Trash.
+ *
+ * @param {string} only Which page it is: front, posts or privacy.
+ * @return {string} Sentence.
+ */
+function onlySentence( only ) {
+	if ( 'front' === only ) {
+		return __(
+			'That subpage is the front page, so it stays out of the Trash.',
+			'kiln-hierarchy-guard'
+		);
+	}
+	return 'posts' === only
+		? __(
+				'That subpage is the posts page, so it stays out of the Trash.',
+				'kiln-hierarchy-guard'
+			)
+		: __(
+				'That subpage is the privacy policy page, so it stays out of the Trash.',
+				'kiln-hierarchy-guard'
+			);
+}
+
+/**
+ * Returns the note that some subpages stay out of the Trash for every user.
+ *
+ * @return {string} Sentence.
+ */
+export function specialSentence() {
+	return __(
+		'The front page, posts page and privacy policy page don’t go to the Trash with their parent.',
+		'kiln-hierarchy-guard'
+	);
 }
 
 /**
@@ -447,26 +494,58 @@ function movedUpTail( page, urlsChange ) {
  */
 export function bulkSentence( preview, policy, withChildren, cap, urlsChange ) {
 	const parents = Math.max( withChildren, preview.pages.length );
-	return [
-		sprintf(
-			/* translators: 1: number of selected pages with subpages, 2: number of subpages at every level, such as 19 or 1,000+. */
-			_n(
-				'%1$s of the selected pages has subpages, %2$s in all.',
-				'%1$s of the selected pages have subpages, %2$s in all.',
-				parents,
-				'kiln-hierarchy-guard'
-			),
-			formatCount( parents ),
-			formatCount(
-				preview.total.count,
-				preview.total.capped || preview.more > 0
-			)
+	const head = sprintf(
+		/* translators: %s: number of selected pages with subpages. */
+		_n(
+			'%s of the selected pages has subpages.',
+			'%s of the selected pages have subpages.',
+			parents,
+			'kiln-hierarchy-guard'
 		),
+		formatCount( parents )
+	);
+	const capped = preview.total.capped || preview.more > 0;
+	if ( 0 === preview.total.count && ! capped ) {
+		return (
+			head +
+			' ' +
+			/* translators: "their" are the selected pages with subpages. */
+			__(
+				'All of their subpages are selected too.',
+				'kiln-hierarchy-guard'
+			)
+		);
+	}
+	return [
+		head,
+		preview.total.count > 0 &&
+			othersSentence( preview.total.count, capped ),
 		genericTail( policy, urlsChange ),
 		bulkFallbackSentence( preview, policy, cap ),
 	]
 		.filter( Boolean )
 		.join( ' ' );
+}
+
+/**
+ * Returns the sentence with the number of subpages that aren't selected
+ * themselves.
+ *
+ * @param {number}  count  Number of subpages at every level.
+ * @param {boolean} capped Whether there are more than counted.
+ * @return {string} Sentence.
+ */
+function othersSentence( count, capped ) {
+	return sprintf(
+		/* translators: %s: number of subpages of the selected pages, without the selected ones, such as 19 or 1,000+. */
+		_n(
+			'Apart from the selected pages, that’s %s subpage.',
+			'Apart from the selected pages, that’s %s subpages.',
+			count,
+			'kiln-hierarchy-guard'
+		),
+		formatCount( count, capped )
+	);
 }
 
 /**

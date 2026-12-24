@@ -17,6 +17,7 @@ use KilnHierarchyGuard\Redirects\Server;
 use KilnHierarchyGuard\Settings;
 use KilnHierarchyGuard\Subtree;
 use KilnHierarchyGuard\Trash\Operations;
+use KilnHierarchyGuard\Trash\Special_Pages;
 use KilnHierarchyGuard\Trash\Trash_Handler;
 use WP_Error;
 use WP_Post;
@@ -271,12 +272,13 @@ final class Hierarchy_Controller {
 		$checks -= count( $checked );
 		_prime_post_caches( $checked, false, false );
 		$count    = min( $descendants, $budget );
-		$trashed  = self::count_trashed( $id, $type, $descendants, $budget, $selected );
+		$staying  = array_filter( array_diff( Operations::special_ids(), $selected ), static fn( int $page ): bool => in_array( $id, get_post_ancestors( $page ), true ) );
+		$trashed  = [] !== $staying ? Subtree::count_live_below( [ $id ], [], $type, $budget, $staying ) : $descendants;
 		$fallback = self::fallback( $descendants, $budget );
 
-		$denied = self::denied( $checked );
+		$denied = self::denied( $checked, $staying );
 		// With too many subpages to trash, they move up instead, which needs only the permission to edit them.
-		$denied['denied_trash'] = true === $fallback ? $denied['denied'] : ( $denied['denied_trash'] || $trashed < $descendants );
+		$denied['denied_trash'] = true === $fallback ? $denied['denied'] : $denied['denied_trash'];
 
 		return [
 			'id'          => $id,
@@ -288,7 +290,9 @@ final class Hierarchy_Controller {
 				'count'  => $count,
 				'capped' => $descendants > $budget,
 			],
+			// The front page, posts page and privacy policy page, and the pages below them.
 			'staying'     => max( 0, $count - $trashed ),
+			'only'        => 1 === $children ? self::only( $id, $staying ) : null,
 			'fallback'    => $fallback,
 			'to'          => $to > 0 ? Overview::ref( $to ) : null,
 			'example'     => '' !== $path ? self::example( $post, $to, $checked ) : null,
@@ -296,21 +300,19 @@ final class Hierarchy_Controller {
 	}
 
 	/**
-	 * Counts the descendants that are trashed with the page: all but the front page,
-	 * posts page and privacy policy page, and the pages below them. One of these
-	 * pages is trashed if it is selected itself.
+	 * Returns which special page the only subpage of a page is.
 	 *
-	 * @param int    $id          ID of the page.
-	 * @param string $type        Post type name.
-	 * @param int    $descendants Number of descendants, up to the budget plus one.
-	 * @param int    $budget      Maximum number of descendants counted.
-	 * @param int[]  $selected    IDs of all selected pages.
-	 * @return int
-	 * @throws Read_Failed When the descendants could not be read.
+	 * @param int   $id      ID of the page.
+	 * @param int[] $staying IDs of the special pages that stay out of the Trash.
+	 * @return string|null A Special_Pages constant, or null when the subpage is another page.
 	 */
-	private static function count_trashed( int $id, string $type, int $descendants, int $budget, array $selected ): int {
-		$special = array_filter( array_diff( Operations::special_ids(), $selected ), static fn( int $page ): bool => in_array( $id, get_post_ancestors( $page ), true ) );
-		return [] !== $special ? Subtree::count_live_below( [ $id ], [], $type, $budget, $special ) : $descendants;
+	private static function only( int $id, array $staying ): ?string {
+		foreach ( array_intersect( Special_Pages::ids(), $staying ) as $name => $page ) {
+			if ( wp_get_post_parent_id( $page ) === $id ) {
+				return $name;
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -333,16 +335,17 @@ final class Hierarchy_Controller {
 	 * Checks whether there are subpages that the user can't edit or can't delete.
 	 *
 	 * @param int[] $checked IDs of the subpages to check.
+	 * @param int[] $staying IDs of the subpages that stay out of the Trash for every user.
 	 * @return array{denied:bool,denied_trash:bool}
 	 */
-	private static function denied( array $checked ): array {
+	private static function denied( array $checked, array $staying ): array {
 		$denied = [
 			'denied'       => false,
 			'denied_trash' => false,
 		];
 		foreach ( $checked as $child_id ) {
 			$denied['denied']       = $denied['denied'] || ! current_user_can( 'edit_post', $child_id );
-			$denied['denied_trash'] = $denied['denied_trash'] || ! current_user_can( 'delete_post', $child_id );
+			$denied['denied_trash'] = $denied['denied_trash'] || ( ! in_array( $child_id, $staying, true ) && ! current_user_can( 'delete_post', $child_id ) );
 		}
 		return $denied;
 	}

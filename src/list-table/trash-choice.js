@@ -196,6 +196,26 @@ export function showsDenied( preview, policy ) {
 }
 
 /**
+ * Checks whether to display the note about the front page, posts page and
+ * privacy policy page, which stay out of the Trash. It isn't displayed when the
+ * sentence already names the only subpage as one of them.
+ *
+ * @param {Object|null} preview  Trash preview, or null.
+ * @param {string}      policy   Selected policy.
+ * @param {number}      selected Number of selected pages.
+ * @return {boolean} Whether to display the note.
+ */
+export function showsSpecial( preview, policy, selected ) {
+	const single = singlePage( preview, selected );
+	return (
+		!! preview &&
+		contract.POLICY_TRASH_CHILDREN === policy &&
+		! ( single && single.only ) &&
+		preview.pages.some( ( page ) => ! page.fallback && page.staying > 0 )
+	);
+}
+
+/**
  * Returns the state of the "Move to Trash" button. While busy it uses
  * aria-disabled instead of disabled, so that it keeps the focus.
  *

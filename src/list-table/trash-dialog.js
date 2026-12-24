@@ -17,6 +17,7 @@ import {
 	deniedSentence,
 	dialogTitle,
 	previewError,
+	specialSentence,
 } from '../common/copy';
 import Url from '../common/url';
 import {
@@ -27,6 +28,7 @@ import {
 	optionView,
 	policyOptions,
 	showsDenied,
+	showsSpecial,
 	singlePage,
 } from './trash-choice';
 
@@ -188,12 +190,13 @@ function usePreview( ids, selected, onArrive, onGone ) {
 				if ( ! live ) {
 					return;
 				}
+				if ( result.pages.length ) {
+					onArrive( result );
+					setPreview( result );
+				}
 				if ( ! result.pages.length || ! result.total.count ) {
 					onGone();
-					return;
 				}
-				onArrive( result );
-				setPreview( result );
 			} )
 			.catch( () => {
 				if ( live ) {
@@ -257,8 +260,11 @@ export default function TrashDialog( {
 		setBusy( true );
 		onConfirm( chosen );
 	};
-	const deniedOf = ( result, chosen ) =>
-		showsDenied( result, chosen ) ? deniedSentence( chosen ) : '';
+	const notesOf = ( result, chosen ) =>
+		[
+			showsSpecial( result, chosen, selected ) && specialSentence(),
+			showsDenied( result, chosen ) && deniedSentence( chosen ),
+		].filter( Boolean );
 	const { preview, failed } = usePreview(
 		ids,
 		selectedIds,
@@ -266,9 +272,9 @@ export default function TrashDialog( {
 			const own = openingPolicy( result, selected );
 			setPolicy( own );
 			speak(
-				[ sentenceOf( result, own ), deniedOf( result, own ) ]
-					.filter( Boolean )
-					.join( ' ' ),
+				[ sentenceOf( result, own ), ...notesOf( result, own ) ].join(
+					' '
+				),
 				'polite'
 			);
 		},
@@ -276,7 +282,6 @@ export default function TrashDialog( {
 		() => confirm( stated )
 	);
 	const sentence = sentenceOf( preview, policy );
-	const denied = deniedOf( preview, policy );
 	const closable = ! busy;
 
 	return (
@@ -292,7 +297,9 @@ export default function TrashDialog( {
 		>
 			<div id="kiln-hierarchy-guard-trash-sentence">
 				{ sentence && <p>{ sentence }</p> }
-				{ denied && <p>{ denied }</p> }
+				{ notesOf( preview, policy ).map( ( note ) => (
+					<p key={ note }>{ note }</p>
+				) ) }
 			</div>
 			<Status
 				preview={ preview }
@@ -300,7 +307,7 @@ export default function TrashDialog( {
 				policy={ policy }
 				capped={ capped }
 			/>
-			{ preview && (
+			{ preview && preview.total.count > 0 && (
 				<Options
 					policy={ policy }
 					single={ singlePage( preview, selected ) }
@@ -315,7 +322,7 @@ export default function TrashDialog( {
 									chosen,
 									config.cap
 								),
-							deniedOf( preview, chosen ),
+							...notesOf( preview, chosen ),
 						].filter( Boolean );
 						if ( notes.length ) {
 							speak( notes.join( ' ' ), 'polite' );
