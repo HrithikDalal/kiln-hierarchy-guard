@@ -364,6 +364,67 @@ describe( 'the trash dialog', () => {
 		);
 	} );
 
+	it( 'doesn’t say that a bulk selection’s subpages go to the Trash when all of them stay', () => {
+		const sentence = ( total, fields = {}, policy = 'trash_children' ) =>
+			bulkSentence(
+				{
+					pages: [ team, { ...team, ...fields } ],
+					total: { count: 2, capped: false, ...total },
+					more: 0,
+				},
+				policy,
+				2,
+				1000,
+				true
+			);
+		const head =
+			'2 of the selected pages have subpages. Apart from the selected pages, that’s 2 subpages.';
+		const trashed = head + ' The subpages go to the Trash too.';
+		expect( sentence( { staying: 2 } ) ).toBe( head );
+		expect( sentence( { staying: 1 } ) ).toContain( trashed );
+		expect( sentence( { staying: 2, capped: true } ) ).toContain(
+			'The subpages go to the Trash too.'
+		);
+		expect(
+			sentence( { staying: 2 }, { fallback: true } ),
+			'Too many to trash, so they move up.'
+		).toContain( trashed );
+		expect( sentence( { staying: 2 }, {}, 'keep' ) ).toContain(
+			'The subpages stay where they are'
+		);
+	} );
+
+	it( 'doesn’t say that the front page’s URL changes', () => {
+		const front = {
+			...team,
+			children: 1,
+			descendants: { count: 1, capped: false },
+			example: null,
+			only: 'front',
+		};
+		expect( trashSentence( front, 'keep', 1000, true ) ).toBe(
+			'“Team” has 1 subpage. It stays where it is.'
+		);
+		expect( trashSentence( front, 'reparent', 1000, true ) ).toBe(
+			'“Team” has 1 subpage. It’ll move up under “Studio”.'
+		);
+		expect(
+			trashSentence( { ...front, to: null }, 'reparent', 1000, true )
+		).toBe( '“Team” has 1 subpage. It’ll become a top-level page.' );
+		expect( optionDescription( 'keep', front, 1000 ) ).toBe( '' );
+		expect( optionDescription( 'reparent', front, 1000 ) ).toBe( '' );
+
+		const posts = { ...front, only: 'posts' };
+		expect( trashSentence( posts, 'keep', 1000, true ) ).toBe(
+			'“Team” has 1 subpage. It stays where it is, and its URL changes until you move it.'
+		);
+		const above = { ...front, descendants: { count: 3, capped: false } };
+		expect(
+			optionDescription( 'reparent', above, 1000 ),
+			'The URLs of the front page’s subpages change.'
+		).toBe( 'Their URLs change.' );
+	} );
+
 	it( 'has words for every policy the contract lists, in every sentence', () => {
 		expect( contract.POLICIES ).toEqual( [
 			'reparent',

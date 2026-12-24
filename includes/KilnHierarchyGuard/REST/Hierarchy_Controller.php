@@ -230,23 +230,41 @@ final class Hierarchy_Controller {
 			$pages[]          = $this->preview_page( $post, $children, $descendants, $budget, $checks, $listed );
 		}
 
-		$total = 0;
-		foreach ( $roots as $type => $root_ids ) {
-			$total += Subtree::count_live_below( $root_ids, $listed, (string) $type, $cap );
-		}
+		$total = self::count_below( $roots, $listed, $cap );
+		$stay  = [] !== array_filter( array_column( $pages, 'staying' ) );
+		$moved = $stay ? self::count_below( $roots, $listed, $cap, array_diff( Operations::special_ids(), $listed ) ) : $total;
 
 		return new WP_REST_Response(
 			[
 				'pages'  => $pages,
 				'more'   => $more,
 				'total'  => [
-					'count'  => min( $total, $cap ),
-					'capped' => $more > 0 || $total > $cap,
+					'count'   => min( $total, $cap ),
+					'staying' => max( 0, min( $total, $cap ) - $moved ),
+					'capped'  => $more > 0 || $total > $cap,
 				],
 				'policy' => Settings::trash_policy(),
 				'cap'    => $cap,
 			]
 		);
+	}
+
+	/**
+	 * Counts the live subpages of several pages, each once.
+	 *
+	 * @param array<string,int[]> $roots    IDs of the pages, keyed by post type.
+	 * @param int[]               $excluded IDs of subpages that aren't counted. Their subpages are.
+	 * @param int                 $cap      Stop counting a post type past this number.
+	 * @param int[]               $left_out IDs of subpages that aren't counted, and neither are their subpages.
+	 * @return int
+	 * @throws Read_Failed When a query failed.
+	 */
+	private static function count_below( array $roots, array $excluded, int $cap, array $left_out = [] ): int {
+		$count = 0;
+		foreach ( $roots as $type => $ids ) {
+			$count += Subtree::count_live_below( $ids, $excluded, (string) $type, $cap, $left_out );
+		}
+		return $count;
 	}
 
 	/**

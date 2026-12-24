@@ -1395,8 +1395,9 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertSame( [ $this->ids['team'] ], array_column( $data['pages'], 'id' ), 'Trashing about again moves nothing.' );
 		$this->assertSame(
 			[
-				'count'  => 1,
-				'capped' => false,
+				'count'   => 1,
+				'staying' => 0,
+				'capped'  => false,
 			],
 			$data['total']
 		);
@@ -1424,8 +1425,9 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertFalse( $about['fallback'] );
 		$this->assertSame(
 			[
-				'count'  => 1,
-				'capped' => false,
+				'count'   => 1,
+				'staying' => 0,
+				'capped'  => false,
 			],
 			$data['total']
 		);
@@ -1501,6 +1503,28 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertNull( $only() );
 	}
 
+	public function test_the_total_of_the_preview_counts_the_subpages_that_stay_out_of_the_trash_once(): void {
+		$first  = $this->page( 'first' );
+		$second = $this->page( 'second', $first );
+		$home   = $this->page( 'home', $first );
+		$news   = $this->page( 'news', $second );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $home );
+		update_option( 'page_for_posts', $news );
+		$total = fn( int ...$selected ): array => $this->preview(
+			[
+				'ids'      => [ $first, $second ],
+				'selected' => $selected,
+			]
+		)->get_data()['total'];
+
+		$this->assertSame( [ 2, 2 ], [ $total()['count'], $total()['staying'] ] );
+		$this->assertSame( [ 1, 1 ], [ $total( $news )['count'], $total( $news )['staying'] ], 'The posts page is selected itself.' );
+
+		$this->page( 'other', $second );
+		$this->assertSame( [ 3, 2 ], [ $total()['count'], $total()['staying'] ] );
+	}
+
 	public function test_an_editor_s_preview_doesn_t_blame_permissions_for_the_posts_page(): void {
 		$root = $this->page( 'root' );
 		update_option( 'show_on_front', 'page' );
@@ -1566,8 +1590,9 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 			)->get_data();
 			$this->assertSame(
 				[
-					'count'  => $count,
-					'capped' => false,
+					'count'   => $count,
+					'staying' => 0,
+					'capped'  => false,
 				],
 				$data['total'],
 				$label
@@ -1583,8 +1608,9 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertTrue( $data['pages'][0]['fallback'], 'Company has more subpages than the cap.' );
 		$this->assertSame(
 			[
-				'count'  => 2,
-				'capped' => true,
+				'count'   => 2,
+				'staying' => 0,
+				'capped'  => true,
 			],
 			$data['total']
 		);
