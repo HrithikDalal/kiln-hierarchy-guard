@@ -401,7 +401,8 @@ final class Settings_Page {
 			? /* translators: %s: name of the detected redirect plugin. */
 			sprintf( __( '%s is active.', 'kiln-hierarchy-guard' ), $name )
 			: __( 'A redirect plugin is active.', 'kiln-hierarchy-guard' );
-		if ( Settings::serve_redirects() ) {
+		// URL changes aren't recorded with plain permalinks.
+		if ( Settings::serve_redirects() || ! Paths::pretty() ) {
 			return $active;
 		}
 		return $active . ' ' . ( '' !== $name
