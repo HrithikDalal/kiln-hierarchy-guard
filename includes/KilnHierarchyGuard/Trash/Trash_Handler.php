@@ -337,7 +337,7 @@ final class Trash_Handler {
 	 * @return bool
 	 * @throws Read_Failed When the subpages could not be read.
 	 */
-	private static function front_page_has_subpages(): bool {
+	public static function front_page_has_subpages(): bool {
 		$id = Operations::front_page_id();
 		return $id > 0 && Subtree::has_live_children( $id, 'page' ) && ! Subtree::has_unpublished_children( $id, 'page' );
 	}
