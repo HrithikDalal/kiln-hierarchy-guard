@@ -534,6 +534,7 @@ final class PluginTest extends WP_UnitTestCase {
 				"Hierarchy_Controller::routes 'tree'"      => 1,
 				"Ledger::answer 'trash'"                   => 1,
 				"Ledger::newest_in_trash 'trash'"          => 1,
+				"Ledger::pass_on 'trash'"                  => 1,
 				"List_Table::count_parts 'trash'"          => 1,
 				"List_Table::parent_name 'trash'"          => 1,
 				"List_Table::screen_counts 'trash'"        => 1,
@@ -576,6 +577,7 @@ final class PluginTest extends WP_UnitTestCase {
 				"Rules::KIND_NONE 'none'"                  => 1,
 				"Rules::KIND_OTHER 'other'"                => 1,
 				"Rules::holder_base 'trash'"               => 1,
+				"Special_Pages::stayed 'trash'"            => 1,
 				// Core's post status.
 				"Subtree::NOT_LIVE 'trash'"                => 1,
 				"Subtree::trashed_above 'trash'"           => 1,
