@@ -1,5 +1,10 @@
-// Layout only: colours, radii and type come from the admin theme.
+// Layout only. Colors and type come from the admin styles.
 .kiln-hierarchy-guard-dialog {
+
+	// Align the button's text with the text above it.
+	&__toggle.components-button {
+		margin-inline-start: -12px;
+	}
 
 	&__options {
 		margin: 12px 0 0;
@@ -33,26 +38,33 @@
 
 }
 
-// Core's save bar wraps; the Quick Edit and Bulk Edit warnings take a line
-// of their own above the buttons.
+// Place the warnings on their own line above the buttons.
 .inline-edit-save .kiln-hierarchy-guard-quick-edit,
 .inline-edit-save .kiln-hierarchy-guard-bulk-edit {
 	flex-basis: 100%;
 	box-sizing: border-box;
 	margin: 0 0 8px;
+
+	p {
+		margin: 2px 0;
+	}
 }
 
-// Core gives Author and Date fixed widths and leaves the rest to Title.
+// As tall as the Filter button beside it.
+.tablenav .kiln-hierarchy-guard-collapse {
+	display: inline-block;
+	line-height: 32px;
+}
+
+// Core sets fixed widths for the Author and Date columns too.
 .fixed .column-kiln_hierarchy_guard {
 	width: 20%;
 }
 
-// The Tree view: each level indents its title one step, and a row's toggle
-// sits in the step before its title. A status row (Show more, loading, a
-// failure, the cap) lines up with the subpages it is about. Levels past 20
-// indent as 20 ($deep). On a desktop a step is 24px until $small takes over,
-// so level 20 stays within a fifth of the screen: 8px, or less where 19 don't
-// fit. vw, because a cell's percentage padding would be the table's.
+// Indentation in the Tree view. Each level adds 24px, or less on narrow
+// screens, so that level 20 uses at most 20% of the screen width. Deeper levels
+// are indented like level 20. The unit is vw because percentages would refer to
+// the table's width.
 $small: min(8px, (20vw - 58px) / 19);
 
 @function indent($level) {
@@ -60,9 +72,9 @@ $small: min(8px, (20vw - 58px) / 19);
 	@return min(#{34px + 24px * $level}, calc(20vw - #{20 - $level} * #{$small}));
 }
 
-// On a phone the step halves, and a smaller step, 6 pixels or less where 19
-// of them don't fit, brings level 20 to half the cell, which core makes a
-// block there, so its percentage is the cell's.
+// On small screens, each level adds 12px or less, so that level 20 uses at most
+// half of the cell. Core displays the cell as a block here, so percentages
+// refer to the cell's width.
 $phone-small: min(6px, (50% - 46px) / 19);
 
 @function phone-indent($level) {
@@ -94,20 +106,37 @@ $deep: '[class*="level-"]';
 		padding-inline-start: indent(20);
 	}
 
+	// Floated, so that a long first word stays beside the arrow.
 	.column-title .kiln-hierarchy-guard-toggle {
-		display: inline-block;
+		float: left;
 		width: 24px;
-		margin-inline-start: -24px;
-		vertical-align: top;
+		margin-inline: -28px 4px;
 		text-decoration: none;
+	}
+
+	.column-kiln_hierarchy_guard .kiln-hierarchy-guard-toggle {
+		margin-inline-end: 4px;
 	}
 }
 
-// On a phone, at core's own breakpoint, the step halves, and every level
-// still steps up to half the row at level 20, so a deep title keeps its room.
+// Core's breakpoint for small screens.
 @media screen and (max-width: 782px) {
 
+	// Core's Parent list can make the form wider than the screen. Only the text is
+	// narrowed, so that the buttons stay on the next line.
+	.inline-edit-save .kiln-hierarchy-guard-quick-edit p,
+	.inline-edit-save .kiln-hierarchy-guard-bulk-edit p {
+		max-width: calc(100vw - 74px);
+	}
+
 	.kiln-hierarchy-guard-tree-view #the-list {
+
+		// Give each cell its own line. Core does so from the third cell on, because
+		// its rows start with a checkbox cell.
+		.column-title,
+		.column-title ~ td {
+			flex-basis: 100%;
+		}
 
 		@for $level from 1 through 20 {
 			.level-#{$level} .column-title,

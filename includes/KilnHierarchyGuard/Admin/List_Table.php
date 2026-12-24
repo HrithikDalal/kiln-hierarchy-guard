@@ -1,6 +1,6 @@
 <?php
 /**
- * Hierarchy column, subtree filter and "View subpages" on the list screen.
+ * Hierarchy column and subtree filter for the list screen.
  *
  * @package KilnHierarchyGuard
  */
@@ -12,6 +12,7 @@ namespace KilnHierarchyGuard\Admin;
 use KilnHierarchyGuard\Overview;
 use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Read_Failed;
 use KilnHierarchyGuard\Subtree;
 use KilnHierarchyGuard\Trash\Markers;
 use KilnHierarchyGuard\Trash\Trash_Handler;
@@ -23,65 +24,68 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Adds a one-line Hierarchy column to every supported list screen, a
- * "View subpages" row action, and a filter that narrows the list to one
- * page's subtree. Child counts for a screen cost one query; the filter is one
- * capped walk. Runs on list screens, where core's list-table helpers such as
- * _draft_or_post_title() are loaded.
+ * Adds the Hierarchy column, the "View subpages" row action and a filter for
+ * one page's subpages to the list screens of supported post types.
  */
 final class List_Table {
 
 	public const QUERY_VAR = 'kiln_hierarchy_guard_under';
 	public const COLUMN    = 'kiln_hierarchy_guard';
-	public const SCRIPT    = 'kiln_hierarchy_guard_list_script';
 
 	/**
-	 * Live child counts by post ID for the rows on this screen.
+	 * Number of live children, keyed by post ID.
 	 *
 	 * @var array<int,int>
 	 */
 	private array $counts = [];
 
 	/**
-	 * Whether the screen's rows were counted.
+	 * Whether the children of the screen's rows have been counted.
 	 *
 	 * @var bool
 	 */
 	private bool $counted = false;
 
 	/**
-	 * In the Trash view, how many subpages a restore of each row brings back,
-	 * from the trash's markers, read with the screen's counts.
+	 * Number of subpages that restoring a trashed row brings back, keyed by post
+	 * ID.
 	 *
 	 * @var array<int,int>
 	 */
 	private array $restorable = [];
 
 	/**
-	 * Whether the list-table script was asked for.
+	 * Whether the list-table script has been requested.
 	 *
 	 * @var bool
 	 */
 	private bool $signalled = false;
 
 	/**
-	 * The subtree filter's walk, once run.
+	 * Subpages of the filtered page, once loaded.
 	 *
 	 * @var array{ids:int[],capped:bool}|null
 	 */
 	private ?array $walk = null;
 
 	/**
-	 * The Tree view, which changes what the column shows.
+	 * Tree view.
 	 *
 	 * @var Tree_View|null
 	 */
 	private ?Tree_View $tree;
 
 	/**
+	 * ID of the page the list is filtered by, or 0.
+	 *
+	 * @var int
+	 */
+	private int $root = 0;
+
+	/**
 	 * Constructor.
 	 *
-	 * @param Tree_View|null $tree The Tree view, if the plugin has one.
+	 * @param Tree_View|null $tree Tree view.
 	 */
 	public function __construct( ?Tree_View $tree = null ) {
 		$this->tree = $tree;
@@ -93,13 +97,14 @@ final class List_Table {
 	public function register(): void {
 		add_action( 'admin_init', [ $this, 'hook_types' ] );
 		add_filter( 'page_row_actions', [ $this, 'row_actions' ], 10, 2 );
+		add_filter( 'query_vars', [ $this, 'query_vars' ] );
 		add_filter( 'request', [ $this, 'filter_request' ] );
 		add_action( 'restrict_manage_posts', [ $this, 'filter_controls' ], 10, 2 );
 	}
 
 	/**
-	 * Adds the column to every supported type. Hooked on admin_init rather
-	 * than load-edit.php so the row Quick Edit re-renders over Ajax has it too.
+	 * Adds the column to supported post types. Uses admin_init so that rows
+	 * rendered by Quick Edit over Ajax include it.
 	 */
 	public function hook_types(): void {
 		foreach ( Post_Types::supported() as $type ) {
@@ -109,10 +114,10 @@ final class List_Table {
 	}
 
 	/**
-	 * The list URL filtered to a page's subtree.
+	 * Returns the URL of the list filtered by a page's subpages.
 	 *
 	 * @param string $post_type Post type name.
-	 * @param int    $post_id   Page whose subpages to list.
+	 * @param int    $post_id   ID of the parent page.
 	 * @return string
 	 */
 	public static function filter_url( string $post_type, int $post_id ): string {
@@ -126,17 +131,27 @@ final class List_Table {
 	}
 
 	/**
-	 * The page the list is filtered to, or 0.
+	 * Registers the filter's query variable in wp-admin.
 	 *
-	 * @return int
+	 * @param mixed $names Query variable names.
+	 * @return mixed
 	 */
-	public static function under(): int {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A read-only list filter, like core's own list filters.
-		return isset( $_GET[ self::QUERY_VAR ] ) && is_string( $_GET[ self::QUERY_VAR ] ) ? absint( wp_unslash( $_GET[ self::QUERY_VAR ] ) ) : 0;
+	public function query_vars( $names ) {
+		return is_admin() && is_array( $names ) ? array_merge( $names, [ self::QUERY_VAR ] ) : $names;
 	}
 
 	/**
-	 * Adds the Hierarchy column after the title.
+	 * Returns the ID of the page the query is filtered by, or 0.
+	 *
+	 * @param array<string,mixed> $vars Query vars.
+	 * @return int
+	 */
+	public static function under( array $vars ): int {
+		return isset( $vars[ self::QUERY_VAR ] ) && is_string( $vars[ self::QUERY_VAR ] ) ? absint( $vars[ self::QUERY_VAR ] ) : 0;
+	}
+
+	/**
+	 * Adds the Hierarchy column after the title column.
 	 *
 	 * @param mixed $columns Columns.
 	 * @return mixed
@@ -159,10 +174,8 @@ final class List_Table {
 	}
 
 	/**
-	 * Prints the parent, then the subpage count as a link to the subtree. In
-	 * the Tree view the indent shows the parent, so the cell holds the count
-	 * and the toggle; in a search there it holds the whole parent path, each
-	 * ancestor a link to its own subtree.
+	 * Prints the Hierarchy cell. The content depends on the view: the parent and
+	 * subpage count, the tree's toggle, or the parent path in a search.
 	 *
 	 * @param mixed $column  Column name.
 	 * @param mixed $post_id Post ID.
@@ -178,11 +191,11 @@ final class List_Table {
 
 		$type  = (string) $post->post_type;
 		$count = $this->child_count( (int) $post->ID, $type );
-		$mode  = null !== $this->tree ? $this->tree->mode( $type ) : Tree_View::MODE_NONE;
+		$mode  = null !== $this->tree ? $this->tree->mode() : Tree_View::MODE_NONE;
 		$parts = array_merge( $this->parent_parts( $post, $mode ), $this->count_parts( $post, $count ) );
 		$data  = self::cell_data( $post, $count );
 		if ( 1 === $data[ Contract::DATA_URLS_CHANGE ] ) {
-			// Quick Edit shows what a save of the row changed, subpages or not.
+			// Quick Edit shows a notice when saving this row changes its URL.
 			$this->request_list_script();
 		}
 
@@ -194,13 +207,11 @@ final class List_Table {
 	}
 
 	/**
-	 * The row's parent, as the view shows it: a link to its edit screen, in
-	 * a search in the Tree view the whole path, and in the tree nothing, as
-	 * the indent shows it.
+	 * Returns callbacks that print the row's parent.
 	 *
-	 * @param WP_Post $post Row's post.
+	 * @param WP_Post $post The row's post.
 	 * @param string  $mode One of the Tree_View::MODE_ constants.
-	 * @return callable[] Each prints one part.
+	 * @return callable[] Callbacks that print one part each.
 	 */
 	private function parent_parts( WP_Post $post, string $mode ): array {
 		$above = (int) $post->post_parent > 0 ? get_post( (int) $post->post_parent ) : null;
@@ -210,18 +221,18 @@ final class List_Table {
 		return match ( $mode ) {
 			Tree_View::MODE_SEARCH => [ fn() => $this->parent_trail( $post ) ],
 			Tree_View::MODE_NONE   => [ static fn() => self::parent_cell( (string) $post->post_type, $above ) ],
-			// The tree's indent shows the parent.
+			// The indentation shows the parent.
 			Tree_View::MODE_TREE   => [],
 		};
 	}
 
 	/**
-	 * The row's subpage count as a link to its subtree, and in the Trash how
-	 * many subpages a restore brings back.
+	 * Returns callbacks that print the subpage count, and for a trashed row the
+	 * number of subpages that restoring brings back.
 	 *
-	 * @param WP_Post $post  Row's post.
-	 * @param int     $count Live children, up to the cap plus one.
-	 * @return callable[] Each prints one part.
+	 * @param WP_Post $post  The row's post.
+	 * @param int     $count Number of live children, up to the cap plus one.
+	 * @return callable[] Callbacks that print one part each.
 	 */
 	private function count_parts( WP_Post $post, int $count ): array {
 		$cap   = Subtree::count_cap();
@@ -250,16 +261,11 @@ final class List_Table {
 	}
 
 	/**
-	 * What every Hierarchy cell tells the scripts about its row, which they
-	 * know by core's own row id: its subpages up to the cap, whether more
-	 * exist, whether a save that moves or renames it changes its URL
-	 * (Paths::is_recordable()), its trash policy, and its title as the
-	 * server names it (Overview::title()), which the trash dialog states
-	 * before its preview, whose title it is.
+	 * Returns the cell's data attributes for the scripts.
 	 *
-	 * @param WP_Post $post  Row's post.
-	 * @param int     $count Live children, up to the cap plus one.
-	 * @return array<string,int|string> By data attribute.
+	 * @param WP_Post $post  The row's post.
+	 * @param int     $count Number of live children, up to the cap plus one.
+	 * @return array<string,int|string> Values keyed by attribute name.
 	 */
 	private static function cell_data( WP_Post $post, int $count ): array {
 		$cap = Subtree::count_cap();
@@ -267,19 +273,17 @@ final class List_Table {
 			Contract::DATA_CHILDREN    => min( $count, $cap ),
 			Contract::DATA_CAPPED      => $count > $cap ? 1 : 0,
 			Contract::DATA_URLS_CHANGE => Paths::is_recordable( $post ) ? 1 : 0,
-			// The policy the trash dialog states first, the page's own, filters included.
 			Contract::DATA_POLICY      => Trash_Handler::policy_for( $post ),
 			Contract::DATA_TITLE       => Overview::title_html( (int) $post->ID ),
 		];
 	}
 
 	/**
-	 * Prints a Hierarchy cell: its parts between dots, or a dash and what an
-	 * empty cell means for screen readers.
+	 * Prints the cell with its parts separated by dots, or a dash when it is empty.
 	 *
-	 * @param array<string,int|string> $data  By data attribute.
-	 * @param callable[]               $parts Each prints one part, escaped as it prints.
-	 * @param string                   $none  What an empty cell means.
+	 * @param array<string,int|string> $data  Data attributes.
+	 * @param callable[]               $parts Callbacks that print and escape one part each.
+	 * @param string                   $none  Screen reader text for an empty cell.
 	 */
 	private static function print_cell( array $data, array $parts, string $none ): void {
 		printf( '<span class="%s"', esc_attr( Contract::CLASS_CELL ) );
@@ -296,25 +300,24 @@ final class List_Table {
 	}
 
 	/**
-	 * In a search in the Tree view, a row's whole parent path, each ancestor
-	 * a link to its own subtree.
+	 * Prints a search result's parent path.
 	 *
-	 * @param WP_Post $post Row's post, which has a parent.
+	 * @param WP_Post $post The row's post.
 	 */
 	private function parent_trail( WP_Post $post ): void {
 		$type      = (string) $post->post_type;
 		$ancestors = get_post_ancestors( $post );
-		// The type's own label names one parent; core has no plural label, so a trail of several takes the plugin's plural.
+		// Core has no plural form of the parent_item_colon label.
 		$label = count( $ancestors ) > 1 ? _n( 'Parent page:', 'Parent pages:', count( $ancestors ), 'kiln-hierarchy-guard' ) : Post_Types::label( $type, 'parent_item_colon', __( 'Parent page:', 'kiln-hierarchy-guard' ) );
 		echo '<span class="screen-reader-text">' . esc_html( $label ) . ' </span>';
 		$this->trail( $type, $ancestors );
 	}
 
 	/**
-	 * Outside the Tree view, a row's parent, linked to its edit screen.
+	 * Prints the row's parent, linked to its edit screen.
 	 *
 	 * @param string  $type  Post type.
-	 * @param WP_Post $above The parent.
+	 * @param WP_Post $above The parent post.
 	 */
 	private static function parent_cell( string $type, WP_Post $above ): void {
 		echo '<span class="screen-reader-text">' . esc_html( Post_Types::label( $type, 'parent_item_colon', __( 'Parent page:', 'kiln-hierarchy-guard' ) ) ) . ' </span>';
@@ -322,12 +325,9 @@ final class List_Table {
 	}
 
 	/**
-	 * A parent's name in a row's cell: its title linked to its edit screen,
-	 * marked when it is in the Trash, or private_label() when the user may
-	 * not read it, in every view and sort. _draft_or_post_title() escapes
-	 * the title, and esc_html() leaves its entities as they are.
+	 * Prints a parent's title, or a generic label when the user can't read it.
 	 *
-	 * @param WP_Post $above The parent.
+	 * @param WP_Post $above The parent post.
 	 */
 	private static function parent_name( WP_Post $above ): void {
 		if ( ! Overview::readable( (int) $above->ID ) ) {
@@ -335,7 +335,7 @@ final class List_Table {
 			return;
 		}
 		$title = _draft_or_post_title( $above->ID );
-		// Core refuses to edit a page in the Trash.
+		// Posts in the Trash can't be edited, so there is no link.
 		if ( 'trash' === $above->post_status ) {
 			/* translators: %s: title of a parent page that is in the trash. */
 			printf( esc_html__( '%s (in the Trash)', 'kiln-hierarchy-guard' ), esc_html( $title ) );
@@ -350,47 +350,53 @@ final class List_Table {
 	}
 
 	/**
-	 * The Tree view's cell: the toggle for a page the user may edit, the
-	 * count, for an opened page whose page of subpages holds none the user
-	 * may read a sentence saying so, and under an opened page with more
-	 * subpages a link to the next 50, with the row's place in the tree for
-	 * the script.
+	 * Prints the Hierarchy cell in the Tree view.
 	 *
-	 * @param WP_Post                  $post  Row's post.
-	 * @param int                      $count Live children, up to the cap plus one.
-	 * @param array<string,int|string> $data  The cell's data, cell_data().
-	 * @param callable[]               $parts The count's link, if any.
+	 * @param WP_Post                  $post  The row's post.
+	 * @param int                      $count Number of live children, up to the cap plus one.
+	 * @param array<string,int|string> $data  Data attributes from cell_data().
+	 * @param callable[]               $parts Callback that prints the count, if any.
 	 */
 	private function render_tree_cell( WP_Post $post, int $count, array $data, array $parts ): void {
 		$row = null !== $this->tree ? $this->tree->row( (int) $post->ID ) : null;
 		if ( $count > 0 && current_user_can( 'edit_post', (int) $post->ID ) ) {
 			$this->request_list_script();
-			array_unshift( $parts, self::toggle_part( $post, $row ) );
+			// The toggle and the count are one part, without a separator.
+			$toggle = $this->toggle_part( $post, $row );
+			$number = array_shift( $parts );
+			array_unshift(
+				$parts,
+				static function () use ( $toggle, $number ): void {
+					$toggle();
+					if ( null !== $number ) {
+						$number();
+					}
+				}
+			);
 		}
-		self::print_cell( $data + self::tree_data( $post, $row ), array_merge( $parts, self::opened_parts( $post, $row ) ), __( 'No subpages', 'kiln-hierarchy-guard' ) );
+		self::print_cell( $data + self::tree_data( $post, $row ), array_merge( $parts, $this->opened_parts( $post, $row ) ), __( 'No subpages', 'kiln-hierarchy-guard' ) );
 	}
 
 	/**
-	 * The toggle of a tree row with subpages: an opened row closes to its
-	 * parent, at the page of subpages it is on; a closed one opens itself.
+	 * Returns a callback that prints the row's toggle link.
 	 *
-	 * @param WP_Post                  $post Row's post.
-	 * @param array<string,mixed>|null $row  The row's facts in the tree, if any.
-	 * @return callable Prints it.
+	 * @param WP_Post                  $post The row's post.
+	 * @param array<string,mixed>|null $row  Row data from Tree_View::row().
+	 * @return callable Prints the link.
 	 */
-	private static function toggle_part( WP_Post $post, ?array $row ): callable {
+	private function toggle_part( WP_Post $post, ?array $row ): callable {
 		$type  = (string) $post->post_type;
 		$open  = null !== $row && $row['open'];
 		$title = Overview::title_html( (int) $post->ID );
-		$url   = $open ? Tree_View::place_url( $type, $row['parent'], $row['page'] ) : Tree_View::place_url( $type, (int) $post->ID );
+		$url   = $open ? $this->tree->place_url( $type, $row['parent'], $row['page'] ) : $this->tree->place_url( $type, (int) $post->ID );
 		return static function () use ( $open, $title, $url ): void {
 			printf(
 				'<a class="%1$s" href="%2$s"><span class="dashicons dashicons-arrow-%3$s-alt2" aria-hidden="true"></span><span class="screen-reader-text">%4$s</span></a>',
 				esc_attr( Contract::CLASS_TOGGLE ),
 				esc_url( $url ),
-				// A closed toggle points along the line toward the title.
+				// Points toward the title.
 				$open ? 'down' : ( is_rtl() ? 'left' : 'right' ),
-				// The title is encoded as name_html() encodes it, and esc_html() leaves its entities as they are.
+				// title_html() has escaped the title; esc_html() doesn't encode it twice.
 				$open
 					/* translators: %s: page title. */
 					? sprintf( esc_html__( 'Hide the subpages of “%s”', 'kiln-hierarchy-guard' ), esc_html( $title ) )
@@ -401,15 +407,14 @@ final class List_Table {
 	}
 
 	/**
-	 * What an opened tree row says after its count: that its page of
-	 * subpages holds none the user may read, then "Show more" when more
-	 * follow, or past the cap that only the oldest are shown.
+	 * Returns callbacks that print the messages and the "Show more" link of an
+	 * opened row.
 	 *
-	 * @param WP_Post                  $post Row's post.
-	 * @param array<string,mixed>|null $row  The row's facts in the tree, if any.
-	 * @return callable[] Each prints one part.
+	 * @param WP_Post                  $post The row's post.
+	 * @param array<string,mixed>|null $row  Row data from Tree_View::row().
+	 * @return callable[] Callbacks that print one part each.
 	 */
-	private static function opened_parts( WP_Post $post, ?array $row ): array {
+	private function opened_parts( WP_Post $post, ?array $row ): array {
 		if ( null === $row ) {
 			return [];
 		}
@@ -420,7 +425,7 @@ final class List_Table {
 			};
 		}
 		if ( $row['more'] ) {
-			$parts[] = self::more_part( $post, $row['shown'] + 1 );
+			$parts[] = $this->more_part( $post, $row['shown'] + 1 );
 		} elseif ( $row['capped'] ) {
 			$cap     = Subtree::count_cap();
 			$parts[] = static function () use ( $cap ): void {
@@ -437,15 +442,14 @@ final class List_Table {
 	}
 
 	/**
-	 * "Show more" under an opened tree row: a link to its next page of
-	 * subpages, which the script turns into a button.
+	 * Returns a callback that prints the "Show more" link.
 	 *
-	 * @param WP_Post $post Row's post.
-	 * @param int     $next The next page of its subpages.
-	 * @return callable Prints it.
+	 * @param WP_Post $post The row's post.
+	 * @param int     $next Next page of subpages.
+	 * @return callable Prints the link.
 	 */
-	private static function more_part( WP_Post $post, int $next ): callable {
-		$url = Tree_View::place_url( (string) $post->post_type, (int) $post->ID, $next );
+	private function more_part( WP_Post $post, int $next ): callable {
+		$url = $this->tree->place_url( (string) $post->post_type, (int) $post->ID, $next );
 		/* translators: %s: page title. */
 		$label = sprintf( __( 'Show more subpages of “%s”', 'kiln-hierarchy-guard' ), Overview::title_html( (int) $post->ID ) );
 		return static function () use ( $url, $next, $label ): void {
@@ -456,14 +460,11 @@ final class List_Table {
 	}
 
 	/**
-	 * What a tree cell adds for the script: the row's level, the parent the
-	 * tree shows it under, the page of that parent's subpages it is on, its
-	 * place among its siblings when known, and for an opened row the page of
-	 * its own subpages shown.
+	 * Returns the data attributes that describe the row's place in the tree.
 	 *
-	 * @param WP_Post                  $post Row's post.
-	 * @param array<string,mixed>|null $row  The row's facts in the tree, if any.
-	 * @return array<string,int> By data attribute.
+	 * @param WP_Post                  $post The row's post.
+	 * @param array<string,mixed>|null $row  Row data from Tree_View::row().
+	 * @return array<string,int> Values keyed by attribute name.
 	 */
 	private static function tree_data( WP_Post $post, ?array $row ): array {
 		if ( null === $row ) {
@@ -486,11 +487,10 @@ final class List_Table {
 	}
 
 	/**
-	 * A search row's parent path, top level first, each ancestor a link to its
-	 * own subtree. The screen's ancestors were loaded together with its counts.
+	 * Prints a page's ancestors, top level first, each linked to its subpages.
 	 *
 	 * @param string $type      Post type name.
-	 * @param int[]  $ancestors The row's ancestor IDs, nearest first, as get_post_ancestors() returns them.
+	 * @param int[]  $ancestors Ancestor IDs in the order of get_post_ancestors().
 	 */
 	private function trail( string $type, array $ancestors ): void {
 		foreach ( array_values( array_reverse( $ancestors ) ) as $i => $ancestor_id ) {
@@ -500,7 +500,7 @@ final class List_Table {
 				echo esc_html( Overview::private_label() );
 				continue;
 			}
-			// _draft_or_post_title() escapes the title, and esc_html() leaves its entities as they are.
+			// _draft_or_post_title() returns an escaped title.
 			$title = _draft_or_post_title( $ancestor_id );
 			if ( 'trash' === get_post_status( $ancestor_id ) ) {
 				/* translators: %s: title of a parent page that is in the trash. */
@@ -512,7 +512,7 @@ final class List_Table {
 	}
 
 	/**
-	 * Adds "View subpages" to rows with subpages.
+	 * Adds "View subpages" to rows that have subpages.
 	 *
 	 * @param mixed $actions Row actions.
 	 * @param mixed $post    Post.
@@ -537,10 +537,9 @@ final class List_Table {
 	}
 
 	/**
-	 * Narrows the list query to the filtered page's subtree. Unless a column
-	 * is sorted, the rows come in the walk's tree order, each page followed by
-	 * its own subpages; that sort also makes core render normal paginated
-	 * rows rather than loading every page for its indented tree.
+	 * Limits the list to the subpages of the filtered page, in tree order unless a
+	 * column is sorted. Sorting by post__in also makes core paginate the query
+	 * instead of loading every page.
 	 *
 	 * @param mixed $vars Query vars.
 	 * @return mixed
@@ -549,9 +548,10 @@ final class List_Table {
 		if ( ! is_array( $vars ) || ! is_admin() || 'edit.php' !== ( $GLOBALS['pagenow'] ?? '' ) ) {
 			return $vars;
 		}
-		$root = self::under();
-		$type = isset( $vars['post_type'] ) && is_string( $vars['post_type'] ) ? $vars['post_type'] : '';
-		if ( ! self::is_root( $root, $type ) ) {
+		$root       = self::under( $vars );
+		$type       = isset( $vars['post_type'] ) && is_string( $vars['post_type'] ) ? $vars['post_type'] : '';
+		$this->root = self::is_root( $root, $type ) ? $root : 0;
+		if ( 0 === $this->root ) {
 			return $vars;
 		}
 
@@ -568,17 +568,16 @@ final class List_Table {
 	}
 
 	/**
-	 * Keeps the filter across the list's own filters, and says what is filtered.
-	 * The list-table script moves the sentence beside the heading, the way core
-	 * shows search results.
+	 * Prints the hidden field that keeps the filter and a sentence naming the
+	 * filtered page. The script moves the sentence next to the heading.
 	 *
 	 * @param mixed $post_type Post type of the list.
-	 * @param mixed $which     Which table navigation, top or bottom.
+	 * @param mixed $which     Position of the table navigation: top or bottom.
 	 */
 	public function filter_controls( $post_type, $which = 'top' ): void {
-		$root = self::under();
+		$root = $this->root;
 		$type = (string) $post_type;
-		if ( 'top' !== $which || ! self::is_root( $root, $type ) ) {
+		if ( 'top' !== $which || 0 === $root ) {
 			return;
 		}
 		$this->request_list_script();
@@ -588,73 +587,57 @@ final class List_Table {
 
 		printf( '<input type="hidden" name="%1$s" value="%2$d">', esc_attr( self::QUERY_VAR ), (int) $root );
 		echo '<span class="' . esc_attr( Contract::CLASS_UNDER ) . '">';
-		$trail = static fn() => self::filter_trail( $type, $root );
+		$trail = self::filter_trail( $type, $root );
 		if ( $walk['capped'] ) {
-			$count = Subtree::format_count( count( $walk['ids'] ) );
-			self::print_sentence(
+			$sentence = sprintf(
 				/* translators: 1: the filtered page, after its ancestors, such as "Company › About", 2: the most subpages the filter lists, such as 1,000. */
-				__( 'Subpages of %1$s (%2$s of them, the levels nearest the top first)', 'kiln-hierarchy-guard' ),
+				esc_html__( 'Subpages of %1$s (%2$s of them, the levels nearest the top first)', 'kiln-hierarchy-guard' ),
 				$trail,
-				static function () use ( $count ): void {
-					echo esc_html( $count );
-				}
+				esc_html( Subtree::format_count( count( $walk['ids'] ) ) )
 			);
 		} else {
 			/* translators: %s: the filtered page, after its ancestors, such as "Company › About". */
-			self::print_sentence( __( 'Subpages of %s', 'kiln-hierarchy-guard' ), $trail );
+			$sentence = sprintf( esc_html__( 'Subpages of %s', 'kiln-hierarchy-guard' ), $trail );
 		}
+		echo wp_kses(
+			$sentence,
+			[
+				'a'      => [ 'href' => [] ],
+				'span'   => [ 'aria-hidden' => [] ],
+				'strong' => [],
+			]
+		);
 		printf( '<span aria-hidden="true"> · </span><a href="%1$s">%2$s</a>', esc_url( $clear ), esc_html( Post_Types::label( $type, 'all_items', __( 'Show all pages', 'kiln-hierarchy-guard' ) ) ) );
 		echo '</span>';
 	}
 
 	/**
-	 * Prints the filtered page after its ancestors, top level first, each
-	 * ancestor a link to its own subpages. _draft_or_post_title() escapes a
-	 * title, and esc_html() leaves its entities as they are.
+	 * Returns the filtered page's title after its linked ancestors.
 	 *
 	 * @param string $type Post type name.
-	 * @param int    $root The filtered page.
+	 * @param int    $root ID of the filtered page.
+	 * @return string Escaped HTML.
 	 */
-	private static function filter_trail( string $type, int $root ): void {
+	private static function filter_trail( string $type, int $root ): string {
+		$trail = '';
 		foreach ( array_reverse( get_post_ancestors( $root ) ) as $ancestor_id ) {
 			if ( Overview::readable( (int) $ancestor_id ) ) {
-				printf( '<a href="%1$s">%2$s</a>', esc_url( self::filter_url( $type, (int) $ancestor_id ) ), esc_html( _draft_or_post_title( (int) $ancestor_id ) ) );
+				$trail .= sprintf( '<a href="%1$s">%2$s</a>', esc_url( self::filter_url( $type, (int) $ancestor_id ) ), esc_html( _draft_or_post_title( (int) $ancestor_id ) ) );
 			} else {
-				echo esc_html( Overview::private_label() );
+				$trail .= esc_html( Overview::private_label() );
 			}
-			echo '<span aria-hidden="true"> › </span>';
+			$trail .= '<span aria-hidden="true"> › </span>';
 		}
-		echo '<strong>' . esc_html( _draft_or_post_title( $root ) ) . '</strong>';
+		return $trail . '<strong>' . esc_html( _draft_or_post_title( $root ) ) . '</strong>';
 	}
 
 	/**
-	 * Prints a translated sentence, escaped, each placeholder printed in its
-	 * place by the matching callable, so the markup inside the sentence is
-	 * escaped where it prints.
-	 *
-	 * @param string   $format The sentence, translated, with sprintf() placeholders.
-	 * @param callable ...$parts Each prints one placeholder's part, in order.
-	 */
-	private static function print_sentence( string $format, callable ...$parts ): void {
-		$marks = [];
-		foreach ( array_keys( $parts ) as $i ) {
-			$marks[] = "\u{E000}{$i}\u{E001}";
-		}
-		foreach ( (array) preg_split( '/\x{E000}(\d+)\x{E001}/u', vsprintf( $format, $marks ), -1, PREG_SPLIT_DELIM_CAPTURE ) as $j => $piece ) {
-			if ( 1 === $j % 2 ) {
-				$parts[ (int) $piece ]();
-				continue;
-			}
-			echo esc_html( (string) $piece );
-		}
-	}
-
-	/**
-	 * A row's live child count, counting the whole screen the first time.
+	 * Returns a row's live child count. The first call counts the children of all
+	 * rows on the screen.
 	 *
 	 * @param int    $post_id   Post ID.
 	 * @param string $post_type Post type name.
-	 * @return int Count, up to the cap plus one.
+	 * @return int Number of children, up to the cap plus one.
 	 */
 	private function child_count( int $post_id, string $post_type ): int {
 		if ( ! $this->counted ) {
@@ -662,19 +645,14 @@ final class List_Table {
 			$this->counts  = $this->screen_counts( $post_type );
 		}
 		if ( ! array_key_exists( $post_id, $this->counts ) ) {
-			// A row the screen query did not return, such as a Quick Edit save over Ajax.
+			// The post isn't in the main query, for example in a Quick Edit Ajax request.
 			$this->counts += Subtree::child_counts( [ $post_id ], $post_type, Subtree::count_cap() + 1 );
 		}
 		return $this->counts[ $post_id ] ?? 0;
 	}
 
 	/**
-	 * Live child counts for the screen's rows, and their parents primed.
-	 *
-	 * In core's indented tree mode the rows core shows on this page are worked
-	 * out from the query's ID and parent rows, without a query, and counted in
-	 * one statement like any other screen. A search keeps core's tree query but
-	 * shows one flat page of it, which is the slice counted here.
+	 * Counts the live children of the screen's rows and primes their parents.
 	 *
 	 * @param string $post_type Post type name.
 	 * @return array<int,int>
@@ -688,22 +666,25 @@ final class List_Table {
 
 		$rows = array_values( (array) $wp_query->posts );
 		$ids  = self::screen_ids( $wp_query, $rows, $post_type );
-		$this->prime_parents( $rows, $ids, $post_type );
+		$this->prime_parents( $rows, $ids );
 
 		if ( 'trash' === (string) $wp_query->get( 'post_status' ) ) {
-			$this->restorable = Markers::counts( $ids, Subtree::count_cap() + 1 );
+			try {
+				$this->restorable = Markers::counts( $ids, Subtree::count_cap() + 1 );
+			} catch ( Read_Failed ) {
+				$this->restorable = [];
+			}
 		}
 
 		return Subtree::child_counts( $ids, $post_type, Subtree::count_cap() + 1 );
 	}
 
 	/**
-	 * The IDs of the rows core shows on this screen: in its indented tree
-	 * mode one page of the tree, in a search with that query one flat page
-	 * of it, and otherwise the rows the query returned.
+	 * Returns the IDs of the rows displayed on the screen. In core's hierarchical
+	 * mode the query returns every page, so the current page's rows are calculated.
 	 *
 	 * @param WP_Query          $query     The list's query.
-	 * @param array<int,object> $rows      Its rows.
+	 * @param array<int,object> $rows      Rows returned by the query.
 	 * @param string            $post_type Post type name.
 	 * @return int[]
 	 */
@@ -714,14 +695,14 @@ final class List_Table {
 		if ( $tree_query && empty( $query->query['s'] ) ) {
 			return self::tree_slice( $rows, $pagenum, $per_page );
 		}
-		// A flat screen is one page already; the Tree view's opened levels add theirs to it.
+		// The query is already limited to one page.
 		return array_keys( self::parents_of( $tree_query ? array_slice( $rows, ( $pagenum - 1 ) * $per_page, $per_page ) : $rows ) );
 	}
 
 	/**
-	 * Each row's parent, by row ID, in the rows' order.
+	 * Returns the parent IDs of the rows, keyed by row ID.
 	 *
-	 * @param array<int,mixed> $rows Rows with ID and post_parent.
+	 * @param array<int,mixed> $rows Rows with an ID and a post_parent.
 	 * @return array<int,int>
 	 */
 	private static function parents_of( array $rows ): array {
@@ -735,18 +716,16 @@ final class List_Table {
 	}
 
 	/**
-	 * Loads the parents of the screen's rows in one query, and in a search
-	 * in the Tree view, which shows each row's whole parent path, every
-	 * ancestor, one query per level whatever the rows.
+	 * Primes the parents of the screen's rows, and all ancestors in a Tree view
+	 * search.
 	 *
-	 * @param array<int,object> $rows      The query's rows.
-	 * @param int[]             $ids       The rows on this screen.
-	 * @param string            $post_type Post type name.
+	 * @param array<int,object> $rows Rows returned by the query.
+	 * @param int[]             $ids  IDs of the displayed rows.
 	 */
-	private function prime_parents( array $rows, array $ids, string $post_type ): void {
+	private function prime_parents( array $rows, array $ids ): void {
 		$parents = array_values( array_unique( array_filter( array_intersect_key( self::parents_of( $rows ), array_flip( $ids ) ) ) ) );
 		_prime_post_caches( $parents, false, false );
-		if ( null === $this->tree || Tree_View::MODE_SEARCH !== $this->tree->mode( $post_type ) ) {
+		if ( null === $this->tree || Tree_View::MODE_SEARCH !== $this->tree->mode() ) {
 			return;
 		}
 		for ( $depth = 0; [] !== $parents && $depth < Subtree::WALK_DEPTH; ++$depth ) {
@@ -760,13 +739,11 @@ final class List_Table {
 	}
 
 	/**
-	 * The IDs core shows on one page of its indented tree, worked out from the
-	 * query's ID and parent rows the way WP_Posts_List_Table pages them: each
-	 * top-level page followed by its subtree, the ancestors of a page that
-	 * starts the screen mid-subtree, then pages whose parent the view leaves out.
+	 * Calculates which rows core displays on one page of its hierarchical list, in
+	 * the same way as WP_Posts_List_Table.
 	 *
-	 * @param array<int,object> $rows     The tree query's rows, with ID and post_parent.
-	 * @param int               $pagenum  Page number, from 1.
+	 * @param array<int,object> $rows     Rows with an ID and a post_parent.
+	 * @param int               $pagenum  Page number, starting at 1.
 	 * @param int               $per_page Rows per page.
 	 * @return int[]
 	 */
@@ -805,12 +782,11 @@ final class List_Table {
 	}
 
 	/**
-	 * Takes a parent's subpages into the tree's window, each followed by its
-	 * own, then drops them from those left to place.
+	 * Adds a page's subpages to the current page of rows, recursively.
 	 *
-	 * @param int                     $parent_id Parent.
-	 * @param array<int,int[]>        $children  Subpages by parent, those not placed yet.
-	 * @param array<string,int|int[]> $window    The window, from take().
+	 * @param int                     $parent_id ID of the parent.
+	 * @param array<int,int[]>        $children  IDs of the remaining subpages, keyed by parent ID.
+	 * @param array<string,int|int[]> $window    State shared with take().
 	 */
 	private static function descend( int $parent_id, array &$children, array &$window ): void {
 		foreach ( $children[ $parent_id ] ?? [] as $id ) {
@@ -823,21 +799,19 @@ final class List_Table {
 	}
 
 	/**
-	 * Counts one row of the tree into the window of the screen's page, and
-	 * shows it when it falls inside: with its ancestors, as core prints
-	 * them, when a subpage starts the screen.
+	 * Counts one row and adds it when it belongs to the current page.
 	 *
-	 * @param int                     $id     Row.
-	 * @param bool                    $nested Whether it is a subpage placed under its parent.
-	 * @param array<string,int|int[]> $window Start and end of the page, rows counted, IDs shown.
-	 * @return bool Whether the page had room for it.
+	 * @param int                     $id     Post ID.
+	 * @param bool                    $nested Whether the row is displayed under its parent.
+	 * @param array<string,int|int[]> $window Start and end of the page, number of rows counted and IDs to display.
+	 * @return bool False when the page is full.
 	 */
 	private static function take( int $id, bool $nested, array &$window ): bool {
 		if ( $window['count'] >= $window['end'] ) {
 			return false;
 		}
 		if ( $nested && $window['count'] === $window['start'] ) {
-			// Core prints the ancestors of a page that starts the screen mid-subtree.
+			// Core repeats the ancestors when a page starts with a subpage.
 			foreach ( get_post_ancestors( $id ) as $ancestor ) {
 				$window['shown'][] = (int) $ancestor;
 			}
@@ -850,10 +824,10 @@ final class List_Table {
 	}
 
 	/**
-	 * Whether an ID is a page of this list's type the user may read, so the list can be filtered to it.
+	 * Checks whether the list can be filtered by a page.
 	 *
-	 * @param int    $root_id   Requested page.
-	 * @param string $post_type List's post type.
+	 * @param int    $root_id   Requested page ID.
+	 * @param string $post_type Post type of the list.
 	 * @return bool
 	 */
 	private static function is_root( int $root_id, string $post_type ): bool {
@@ -861,7 +835,7 @@ final class List_Table {
 	}
 
 	/**
-	 * Asks once for the list-table script: this screen prints something it acts on.
+	 * Requests the list-table script, once per request.
 	 */
 	private function request_list_script(): void {
 		if ( ! $this->signalled ) {
@@ -871,14 +845,14 @@ final class List_Table {
 			 *
 			 * @internal
 			 */
-			do_action( self::SCRIPT ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- The plugin's own hook, by its constant: kiln_hierarchy_guard_list_script.
+			do_action( 'kiln_hierarchy_guard_list_script' );
 		}
 	}
 
 	/**
-	 * The filter's capped walk, run once per request.
+	 * Returns the subpages of the filtered page, loading them once per request.
 	 *
-	 * @param int    $root_id   Filtered page.
+	 * @param int    $root_id   ID of the filtered page.
 	 * @param string $post_type Post type name.
 	 * @return array{ids:int[],capped:bool}
 	 */
@@ -890,7 +864,7 @@ final class List_Table {
 	}
 
 	/**
-	 * Rows per page on the list screen, as core works it out.
+	 * Returns the number of rows per page, like core's list table.
 	 *
 	 * @param string $post_type Post type name.
 	 * @return int
@@ -901,7 +875,7 @@ final class List_Table {
 			$per_page = 20;
 		}
 		/** This filter is documented in wp-admin/includes/post.php */
-		$per_page = (int) apply_filters( "edit_{$post_type}_per_page", $per_page ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound,WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- Core's own filter.
+		$per_page = (int) apply_filters( "edit_{$post_type}_per_page", $per_page ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's own filter.
 		/** This filter is documented in wp-admin/includes/post.php */
 		return max( 1, (int) apply_filters( 'edit_posts_per_page', $per_page, $post_type ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's own filter.
 	}

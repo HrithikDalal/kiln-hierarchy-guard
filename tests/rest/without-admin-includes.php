@@ -1,17 +1,13 @@
 <?php
 /**
- * Loads WordPress as a REST request loads it, with no wp-admin code, and asks
- * the hierarchy route for a page's children while a display_post_states
- * callback asks for the screen. The route needs core's screen.php and
- * template.php there, which the PHPUnit bootstrap always loads, so only a
- * process of its own can tell whether the plugin loads them.
+ * Checks that the hierarchy route works without the files of wp-admin. PHPUnit
+ * can't check this, because its bootstrap loads them.
  *
  * Usage: php without-admin-includes.php <WordPress root>
- * Prints "kiln-hierarchy-guard-rest-check: ok" and exits 0 when the route answers
- * with each child's states, else prints why and exits 1. WordPress's own
- * early exits during load (no wp-config.php, maintenance, wp_die()) exit 0
- * too, so the line is what tells a pass.
- * Every write is rolled back.
+ *
+ * Prints "kiln-hierarchy-guard-rest-check: ok" when the check passes. Check
+ * this line and not only the exit code, because WordPress can also exit with 0
+ * while it loads.
  *
  * @package KilnHierarchyGuard
  */
@@ -24,11 +20,11 @@ if ( PHP_SAPI !== 'cli' || ! isset( $argv[1] ) ) {
 
 $_SERVER['HTTP_HOST']   = 'localhost';
 $_SERVER['REQUEST_URI'] = '/wp-json/';
-// Core's own constants: a page load without a theme, and no cron spawned from this process.
-define( 'WP_USE_THEMES', false ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound
-define( 'DISABLE_WP_CRON', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound
+// Load WordPress without a theme and WP-Cron.
+define( 'WP_USE_THEMES', false ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Core's constant.
+define( 'DISABLE_WP_CRON', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Core's constant.
 
-// The plugin, loaded as the PHPUnit bootstrap loads it, unless the site has it active.
+// Load the plugin unless it is active on the site.
 $GLOBALS['wp_filter']['muplugins_loaded'][10][] = [
 	'function'      => static function (): void {
 		$main = dirname( __DIR__, 2 ) . '/kiln-hierarchy-guard.php';
@@ -42,12 +38,12 @@ $GLOBALS['wp_filter']['muplugins_loaded'][10][] = [
 require rtrim( $argv[1], '/' ) . '/wp-load.php';
 
 /**
- * Prints why the check failed and exits 1.
+ * Prints an error and exits with 1.
  *
- * @param string $why What went wrong.
+ * @param string $why Error message.
  */
 function kiln_hierarchy_guard_rest_check_fail( string $why ): void {
-	fwrite( STDERR, $why . "\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- A CLI check's own error stream.
+	fwrite( STDERR, $why . "\n" );
 	exit( 1 );
 }
 
@@ -67,14 +63,19 @@ if ( [] === $kiln_hierarchy_guard_admins ) {
 wp_set_current_user( (int) $kiln_hierarchy_guard_admins[0] );
 add_filter(
 	'display_post_states',
-	static function ( array $states ): array {
-		$states['kiln-hierarchy-guard-check'] = null === get_current_screen() ? 'no screen' : 'a screen';
+	static function ( array $states, WP_Post $post ): array {
+		if ( 'Hierarchy Guard check screen' === $post->post_title ) {
+			get_current_screen();
+		}
+		$states['kiln-hierarchy-guard-check'] = 'checked';
 		return $states;
-	}
+	},
+	10,
+	2
 );
 
 global $wpdb;
-$wpdb->query( 'START TRANSACTION' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The check's writes are rolled back.
+$wpdb->query( 'START TRANSACTION' );
 try {
 	$kiln_hierarchy_guard_parent = wp_insert_post(
 		[
@@ -83,26 +84,35 @@ try {
 			'post_status' => 'publish',
 		]
 	);
-	wp_insert_post(
-		[
-			'post_type'   => 'page',
-			'post_title'  => 'Hierarchy Guard check child',
-			'post_status' => 'publish',
-			'post_parent' => $kiln_hierarchy_guard_parent,
-		]
-	);
+	foreach ( [
+		'Hierarchy Guard check child'  => 'publish',
+		'Hierarchy Guard check screen' => 'draft',
+	] as $kiln_hierarchy_guard_title => $kiln_hierarchy_guard_status ) {
+		wp_insert_post(
+			[
+				'post_type'   => 'page',
+				'post_title'  => $kiln_hierarchy_guard_title,
+				'post_status' => $kiln_hierarchy_guard_status,
+				'post_parent' => $kiln_hierarchy_guard_parent,
+			]
+		);
+	}
 	$kiln_hierarchy_guard_response = rest_do_request( new WP_REST_Request( 'GET', '/kiln-hierarchy-guard/v1/posts/' . $kiln_hierarchy_guard_parent . '/hierarchy' ) );
-	$kiln_hierarchy_guard_states   = $kiln_hierarchy_guard_response->get_data()['children'][0]['states'] ?? null;
+	$kiln_hierarchy_guard_states   = $kiln_hierarchy_guard_response->get_data()['children'] ?? [];
+	$kiln_hierarchy_guard_states   = array_column( $kiln_hierarchy_guard_states, 'states', 'title' );
 } catch ( Throwable $error ) {
 	$kiln_hierarchy_guard_error = get_class( $error ) . ': ' . $error->getMessage();
 } finally {
-	$wpdb->query( 'ROLLBACK' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The check's writes are rolled back.
+	$wpdb->query( 'ROLLBACK' );
 }
 
 if ( isset( $kiln_hierarchy_guard_error ) ) {
 	kiln_hierarchy_guard_rest_check_fail( $kiln_hierarchy_guard_error );
 }
-if ( 200 !== $kiln_hierarchy_guard_response->get_status() || ! is_array( $kiln_hierarchy_guard_states ) || ! in_array( 'no screen', $kiln_hierarchy_guard_states, true ) ) {
+if ( 200 !== $kiln_hierarchy_guard_response->get_status() || [
+	'Hierarchy Guard check child'  => [ 'checked' ],
+	'Hierarchy Guard check screen' => [ 'Draft' ],
+] !== $kiln_hierarchy_guard_states ) {
 	kiln_hierarchy_guard_rest_check_fail( 'The route answered ' . $kiln_hierarchy_guard_response->get_status() . ' with the states ' . wp_json_encode( $kiln_hierarchy_guard_states ) . '.' );
 }
 echo "kiln-hierarchy-guard-rest-check: ok\n";

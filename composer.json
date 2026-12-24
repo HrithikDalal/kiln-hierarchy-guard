@@ -35,6 +35,7 @@
 	},
 	"scripts": {
 		"lint": "phpcs",
+		"lint:strict": "phpcs --ignore-annotations --sniffs=WordPress.Security.NonceVerification,WordPress.Security.ValidatedSanitizedInput,WordPress.Security.EscapeOutput,WordPress.Security.SafeRedirect,WordPress.DB.PreparedSQL,WordPress.DB.PreparedSQLPlaceholders kiln-hierarchy-guard.php uninstall.php includes",
 		"lint:fix": "phpcbf"
 	}
 }

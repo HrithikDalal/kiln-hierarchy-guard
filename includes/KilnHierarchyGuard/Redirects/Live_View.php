@@ -1,6 +1,6 @@
 <?php
 /**
- * The facts the rules read, live.
+ * Reads redirect data for a single request.
  *
  * @package KilnHierarchyGuard
  */
@@ -18,37 +18,34 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Reads each fact when the rules ask: the ledger's cached lookups and core's.
+ * Reads each value from the ledger or from core when the rules need it.
  */
 final class Live_View implements Ledger_View {
 
 	/**
-	 * Ledger.
+	 * Old URL records.
 	 *
 	 * @var Ledger
 	 */
 	private Ledger $ledger;
 
 	/**
-	 * What Ledger::holders() last read, by prefix: the rules ask for each
-	 * prefix of a path in turn, longest first, and one read covers the next
-	 * Ledger::PREFIXES_PER_READ. Only the last read is kept, so memory stays
-	 * bounded however deep the path. The holders' status is read on each
-	 * ask.
+	 * Result of the last Ledger::holders() call, which reads several prefixes of a
+	 * path at once.
 	 *
 	 * @var array<string,int|null>
 	 */
 	private array $found = [];
 
 	/**
-	 * The post type $found is for.
+	 * Post type of $found.
 	 *
 	 * @var string
 	 */
 	private string $found_type = '';
 
 	/**
-	 * The ledger's last-changed key $found was read under.
+	 * Value of wp_cache_get_last_changed() when $found was read.
 	 *
 	 * @var string
 	 */
@@ -57,7 +54,7 @@ final class Live_View implements Ledger_View {
 	/**
 	 * Constructor.
 	 *
-	 * @param Ledger $ledger Ledger.
+	 * @param Ledger $ledger Old URL records.
 	 */
 	public function __construct( Ledger $ledger ) {
 		$this->ledger = $ledger;
@@ -84,7 +81,7 @@ final class Live_View implements Ledger_View {
 	 *
 	 * @param string $post_type Post type name.
 	 * @param string $prefix    Normalized path.
-	 * @param int    $hit       What find() answered.
+	 * @param int    $hit       Result of find().
 	 */
 	public function target( string $post_type, string $prefix, int $hit ): ?array {
 		return $this->ledger->target( $post_type, $prefix, $hit );
@@ -133,7 +130,7 @@ final class Live_View implements Ledger_View {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @param WP_Post $post Post.
+	 * @param WP_Post $post The post.
 	 */
 	public function uri( WP_Post $post ): string {
 		return Paths::uri( $post );

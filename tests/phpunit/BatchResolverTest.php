@@ -1,6 +1,6 @@
 <?php
 /**
- * The facts a batch of old paths is resolved on.
+ * Tests for resolving a batch of old paths.
  *
  * @package KilnHierarchyGuard
  */
@@ -95,16 +95,15 @@ final class BatchResolverTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * What first_around() answers for a type tried before this one, this
-	 * type's own answer, and a page tried after it.
+	 * Runs first_around() with one post type before and one after the current type.
 	 *
-	 * @param int $before What the type tried before answers.
-	 * @param int $own    This type's own answer.
-	 * @return array{0:int,1:array{0:string,1:string}|null} The answer, and the candidate that decides.
+	 * @param int $before Result of the type before.
+	 * @param int $own    Result of the current type.
+	 * @return array{0:int,1:array{0:string,1:string}|null} The result and the candidate that decides it.
 	 */
 	private function around( int $before, int $own ): array {
 		$method = new \ReflectionMethod( Batch_Resolver::class, 'first_around' );
-		$method->setAccessible( true );
+		Harness::open( $method );
 		$by   = null;
 		$args = [
 			[ [ [ 'hg_api', 'x' ] ], true, [ [ 'page', 'docs/api/x' ] ] ],
@@ -180,7 +179,7 @@ final class BatchResolverTest extends WP_UnitTestCase {
 		$ledger->record( $about, 'old-about' );
 		$ledger->record( $about, 'company' );
 		$ledger->record( $about, 'w/x/y/z' );
-		// A blog post at the old path: WordPress shows it there.
+		// A post with the old path as its slug.
 		self::factory()->post->create(
 			[
 				'post_type' => 'post',

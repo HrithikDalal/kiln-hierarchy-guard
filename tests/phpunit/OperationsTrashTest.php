@@ -1,6 +1,6 @@
 <?php
 /**
- * The trash-subtree step.
+ * Tests for trashing subpages.
  *
  * @package KilnHierarchyGuard
  */
@@ -24,7 +24,7 @@ final class OperationsTrashTest extends WP_UnitTestCase {
 	use Trash_Fixtures;
 
 	/**
-	 * Page IDs.
+	 * Page IDs, keyed by slug.
 	 *
 	 * @var array<string,int>
 	 */
@@ -46,9 +46,9 @@ final class OperationsTrashTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A job trashing about's subtree.
+	 * Returns a job that trashes the subpages of About.
 	 *
-	 * @param int $user_id Triggering user.
+	 * @param int $user_id ID of the user who started the job.
 	 * @return array<string,mixed>
 	 */
 	private function job( int $user_id = 0 ): array {
@@ -167,7 +167,7 @@ final class OperationsTrashTest extends WP_UnitTestCase {
 			$this->assertSame( [ 'trash', 'trash', 'publish' ], [ get_post_status( $t1 ), get_post_status( $t2 ), get_post_status( $t3 ) ], 'Precondition: t1 and t2 trashed, t3 not reached.' );
 		}
 
-		// The retry starts from the job as it was saved before the step.
+		// Run the job as it was saved before the failed step.
 		$done = Harness::run_job( $this->operations, $job );
 
 		$this->assertSame( 'trash', get_post_status( $t3 ), 'Under t1 and t2, which hold no live subpage of their own, the walk still goes.' );
@@ -326,5 +326,47 @@ final class OperationsTrashTest extends WP_UnitTestCase {
 		$this->assertSame( '', get_post_meta( $blocked, Markers::trashed_key( $this->ids['about'] ), true ) );
 		$this->assertSame( 1, $job['counts']['kept'] );
 		$this->assertSame( 1, $job['counts']['trashed'] );
+	}
+
+	public function test_a_subpage_whose_marker_cannot_be_saved_is_not_trashed(): void {
+		$history = $this->ids['history'];
+		$key     = Markers::trashed_key( $this->ids['about'] );
+		$marker  = static fn( string $query ): bool => str_starts_with( $query, 'INSERT INTO' ) && str_contains( $query, "SELECT {$history}, CONCAT" );
+
+		$job = Harness::while_failing( $marker, fn(): array => Harness::run_job( $this->operations, $this->job() ) );
+
+		$this->assertSame( 'publish', get_post_status( $history ) );
+		$this->assertSame( 'trash', get_post_status( $this->ids['team'] ) );
+		$this->assertSame( 1, $job['counts']['kept'] );
+		$this->assertSame( [ $history ], $job['kept_ids'] );
+		$this->assertSame( 3, $job['counts']['trashed'] );
+	}
+
+	public function test_a_subpage_moved_or_renamed_after_the_step_read_it_is_not_overwritten(): void {
+		global $wpdb;
+		$elsewhere = $this->page( 'elsewhere' );
+		$renamed   = $this->page( 'renamed', $this->ids['about'] );
+		$history   = $this->ids['history'];
+		$team      = $this->ids['team'];
+		// Team is trashed first, after the step has read all the subpages.
+		$change = static function ( $post_id ) use ( $wpdb, $elsewhere, $renamed, $history, $team ): void {
+			if ( $team !== (int) $post_id ) {
+				return;
+			}
+			get_post( $history );
+			get_post( $renamed );
+			$wpdb->update( $wpdb->posts, [ 'post_parent' => $elsewhere ], [ 'ID' => $history ] );
+			$wpdb->update( $wpdb->posts, [ 'post_name' => 'new-name' ], [ 'ID' => $renamed ] );
+		};
+		add_action( 'wp_trash_post', $change );
+
+		$job = Harness::run_job( $this->operations, $this->job() );
+
+		remove_action( 'wp_trash_post', $change );
+		clean_post_cache( $history );
+		clean_post_cache( $renamed );
+		$this->assertSame( [ 'publish', $elsewhere ], [ get_post_status( $history ), (int) get_post( $history )->post_parent ] );
+		$this->assertSame( [ 'trash', 'new-name__trashed' ], [ get_post_status( $renamed ), get_post( $renamed )->post_name ] );
+		$this->assertSame( 1, $job['counts']['kept'] );
 	}
 }

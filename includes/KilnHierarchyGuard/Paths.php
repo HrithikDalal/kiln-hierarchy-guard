@@ -17,22 +17,19 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Builds and normalizes page paths from slug chains.
- *
- * A "path" here is the page URI without the post type's rewrite prefix,
- * for example `about/team`, normalized the way get_page_by_path() does.
+ * Builds and normalizes page paths. A path is the page URI without the post
+ * type's rewrite prefix, for example `about/team`.
  */
 final class Paths {
 
 	/**
-	 * Core's trashed-slug suffix: `__trashed`, or `__trashed-2` and up when
-	 * wp_unique_post_slug() had to disambiguate it from a trashed sibling.
+	 * Suffix core adds to trashed slugs: `__trashed`, or `__trashed-2` and up when
+	 * that slug is taken.
 	 */
 	private const TRASHED_SUFFIX = '/__trashed(?:-\d+)?$/';
 
 	/**
-	 * Normalizes a path the way get_page_by_path() does before matching.
-	 * Unlike core, empty segments are dropped.
+	 * Normalizes a path like get_page_by_path(), and also drops empty segments.
 	 *
 	 * @param string $path Raw or decoded path, with or without slashes.
 	 * @return string Normalized path without leading, trailing or empty segments.
@@ -48,15 +45,11 @@ final class Paths {
 	}
 
 	/**
-	 * The path of a post built from its slug and its ancestors' slugs.
-	 *
-	 * Uses the object's own slug and post_parent, so a $post_before object
-	 * passed by post_updated yields its own place before the save; each
-	 * ancestor is read as it is now, unless $as_before holds it. Ancestors
-	 * with an empty slug are skipped, matching get_page_uri().
+	 * Returns the path of a post, built from its slug and its ancestors' slugs.
+	 * Ancestors with an empty slug are skipped, as in get_page_uri().
 	 *
 	 * @param WP_Post             $post      Post object.
-	 * @param array<int,WP_Post>  $as_before Posts to read as these objects instead of as they are now, by ID.
+	 * @param array<int,WP_Post>  $as_before Post objects to use instead of the current ones, keyed by ID.
 	 * @return string Normalized path, for example `company/about`.
 	 */
 	public static function uri( WP_Post $post, array $as_before = [] ): string {
@@ -64,9 +57,7 @@ final class Paths {
 	}
 
 	/**
-	 * The path a post had before it or any ancestor was trashed: each segment
-	 * carrying core's trashed suffix gets back the slug core kept in
-	 * _wp_desired_post_slug, or the slug with the suffix stripped.
+	 * Returns the path a post had before it or its ancestors were trashed.
 	 *
 	 * @param WP_Post $post Post object.
 	 * @return string Normalized path.
@@ -76,17 +67,17 @@ final class Paths {
 	}
 
 	/**
-	 * Joins the slugs of a post and its ancestors, root first.
+	 * Joins the slugs of a post and its ancestors, top level first.
 	 *
 	 * @param WP_Post            $post      Post object.
 	 * @param callable           $slug_of   Returns the slug to use for one post.
-	 * @param array<int,WP_Post> $as_before Ancestors to read as these objects, by ID.
+	 * @param array<int,WP_Post> $as_before Ancestors to use instead of the current ones, keyed by ID.
 	 * @return string Normalized path.
 	 */
 	private static function chain( WP_Post $post, callable $slug_of, array $as_before = [] ): string {
 		$segments  = [ (string) $slug_of( $post ) ];
 		$parent_id = (int) $post->post_parent;
-		// However deep, as get_page_uri() goes; a parent seen before is a loop in the data, and ends the walk.
+		// Track visited IDs to stop at a parent loop.
 		$seen = [ (int) $post->ID => true ];
 
 		while ( $parent_id > 0 && ! isset( $seen[ $parent_id ] ) ) {
@@ -106,7 +97,7 @@ final class Paths {
 	}
 
 	/**
-	 * A post's slug as it was before core trashed it.
+	 * Returns the slug a post had before it was trashed.
 	 *
 	 * @param WP_Post $post Post object.
 	 * @return string
@@ -121,12 +112,9 @@ final class Paths {
 	}
 
 	/**
-	 * The slug core gives a live post when it trashes it, as
-	 * wp_add_trashed_suffix_to_post_name_for_post() and wp_insert_post() do:
-	 * cut to 191 bytes, then `__trashed`, unless it ends so already, then
-	 * made unique among its siblings in the Trash.
+	 * Returns the slug core will give a live post when it is trashed.
 	 *
-	 * @param WP_Post $post Live post.
+	 * @param WP_Post $post The live post.
 	 * @return string
 	 */
 	public static function trashed_slug( WP_Post $post ): string {
@@ -139,9 +127,8 @@ final class Paths {
 	}
 
 	/**
-	 * Whether the site has pretty permalinks: under Plain ones a page's URL
-	 * is ?page_id=, which no move changes, so nothing is recorded and
-	 * nothing is served.
+	 * Checks whether the site uses pretty permalinks. Plain permalinks don't change
+	 * when a page moves.
 	 *
 	 * @return bool
 	 */
@@ -150,9 +137,9 @@ final class Paths {
 	}
 
 	/**
-	 * Whether this post's URL is publicly reachable and worth recording.
+	 * Checks whether a post has a public URL to record.
 	 *
-	 * @param WP_Post $post Post object, usually the before-state.
+	 * @param WP_Post $post Post object, usually from before the update.
 	 * @return bool
 	 */
 	public static function is_recordable( WP_Post $post ): bool {
@@ -173,7 +160,7 @@ final class Paths {
 	}
 
 	/**
-	 * Whether a slug carries core's trashed suffix.
+	 * Checks whether a slug has core's trashed suffix.
 	 *
 	 * @param string $slug Post slug or path segment.
 	 * @return bool
@@ -193,8 +180,7 @@ final class Paths {
 	}
 
 	/**
-	 * Whether any segment of a path is a trashed slug. Such a URL stops working
-	 * when the trash is emptied, so it must never become a cached 301 target.
+	 * Checks whether any segment of a path is a trashed slug.
 	 *
 	 * @param string $path Normalized path.
 	 * @return bool
@@ -209,14 +195,15 @@ final class Paths {
 	}
 
 	/**
-	 * The URL core would build for a post of this type at this path, the way
-	 * get_page_link() and get_post_permalink() do.
+	 * Returns the URL of a post type's path, built like get_page_link() and
+	 * get_post_permalink().
 	 *
 	 * @param string $post_type Post type name.
 	 * @param string $path      Path without the type's rewrite prefix, such as `about/team`.
+	 * @param string $front     Result of Server::front() for the post, such as `de`.
 	 * @return string Absolute URL, or an empty string without pretty permalinks.
 	 */
-	public static function url( string $post_type, string $path ): string {
+	public static function url( string $post_type, string $path, string $front = '' ): string {
 		global $wp_rewrite;
 
 		if ( ! $wp_rewrite instanceof WP_Rewrite || ! self::pretty() ) {
@@ -225,7 +212,7 @@ final class Paths {
 		$path = self::normalize( $path );
 
 		if ( 'page' === $post_type ) {
-			$struct = (string) $wp_rewrite->get_page_permastruct();
+			$struct = self::behind( $front, (string) $wp_rewrite->get_page_permastruct() );
 			return user_trailingslashit( home_url( str_replace( '%pagename%', $path, $struct ) ), 'page' );
 		}
 
@@ -233,15 +220,25 @@ final class Paths {
 		if ( ! is_string( $struct ) || '' === $struct ) {
 			return '';
 		}
-		return home_url( user_trailingslashit( str_replace( '%' . $post_type . '%', $path, $struct ) ) );
+		return home_url( user_trailingslashit( str_replace( '%' . $post_type . '%', $path, self::behind( $front, $struct ) ) ) );
 	}
 
 	/**
-	 * A path on this site as a full URL, with the home URL's own scheme
-	 * whatever the request's: home_url() takes https in any SSL request, as
-	 * in an admin forced to SSL on a site whose home URL is http.
+	 * Puts segments in front of a permalink structure, after index.php.
 	 *
-	 * @param string $path Path from the home URL, with any query and fragment.
+	 * @param string $front  Segments, or an empty string.
+	 * @param string $struct Permalink structure.
+	 * @return string
+	 */
+	private static function behind( string $front, string $struct ): string {
+		return '' !== $front ? (string) preg_replace( '#^/?(index\.php/)?#', '${1}' . $front . '/', $struct ) : $struct;
+	}
+
+	/**
+	 * Converts a path on this site to a full URL that uses the home URL's scheme.
+	 * home_url() alone uses https in any SSL request.
+	 *
+	 * @param string $path Path relative to the home URL, with any query and fragment.
 	 * @return string
 	 */
 	public static function home_absolute( string $path ): string {
@@ -250,19 +247,18 @@ final class Paths {
 	}
 
 	/**
-	 * A URL on this site as a path relative to the home URL, such as `/about/team/`.
-	 * This is the form redirect plugins expect for the old and the new URL.
+	 * Converts a URL on this site to a path relative to the home URL, such as
+	 * `/about/team/`.
 	 *
 	 * @param string $url Absolute URL on this site.
-	 * @return string Path starting with a slash, with any query string kept.
+	 * @return string Path starting with a slash, including any query string.
 	 */
 	public static function relative( string $url ): string {
 		$home  = (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH );
 		$path  = (string) wp_parse_url( $url, PHP_URL_PATH );
 		$query = (string) wp_parse_url( $url, PHP_URL_QUERY );
 
-		// The home path in any case, as WP::parse_request() strips it; typed without
-		// its trailing slash it is the home URL itself.
+		// Remove the home path case-insensitively, like WP::parse_request().
 		if ( '' !== $home && '/' !== $home && 0 === strcasecmp( untrailingslashit( $path ), untrailingslashit( $home ) ) ) {
 			$path = '/';
 		} elseif ( '' !== $home && '/' !== $home && 0 === stripos( $path, $home ) ) {
@@ -273,5 +269,26 @@ final class Paths {
 		}
 
 		return $path . ( '' !== $query ? '?' . $query : '' );
+	}
+
+	/**
+	 * Decodes a URL for display. An encoded slash stays encoded, because it doesn't
+	 * separate two pages. So does a segment that isn't valid UTF-8, because
+	 * esc_html() would return an empty string for it.
+	 *
+	 * @param string $url URL or path.
+	 * @return string
+	 */
+	public static function decoded( string $url ): string {
+		return implode(
+			'/',
+			array_map(
+				static function ( string $segment ): string {
+					$decoded = rawurldecode( (string) preg_replace( '/%(?=2f)/i', '%25', $segment ) );
+					return '' !== wp_check_invalid_utf8( $decoded ) ? $decoded : $segment;
+				},
+				explode( '/', $url )
+			)
+		);
 	}
 }

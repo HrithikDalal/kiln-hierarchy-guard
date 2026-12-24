@@ -1,6 +1,6 @@
 <?php
 /**
- * Old and new URL pairs for the redirects a change needs.
+ * Lists the redirects that a change created.
  *
  * @package KilnHierarchyGuard
  */
@@ -20,54 +20,30 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Lists the old URLs a change left behind and where each leads now.
- *
- * A block starts at one old path (Pairs_Blocks). Its head is the post that
- * path leads to, or none. Below it come the published pages that lived under
- * the old path, depth first in menu order: the first-level pages at the
- * slugs they had under it, the pages below them at their current slugs,
- * which is exact while the change is fresh. Every block of a change is walked
- * together, one query pair per level, and no walk goes past the count cap or
- * the server's segment cap. Last, every pair is checked against a model of
- * the server (Batch_Resolver): the request must be a 404 by the site's
- * rewrite rules as Rules::is_404() reads them, and the resolver's rules must
- * lead to the pair's page, or to the URL target an administrator set on its
- * record, with the code chosen there. A pair the model cannot vouch for is
- * left out. Nothing is stored: the collected pairs are cached for a few
- * minutes, keyed on the posts' and the ledger's last change.
+ * Builds the list of old URLs of a trash or save and the URLs they redirect to.
+ * The list starts from the blocks of Pairs_Blocks and contains only redirects
+ * that the server would send, as determined by Batch_Resolver.
  */
 final class Pairs {
 
-	public const PER_PAGE  = 20;
-	public const CACHE_TTL = 5 * MINUTE_IN_SECONDS;
+	public const PER_PAGE = 20;
 
 	/**
-	 * Why an old URL has no new one: something is shown there, the page it
-	 * leads to isn't published, it is in the Trash, or nothing is served
-	 * there.
-	 * The scripts word each one.
+	 * Reasons why an old URL has no redirect: other content is displayed at it, its
+	 * page isn't published, its page is in the Trash, or it isn't redirected.
 	 */
 	public const REASON_IN_USE      = 'in_use';
 	public const REASON_UNPUBLISHED = 'unpublished';
 	public const REASON_TRASH       = 'trash';
 	public const REASON_NONE        = 'none';
 
-	public const REASONS = [
-		self::REASON_IN_USE,
-		self::REASON_UNPUBLISHED,
-		self::REASON_TRASH,
-		self::REASON_NONE,
-	];
-
 	/**
-	 * Every pair of a change: one block per page a save moved or renamed, or
-	 * per root of a trash whose subpages moved up, while it is in the trash.
-	 * Once one of those pages is deleted for good, the list is gone, with no
-	 * pairs.
+	 * Returns all redirects of a change. The list is empty and `gone` is true when
+	 * one of its pages was permanently deleted.
 	 *
-	 * @param array<string,mixed> $change A change from Change_Log.
-	 * @return array{post_type:string,pairs:array<int,array{old:string,id:int,temporary:bool,url:string}>,unresolved:array<int,array{old:string,reason:string}>,capped:bool,gone:bool}
-	 * @throws Read_Failed When a read the build needs failed; nothing is cached.
+	 * @param array<string,mixed> $change Change from Change_Log.
+	 * @return array{post_type:string,pairs:array<int,array{old:string,id:int,temporary:bool,url:string}>,unresolved:array<int,array{old:string,reason:string}>,capped:bool,gone:bool,roots:array<string,int>}
+	 * @throws Read_Failed When a query failed. The result isn't cached.
 	 */
 	public function collect_change( array $change ): array {
 		return $this->cached(
@@ -77,35 +53,18 @@ final class Pairs {
 				$blocks            = Pairs_Blocks::change_blocks( $change, $gone );
 				$collected         = $this->collect( $blocks, (string) ( $change['post_type'] ?? 'page' ) );
 				$collected['gone'] = $gone;
+				// IDs of the changed pages by old path, for the URLs of the unresolved paths.
+				$collected['roots'] = array_column( (array) ( $change['roots'] ?? [] ), 'root', 'path' );
 				return $collected;
 			}
 		);
 	}
 
 	/**
-	 * Every pair of the blocks, up to the count cap.
+	 * Returns all redirects of the blocks, up to the count cap. An old path of a
+	 * block that has no redirect is returned in `unresolved` with a reason.
 	 *
-	 * A block is skipped when its old path has no URL (plain permalinks, or a
-	 * type without a permastruct), or when it leads where it already is; when
-	 * its pages now sit under the trash, only its own old path is checked. A
-	 * block whose old path WordPress shows something at now, a page, a blog
-	 * post, an attachment or an archive, is unresolved, as the served check
-	 * finds: redirect plugins redirect before WordPress looks, so listing it
-	 * would hide what is shown there. Its old subpage paths no published page
-	 * uses are still listed, as the resolver serves them.
-	 *
-	 * Each first-level page is listed at its old segment under the block's old
-	 * path, and the pages below it at their current slugs. Last, every pair,
-	 * each block's own old path included, whether or not it has a page of the
-	 * change to lead to, is checked against what the resolver serves,
-	 * whoever holds its old path now. A pair sent to its page, or to a URL
-	 * target, is listed, and so is a block's own old path sent to another
-	 * page, to that page; one sent nowhere is unresolved, labelled by what the
-	 * server does there (unserved()). Its
-	 * subpage paths may have records of their own, which the resolver reads
-	 * first.
-	 *
-	 * @param array<int,array<string,mixed>> $blocks    Blocks.
+	 * @param array<int,array<string,mixed>> $blocks    Blocks from Pairs_Blocks.
 	 * @param string                         $post_type Post type name.
 	 * @return array{post_type:string,pairs:array<int,array{old:string,id:int,temporary:bool,url:string}>,unresolved:array<int,array{old:string,reason:string}>,capped:bool}
 	 */
@@ -116,8 +75,7 @@ final class Pairs {
 		$tree       = $this->walk( $open, $post_type, $cap );
 		$listing    = self::listing( $open, $tree, $cap );
 
-		// The ledger as the resolver reads it, for every prefix of every path
-		// listed, in one query.
+		// Read the ledger data for all paths with one query.
 		$heads  = array_map( static fn( array $block ): string => (string) $block['old'], $open );
 		$facts  = Batch_Resolver::ledger_facts( Batch_Resolver::prefixes( array_merge( array_column( $listing['pairs'], 'old' ), $heads ) ), $post_type );
 		$unsent = self::unsent_reasons( $open, $listing, Batch_Resolver::holders( $heads, $facts ) );
@@ -131,15 +89,12 @@ final class Pairs {
 	}
 
 	/**
-	 * The blocks that can list anything: their old path has a URL and leads
-	 * somewhere else than where it is. A block whose pages now sit under the
-	 * trash walks nothing, since no URL under the trash is redirected to,
-	 * but its own old path still goes to the served check: its record may
-	 * send it to a URL.
+	 * Returns the blocks whose old path has a URL and has changed. A block below a
+	 * trashed page keeps only its own old path.
 	 *
-	 * @param array<int,array<string,mixed>> $blocks    Blocks.
+	 * @param array<int,array<string,mixed>> $blocks    Blocks from Pairs_Blocks.
 	 * @param string                         $post_type Post type name.
-	 * @return array<int,array<string,mixed>> Blocks by index.
+	 * @return array<int,array<string,mixed>> Blocks keyed by index.
 	 */
 	private static function open_blocks( array $blocks, string $post_type ): array {
 		$open = [];
@@ -159,18 +114,14 @@ final class Pairs {
 	}
 
 	/**
-	 * Each block's head and the pages listed below it, up to the cap, with
-	 * the block of each pair, and which pairs are a block's own old path.
-	 * Every one of them goes to the served check; a head with no page counts
-	 * against no cap. Past the cap, each later block still adds its head, so
-	 * its own old path is checked too, and gets a row when nothing is served
-	 * there; it is not listed. Where the cap was reached, `listed` says how
-	 * many pairs, in order, may be listed.
+	 * Returns the old path of each block, followed by the pages below it, up to the
+	 * cap. Blocks after the cap add only their own old path, which is checked but
+	 * not listed.
 	 *
-	 * @param array<int,array<string,mixed>> $open Blocks by index.
-	 * @param array<string,mixed>            $tree The walk.
-	 * @param int                            $cap  Most pairs.
-	 * @return array{pairs:array<int,array{old:string,id:int}>,heads:array<int,true>,block_of:array<int,int>,counted:int,capped:bool,listed:int|null}
+	 * @param array<int,array<string,mixed>> $open Blocks keyed by index.
+	 * @param array<string,mixed>            $tree Result of walk().
+	 * @param int                            $cap  Maximum number of pairs.
+	 * @return array{pairs:array<int,array{old:string,id:int}>,heads:array<int,true>,block_of:array<int,int>,counted:int,capped:bool,listed:int|null} `heads` marks the blocks' own paths, `block_of` contains the block of each pair, and `listed` is the number of pairs to list when capped.
 	 */
 	private static function listing( array $open, array $tree, int $cap ): array {
 		$listing = [
@@ -195,11 +146,10 @@ final class Pairs {
 	}
 
 	/**
-	 * Whether the listing has reached the cap; the first time, it is marked
-	 * capped and the pairs listed so far are the ones that may be listed.
+	 * Checks whether the list has reached the cap, and marks it as capped.
 	 *
-	 * @param array<string,mixed> $listing The listing so far; see listing().
-	 * @param int                 $cap     Most pairs.
+	 * @param array<string,mixed> $listing The list; see listing().
+	 * @param int                 $cap     Maximum number of pairs.
 	 * @return bool
 	 */
 	private static function cap_at( array &$listing, int $cap ): bool {
@@ -212,13 +162,12 @@ final class Pairs {
 	}
 
 	/**
-	 * Adds a block's own old path, leading to its page when anyone can view
-	 * it. Otherwise it leads to no page of the change (0); the served check
-	 * still lists it if the server sends it to a URL, and labels its row.
+	 * Adds a block's own old path. The page ID is 0 when its page isn't publicly
+	 * viewable.
 	 *
-	 * @param array<string,mixed> $listing The listing so far; see listing().
+	 * @param array<string,mixed> $listing The list; see listing().
 	 * @param int                 $index   Block index.
-	 * @param array<string,mixed> $block   Block.
+	 * @param array<string,mixed> $block   The block.
 	 */
 	private static function list_head( array &$listing, int $index, array $block ): void {
 		$head = (int) $block['head'];
@@ -231,13 +180,13 @@ final class Pairs {
 	}
 
 	/**
-	 * Adds a pair to the listing.
+	 * Adds a pair to the list.
 	 *
-	 * @param array<string,mixed> $listing The listing so far; see listing().
-	 * @param int                 $index   Its block's index.
+	 * @param array<string,mixed> $listing The list; see listing().
+	 * @param int                 $index   Block index.
 	 * @param string              $old     Old path.
-	 * @param int                 $id      The page it leads to, 0 for a head with none.
-	 * @param bool                $head    Whether it is its block's own old path.
+	 * @param int                 $id      ID of the page it redirects to, or 0 for none.
+	 * @param bool                $head    Whether it is the block's own old path.
 	 */
 	private static function add_pair( array &$listing, int $index, string $old, int $id, bool $head ): void {
 		$i = count( $listing['pairs'] );
@@ -253,17 +202,13 @@ final class Pairs {
 	}
 
 	/**
-	 * The row each block's own old path gets if the server sends it nowhere
-	 * and shows nothing there, by block index: the block's own reason when
-	 * its head has no page of the change to lead to (a trash, or a page not
-	 * published now); else in the trash when the newest live page that held
-	 * it sits under the trash, as the resolver passes over that holder; else
-	 * nothing served. Only unserved() reads it, after the served check.
+	 * Returns the reason to display for each block's old path if it turns out to
+	 * have no redirect.
 	 *
-	 * @param array<int,array<string,mixed>>           $open    Blocks by index.
-	 * @param array<string,mixed>                      $listing From listing().
-	 * @param array<string,array{id:int,trashed:bool}> $holders From Batch_Resolver::holders(), for the blocks' own old paths.
-	 * @return array<int,string> One of the REASON_ constants, by block index.
+	 * @param array<int,array<string,mixed>>           $open    Blocks keyed by index.
+	 * @param array<string,mixed>                      $listing Result of listing().
+	 * @param array<string,array{id:int,trashed:bool}> $holders Result of Batch_Resolver::holders() for the blocks' old paths.
+	 * @return array<int,string> REASON_ constants keyed by block index.
 	 */
 	private static function unsent_reasons( array $open, array $listing, array $holders ): array {
 		$out = [];
@@ -280,32 +225,14 @@ final class Pairs {
 	}
 
 	/**
-	 * The pairs left that the server serves, and a row for each block's own
-	 * old path that has no new URL here.
+	 * Returns the pairs that the server redirects, and adds a row to $unresolved
+	 * for each block's old path that it doesn't.
 	 *
-	 * Each pair is checked by Batch_Resolver::served(), the one owner of
-	 * whether the server sends it, whoever holds its old path now: a 404 at
-	 * the old path by the 404 model, rewritten round by round to that page,
-	 * with no type the server tries first taking it, nor, when this type's
-	 * own answer leads nowhere, a type tried after it. A published page at the
-	 * old path, as under a hidden page there now, is reached before any
-	 * redirect. What the resolver does not serve is not listed. A block's own
-	 * old path that something is shown at is in use.
-	 * One it serves nowhere with nothing shown there gets the block's own
-	 * reason when it has no page of the change to lead to; else it is in the
-	 * trash when the newest live page that held it sits under the trash, or
-	 * it leads nowhere. The served check alone tells these apart: it looks
-	 * every request up. A pair the server answers with a
-	 * 302, as a restore from the trash could still undo it, is temporary. A
-	 * pair the server sends to a URL target, whichever record holds it, is
-	 * listed with that URL, and a code chosen on that record decides whether
-	 * it is temporary.
-	 *
-	 * @param array<string,mixed>                        $listing    From listing().
-	 * @param array<int,string>                          $unsent     From unsent_reasons().
+	 * @param array<string,mixed>                        $listing    Result of listing().
+	 * @param array<int,string>                          $unsent     Result of unsent_reasons().
 	 * @param string                                     $post_type  Post type name.
-	 * @param array<string,array{live:int,held:bool,newest:bool,trashed:int[]}> $facts      Ledger facts read so far, by path.
-	 * @param array<int,array{old:string,reason:string}> $unresolved Unresolved rows; one is added per old path with no new URL.
+	 * @param array<string,array{live:int,held:bool,newest:bool,trashed:int[],target?:array{url:string,code:int}|null}> $facts      Ledger facts by path.
+	 * @param array<int,array{old:string,reason:string}> $unresolved Old paths without a redirect; updated.
 	 * @return array<int,array{old:string,id:int,temporary:bool,url:string}>
 	 */
 	private static function served_only( array $listing, array $unsent, string $post_type, array $facts, array &$unresolved ): array {
@@ -313,29 +240,28 @@ final class Pairs {
 		$chosen    = [];
 		$served    = Batch_Resolver::served( array_values( array_unique( array_column( $listing['pairs'], 'old' ) ) ), $post_type, $facts, $temporary, $chosen );
 		$kept      = array_diff_key( $listing['pairs'], self::unserved( $served, $listing, $unsent, $unresolved ) );
-		// Past the cap a head is only checked: a row if nothing is served there, never a pair.
+		// Paths added after the cap are only checked, not listed.
 		$kept = array_filter( $kept, static fn( int $i ): bool => $i < ( $listing['listed'] ?? PHP_INT_MAX ), ARRAY_FILTER_USE_KEY );
 		foreach ( $kept as $i => $pair ) {
-			// A block's own old path may be sent to another page than its own: it is listed to that one.
+			// A block's own path may redirect to a different page.
 			if ( $served[ $pair['old'] ] > 0 ) {
 				$kept[ $i ]['id'] = $served[ $pair['old'] ];
 			}
 		}
-		_prime_post_caches( array_filter( array_column( $kept, 'id' ) ), false, false );
+		// Another plugin can read the terms of every post for its permalink.
+		_prime_post_caches( array_filter( array_column( $kept, 'id' ) ), Server::links_change(), false );
 		return array_values( array_map( static fn( array $pair ): array => $pair + self::served_as( $pair, $post_type, $chosen[ $pair['old'] ] ?? [], isset( $temporary[ $pair['old'] ] ) ), $kept ) );
 	}
 
 	/**
-	 * The pairs the server does not send where the list can say. A block's
-	 * own old path among them is added as unresolved, labelled by what the
-	 * server does there: in use when it shows something there; else the row
-	 * unsent_reasons() gives it. This is the only place a row is written.
+	 * Returns the pairs that aren't listed, and adds a row to $unresolved for each
+	 * block's old path among them.
 	 *
-	 * @param array<string,int>                          $served     From Batch_Resolver::served().
-	 * @param array<string,mixed>                        $listing    From listing().
-	 * @param array<int,string>                          $unsent     From unsent_reasons().
-	 * @param array<int,array{old:string,reason:string}> $unresolved Unresolved rows; one is added per block's own old path.
-	 * @return array<int,true> Pairs by index.
+	 * @param array<string,int>                          $served     Result of Batch_Resolver::served().
+	 * @param array<string,mixed>                        $listing    Result of listing().
+	 * @param array<int,string>                          $unsent     Result of unsent_reasons().
+	 * @param array<int,array{old:string,reason:string}> $unresolved Old paths without a redirect; updated.
+	 * @return array<int,true> Keyed by pair index.
 	 */
 	private static function unserved( array $served, array $listing, array $unsent, array &$unresolved ): array {
 		$dropped = [];
@@ -357,14 +283,12 @@ final class Pairs {
 	}
 
 	/**
-	 * Whether the list can say where the server sends a pair: to its page, to
-	 * a URL target, or, for a block's own old path, to any page, as when
-	 * another page took that path and left it. A subpage's old path sent to
-	 * another page is that page's to list.
+	 * Checks whether a pair can be listed: it redirects to a URL or to its own
+	 * page. A block's own path may redirect to any page.
 	 *
-	 * @param int  $id     The page the pair leads to, 0 for a head with none.
-	 * @param int  $target What Batch_Resolver::served() answered for its old path.
-	 * @param bool $head   Whether it is its block's own old path.
+	 * @param int  $id     ID of the pair's page, or 0 for none.
+	 * @param int  $target Result of Batch_Resolver::served() for the path.
+	 * @param bool $head   Whether it is the block's own old path.
 	 * @return bool
 	 */
 	private static function listable( int $id, int $target, bool $head ): bool {
@@ -375,21 +299,18 @@ final class Pairs {
 	}
 
 	/**
-	 * How the server sends a pair: the URL target its record sets, if any,
-	 * and whether the status Server::status_for() gives it, through the
-	 * status filter, is temporary. The URL filter is not applied: it needs
-	 * the request it is sent for.
+	 * Returns the custom URL of a pair and whether its status code is temporary.
 	 *
-	 * @param array{old:string,id:int}  $pair      Pair.
+	 * @param array{old:string,id:int}  $pair      The pair.
 	 * @param string                    $post_type Post type name.
-	 * @param array{code?:int,url?:string} $chosen    What its record chose: a code, a URL target.
-	 * @param bool                      $temporary Whether a restore could still undo the move it follows.
+	 * @param array{code?:int,url?:string} $chosen    Custom status code and URL of the record.
+	 * @param bool                      $temporary Whether a restore could still undo the move.
 	 * @return array{temporary:bool,url:string}
 	 */
 	private static function served_as( array $pair, string $post_type, array $chosen, bool $temporary ): array {
 		$url    = (string) ( $chosen['url'] ?? '' );
 		$post   = '' === $url ? get_post( $pair['id'] ) : null;
-		$status = Server::status_for( (int) ( $chosen['code'] ?? Overrides::CODE_AUTOMATIC ), $temporary, $post instanceof WP_Post ? $post : null, Server::request_path( Paths::url( $post_type, $pair['old'] ) ) );
+		$status = Server::status_for( (int) ( $chosen['code'] ?? Overrides::CODE_AUTOMATIC ), $temporary, $post instanceof WP_Post ? $post : null, Server::request_path( Paths::url( $post_type, $pair['old'], Server::front( $pair['id'] ) ) ) );
 		return [
 			'temporary' => Server::is_temporary( $status ),
 			'url'       => $url,
@@ -397,11 +318,12 @@ final class Pairs {
 	}
 
 	/**
-	 * One page of pairs as URLs relative to the home URL, a URL target absolute.
+	 * Returns one page of the list, with URLs relative to the home URL. Custom URLs
+	 * stay absolute.
 	 *
-	 * @param array<string,mixed> $collected From collect_change().
-	 * @param int                 $page      Page number, from 1.
-	 * @param int                 $per_page  Pairs per page.
+	 * @param array<string,mixed> $collected Result of collect_change().
+	 * @param int                 $page      Page number, starting at 1.
+	 * @param int                 $per_page  Number of pairs per page.
 	 * @return array{pairs:array<int,array{old:string,new:string,temporary:bool}>,unresolved:array<int,array{old:string,reason:string}>,total:int,capped:bool,page:int,pages:int}
 	 */
 	public function page( array $collected, int $page, int $per_page ): array {
@@ -415,7 +337,7 @@ final class Pairs {
 			'pairs'      => $this->urls( array_slice( $collected['pairs'], ( $page - 1 ) * $per_page, $per_page ), $type ),
 			'unresolved' => array_map(
 				static fn( array $row ): array => [
-					'old'    => Paths::relative( Paths::url( $type, $row['old'] ) ),
+					'old'    => Paths::relative( Paths::url( $type, $row['old'], Server::front( (int) ( $collected['roots'][ $row['old'] ] ?? 0 ) ) ) ),
 					'reason' => $row['reason'],
 				],
 				$collected['unresolved']
@@ -428,9 +350,10 @@ final class Pairs {
 	}
 
 	/**
-	 * Every pair as URLs relative to the home URL, a URL target absolute, for a download.
+	 * Returns all pairs for the CSV download, with URLs relative to the home URL.
+	 * Custom URLs stay absolute.
 	 *
-	 * @param array<string,mixed> $collected From collect_change().
+	 * @param array<string,mixed> $collected Result of collect_change().
 	 * @return array<int,array{old:string,new:string,temporary:bool}>
 	 */
 	public function all( array $collected ): array {
@@ -444,9 +367,9 @@ final class Pairs {
 	}
 
 	/**
-	 * The number of pairs, stopping at the cap.
+	 * Returns the number of pairs and whether the list was capped.
 	 *
-	 * @param array<string,mixed> $collected From collect_change().
+	 * @param array<string,mixed> $collected Result of collect_change().
 	 * @return array{count:int,capped:bool}
 	 */
 	public function count( array $collected ): array {
@@ -457,37 +380,32 @@ final class Pairs {
 	}
 
 	/**
-	 * Reads the collected pairs from the cache, or builds and caches them. A
-	 * build whose ledger read failed throws Read_Failed before anything is
-	 * cached, so the next request builds again.
+	 * Returns the pairs from the cache, or builds and caches them.
 	 *
-	 * @param string   $key   Source key.
-	 * @param callable $build Builds the collected pairs.
+	 * @param string   $key   Cache key of the change.
+	 * @param callable $build Callback that builds the pairs.
 	 * @return array<string,mixed>
-	 * @throws Read_Failed When a read the build needs failed.
+	 * @throws Read_Failed When a query failed. Nothing is cached.
 	 */
 	private function cached( string $key, callable $build ): array {
-		// The pairs depend on the permalink structure, which a change of it does not bump, and on the ledger's overrides.
+		// Changing the permalink structure doesn't update the last-changed values.
 		$key = 'pairs:' . $key . ':' . md5( (string) get_option( 'permalink_structure' ) ) . ':' . wp_cache_get_last_changed( 'posts' ) . ':' . wp_cache_get_last_changed( Ledger::CACHE_GROUP );
 		$hit = wp_cache_get( $key, Ledger::CACHE_GROUP );
 		if ( is_array( $hit ) ) {
 			return $hit;
 		}
 		$value = $build();
-		// phpcs:ignore WordPressVIPMinimum.Performance.LowExpiryCacheTime.CacheTimeUndetermined -- CACHE_TTL is 5 minutes.
-		wp_cache_set( $key, $value, Ledger::CACHE_GROUP, self::CACHE_TTL );
+		wp_cache_set( $key, $value, Ledger::CACHE_GROUP, 5 * MINUTE_IN_SECONDS );
 		return $value;
 	}
 
 	/**
-	 * Every block's pages, level by level for all blocks at once, within the
-	 * budget. Under a block the walk goes no deeper than the server's segment
-	 * cap leaves room for below its old path: a deeper old path is never
-	 * looked up, so it can list nothing.
+	 * Returns the pages below each block, read level by level for all blocks
+	 * together. Pages too deep for the server to redirect aren't read.
 	 *
-	 * @param array<int,array<string,mixed>> $blocks Blocks to walk, by index.
+	 * @param array<int,array<string,mixed>> $blocks Blocks keyed by index.
 	 * @param string                         $type   Post type name.
-	 * @param int                            $cap    Most pages to read.
+	 * @param int                            $cap    Maximum number of pages to read.
 	 * @return array{tops:array<int,array<int,array<string,mixed>>>,kids:array<int,array<int,array<string,mixed>>>,capped:bool}
 	 */
 	private function walk( array $blocks, string $type, int $cap ): array {
@@ -503,16 +421,13 @@ final class Pairs {
 	}
 
 	/**
-	 * How many levels below its old path each block's pages may sit: the
-	 * server's room for the type (Server::room()) less its old path's
-	 * segments. This bounds how deep the walk reads; it is not a copy of
-	 * Server::too_deep(), which the served check still applies to every pair.
-	 * It counts segments as too_deep() does, and must keep doing so, or the
-	 * walk would stop short of pairs the server serves.
+	 * Returns how many levels below its old path each block can have before the
+	 * server's segment limit is reached. Segments must be counted as in
+	 * Server::too_deep().
 	 *
-	 * @param array<int,array<string,mixed>> $blocks Blocks to walk, by index.
+	 * @param array<int,array<string,mixed>> $blocks Blocks keyed by index.
 	 * @param string                         $type   Post type name.
-	 * @return array<int,int> By block index.
+	 * @return array<int,int> Number of levels keyed by block index.
 	 */
 	private static function levels( array $blocks, string $type ): array {
 		$room   = Server::room( $type );
@@ -524,15 +439,15 @@ final class Pairs {
 	}
 
 	/**
-	 * Each block's first-level pages: those it names, then the children of
-	 * the page it starts under, read for all blocks at once within the cap.
+	 * Returns the first level of pages of each block: its listed subpages and the
+	 * children of its page.
 	 *
-	 * @param array<int,array<string,mixed>> $blocks  Blocks to walk, by index.
-	 * @param array<int,int>                 $levels  From levels().
+	 * @param array<int,array<string,mixed>> $blocks  Blocks keyed by index.
+	 * @param array<int,int>                 $levels  Result of levels().
 	 * @param string                         $type    Post type name.
-	 * @param int                            $cap     Most pages to read.
-	 * @param int                            $visited Pages read so far; raised.
-	 * @return array<int,array<int,array<string,mixed>>> Nodes by block index.
+	 * @param int                            $cap     Maximum number of pages to read.
+	 * @param int                            $visited Number of pages read so far; updated.
+	 * @return array<int,array<int,array<string,mixed>>> Nodes keyed by block index.
 	 */
 	private static function first_level( array $blocks, array $levels, string $type, int $cap, int &$visited ): array {
 		$tops  = [];
@@ -556,19 +471,17 @@ final class Pairs {
 	}
 
 	/**
-	 * The pages below the first level, a level at a time for all blocks at
-	 * once, no deeper than each block's levels and the walk's depth allow,
-	 * within the cap.
+	 * Returns the pages below the first level.
 	 *
-	 * @param array<int,array<int,array<string,mixed>>> $tops    From first_level().
-	 * @param array<int,int>                            $levels  From levels().
+	 * @param array<int,array<int,array<string,mixed>>> $tops    Result of first_level().
+	 * @param array<int,int>                            $levels  Result of levels().
 	 * @param string                                    $type    Post type name.
-	 * @param int                                       $cap     Most pages to read.
-	 * @param int                                       $visited Pages read so far; raised.
-	 * @return array<int,array<int,array<string,mixed>>> Nodes by parent ID.
+	 * @param int                                       $cap     Maximum number of pages to read.
+	 * @param int                                       $visited Number of pages read so far; updated.
+	 * @return array<int,array<int,array<string,mixed>>> Nodes keyed by parent ID.
 	 */
 	private static function deeper( array $tops, array $levels, string $type, int $cap, int &$visited ): array {
-		// The levels each page read may still have below it.
+		// Number of levels left below each page.
 		$below = [];
 		foreach ( $tops as $index => $nodes ) {
 			foreach ( $nodes as $node ) {
@@ -593,12 +506,9 @@ final class Pairs {
 	}
 
 	/**
-	 * Old and new URLs for pairs, priming the posts first, each saying
-	 * whether the server answers it with a 302. A page's new URL is relative
-	 * to the home URL; a URL target is listed as it was set, absolute, with
-	 * its query and #fragment, as the server sends it, on this site too.
+	 * Returns the old and new URLs of pairs and whether each redirect is temporary.
 	 *
-	 * @param array<int,array{old:string,id:int,temporary?:bool,url?:string}> $pairs Pairs.
+	 * @param array<int,array{old:string,id:int,temporary?:bool,url?:string}> $pairs The pairs.
 	 * @param string                                                         $type  Post type name.
 	 * @return array<int,array{old:string,new:string,temporary:bool}>
 	 */
@@ -607,7 +517,7 @@ final class Pairs {
 
 		$out = [];
 		foreach ( $pairs as $pair ) {
-			$old = Paths::url( $type, $pair['old'] );
+			$old = Paths::url( $type, $pair['old'], Server::front( $pair['id'] ) );
 			$url = (string) ( $pair['url'] ?? '' );
 			$new = '' !== $url ? $url : get_permalink( $pair['id'] );
 			if ( '' === $old || ! is_string( $new ) || '' === $new ) {
@@ -623,10 +533,10 @@ final class Pairs {
 	}
 
 	/**
-	 * A tree node from a posts row.
+	 * Converts a posts row to a tree node.
 	 *
-	 * @param array<string,mixed> $row     Row with ID, post_parent, post_name, post_status.
-	 * @param string              $segment The node's segment in the old path.
+	 * @param array<string,mixed> $row     Row with ID, post_parent, post_name and post_status.
+	 * @param string              $segment Last segment of the page's old path.
 	 * @return array{id:int,parent:int,segment:string,slug:string,status:string}
 	 */
 	public static function node( array $row, string $segment ): array {
@@ -640,20 +550,20 @@ final class Pairs {
 	}
 
 	/**
-	 * Every pair of a block: each first-level page at its old segment under
-	 * the block's old path, its subpages below it, depth first.
+	 * Returns the old path and ID of each published page below a block, depth
+	 * first.
 	 *
-	 * @param array<string,mixed>                          $block Block.
-	 * @param array<int,array<string,mixed>>               $tops  The block's first-level pages.
-	 * @param array<int,array<int,array<string,mixed>>>    $kids  Walked subpages by parent.
-	 * @return array<int,array{0:string,1:int}> Old path and page ID, published pages only.
+	 * @param array<string,mixed>                          $block The block.
+	 * @param array<int,array<string,mixed>>               $tops  First-level pages of the block.
+	 * @param array<int,array<int,array<string,mixed>>>    $kids  Subpages keyed by parent ID.
+	 * @return array<int,array{0:string,1:int}> Pairs of old path and page ID.
 	 */
 	private static function listed_by_segment( array $block, array $tops, array $kids ): array {
 		$out   = [];
 		$stack = array_map( static fn( array $node ): array => [ $node, (string) $block['old'] ], array_reverse( $tops ) );
 		while ( [] !== $stack ) {
 			[ $node, $parent ] = array_pop( $stack );
-			// Core skips an empty slug when it builds a path, so the old path does too.
+			// Core also leaves empty slugs out of a path.
 			$path = '' !== $node['segment'] ? $parent . '/' . $node['segment'] : $parent;
 			if ( 'publish' === $node['status'] ) {
 				$out[] = [ $path, (int) $node['id'] ];

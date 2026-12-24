@@ -1,5 +1,5 @@
 /**
- * What a Delete on the Redirects tab asks, and what Cancel does.
+ * Tests for the confirmations on the Redirects tab.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { bulkQuestion, guard, linkQuestion, listen } from '../confirm';
@@ -8,7 +8,7 @@ const ONE = 'Delete the redirect from /about/team/? This can’t be undone.';
 const MANY = 'Delete the selected redirects? This can’t be undone.';
 
 /**
- * A stand-in element with attributes.
+ * Creates a stub element with attributes.
  *
  * @param {Object} attrs Attributes.
  * @return {Object} Element.
@@ -19,13 +19,13 @@ const element = ( attrs ) => ( {
 } );
 
 /**
- * A stand-in of the table's form.
+ * Creates a stub of the table's form.
  *
- * @param {Object} options          The form's state.
- * @param {string} options.action   The top selector's value.
- * @param {string} options.action2  The bottom selector's value.
- * @param {number} options.ticked   How many rows are ticked.
- * @param {string} options.question The form's own question.
+ * @param {Object} options          State of the form.
+ * @param {string} options.action   Value of the top bulk action selector.
+ * @param {string} options.action2  Value of the bottom bulk action selector.
+ * @param {number} options.ticked   Number of selected rows.
+ * @param {string} options.question Question of the form.
  * @return {Object} Form.
  */
 const form = ( {
@@ -65,58 +65,44 @@ describe( 'a Delete link', () => {
 } );
 
 describe( 'a bulk Delete', () => {
-	it( 'asks once for the selection, from either selector', () => {
+	it( 'asks once for the selection', () => {
 		expect(
-			bulkQuestion( form( { action: 'delete', ticked: 3 } ), {
+			bulkQuestion( form( { action: 'bulk_delete', ticked: 3 } ), {
 				id: 'doaction',
-			} )
-		).toBe( MANY );
-		expect(
-			bulkQuestion( form( { action2: 'delete', ticked: 2 } ), {
-				id: 'doaction2',
 			} )
 		).toBe( MANY );
 	} );
 
 	it( 'asks about the row when one is ticked', () => {
 		expect(
-			bulkQuestion( form( { action: 'delete', ticked: 1 } ), {
+			bulkQuestion( form( { action: 'bulk_delete', ticked: 1 } ), {
 				id: 'doaction',
 			} )
 		).toBe( 'Delete the redirect from /row-0/? This can’t be undone.' );
 	} );
 
 	it( 'asks whatever submits the form: Enter in the search or the page number too', () => {
-		const ticked = form( { action: 'delete', ticked: 2 } );
+		const ticked = form( { action: 'bulk_delete', ticked: 2 } );
 		expect( bulkQuestion( ticked, { id: 'search-submit' } ) ).toBe( MANY );
 		expect( bulkQuestion( ticked, null ) ).toBe( MANY );
 		expect( bulkQuestion( ticked, undefined ) ).toBe( MANY );
 	} );
 
-	it( 'reads the action as the server does: the top selector, else the bottom one', () => {
+	it( 'reads the action as the server does: the top selector only', () => {
 		expect(
-			bulkQuestion( form( { action2: 'delete', ticked: 2 } ), {
+			bulkQuestion( form( { action2: 'bulk_delete', ticked: 2 } ), {
+				id: 'doaction2',
+			} )
+		).toBe( null );
+		expect(
+			bulkQuestion( form( { action: 'delete', ticked: 2 } ), {
 				id: 'doaction',
 			} )
-		).toBe( MANY );
-		expect(
-			bulkQuestion(
-				form( { action: '-1', action2: 'delete', ticked: 2 } ),
-				{
-					id: 'search-submit',
-				}
-			)
-		).toBe( MANY );
-		expect(
-			bulkQuestion(
-				form( { action: 'other', action2: 'delete', ticked: 2 } ),
-				{ id: 'doaction2' }
-			)
 		).toBe( null );
 	} );
 
 	it( 'asks nothing for Filter, another action or no rows', () => {
-		const ticked = form( { action: 'delete', ticked: 2 } );
+		const ticked = form( { action: 'bulk_delete', ticked: 2 } );
 		expect(
 			bulkQuestion( ticked, {
 				id: 'kiln-hierarchy-guard-filter',
@@ -124,7 +110,9 @@ describe( 'a bulk Delete', () => {
 			} )
 		).toBe( null );
 		expect(
-			bulkQuestion( form( { action: 'delete' } ), { id: 'doaction' } )
+			bulkQuestion( form( { action: 'bulk_delete' } ), {
+				id: 'doaction',
+			} )
 		).toBe( null );
 		expect(
 			bulkQuestion( form( { action: 'other', ticked: 2 } ), {
@@ -164,9 +152,9 @@ describe( 'the answer', () => {
 
 describe( 'the page', () => {
 	/**
-	 * A stand-in document that keeps its listeners.
+	 * Creates a stub document that records its listeners.
 	 *
-	 * @return {Object} Document, with fire( type, event ).
+	 * @return {Object} Document with fire( type, event ).
 	 */
 	const page = () => {
 		const listeners = {};
@@ -218,7 +206,7 @@ describe( 'the page', () => {
 			preventDefault: vi.fn(),
 		};
 		const submit = {
-			target: form( { action: 'delete', ticked: 2 } ),
+			target: form( { action: 'bulk_delete', ticked: 2 } ),
 			submitter: { id: 'doaction' },
 			defaultPrevented: true,
 			preventDefault: vi.fn(),
@@ -236,7 +224,7 @@ describe( 'the page', () => {
 		listen( doc, ask );
 		const click = { target: link, preventDefault: vi.fn() };
 		const submit = {
-			target: form( { action: 'delete', ticked: 2 } ),
+			target: form( { action: 'bulk_delete', ticked: 2 } ),
 			submitter: { id: 'doaction' },
 			preventDefault: vi.fn(),
 		};

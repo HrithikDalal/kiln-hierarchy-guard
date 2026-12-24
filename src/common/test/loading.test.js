@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * The words beside a spinner, and their polite announcement.
+ * Tests for the spinner's text and announcement.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -40,11 +40,11 @@ describe( 'loading', () => {
 
 describe( 'a spinner that says it is loading', () => {
 	/**
-	 * A view with a spinner, rendered with whether it shows.
+	 * Component that uses the hook.
 	 *
 	 * @param {Object}  props          Props.
-	 * @param {boolean} props.spinning Whether the spinner shows.
-	 * @return {null} Nothing; the hook speaks.
+	 * @param {boolean} props.spinning Whether the spinner is displayed.
+	 * @return {null} Renders nothing.
 	 */
 	const View = ( { spinning } ) => {
 		useSpokenLoading( spinning );

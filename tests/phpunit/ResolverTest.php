@@ -1,6 +1,6 @@
 <?php
 /**
- * Longest-prefix resolution of old paths.
+ * Tests for resolving old paths.
  *
  * @package KilnHierarchyGuard
  */
@@ -45,7 +45,7 @@ final class ResolverTest extends WP_UnitTestCase {
 		delete_option( Root_List::TARGETS );
 		Post_Types::reset();
 		$this->set_permalink_structure( '/%postname%/' );
-		// These tests exercise core's own trash behaviour, which the keep policy leaves untouched.
+		// Keep the subpages in place when a page is trashed.
 		add_filter( 'kiln_hierarchy_guard_trash_policy', static fn(): string => Settings::POLICY_KEEP );
 
 		$this->ledger   = new Ledger();
@@ -170,10 +170,10 @@ final class ResolverTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Request paths the site's own links never produce. A segment is cut to
-	 * 200 bytes, as core's sanitize_title() cuts it.
+	 * Unusual request paths. A segment is limited to 200 bytes, like in core's
+	 * sanitize_title().
 	 *
-	 * @return array<string,array{0:string,1:string|null,2:int,3:array<string,string>,4:string|null}> Path, first prefix, prefixes read, hits by prefix, page it resolves to.
+	 * @return array<string,array{0:string,1:string|null,2:int,3:array<string,string>,4:string|null}> Path, first prefix, number of prefixes, slugs keyed by matching prefix, and slug of the page that the path resolves to.
 	 */
 	public static function crafted_paths(): array {
 		$deep = implode( '/', array_map( static fn( int $i ): string => "seg-{$i}", range( 1, 60 ) ) );
@@ -198,10 +198,10 @@ final class ResolverTest extends WP_UnitTestCase {
 	 * @dataProvider crafted_paths
 	 *
 	 * @param string                $path     Request path.
-	 * @param string|null           $first    The first prefix read.
-	 * @param int                   $count    Prefixes read.
-	 * @param array<string,string>  $hits     Prefixes with an entry, and whose.
-	 * @param string|null           $resolves The page the path resolves to.
+	 * @param string|null           $first    First prefix that is looked up, or null.
+	 * @param int                   $count    Number of prefixes that are looked up.
+	 * @param array<string,string>  $hits     Slugs of the pages, keyed by matching prefix.
+	 * @param string|null           $resolves Slug of the page that the path resolves to, or null.
 	 */
 	public function test_a_crafted_path_is_looked_up_by_its_normalized_prefixes( string $path, ?string $first, int $count, array $hits, ?string $resolves ): void {
 		$this->ledger->record( $this->about, '2024/05/old' );
@@ -212,7 +212,7 @@ final class ResolverTest extends WP_UnitTestCase {
 			'team'  => $this->team,
 		];
 
-		// The resolver normalizes the requested path where it enters; the ledger takes it normalized.
+		// The ledger expects a normalized path.
 		$found = $this->ledger->find_prefixes( 'page', Paths::normalize( $path ) );
 
 		$this->assertCount( $count, $found );
@@ -230,7 +230,7 @@ final class ResolverTest extends WP_UnitTestCase {
 		$this->assertNull( $view->find( 'page', 'old-about/x' ) );
 		$this->assertSame( $this->about, $view->find( 'page', 'old-about' ) );
 
-		// Trashing the holder does not touch the ledger.
+		// Trash the page directly, without a change in the ledger.
 		$wpdb->update( $wpdb->posts, [ 'post_status' => 'trash' ], [ 'ID' => $this->about ] );
 		clean_post_cache( $this->about );
 
@@ -292,8 +292,7 @@ final class ResolverTest extends WP_UnitTestCase {
 			]
 		);
 
-		// Round 1 rewrites company/about/team to company/company-info/team, which no longer exists.
-		// Round 2 finds the entry team recorded when it moved and lands on company/team.
+		// The first step finds company/company-info/team, which doesn't exist. The second step uses the record of team and finds company/team.
 		$this->assertSame( $this->team, $this->resolver->resolve( 'page', 'company/about/team' )->ID );
 	}
 
@@ -381,8 +380,7 @@ final class ResolverTest extends WP_UnitTestCase {
 				'post_mime_type' => 'image/jpeg',
 			]
 		);
-		// Core's wp_unique_post_slug() would suffix a same-slug sibling, so force the
-		// collision the way an import or a direct database edit can produce it.
+		// Set the slug directly, because wp_unique_post_slug() would add a number.
 		$wpdb->update( $wpdb->posts, [ 'post_name' => 'team' ], [ 'ID' => $attachment ] );
 		clean_post_cache( $attachment );
 		$this->assertSame( 'team', get_post( $attachment )->post_name, 'Precondition: attachment and page share the slug.' );
@@ -415,8 +413,7 @@ final class ResolverTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_trashed_ledger_hit_gives_way_to_a_shorter_prefix(): void {
-		// about moves under elsewhere (recording company/about), a new about/team takes
-		// its place, company becomes firm (recording company), then the moved about is trashed.
+		// Move about to elsewhere, add a new about/team in its place, rename company to firm, and trash the old about.
 		$elsewhere = self::factory()->post->create(
 			[
 				'post_type' => 'page',
@@ -449,7 +446,7 @@ final class ResolverTest extends WP_UnitTestCase {
 				'post_name' => 'firm',
 			]
 		);
-		// The new about took company/about from the moved one; an entry the claim didn't drop, as an import can leave, is still there.
+		// The new page removed this record of the old one. Add it again, like an import.
 		$this->ledger->record( $this->about, 'company/about' );
 		wp_trash_post( $this->about );
 		$this->assertTrue( $this->ledger->held_in_trash( 'page', 'company/about' ), 'Precondition: the longest prefix is held only by the trashed page.' );
@@ -472,7 +469,7 @@ final class ResolverTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_target_under_a_numbered_trashed_ancestor_is_refused(): void {
-		// Trash an earlier "about" first, so core has to suffix this one __trashed-2.
+		// Trash another page with the slug about first, so that core adds a number to __trashed.
 		wp_update_post(
 			[
 				'ID'        => $this->about,
@@ -516,7 +513,7 @@ final class ResolverTest extends WP_UnitTestCase {
 		wp_trash_post( $this->about );
 		$this->assertSame( 'company/about__trashed/crew', get_page_uri( $this->team ), 'Precondition: the ledger hit lives under the trash.' );
 
-		// Another route still leads somewhere live: company/about now maps to company.
+		// The shorter prefix company/about leads to company.
 		$replacement = self::factory()->post->create(
 			[
 				'post_type'   => 'page',
@@ -534,7 +531,7 @@ final class ResolverTest extends WP_UnitTestCase {
 	public function test_an_old_parent_path_whose_page_is_only_in_the_trash_does_not_redirect(): void {
 		global $wpdb;
 
-		// What the trash flow leaves behind: about in the trash, team moved up, the alias on company, and about's own path on about.
+		// The same data as after the trash of about: team is under company, company has an alias, and about has a record of its own path.
 		wp_trash_post( $this->about );
 		$wpdb->update( $wpdb->posts, [ 'post_parent' => $this->company ], [ 'ID' => $this->team ] );
 		clean_post_cache( $this->team );
@@ -577,7 +574,7 @@ final class ResolverTest extends WP_UnitTestCase {
 		);
 		wp_trash_post( $this->about );
 		wp_trash_post( $this->team );
-		// What the trash flow leaves when team's subpages move past both trashed pages.
+		// The same data as after both trashes: leadership is under company.
 		$wpdb->update( $wpdb->posts, [ 'post_parent' => $this->company ], [ 'ID' => $leadership ] );
 		clean_post_cache( $leadership );
 		$this->ledger->record_alias( 'page', $this->company, 'company/about/team' );
@@ -590,7 +587,7 @@ final class ResolverTest extends WP_UnitTestCase {
 	public function test_a_top_level_page_in_the_trash_does_not_hide_its_root_list_alias(): void {
 		global $wpdb;
 
-		// What the trash flow leaves when a top-level page's subpages become top level.
+		// The same data as after the trash of a top-level page: its subpage is at the top level.
 		wp_trash_post( $this->company );
 		$wpdb->update( $wpdb->posts, [ 'post_parent' => 0 ], [ 'ID' => $this->about ] );
 		clean_post_cache( $this->about );
@@ -601,7 +598,7 @@ final class ResolverTest extends WP_UnitTestCase {
 		$this->assertSame( $this->team, $this->resolver->resolve( 'page', 'company/about/team' )->ID );
 		$this->assertNull( $this->resolver->resolve( 'page', 'company' ) );
 
-		// Emptying the trash deletes company without a ledger write; the cached holder must not answer.
+		// Deleting company doesn't update the ledger, so its cached record must be ignored.
 		wp_delete_post( $this->company, true );
 
 		$this->assertSame( $this->about, $this->resolver->resolve( 'page', 'company/about' )->ID );
@@ -621,7 +618,7 @@ final class ResolverTest extends WP_UnitTestCase {
 		$this->assertSame( $this->team, $this->resolver->resolve( 'page', 'company/about/team', $temporary )->ID );
 		$this->assertTrue( $temporary, 'The page the old URL belonged to is only in the trash.' );
 
-		// Emptying the trash makes the move permanent: about's own entry goes with it, and so does the marker.
+		// A permanent deletion also removes the page's record and its markers.
 		Markers::remove_key( $this->team, Markers::moved_key( $this->about ) );
 		wp_delete_post( $this->about, true );
 
@@ -655,12 +652,11 @@ final class ResolverTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Team moves out of about to company, recording company/about/team on
-	 * it; a new team with a subpage crew takes company/about/team; then about
-	 * is renamed to about-us.
+	 * Moves team to company, adds a new team page with the subpage crew under
+	 * about, and renames about to about-us.
 	 *
-	 * @param string $status The new team's status.
-	 * @return array{0:int,1:int} The new team and crew.
+	 * @param string $status Status of the new team page.
+	 * @return array{0:int,1:int} IDs of the new team and crew pages.
 	 */
 	private function team_replaced( string $status ): array {
 		wp_update_post(
@@ -755,7 +751,7 @@ final class ResolverTest extends WP_UnitTestCase {
 				'post_parent' => $this->company,
 			]
 		);
-		// An entry the claim didn't drop, as an import or a direct write can leave.
+		// A record like one from an import, which no save has removed.
 		$this->ledger->record( $elsewhere, 'company/about' );
 		wp_trash_post( $this->about );
 		$this->assertSame( $elsewhere, $this->resolver->resolve( 'page', 'company/about' )->ID ?? null, 'Before the newer entry, the older one answers.' );
@@ -795,7 +791,7 @@ final class ResolverTest extends WP_UnitTestCase {
 		$this->ledger->record( $this->about, 'company/old-about' );
 		$this->ledger->set_target( 'page', 'company/old-about', $this->about, '', 301 );
 
-		// Round 1: legacy → company, so company/old-about/team; round 2: company/old-about → company/about.
+		// The first step changes legacy to company, and the second step changes company/old-about to company/about.
 		$this->assertSame( $this->team, $this->resolver->resolve( 'page', 'legacy/old-about/team', $temporary, $code )->ID );
 		$this->assertSame( 301, $code );
 
@@ -872,14 +868,13 @@ final class ResolverTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The live resolver's answer for a path, and the batch's for the same
-	 * path: the same post, or URL with the same URL; the same chosen code;
-	 * and the same temporary flag where no code was chosen.
+	 * Asserts that Resolver and Batch_Resolver give the same target, code and
+	 * temporary flag for a path. The flag is compared only without a custom code.
 	 *
 	 * @param string                                   $path      Normalized path.
-	 * @param array<string,int>                        $served    From Batch_Resolver::served().
-	 * @param array<string,array{url:string,code:int}> $chosen    From Batch_Resolver::served().
-	 * @param array<string,true>                       $temporary From Batch_Resolver::served().
+	 * @param array<string,int>                        $served    Targets from Batch_Resolver::served().
+	 * @param array<string,array{url:string,code:int}> $chosen    Overrides from Batch_Resolver::served().
+	 * @param array<string,true>                       $temporary Temporary paths from Batch_Resolver::served().
 	 */
 	private function assert_batch_agrees( string $path, array $served, array $chosen, array $temporary ): void {
 		$live_temporary = false;
@@ -902,7 +897,7 @@ final class ResolverTest extends WP_UnitTestCase {
 		$this->ledger->record( $this->about, 'company/old-about' );
 		$this->ledger->set_target( 'page', 'company/old-about', $this->about, 'https://example.org/about/', 0 );
 
-		// Round 1: legacy → company, so company/old-about; round 2: company/old-about answers with its URL.
+		// The first step changes legacy to company, and the second step finds the custom redirect URL of company/old-about.
 		$this->assertSame( 'https://example.org/about/', $this->resolver->resolve( 'page', 'legacy/old-about', $temporary, $code ) );
 		$this->assertSame( 0, $code );
 		$this->assertNull( $this->resolver->resolve( 'page', 'legacy/old-about/team' ), 'A URL target answers its exact path only, at the end of a chain too.' );
@@ -949,7 +944,7 @@ final class ResolverTest extends WP_UnitTestCase {
 		wp_trash_post( $this->about );
 		wp_cache_flush();
 
-		// firm/crew's holder sits under the Trash: the shorter prefix answers, firm → company, and company/crew is no page.
+		// The page of firm/crew is under a trashed parent, so firm is used, which leads to company/crew. No page has that path.
 		$this->assertNull( $this->resolver->resolve( 'page', 'firm/crew' ) );
 		$this->ledger->record( $this->company, 'firm/crew' );
 		$this->assertSame( $this->company, $this->resolver->resolve( 'page', 'firm/crew' )->ID, 'A newer live holder outside the Trash answers.' );

@@ -1,19 +1,17 @@
 <?php
 /**
- * WordPress VIP's edge cache purge, under its current name and the one it
- * deprecated, as the ledger calls them: each records the URLs it was asked
- * to purge.
+ * Stubs of WordPress VIP's current and deprecated functions for purging a URL.
  *
  * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound -- VIP's own names, stubbed for tests.
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound -- Stubs of VIP's functions.
 
 if ( ! function_exists( 'wpvip_purge_edge_cache_for_url' ) ) {
 	/**
-	 * Records one URL to purge.
+	 * Stores a purged URL.
 	 *
 	 * @param string $url URL.
 	 */
@@ -22,7 +20,7 @@ if ( ! function_exists( 'wpvip_purge_edge_cache_for_url' ) ) {
 	}
 
 	/**
-	 * Records one URL asked for under the deprecated name.
+	 * Stores a URL purged with the deprecated function.
 	 *
 	 * @param string $url URL.
 	 */

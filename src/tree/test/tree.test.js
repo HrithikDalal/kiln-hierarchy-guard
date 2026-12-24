@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * The tree grid on core's list table.
+ * Tests for the tree grid.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import apiFetch from '@wordpress/api-fetch';
@@ -41,7 +41,8 @@ vi.mock( '@wordpress/a11y', () => ( { speak: vi.fn() } ) );
 vi.mock( '@wordpress/api-fetch', () => ( { default: vi.fn() } ) );
 
 /**
- * Company (3 subpages), Contact, Locations (128 subpages) on page 2 of the top level.
+ * Returns three top-level rows: Company with 3 subpages, Contact, and Locations
+ * with 128 subpages.
  *
  * @return {string} Markup.
  */
@@ -54,7 +55,7 @@ describe( 'the tree grid', () => {
 	let fetchChildren;
 
 	beforeEach( () => {
-		// As the server prints them by default.
+		// Default values.
 		config.cap = 1000;
 		config.namespace = 'kiln-hierarchy-guard/v1';
 	} );
@@ -260,7 +261,7 @@ describe( 'the tree grid', () => {
 	} );
 
 	it( 'counts a row again from a load, no longer past the cap', async () => {
-		// As the server printed it while it had more than the cap.
+		// The page had more subpages than the cap when the list was printed.
 		const cell = row( 9 ).querySelector( '.kiln-hierarchy-guard-cell' );
 		cell.dataset.children = '1000';
 		cell.dataset.capped = '1';
@@ -423,7 +424,7 @@ describe( 'the tree grid', () => {
 		const failure = document.querySelector(
 			'.kiln-hierarchy-guard-failed'
 		);
-		// Where the failure is, 50 rows below the toggle: the keyboard stays by it.
+		// The focus stays on the button of the failed row.
 		expect( document.activeElement ).toBe(
 			failure.querySelector( 'button' )
 		);
@@ -448,7 +449,7 @@ describe( 'the tree grid', () => {
 		expect( more.hasAttribute( 'aria-posinset' ) ).toBe( false );
 		expect( more.hasAttribute( 'aria-setsize' ) ).toBe( false );
 		expect( more.classList.contains( 'level-1' ) ).toBe( true );
-		// It still sits under its row: closing the row takes it away.
+		// Closing the row also removes its status row.
 		tree.toggle( row( 9 ) );
 		expect( document.querySelector( '.kiln-hierarchy-guard-more' ) ).toBe(
 			null
@@ -464,7 +465,7 @@ describe( 'the tree grid', () => {
 				children: 128,
 			} )
 		);
-		// The route names an untitled parent '' in "Child of", as core's list does.
+		// The parent has no title.
 		const tree = bindTree( document, ( id, number ) =>
 			fetchChildren( id, number ).then( ( result ) => ( {
 				...result,
@@ -503,7 +504,7 @@ describe( 'the tree grid', () => {
 		const toggleButton = row( 9 ).querySelector(
 			'.kiln-hierarchy-guard-toggle'
 		);
-		// Back up to the opened row while the next page loads.
+		// Move the focus to the opened row while the next page loads.
 		toggleButton.focus();
 
 		fail( new Error() );
@@ -531,7 +532,7 @@ describe( 'the tree grid', () => {
 		);
 		more.focus();
 		more.click();
-		// A click on the page's heading, which takes focus nowhere.
+		// Clicking outside a control removes the focus.
 		more.blur();
 		expect( document.activeElement ).toBe( document.body );
 
@@ -554,7 +555,7 @@ describe( 'the tree grid', () => {
 					fail = reject;
 				} )
 		);
-		// A browser that doesn't focus a button it clicks, as Safari does.
+		// Safari doesn't focus a clicked button.
 		document.activeElement.blur();
 		document.querySelector( '.kiln-hierarchy-guard-more button' ).click();
 
@@ -578,7 +579,7 @@ describe( 'the tree grid', () => {
 			row( 1000 ).querySelector( '.kiln-hierarchy-guard-cell' ).dataset
 				.level
 		).toBe( '1' );
-		// Left from its button still goes to the opened row.
+		// The left arrow key still moves to the opened row.
 		more.querySelector( 'button' ).focus();
 		press( more.querySelector( 'button' ), 'ArrowLeft' );
 		expect( document.activeElement ).toBe( row( 9 ) );
@@ -799,7 +800,7 @@ describe( 'the tree grid', () => {
 	} );
 
 	it( 'shows each loaded row at the place the server gives it, as without JavaScript', async () => {
-		// Team's sibling History is one the user may not read: it keeps its place, unseen.
+		// The user can't view the first sibling, History.
 		const tree = bindTree( document, () =>
 			Promise.resolve(
 				page( [ child( 6, 'Team', { position: 2, setsize: 2 } ) ], 2 )
@@ -822,7 +823,7 @@ describe( 'the tree grid', () => {
 			coreRow( {
 				id: 4,
 				title: '&lt;b&gt;Bold&lt;/b&gt; &amp; Co',
-				// Overview::title() strips the markup the link shows as text.
+				// Overview::title() removes markup from the title.
 				name: 'Bold &amp; Co',
 				children: 1,
 			} )
@@ -861,10 +862,10 @@ describe( 'the tree grid', () => {
 	} );
 
 	it( 'shows a row whose subpages have all gone as having none', async () => {
-		// Core's row actions, "Trash | View subpages", as the list prints them.
+		// Core's row actions, with "View subpages" last.
 		row( 4 ).querySelector( '.row-actions' ).innerHTML =
 			'<span class="trash"><a href="post.php?post=4&amp;action=trash" class="submitdelete">Trash</a> | </span><span class="kiln_hierarchy_guard_subpages"><a href="edit.php?post_type=page&amp;kiln_hierarchy_guard_under=4">View subpages</a></span>';
-		// As the server printed it while it had more than the cap.
+		// The page had more subpages than the cap when the list was printed.
 		row( 4 ).querySelector( '.kiln-hierarchy-guard-cell' ).dataset.capped =
 			'1';
 		const tree = bindTree( document, () =>
@@ -874,6 +875,7 @@ describe( 'the tree grid', () => {
 
 		await tree.toggle( row( 4 ) );
 
+		expect( speak ).toHaveBeenLastCalledWith( 'No subpages', 'polite' );
 		expect( rows().map( ( item ) => item.id ) ).toEqual( [
 			'post-4',
 			'post-8',
@@ -896,16 +898,51 @@ describe( 'the tree grid', () => {
 		expect( tabStops() ).toEqual( [ 'post-4' ] );
 	} );
 
-	it( 'says how many are shown only when some are held back', async () => {
+	it( 'announces that subpages load and how many are shown', async () => {
 		const tree = bindTree( document, fetchChildren );
 		speak.mockClear();
 
-		await tree.toggle( row( 4 ) );
-		expect( speak ).not.toHaveBeenCalled();
+		const opened = tree.toggle( row( 4 ) );
+		expect( speak.mock.calls ).toEqual( [
+			[ 'Loading subpages…', 'polite' ],
+		] );
+		await opened;
+		expect( speak ).toHaveBeenCalledTimes( 2 );
+		expect( speak ).toHaveBeenLastCalledWith(
+			'3 of 3 subpages shown',
+			'polite'
+		);
 
 		await tree.toggle( row( 9 ) );
-		expect( speak ).toHaveBeenCalledWith(
+		expect( speak ).toHaveBeenLastCalledWith(
 			'50 of 128 subpages shown',
+			'polite'
+		);
+	} );
+
+	it( 'says that it loads while Show more and Try again load', async () => {
+		const tree = bindTree( document, fetchChildren );
+		await tree.toggle( row( 9 ) );
+		const more = document.querySelector( '.kiln-hierarchy-guard-more' );
+		fetchChildren.mockImplementationOnce( () =>
+			Promise.reject( new Error() )
+		);
+		speak.mockClear();
+
+		more.querySelector( 'button' ).click();
+		expect( more.textContent ).toBe( 'Show more · Loading subpages…' );
+		expect( speak.mock.calls ).toEqual( [
+			[ 'Loading subpages…', 'polite' ],
+		] );
+		await settle();
+
+		speak.mockClear();
+		more.querySelector( 'button' ).click();
+		expect( more.textContent ).toBe( 'Loading subpages… Try again' );
+		expect( speak ).toHaveBeenCalledWith( 'Loading subpages…', 'polite' );
+		await settle();
+		expect( speak ).toHaveBeenLastCalledWith(
+			'100 of 128 subpages shown',
 			'polite'
 		);
 	} );
@@ -1074,12 +1111,12 @@ describe( 'the tree grid', () => {
 	} );
 
 	/**
-	 * Locations' subpages from a given one on, as the route pages them after edits in another tab.
+	 * Returns subpages of Locations, numbered from a given ID.
 	 *
-	 * @param {number} from  The first subpage's ID.
-	 * @param {number} count How many.
-	 * @param {number} total Subpages in all now.
-	 * @param {number} start How many siblings come before the first.
+	 * @param {number} from  ID of the first subpage.
+	 * @param {number} count Number of subpages to return.
+	 * @param {number} total Total number of subpages.
+	 * @param {number} start Number of siblings before the first subpage.
 	 * @return {Object} Hierarchy.
 	 */
 	const after = ( from, count, total, start ) =>
@@ -1096,7 +1133,7 @@ describe( 'the tree grid', () => {
 	it( 'appends what the route sends for a later page after deletions among the rows shown, and counts as the route does', async () => {
 		const tree = bindTree( document, fetchChildren );
 		await tree.toggle( row( 9 ) );
-		// Ten of the 50 shown were deleted in another tab: page 2 now starts at City 61.
+		// Ten displayed subpages were deleted, so page 2 starts at City 61.
 		fetchChildren.mockImplementationOnce( () =>
 			Promise.resolve( after( 1060, 50, 118, 50 ) )
 		);
@@ -1120,7 +1157,8 @@ describe( 'the tree grid', () => {
 	it( 'skips a subpage a later page brings that is already listed, as after an insertion among the rows shown', async () => {
 		const tree = bindTree( document, fetchChildren );
 		await tree.toggle( row( 9 ) );
-		// One page added before them: page 2 starts with City 50, already shown.
+		// One subpage was added, so page 2 starts with City 50, which is
+		// already displayed.
 		fetchChildren.mockImplementationOnce( () =>
 			Promise.resolve( after( 1049, 50, 129, 50 ) )
 		);
@@ -1174,7 +1212,7 @@ describe( 'the tree grid', () => {
 	it( 'ends the list without a notice when a later page starts exactly at the count left', async () => {
 		const tree = bindTree( document, fetchChildren );
 		await tree.toggle( row( 9 ) );
-		// Exactly 50 left: page 2 starts at the count, so none is left past the rows shown.
+		// Exactly 50 subpages are left, so page 2 is empty.
 		fetchChildren.mockImplementationOnce( () =>
 			Promise.resolve( page( [], 50 ) )
 		);

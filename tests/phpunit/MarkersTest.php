@@ -1,6 +1,6 @@
 <?php
 /**
- * Subpage markers.
+ * Tests for the subpage markers.
  *
  * @package KilnHierarchyGuard
  */
@@ -107,11 +107,11 @@ final class MarkersTest extends WP_UnitTestCase {
 		wp_trash_post( $root );
 		Markers::add( $moved, Markers::moved_key( $root ), '0|a|a|1' );
 		Markers::add( $left, Markers::moved_key( $gone ), '0|b|b|1' );
-		// The live root's row between two stale ones, by key and by insertion alike.
+		// Add the row of the existing root page between two others.
 		Markers::add( $both, Markers::moved_key( $early ), '0|c|c|1' );
 		Markers::add( $both, Markers::moved_key( $root ), '0|c|c|1' );
 		Markers::add( $both, Markers::moved_key( $gone ), '0|c|c|1' );
-		// Roots deleted for good while the plugin was inactive leave their rows behind.
+		// The rows remain when their root pages are deleted while the plugin is inactive.
 		$this->delete_for_good_while_inactive( $early );
 		$this->delete_for_good_while_inactive( $gone );
 		$this->assertCount( 2, Markers::rows( Markers::moved_key( $gone ), 10 ), 'Precondition: the rows outlived their root.' );
@@ -138,6 +138,33 @@ final class MarkersTest extends WP_UnitTestCase {
 		$this->assertSame( 3, Markers::count( 9, 10 ) );
 		$this->assertSame( 2, Markers::count( 9, 2 ) );
 		$this->assertSame( 0, Markers::count( 10, 10 ) );
+	}
+
+	public function test_counts_adds_up_both_kinds_for_each_root_and_leaves_others_out(): void {
+		foreach ( [ 101, 102, 103 ] as $post_id ) {
+			Markers::add( $post_id, Markers::moved_key( 9 ), '0|a|a|1' );
+		}
+		Markers::add( 104, Markers::trashed_key( 9 ), '1' );
+		Markers::add( 105, Markers::trashed_key( 8 ), '1' );
+		Markers::add( 106, Markers::moved_key( 90 ), '0|a|a|1' );
+
+		$this->assertSame(
+			[
+				9 => 4,
+				8 => 1,
+				7 => 0,
+			],
+			Markers::counts( [ 9, 8, 7, 9, 0 ], 10 )
+		);
+		$this->assertSame(
+			[
+				9 => 3,
+				8 => 1,
+			],
+			Markers::counts( [ 9, 8 ], 3 ),
+			'The cap applies to the two kinds together.'
+		);
+		$this->assertSame( [], Markers::counts( [], 10 ) );
 	}
 
 	public function test_a_post_s_own_trashed_rows_are_found_and_cleared(): void {

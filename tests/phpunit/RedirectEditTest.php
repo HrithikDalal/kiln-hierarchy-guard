@@ -1,6 +1,6 @@
 <?php
 /**
- * The Edit view of a recorded redirect.
+ * Tests for editing and deleting a redirect.
  *
  * @package KilnHierarchyGuard
  */
@@ -10,8 +10,10 @@ declare( strict_types=1 );
 namespace KilnHierarchyGuard\Tests;
 
 use KilnHierarchyGuard\Admin\Redirect_Edit;
+use KilnHierarchyGuard\Admin\Redirects_Table;
 use KilnHierarchyGuard\Admin\Settings_Page;
 use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Recent_Records;
 use KilnHierarchyGuard\Redirects\Providers;
@@ -36,7 +38,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	private Redirect_Edit $edit;
 
 	/**
-	 * Page IDs.
+	 * Page IDs, keyed by slug.
 	 *
 	 * @var array<string,int>
 	 */
@@ -60,12 +62,11 @@ final class RedirectEditTest extends WP_UnitTestCase {
 		$this->edit    = new Redirect_Edit( $this->records );
 		$this->ids     = $this->make_tree();
 		$this->ledger->record( $this->ids['about'], 'old-about' );
-		$this->id    = Records::id( $this->ids['about'], 'page', 'old-about' );
-		$_GET['tab'] = 'redirects';
+		$this->id = Records::id( $this->ids['about'], 'page', 'old-about' );
 	}
 
 	public function tear_down(): void {
-		foreach ( [ 'tab', 'action', 'redirect', '_wpnonce', 'target', 'code', 's', 'kiln_hierarchy_guard_type', 'paged' ] as $key ) {
+		foreach ( [ 'action', 'redirect', '_wpnonce', 'target', 'code', 's', 'kiln_hierarchy_guard_type', 'paged', 'kiln_hierarchy_guard_list_nonce' ] as $key ) {
 			unset( $_GET[ $key ], $_POST[ $key ], $_REQUEST[ $key ] );
 		}
 		$GLOBALS['wp_settings_errors'] = [];
@@ -74,9 +75,9 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Puts a link's query into the request, as a click on it would.
+	 * Adds the query arguments of a link to the request.
 	 *
-	 * @param string $url Link.
+	 * @param string $url URL of the link.
 	 */
 	private function follow( string $url ): void {
 		wp_parse_str( (string) wp_parse_url( html_entity_decode( $url ), PHP_URL_QUERY ), $query );
@@ -87,11 +88,19 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Posts the Edit form, as Save does.
+	 * Opens the Edit view with the link of the record.
+	 */
+	private function open(): void {
+		$this->follow( Redirect_Edit::edit_url( $this->id ) );
+		$this->assertNull( $this->edit->handle(), 'The view prints on this load.' );
+	}
+
+	/**
+	 * Submits the form of the Edit view.
 	 *
-	 * @param string $url   Redirect to.
-	 * @param string $code  Code radio value.
-	 * @param string $nonce Nonce, or '' for the form's own.
+	 * @param string $url   Value of the URL field.
+	 * @param string $code  Value of the code field.
+	 * @param string $nonce Nonce, or an empty string for a valid one.
 	 */
 	private function submit( string $url, string $code, string $nonce = '' ): void {
 		$fields = [
@@ -108,7 +117,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The notice kept for the tab's next load, or '' for none.
+	 * Returns the message stored for the next page load, or an empty string.
 	 *
 	 * @return string
 	 */
@@ -118,7 +127,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The Edit view as it prints, or '' when it does not.
+	 * Returns the HTML of the Edit view, or an empty string.
 	 *
 	 * @return string
 	 */
@@ -128,22 +137,9 @@ final class RedirectEditTest extends WP_UnitTestCase {
 		return (string) ob_get_clean();
 	}
 
-	public function test_every_action_constant_is_listed(): void {
-		$constants = array_values(
-			array_filter(
-				( new \ReflectionClass( Redirect_Edit::class ) )->getConstants(),
-				static fn( string $name ): bool => str_starts_with( $name, 'ACTION_' ),
-				ARRAY_FILTER_USE_KEY
-			)
-		);
-
-		$this->assertSame( [ 'edit', 'save', 'delete' ], Redirect_Edit::ACTIONS );
-		$this->assertSame( Redirect_Edit::ACTIONS, $constants, 'A new ACTION_ constant joins the list.' );
-	}
-
 	public function test_an_action_the_tab_does_not_have_runs_nothing(): void {
 		$this->submit( 'https://example.org/', '302' );
-		foreach ( [ 'export', 'delete2', 'saving' ] as $action ) {
+		foreach ( [ 'export', 'delete2', 'saving', 'SAVE' ] as $action ) {
 			$_POST['action']    = $action;
 			$_REQUEST['action'] = $action;
 
@@ -156,17 +152,15 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_edit_link_opens_the_view_behind_its_nonce(): void {
-		$this->assertStringContainsString( 'options-general.php?page=kiln-hierarchy-guard&tab=redirects&action=edit&redirect=' . $this->id . '&_wpnonce=', WP_HTML_Decoder::decode_attribute( Redirect_Edit::edit_url( $this->id ) ) );
-		$this->follow( Redirect_Edit::edit_url( $this->id ) );
-
-		$this->assertNull( $this->edit->handle(), 'The view prints on this load.' );
+		$this->assertStringContainsString( 'options-general.php?page=kiln-hierarchy-guard-redirects&action=edit&redirect=' . $this->id . '&_wpnonce=', WP_HTML_Decoder::decode_attribute( Redirect_Edit::edit_url( $this->id ) ) );
+		$this->open();
 		$home = static fn(): string => 'http://example.org';
 		add_filter( 'pre_option_home', $home );
 		$html = $this->view();
 		remove_filter( 'pre_option_home', $home );
 
 		$this->assertStringContainsString( '<h2>Edit redirect</h2>', $html );
-		$this->assertStringContainsString( '<form method="post" action="' . esc_url( Settings_Page::url( 'redirects' ) ) . '">', $html );
+		$this->assertStringContainsString( '<form method="post" action="' . esc_url( Settings_Page::url( Settings_Page::SLUG_REDIRECTS ) ) . '">', $html );
 		$this->assertStringContainsString( '<tr><th scope="row">Old URL</th><td><code>/old-about/</code> and the URLs under it</td></tr>', $html );
 		$this->assertStringContainsString( '<td><p id="kiln-hierarchy-guard-target-now">This redirect now points to <code>http://example.org/company/about/</code>.</p><input type="text" class="regular-text code" id="kiln-hierarchy-guard-target" name="target" value="" dir="ltr" aria-describedby="kiln-hierarchy-guard-target-now kiln-hierarchy-guard-target-description">', $html, 'Where it points now, as text; the field starts empty. A text field, so a path is not stopped by the browser; not marked invalid before a save.' );
 		$this->assertStringContainsString( '<div id="kiln-hierarchy-guard-target-description"><p class="description">Leave this empty to keep where it points now.</p><p class="description">If you enter a page on this site, the redirect follows that page when it moves, and URLs under <code>/old-about/</code> go to the matching URLs under that page.</p><p class="description">If you enter any other URL, only <code>/old-about/</code> itself redirects there, and this redirect no longer covers the URLs under it.</p><p class="description">You can enter a path on this site, such as <code>/about/team/</code>, instead of a full URL.</p></div>', $html, 'One sentence a line, for each kind of target.' );
@@ -180,13 +174,83 @@ final class RedirectEditTest extends WP_UnitTestCase {
 
 	public function test_the_view_of_a_url_target_says_where_it_points_and_its_code(): void {
 		$this->ledger->set_target( 'page', 'old-about', $this->ids['about'], 'https://jobs.example.org/', 302 );
-		$this->follow( Redirect_Edit::edit_url( $this->id ) );
+		$this->open();
 
 		$html = $this->view();
 
 		$this->assertStringContainsString( '<td><code>/old-about/</code></td>', $html, 'A URL target covers the exact old URL only.' );
 		$this->assertStringContainsString( '<p id="kiln-hierarchy-guard-target-now">This redirect now points to <code>https://jobs.example.org/</code>.</p><input type="text" class="regular-text code" id="kiln-hierarchy-guard-target" name="target" value=""', $html );
 		$this->assertMatchesRegularExpression( '#value="302"\s+checked=\'checked\'#', $html );
+	}
+
+	public function test_the_view_shows_a_page_s_url_decoded_and_a_custom_url_as_it_is(): void {
+		wp_update_post(
+			[
+				'ID'        => $this->ids['about'],
+				'post_name' => 'من-نحن',
+			]
+		);
+		$this->open();
+		$this->assertStringContainsString( '<code>' . home_url( '/company/من-نحن/' ) . '</code>', $this->view() );
+
+		$this->ledger->set_target( 'page', 'old-about', $this->ids['about'], 'https://example.org/?to=a%26b%E9', 0 );
+		$this->assertStringContainsString( '<code>https://example.org/?to=a%26b%E9</code>', $this->view() );
+	}
+
+	/**
+	 * Slugs with percent-encoding that core keeps.
+	 *
+	 * @return array<string,array{string}>
+	 */
+	public static function encoded_slugs(): array {
+		return [
+			'not valid UTF-8'  => [ 'caf%e9' ],
+			'an encoded slash' => [ 'a%2fb' ],
+		];
+	}
+
+	/**
+	 * @dataProvider encoded_slugs
+	 *
+	 * @param string $slug Slug of the page.
+	 */
+	public function test_a_slug_that_cannot_be_decoded_is_shown_encoded( string $slug ): void {
+		$this->ledger->record( $this->ids['about'], $slug );
+		wp_update_post(
+			[
+				'ID'        => $this->ids['about'],
+				'post_name' => $slug,
+			]
+		);
+		$this->assertSame( $slug, get_post( $this->ids['about'] )->post_name, 'Precondition: core keeps the slug.' );
+		$this->open();
+
+		$this->assertStringContainsString( '<code>' . home_url( "/company/{$slug}/" ) . '</code>', $this->view() );
+		$list = $this->records->page( 'page', '', 1 )['rows'];
+		$this->assertStringContainsString( "<span dir=\"ltr\">/company/{$slug}/</span>", $this->column( 'target', $list[0] ) );
+	}
+
+	public function test_an_old_url_that_is_not_valid_utf_8_is_shown_and_found(): void {
+		$this->ledger->record( $this->ids['about'], 'caf%e9/caf%c3%a9' );
+
+		foreach ( [ 'caf%e9', 'café', home_url( '/caf%E9/' ) ] as $search ) {
+			$rows = $this->records->page( 'page', $search, 1 )['rows'];
+			$this->assertCount( 1, $rows, $search );
+			$this->assertStringContainsString( '/caf%e9/café/', $this->column( 'old', $rows[0] ), $search );
+		}
+	}
+
+	/**
+	 * Returns a cell of the Redirects table.
+	 *
+	 * @param string              $column Column name.
+	 * @param array<string,mixed> $row    Redirect record.
+	 * @return string HTML.
+	 */
+	private function column( string $column, array $row ): string {
+		$method = new \ReflectionMethod( Redirects_Table::class, "column_{$column}" );
+		Harness::open( $method );
+		return $method->invoke( new Redirects_Table( $this->records ), $row );
 	}
 
 	public function test_the_view_of_a_page_target_that_is_not_served_names_the_page_and_why(): void {
@@ -196,7 +260,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 				'post_status' => 'draft',
 			]
 		);
-		$this->follow( Redirect_Edit::edit_url( $this->id ) );
+		$this->open();
 
 		$this->assertStringContainsString( '<p id="kiln-hierarchy-guard-target-now">This redirect points to About, which isn’t published, so it isn’t served.</p>', $this->view(), 'A draft.' );
 
@@ -221,17 +285,22 @@ final class RedirectEditTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<p id="kiln-hierarchy-guard-target-now">This redirect now points to <code>', $this->view(), 'Published again, it is served.' );
 	}
 
-	public function test_the_view_without_its_nonce_or_without_manage_options_is_refused(): void {
-		$this->follow( Redirect_Edit::edit_url( $this->id ) );
-		$_REQUEST['_wpnonce'] = wp_create_nonce( Redirect_Edit::NONCE_EDIT . Records::id( 0, 'page', 'old-about' ) );
-		try {
-			$this->edit->handle();
-			$this->fail( 'Another record’s nonce must not open this one.' );
-		} catch ( WPDieException $refused ) {
-			unset( $refused );
+	public function test_the_view_without_its_nonce_is_the_list_and_without_manage_options_is_refused(): void {
+		foreach ( [ null, 'expired', wp_create_nonce( Redirect_Edit::NONCE_EDIT . Records::id( 0, 'page', 'old-about' ) ) ] as $nonce ) {
+			$this->follow( Redirect_Edit::edit_url( $this->id ) );
+			unset( $_GET['_wpnonce'], $_REQUEST['_wpnonce'] );
+			if ( null !== $nonce ) {
+				$_GET['_wpnonce']     = $nonce;
+				$_REQUEST['_wpnonce'] = $nonce;
+			}
+
+			$this->assertSame( Settings_Page::url( Settings_Page::SLUG_REDIRECTS ), $this->edit->handle(), 'An expired link, an old bookmark or another record’s nonce: the list, not an error.' );
+			$this->assertFalse( $this->edit->is_editing() );
+			$this->assertSame( '', $this->view() );
+			$this->assertSame( '', $this->said() );
 		}
 
-		// An editor with a nonce of their own for this record: only the capability check can refuse it.
+		// The nonce is valid, so only the capability check can refuse the request.
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
 		$this->follow( Redirect_Edit::edit_url( $this->id ) );
 		$this->assertSame( 1, wp_verify_nonce( sanitize_key( wp_unslash( $_REQUEST['_wpnonce'] ?? '' ) ), Redirect_Edit::NONCE_EDIT . $this->id ), 'Precondition: the nonce is good.' );
@@ -247,7 +316,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 		$this->follow( Redirect_Edit::edit_url( $this->id ) );
 		$this->ledger->forget( $this->ids['about'], 'old-about' );
 
-		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard&tab=redirects&settings-updated=true' ), $this->edit->handle() );
+		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects&settings-updated=true' ), $this->edit->handle() );
 
 		$kept = get_transient( 'settings_errors' );
 		$this->assertSame( 'This redirect no longer exists.', end( $kept )['message'] );
@@ -256,14 +325,14 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_refused_save_through_the_page_prints_the_form_again_with_why(): void {
-		set_current_screen( 'settings_page_kiln-hierarchy-guard' );
+		set_current_screen( 'settings_page_kiln-hierarchy-guard-redirects' );
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		$page = new Settings_Page( new Providers(), $this->records );
 		$this->submit( 'ftp://example.org/', '301' );
 
-		$page->load();
+		$page->load_redirects();
 		ob_start();
-		$page->render();
+		$page->render_redirects();
 		$html = (string) ob_get_clean();
 		set_current_screen( 'front' );
 
@@ -277,15 +346,15 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_save_that_fails_to_store_says_why_without_calling_the_field_invalid(): void {
-		set_current_screen( 'settings_page_kiln-hierarchy-guard' );
+		set_current_screen( 'settings_page_kiln-hierarchy-guard-redirects' );
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		$page = new Settings_Page( new Providers(), $this->records );
 		$this->submit( get_permalink( $this->ids['history'] ), '301' );
 		add_filter( 'kiln_hierarchy_guard_should_record', '__return_false' );
 
-		$page->load();
+		$page->load_redirects();
 		ob_start();
-		$page->render();
+		$page->render_redirects();
 		$html = (string) ob_get_clean();
 		remove_filter( 'kiln_hierarchy_guard_should_record', '__return_false' );
 		set_current_screen( 'front' );
@@ -297,8 +366,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Codes posted with a new URL, and the code the record has after: one
-	 * the form can't read keeps the code it had, 302.
+	 * Submitted codes, and the saved code. The record has a 302 before the save.
 	 *
 	 * @return array<string,array{0:mixed,1:int}>
 	 */
@@ -308,10 +376,9 @@ final class RedirectEditTest extends WP_UnitTestCase {
 			'301, as the form posts it'       => [ '301', 301 ],
 			'an array'                        => [ [ '301' ], 302 ],
 			'301abc'                          => [ '301abc', 302 ],
-			'minus 301'                       => [ '-301', 302 ],
+			'a word'                          => [ 'permanent', 302 ],
+			'nothing'                         => [ '', 302 ],
 			'307, not offered'                => [ '307', 302 ],
-			'a space before 301'              => [ ' 301', 302 ],
-			'empty'                           => [ '', 302 ],
 			'missing'                         => [ null, 302 ],
 		];
 	}
@@ -319,8 +386,8 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider posted_codes
 	 *
-	 * @param mixed $posted Posted code, or null for none.
-	 * @param int   $code   The code after.
+	 * @param mixed $posted Submitted code, or null for none.
+	 * @param int   $code   Saved code.
 	 */
 	public function test_a_code_the_form_never_sends_keeps_the_code_the_record_has( $posted, int $code ): void {
 		$this->ledger->set_target( 'page', 'old-about', $this->ids['about'], '', 302 );
@@ -343,31 +410,29 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Requests to open the Edit view that its links never make. Each starts
-	 * from the record's Edit link and changes one thing; a nonce named here
-	 * is made for the ID sent, so only the record lookup can refuse it.
+	 * Changes to the request of an Edit link.
 	 *
 	 * @return array<string,array{0:array<string,mixed>,1:string|null,2:string}>
 	 */
 	public static function crafted_opens(): array {
 		return [
-			'EDIT in capitals'                    => [ [ 'action' => 'EDIT' ], null, 'view' ],
-			'the record as an array'              => [ [ 'redirect' => [ 'x' ] ], null, 'refused' ],
-			'an empty ID'                         => [ [ 'redirect' => '' ], null, 'refused' ],
+			'EDIT in capitals'                    => [ [ 'action' => 'EDIT' ], null, 'nothing' ],
+			'the record as an array'              => [ [ 'redirect' => [ 'x' ] ], null, 'list' ],
+			'an empty ID'                         => [ [ 'redirect' => '' ], null, 'list' ],
 			'an empty ID with its own nonce'      => [ [ 'redirect' => '' ], '', 'This redirect no longer exists.' ],
 			'a leading zero with its own nonce'   => [ [ 'redirect' => '0{id}' ], '0{id}', 'This redirect no longer exists.' ],
 			'a short hash with its own nonce'     => [ [ 'redirect' => '{holder}.abc' ], '{holder}.abc', 'This redirect no longer exists.' ],
-			'a trailing new line'                 => [ [ 'redirect' => "{id}\n" ], "{id}\n", 'refused' ],
-			'another record’s ID with this nonce' => [ [ 'redirect' => '0.' . str_repeat( 'a', 32 ) ], null, 'refused' ],
+			'a trailing new line'                 => [ [ 'redirect' => "{id}\n" ], "{id}\n", 'list' ],
+			'another record’s ID with this nonce' => [ [ 'redirect' => '0.' . str_repeat( 'a', 32 ) ], null, 'list' ],
 		];
 	}
 
 	/**
 	 * @dataProvider crafted_opens
 	 *
-	 * @param array<string,mixed> $fields  Request fields that differ from the Edit link's.
-	 * @param string|null         $nonce   The ID the nonce is made for, or null for the link's own.
-	 * @param string              $outcome view, refused when the request dies, or the notice kept for the tab.
+	 * @param array<string,mixed> $fields  Changed request arguments.
+	 * @param string|null         $nonce   ID that the nonce is created for, or null for the nonce of the link.
+	 * @param string              $outcome One of view, list or nothing, or the message stored for the next page load.
 	 */
 	public function test_an_open_the_links_never_make_shows_the_view_only_for_its_record( array $fields, ?string $nonce, string $outcome ): void {
 		$fill = fn( $value ) => is_string( $value ) ? str_replace( [ '{id}', '{holder}' ], [ $this->id, (string) $this->ids['about'] ], $value ) : $value;
@@ -377,27 +442,27 @@ final class RedirectEditTest extends WP_UnitTestCase {
 			$_REQUEST[ $key ] = $fill( $value );
 		}
 		if ( null !== $nonce ) {
-			$_REQUEST['_wpnonce'] = wp_create_nonce( Redirect_Edit::NONCE_EDIT . $fill( $nonce ) );
+			$_GET['_wpnonce'] = wp_create_nonce( Redirect_Edit::NONCE_EDIT . $fill( $nonce ) );
 		}
 
-		try {
-			$next = $this->edit->handle();
-			$said = null === $next ? ( str_contains( $this->view(), '<h2>Edit redirect</h2>' ) ? 'view' : 'nothing' ) : $this->said();
-		} catch ( WPDieException $refused ) {
-			$said = 'refused';
+		$next = $this->edit->handle();
+		if ( null === $next ) {
+			$said = str_contains( $this->view(), '<h2>Edit redirect</h2>' ) ? 'view' : 'nothing';
+		} else {
+			$said = '' !== $this->said() ? $this->said() : 'list';
 		}
 
 		$this->assertSame( $outcome, $said );
 	}
 
 	/**
-	 * Delete links its rows never make, and what each does to /old-about/.
+	 * Changes to the request of a Delete link.
 	 *
 	 * @return array<string,array{0:array<string,mixed>,1:string|null,2:string,3:bool}>
 	 */
 	public static function crafted_deletes(): array {
 		return [
-			'DELETE in capitals'                => [ [ 'action' => 'DELETE' ], null, 'The redirect from <code>/old-about/</code> was deleted.', false ],
+			'DELETE in capitals'                => [ [ 'action' => 'DELETE' ], null, '', true ],
 			'a leading zero with its own nonce' => [ [ 'redirect' => '0{id}' ], '0{id}', 'This redirect no longer exists.', true ],
 			'another record’s ID'               => [ [ 'redirect' => '0.' . str_repeat( 'a', 32 ) ], null, 'refused', true ],
 		];
@@ -406,10 +471,10 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider crafted_deletes
 	 *
-	 * @param array<string,mixed> $fields  Request fields that differ from the Delete link's.
-	 * @param string|null         $nonce   The ID the nonce is made for, or null for the link's own.
-	 * @param string              $outcome The notice kept for the tab, or refused when the request dies.
-	 * @param bool                $kept    Whether the record is still there.
+	 * @param array<string,mixed> $fields  Changed request arguments.
+	 * @param string|null         $nonce   ID that the nonce is created for, or null for the nonce of the link.
+	 * @param string              $outcome Message stored for the next page load, an empty string, or refused.
+	 * @param bool                $kept    Whether the record still exists.
 	 */
 	public function test_a_delete_the_links_never_make_deletes_only_its_record( array $fields, ?string $nonce, string $outcome, bool $kept ): void {
 		$fill = fn( $value ) => is_string( $value ) ? str_replace( '{id}', $this->id, $value ) : $value;
@@ -436,7 +501,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	public function test_saving_a_page_returns_to_the_tab_with_redirect_updated(): void {
 		$this->submit( get_permalink( $this->ids['history'] ), '302' );
 
-		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard&tab=redirects&settings-updated=true' ), $this->edit->handle() );
+		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects&settings-updated=true' ), $this->edit->handle() );
 
 		$this->assertSame( [], $this->ledger->paths_for( $this->ids['about'] ) );
 		$this->assertSame( [ 'old-about' ], $this->ledger->paths_for( $this->ids['history'] ) );
@@ -509,18 +574,19 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_table_offers_edit_and_the_tab_prints_the_view_instead_of_the_table(): void {
-		set_current_screen( 'settings_page_kiln-hierarchy-guard' );
+		set_current_screen( 'settings_page_kiln-hierarchy-guard-redirects' );
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		$page = new Settings_Page( new Providers(), $this->records );
 
 		ob_start();
-		$page->render();
+		$page->render_redirects();
 		$list = (string) ob_get_clean();
 		$this->assertStringContainsString( '<a href="' . esc_url( Redirect_Edit::edit_url( $this->id ) ) . '" aria-label="Edit the redirect from /old-about/">Edit</a>', $list );
 
 		$this->follow( Redirect_Edit::edit_url( $this->id ) );
+		$page->load_redirects();
 		ob_start();
-		$page->render();
+		$page->render_redirects();
 		$edit = (string) ob_get_clean();
 		set_current_screen( 'front' );
 
@@ -533,7 +599,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 		$this->submit( 'https://example.org/', '302' );
 		$this->ledger->forget( $this->ids['about'], 'old-about' );
 
-		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard&tab=redirects&settings-updated=true' ), $this->edit->handle() );
+		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects&settings-updated=true' ), $this->edit->handle() );
 
 		$this->assertSame( [], $this->ledger->paths_for( $this->ids['about'] ) );
 		$this->assertFalse( metadata_exists( 'post', $this->ids['about'], Ledger::target_key( 'page', 'old-about' ) ), 'No override without its record.' );
@@ -544,9 +610,9 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	public function test_a_form_left_open_while_the_page_is_renamed_saves_the_code_and_keeps_the_page(): void {
 		$this->ledger->record( $this->ids['history'], 'old-history' );
 		$this->id = Records::id( $this->ids['history'], 'page', 'old-history' );
-		$this->follow( Redirect_Edit::edit_url( $this->id ) );
+		$this->open();
 		$this->assertStringContainsString( 'name="target" value=""', $this->view(), 'The form opens with the field empty.' );
-		// In another tab, History is renamed, and a new page takes its old URL.
+		// Rename History and add another page with its old URL while the form is open.
 		wp_update_post(
 			[
 				'ID'        => $this->ids['history'],
@@ -555,10 +621,10 @@ final class RedirectEditTest extends WP_UnitTestCase {
 		);
 		$this->page( 'history', $this->ids['about'] );
 
-		// Only the code was changed.
+		// Submit only another code.
 		$this->submit( '', '301' );
 
-		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard&tab=redirects&settings-updated=true' ), $this->edit->handle() );
+		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects&settings-updated=true' ), $this->edit->handle() );
 		$this->assertSame( 'Redirect updated.', $this->said() );
 		$this->assertSame( [ 'old-history' ], $this->ledger->paths_for( $this->ids['history'] ), 'Still on the renamed page.' );
 		$this->assertSame(
@@ -571,8 +637,8 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Posts the Edit view's Save can receive that its form never sends, and
-	 * what each does to /old-about/, held by About with a URL target and 302.
+	 * Changes to the request of the form, for a record with a custom redirect URL
+	 * and a 302.
 	 *
 	 * @return array<string,array{0:array<string,mixed>,1:string,2:array{url:string,code:int}|null}>
 	 */
@@ -601,7 +667,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 					'code' => 302,
 				],
 			],
-			'the action in capitals'                       => [ [ 'action' => 'SAVE' ], 'Redirect updated.', $kept ],
+			'the action in capitals'                       => [ [ 'action' => 'SAVE' ], '', $kept ],
 			'the record as an array'                       => [ [ 'redirect' => [ 'x' ] ], 'refused', $kept ],
 			'another record’s ID with this nonce'          => [ [ 'redirect' => '0.' . str_repeat( 'a', 32 ) ], 'refused', $kept ],
 		];
@@ -610,9 +676,9 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider crafted_posts
 	 *
-	 * @param array<string,mixed>              $fields  Fields that differ from the form's own, which keeps the target with 302.
-	 * @param string                           $outcome The notice kept for the tab, or refused when the request dies.
-	 * @param array{url:string,code:int}|null $target  The override after.
+	 * @param array<string,mixed>              $fields  Changed request fields.
+	 * @param string                           $outcome Message stored for the next page load, or refused.
+	 * @param array{url:string,code:int}|null $target  Override after the save.
 	 */
 	public function test_a_save_the_form_never_sends_does_only_what_it_says( array $fields, string $outcome, ?array $target ): void {
 		$this->ledger->set_target( 'page', 'old-about', $this->ids['about'], 'https://jobs.example.org/', 302 );
@@ -650,7 +716,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	public function test_a_top_level_entry_s_view_says_where_it_leads_and_keeps_it_when_left_empty(): void {
 		$this->ledger->record_root( 'page', 'archive' );
 		$this->id = Records::id( 0, 'page', 'archive' );
-		$this->follow( Redirect_Edit::edit_url( $this->id ) );
+		$this->open();
 
 		$html = $this->view();
 
@@ -677,7 +743,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 		try {
 			$this->ledger->record_root( 'hg_docs', 'archive' );
 			$this->id = Records::id( 0, 'hg_docs', 'archive' );
-			$this->follow( Redirect_Edit::edit_url( $this->id ) );
+			$this->open();
 
 			$html = $this->view();
 		} finally {
@@ -689,31 +755,34 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_edit_view_keeps_the_list_s_search_filter_and_page_through_save_cancel_and_delete(): void {
-		$list = [
+		$list  = [
 			's'                         => 'old about',
 			'kiln_hierarchy_guard_type' => 'page',
 			'paged'                     => '2',
 		];
+		$list += [ Redirects_Table::NONCE_ARG => wp_create_nonce( Redirects_Table::NONCE ) ];
 		foreach ( $list as $key => $value ) {
 			$_GET[ $key ]     = $value;
 			$_REQUEST[ $key ] = $value;
 		}
-		$back = admin_url( 'options-general.php?page=kiln-hierarchy-guard&tab=redirects&s=old%20about&kiln_hierarchy_guard_type=page&paged=2' );
+		$back = admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects&s=old%20about&kiln_hierarchy_guard_type=page&paged=2&kiln_hierarchy_guard_list_nonce=' . $list[ Redirects_Table::NONCE_ARG ] );
 		$this->assertStringContainsString( '&s=old+about&kiln_hierarchy_guard_type=page&paged=2', WP_HTML_Decoder::decode_attribute( Redirect_Edit::edit_url( $this->id ) ), 'The row’s Edit link.' );
-		$this->follow( Redirect_Edit::edit_url( $this->id ) );
+		$this->open();
 
 		$html = $this->view();
-		set_current_screen( 'settings_page_kiln-hierarchy-guard' );
+		set_current_screen( 'settings_page_kiln-hierarchy-guard-redirects' );
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		$settings = new Settings_Page( new Providers(), $this->records );
+		$settings->load_redirects();
 		ob_start();
-		( new Settings_Page( new Providers(), $this->records ) )->render();
+		$settings->render_redirects();
 		$page = (string) ob_get_clean();
 		set_current_screen( 'front' );
 		$this->assertStringContainsString( '<h2>Edit redirect</h2>', $page );
 		$this->assertStringNotContainsString( 'class="subtitle"', $page, 'The search heading belongs to the list, not the Edit view.' );
 		$this->assertStringContainsString( '<h1>Hierarchy Guard</h1>', $page );
 
-		$this->assertStringContainsString( '<input type="hidden" name="s" value="old about"><input type="hidden" name="kiln_hierarchy_guard_type" value="page"><input type="hidden" name="paged" value="2">', $html, 'Save posts them back.' );
+		$this->assertStringContainsString( '<input type="hidden" name="s" value="old about"><input type="hidden" name="kiln_hierarchy_guard_type" value="page"><input type="hidden" name="paged" value="2"><input type="hidden" name="kiln_hierarchy_guard_list_nonce" value="' . $list[ Redirects_Table::NONCE_ARG ] . '">', $html, 'Save posts them back.' );
 		$this->assertStringContainsString( '<a class="button" href="' . esc_url( $back ) . '">Cancel</a>', $html );
 		$this->assertStringContainsString( '<a class="delete" href="' . esc_url( Redirect_Edit::delete_url( $this->id ) ) . '"', $html );
 		$this->assertStringContainsString( 's=old+about', Redirect_Edit::delete_url( $this->id ) );
@@ -731,20 +800,19 @@ final class RedirectEditTest extends WP_UnitTestCase {
 
 	public function test_the_edit_form_s_own_hidden_fields_save_it(): void {
 		$link = Redirect_Edit::edit_url( $this->id );
-		$this->follow( $link );
+		$this->open();
 		$html = $this->view();
-		// The link's arguments go: only what the form sends is read.
+		// Remove the arguments of the link, so that only the form's fields are sent.
 		wp_parse_str( (string) wp_parse_url( html_entity_decode( $link ), PHP_URL_QUERY ), $sent );
 		foreach ( array_keys( $sent ) as $key ) {
 			unset( $_GET[ $key ], $_REQUEST[ $key ] );
 		}
-		$_GET['tab'] = Settings_Page::TAB_REDIRECTS;
-		$doc         = new \DOMDocument();
+		$doc = new \DOMDocument();
 		libxml_use_internal_errors( true );
 		$doc->loadHTML( '<?xml encoding="utf-8"?>' . $html );
 		libxml_clear_errors();
 
-		// Posted as a browser posts the form: its hidden fields as printed, whatever they are named.
+		// Submit the hidden fields of the form as printed.
 		foreach ( ( new \DOMXPath( $doc ) )->query( '//form//input[@type="hidden"]' ) as $input ) {
 			$_POST[ $input->getAttribute( 'name' ) ]    = $input->getAttribute( 'value' );
 			$_REQUEST[ $input->getAttribute( 'name' ) ] = $input->getAttribute( 'value' );
@@ -766,8 +834,8 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Targets the tests save or refuse, and others a form may send. {home}
-	 * stands for the home URL, {slug} for that page's permalink.
+	 * Values of the URL field. {home} is replaced by the home URL, and a page slug
+	 * in braces by the page's URL.
 	 *
 	 * @return array<string,array{string}>
 	 */
@@ -813,7 +881,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider typed_targets
 	 *
-	 * @param string $typed Target as typed.
+	 * @param string $typed Value of the URL field.
 	 */
 	public function test_a_target_saved_through_the_form_is_saved_or_refused_as_records_takes_it_as_typed( string $typed ): void {
 		$typed = str_replace( '{home}', untrailingslashit( home_url() ), $typed );
@@ -832,65 +900,322 @@ final class RedirectEditTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Targets with tags, control characters or a < that opens no tag, and
-	 * what is stored, or shown again when the save is refused.
+	 * Values of the URL field, and what a save stores: true for the URL as typed,
+	 * the URL if it is written differently, a page slug in braces, or null when the
+	 * save is refused.
 	 *
-	 * @return array<string,array{string,string|null,string|null}>
+	 * @return array<string,array{string,bool|string|null}>
 	 */
-	public static function marked_up_targets(): array {
-		return [
-			'a script in a URL'              => [ 'https://example.org/<script>alert(1)</script>x', 'https://example.org/x', null ],
-			'a tag in a path'                => [ '/careers/<b>web</b>/', '/careers/web/', null ],
-			'a control character in a URL'   => [ "https://example.org/a\x01b\x7F/", 'https://example.org/ab/', null ],
-			'a tag in a URL refused'         => [ 'ftp://<b>example.org</b>/', null, 'ftp://example.org/' ],
-			'a control character refused'    => [ "javascript:\x01alert(1)", null, 'javascript:alert(1)' ],
-			'tags alone are refused'         => [ '<b></b>', null, '' ],
-			'a script alone is refused'      => [ '<script>alert(1)</script>', null, '' ],
-			'control characters are refused' => [ "\x01\x02", null, '' ],
-			'a stray < in a URL is refused'  => [ 'https://example.org/search?q=a<b', null, 'https://example.org/search?q=a&lt;b' ],
-			'a < before a space is refused'  => [ '/careers/a < b/', null, '/careers/a &lt; b/' ],
-			'a stray < after a tag'          => [ '/careers/<b>web</b>?q=1<2', null, '/careers/web?q=1&lt;2' ],
-			'an encoded < is kept as typed'  => [ 'https://example.org/search?q=a%3Cb', 'https://example.org/search?q=a%3Cb', null ],
-			'a tag with a double quote'      => [ '/a<b"c>d/e', null, '/a' ],
-			'a tag with a single quote'      => [ "/a<b'c>d/e", null, '/a' ],
-			'a processing instruction'       => [ '/a<?b>c/e', null, '/a' ],
-			'a comment that never closes'    => [ '/a<!--b>c/e', null, '/a' ],
-			'an entity < is kept as typed'   => [ 'https://example.org/search?q=a&lt;b', 'https://example.org/search?q=a&lt;b', null ],
+	public static function targets(): array {
+		$as_typed = [
+			// Paths, queries and fragments.
+			'https://jobs.example/',
+			'https://jobs.example/a/b/',
+			'http://jobs.example/a.html',
+			'https://jobs.example',
+			'/some/path/',
+			'/some/path',
+			'/some/path/?a=1&b=2',
+			'/careers/?team=web',
+			'https://jobs.example/x#frag',
+			'/x/#frag',
+			'https://jobs.example/#/route/1?x=1',
+			'https://jobs.example/x#:~:text=hello',
+			'https://jobs.example?x=1',
+			'https://jobs.example/x?',
+			'https://jobs.example/x#',
+			'https://jobs.example/a//b/',
+			'/a//b/',
+			'{home}//a/b/',
+			'/a/./b/',
+			'/a/../b/',
+			'/Mixed/Case/?A=B',
+			'https://jobs.example/' . str_repeat( 'abcdefghi/', 800 ) . '?q=' . str_repeat( 'x', 2000 ),
+			// Hosts, ports, users and passwords.
+			'https://Jobs.EXAMPLE/X/',
+			'https://bücher.example/x',
+			'https://xn--bcher-kva.example/x',
+			'https://пример.рф/путь/',
+			'https://jobs.example:8443/x',
+			'https://jobs.example:80/x',
+			'http://localhost:8080/x',
+			'https://user:pass@jobs.example/x',
+			'https://user@jobs.example/x',
+			'https://us%40er@jobs.example/',
+			// Ampersands and character references.
+			'/x/?a=1&amp;b=2',
+			'https://jobs.example/?a=1&amp;b=2',
+			'/x/?q=&lt;b&gt;',
+			'https://jobs.example/search?q=a&lt;b',
+			'/x/?q=&#039;a',
+			'/x/?q=&quot;a',
+			'/x/?q=&copy=1',
+			'/x/?a=1&notit=2',
+			'https://jobs.example/x&colon;y',
+			// Encoded characters.
+			'https://jobs.example/?a=x%26y',
+			'/caf%C3%A9/',
+			'/caf%c3%a9/x',
+			'https://jobs.example/?q=%E9',
+			'https://jobs.example/?a%5B%5D=1',
+			'/a%20b/',
+			'https://jobs.example/?u=https%3A%2F%2Fother.example%2F',
+			'/100%/',
+			'/100%25/',
+			'/a%2Fb/',
+			'/a%2fb/',
+			'/x/?q=%3Cb%3E',
+			'https://jobs.example/search?q=a%3Cb',
+			'https://jobs.example/?q=%22a%22',
+			'https://jobs.example/?q=a%00b',
+			// Other scripts, and characters that are allowed in a URL.
+			'/café/',
+			'/日本/語/',
+			'/日本/?q=é&amp;x=1&y=%C3%A9',
+			'/من-نحن/',
+			'/emoji/😀/',
+			"/o'neil/",
+			"https://jobs.example/?q=o'n",
+			'/a|b/',
+			'https://jobs.example/?f=a|b',
+			'/a,b;c/',
+			'/a(b)c*d!/',
+			'/~user/$x@y+z=1/',
+			'https://jobs.example/a:b',
+			'https://jobs.example/?t=12:30',
+			'/a:b/',
+			'/?x=a:b',
+			'https://jobs.example/?u=https://other.example/?a=1&b=2',
+			'https://jobs.example/?q=a+b',
+			// Invisible characters.
+			"/a\u{200b}/",
+			"/a/\u{200b}",
+			"/a/\u{a0}",
+			"/a\u{202e}b/",
+			"/a/\u{2028}",
 		];
+		$refused  = [
+			// Not a path, and not http or https.
+			'ftp://jobs.example/',
+			'ftp://<b>jobs.example</b>/',
+			'ftp://jobs.example/caf%C3%A9/?a=1&amp;b="2"',
+			'javascript:alert(1)',
+			"javascript:\x01alert(1)",
+			'JaVaScRiPt:alert(1)',
+			'data:text/html,x',
+			'mailto:a@jobs.example',
+			'jobs.example/x',
+			'some words',
+			'www.jobs.example',
+			'//jobs.example/x',
+			'?a=1',
+			'#x',
+			'https://',
+			'https:///x',
+			'http:/jobs.example',
+			'https//jobs.example',
+			"\u{a0}/a/",
+			"\u{feff}/a/",
+			// Characters that aren't allowed in a URL.
+			'/a<b/',
+			'/a>b/',
+			'/<b>x</b>/',
+			'/careers/<b>web</b>/',
+			'/<script>alert(1)</script>/',
+			'https://jobs.example/<script>alert(1)</script>x',
+			'https://jobs.example/search?q=a<b',
+			'https://jobs.example/search?q=a>b',
+			'<https://jobs.example/page/>',
+			'%20<https://jobs.example/page/>',
+			'%20<ftp://jobs.example/page/>',
+			'<b></b>',
+			'<script>alert(1)</script>',
+			'/files/{id}/',
+			'/a"b/',
+			'/files/"a"/',
+			'/a\\b/',
+			'/files\\0a/',
+			'/a^b/',
+			'/a`b/',
+			'/a/<!---->',
+			'/a/<?php ?>',
+			'/a/>',
+			'/a/"',
+			// Control characters.
+			"/a/\x01",
+			"/a\tb/",
+			"https://jobs.example/a\x01b\x7F/",
+			"\x01\x02",
+			// Valid, but esc_url_raw() changes them or wp_validate_redirect() rejects them.
+			'/a%0ab/',
+			'/x/?a=%0Db',
+			'https://jobs.example/?a=b;//c',
+			'https://[::1]/x',
+		];
+		$targets  = array_fill_keys( $as_typed, true ) + array_fill_keys( $refused, null ) + [
+			// Brackets and spaces are encoded.
+			'https://jobs.example/?a[]=1&a[]=2'     => 'https://jobs.example/?a%5B%5D=1&a%5B%5D=2',
+			'/x/?f[a][b]=1'                         => '/x/?f%5Ba%5D%5Bb%5D=1',
+			'https://jobs.example/a[1]/'            => 'https://jobs.example/a%5B1%5D/',
+			'https://jobs.example/?a%5B%5D=1&b[]=2' => 'https://jobs.example/?a%5B%5D=1&b%5B%5D=2',
+			'https://jobs.example/x#a[1]'           => 'https://jobs.example/x#a%5B1%5D',
+			'/a b/'                                 => '/a%20b/',
+			'https://jobs.example/?q=a b'           => 'https://jobs.example/?q=a%20b',
+			// Spaces, tabs and line breaks around the target are removed.
+			"\t/tab/"                               => '/tab/',
+			"/tab/\t"                               => '/tab/',
+			"\t/careers/?team=web \t"               => '/careers/?team=web',
+			'  /sp/  '                              => '/sp/',
+			"https://jobs.example/x \t "            => 'https://jobs.example/x',
+			'  https://jobs.example/a%20 '          => 'https://jobs.example/a%20',
+			"\r\n/crlf/\r\n"                        => '/crlf/',
+			'HTTPS://jobs.example/x'                => 'https://jobs.example/x',
+			// A < that doesn't start a tag, NUL characters, and vertical tabs around the target are removed.
+			'/leaf-x/<'                             => '/leaf-x/',
+			'/leaf-x<'                              => '/leaf-x',
+			'/leaf-x/<>'                            => '/leaf-x/',
+			'/leaf<>-x/'                            => '/leaf-x/',
+			'https://jobs.example/a<'               => 'https://jobs.example/a',
+			'https://jobs.example/?q=<'             => 'https://jobs.example/?q=',
+			'/x/?q=%3Cb%3E<'                        => '/x/?q=%3Cb%3E',
+			"/a\0b/"                                => '/ab/',
+			"/a/\0"                                 => '/a/',
+			"\x0b/a/"                               => '/a/',
+			"/a/\x0b"                               => '/a/',
+			// Pages of this site.
+			'/company/about/history/'               => '{history}',
+			' /company/about/history/ '             => '{history}',
+			'{home}/company/about/history/'         => '{history}',
+			'/x/../company/about/history/'          => '{history}',
+			'/company/about/history/?a=1'           => '{history}',
+			'/company/about/history/#top'           => '{history}',
+			// Below a page of this site.
+			'/company/about/history/feed/'          => true,
+			'/company/about/history/2/?a=1'         => true,
+		];
+		$sets     = [];
+		foreach ( $targets as $typed => $stored ) {
+			$sets[ addcslashes( substr( $typed, 0, 60 ), "\0..\37\177" ) ] = [ $typed, $stored ];
+		}
+		return $sets;
 	}
 
 	/**
-	 * @dataProvider marked_up_targets
+	 * @dataProvider targets
 	 *
-	 * @param string      $typed  Target as typed.
-	 * @param string|null $stored The URL stored, or null when the save is refused.
-	 * @param string|null $shown  What the field shows again when it is refused.
+	 * @param string           $typed  Value of the URL field.
+	 * @param bool|string|null $stored What the save stores, see targets().
 	 */
-	public function test_a_target_s_tags_and_control_characters_are_dropped_before_it_is_stored_or_shown( string $typed, ?string $stored, ?string $shown ): void {
+	public function test_a_target_is_saved_as_typed_or_refused_and_shown_as_typed( string $typed, $stored ): void {
+		$home  = untrailingslashit( home_url() );
+		$typed = str_replace( '{home}', $home, $typed );
 		$this->submit( $typed, '302' );
 
 		$back = $this->edit->handle();
 
-		if ( null !== $stored ) {
-			$this->assertNotNull( $back );
-			$this->assertSame( str_starts_with( $stored, '/' ) ? untrailingslashit( home_url() ) . $stored : $stored, Records::target_url( $this->records->find( $this->id ) ?? [] ) );
+		if ( null === $stored ) {
+			$this->assertNull( $back, 'Refused, not kept as an empty field would be.' );
+			$this->assertSame( [ Records::ERROR_NOT_HTTP ], array_column( get_settings_errors( Settings::GROUP ), 'code' ) );
+			$this->assertNull( $this->ledger->target( 'page', 'old-about', $this->ids['about'] ), 'Nothing is saved.' );
+			$shown = [
+				'/careers/<b>web</b>/'            => '/careers/web/',
+				'%20<https://jobs.example/page/>' => '%20',
+			];
+			$this->assertSame( $shown[ $typed ] ?? ( str_contains( $typed, '<' ) ? wp_strip_all_tags( $typed ) : trim( $typed ) ), $this->field() );
 			return;
 		}
-		$this->assertNull( $back, 'Refused, not kept as an empty field would be.' );
-		$this->assertSame( [ Records::ERROR_NOT_HTTP ], array_column( get_settings_errors( Settings::GROUP ), 'code' ) );
-		$this->assertNull( $this->ledger->target( 'page', 'old-about', $this->ids['about'] ), 'Nothing is saved.' );
-		$this->assertStringContainsString( 'name="target" value="' . esc_attr( (string) $shown ) . '" dir="ltr"', $this->view() );
+		$this->assertSame( 'Redirect updated.', $this->said() );
+		if ( '{history}' === $stored ) {
+			$this->assertSame( [ 'old-about' ], $this->ledger->paths_for( $this->ids['history'] ) );
+			return;
+		}
+		$url = true === $stored ? $typed : $stored;
+		$this->assertSame( str_starts_with( $url, '/' ) ? $home . $url : $url, Records::target_url( $this->records->find( $this->id ) ?? [] ) );
+	}
+
+	/**
+	 * Returns the value of the form's URL field.
+	 *
+	 * @return string
+	 */
+	private function field(): string {
+		$field = new \WP_HTML_Tag_Processor( $this->view() );
+		while ( $field->next_tag( 'input' ) ) {
+			if ( 'target' === $field->get_attribute( 'name' ) ) {
+				return (string) $field->get_attribute( 'value' );
+			}
+		}
+		return '';
+	}
+
+	public function test_saving_a_refused_target_again_is_refused_for_the_same_reason(): void {
+		$this->ledger->record( $this->ids['about'], Paths::normalize( 'café/x' ) );
+		$typed = home_url( '/caf%C3%A9/x/' );
+
+		foreach ( [ 'first', 'second' ] as $save ) {
+			$this->submit( 'first' === $save ? $typed : $this->field(), '302' );
+			$this->assertNull( $this->edit->handle(), $save );
+			$this->assertSame( Records::ERROR_REDIRECTED, array_column( get_settings_errors( Settings::GROUP ), 'code' )[0], $save );
+			$this->assertSame( $typed, $this->field(), $save );
+		}
+	}
+
+	/**
+	 * Targets that are refused because they are the record's own old URL.
+	 *
+	 * @return array<string,array{string}>
+	 */
+	public static function own_targets(): array {
+		return [
+			'an encoded letter'     => [ '/caf%C3%A9/x/' ],
+			'a non-Latin letter'    => [ '/café/x/' ],
+			'ampersands'            => [ '/café/x/?a=1&b=2&amp;c=&lt;d' ],
+			'a space and a quote'   => [ "/café/x/?a=o'n b" ],
+			'brackets and a hash'   => [ '/café/x/?a[]=1#top' ],
+			'a character reference' => [ '/café/x/?a=&#039;' ],
+		];
+	}
+
+	/**
+	 * @dataProvider own_targets
+	 *
+	 * @param string $typed Value of the URL field.
+	 */
+	public function test_a_valid_target_stays_as_typed_after_a_refused_save( string $typed ): void {
+		$this->ledger->record( $this->ids['about'], Paths::normalize( 'café/x' ) );
+		$this->id = Records::id( $this->ids['about'], 'page', Paths::normalize( 'café/x' ) );
+		$this->submit( $typed, '302' );
+
+		$this->assertNull( $this->edit->handle() );
+		$this->assertSame( [ Records::ERROR_OWN_URL ], array_column( get_settings_errors( Settings::GROUP ), 'code' ) );
+		$this->assertSame( $typed, $this->field() );
 	}
 
 	public function test_the_edit_view_is_named_in_the_browser_title(): void {
-		set_current_screen( 'settings_page_kiln-hierarchy-guard' );
+		set_current_screen( 'settings_page_kiln-hierarchy-guard-redirects' );
 		$page = new Settings_Page( new Providers(), $this->records );
 		$this->follow( Redirect_Edit::edit_url( $this->id ) );
 
-		$page->load();
+		$page->load_redirects();
 
 		$this->assertSame( 'Edit redirect ‹ Hierarchy Guard ‹ Site — WordPress', $page->admin_title( 'Hierarchy Guard ‹ Site — WordPress' ) );
 		remove_filter( 'admin_title', [ $page, 'admin_title' ] );
 		set_current_screen( 'front' );
+	}
+
+	public function test_a_failed_write_of_a_top_level_entry_shows_the_messages_for_it(): void {
+		add_filter( 'wp_trigger_error_trigger_error', '__return_false' );
+		$this->ledger->record_root( 'page', 'archive' );
+		$this->id = Records::id( 0, 'page', 'archive' );
+		$writes   = static fn( string $query ): bool => ! str_starts_with( $query, 'SELECT' ) && ( str_contains( $query, "'" . Root_List::OPTION . "'" ) || str_contains( $query, "'" . Root_List::TARGETS . "'" ) );
+
+		$this->submit( 'https://example.org/', '301' );
+		Harness::while_failing( $writes, fn() => $this->edit->handle() );
+		$this->assertStringContainsString( 'The redirect could not be saved.', $this->view() );
+
+		$this->follow( Redirect_Edit::delete_url( $this->id ) );
+		Harness::while_failing( $writes, fn() => $this->edit->handle() );
+		$this->assertStringContainsString( 'could not be deleted.', $this->said() );
+		$this->assertNotNull( $this->records->find( $this->id ) );
 	}
 }

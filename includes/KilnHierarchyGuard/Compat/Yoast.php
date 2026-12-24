@@ -1,6 +1,6 @@
 <?php
 /**
- * Keeps Yoast SEO's indexables right after a direct re-parent.
+ * Yoast SEO compatibility.
  *
  * @package KilnHierarchyGuard
  */
@@ -19,13 +19,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Yoast SEO rebuilds a post's indexable (its canonical, og:url and sitemap
- * entry) only on wp_insert_post, which a direct re-parent skips. Trashing a
- * parent makes Yoast rewrite every subpage's permalink to the parent's
- * __trashed path just before the move, so each moved page's indexable is
- * rebuilt here. Saving it makes Yoast rewrite every page under it too, a
- * cost that grows with that subtree, so a moved page with subpages is
- * rebuilt in a time-boxed run of its own rather than inside the step.
+ * Rebuilds Yoast SEO's indexables for pages that the plugin moves with a direct
+ * update, because Yoast rebuilds them only on wp_insert_post. Pages with
+ * subpages are rebuilt in a scheduled run, since saving their indexable also
+ * updates every page below them.
  */
 final class Yoast {
 
@@ -33,19 +30,20 @@ final class Yoast {
 	public const PENDING = Meta_Guard::PREFIX . 'yoast_pending';
 
 	/**
-	 * Pending pages read at a time by a run.
+	 * Number of pending pages read at a time.
 	 */
 	private const BATCH = 20;
 
 	/**
-	 * The time in seconds, or null for microtime( true ).
+	 * Returns the current time in seconds, or null to use microtime().
 	 *
 	 * @var (callable(): float)|null
 	 */
 	private $clock;
 
 	/**
-	 * PHP's time limit in seconds, or null for Processor::max_execution_time().
+	 * Returns PHP's time limit in seconds, or null to use
+	 * Processor::max_execution_time().
 	 *
 	 * @var (callable(): int)|null
 	 */
@@ -54,8 +52,8 @@ final class Yoast {
 	/**
 	 * Constructor.
 	 *
-	 * @param (callable(): float)|null $clock The time in seconds, microtime( true ) when null.
-	 * @param (callable(): int)|null   $limit PHP's time limit in seconds, Processor::max_execution_time() when null.
+	 * @param (callable(): float)|null $clock Returns the current time in seconds. Defaults to microtime().
+	 * @param (callable(): int)|null   $limit Returns PHP's time limit in seconds. Defaults to Processor::max_execution_time().
 	 */
 	public function __construct( ?callable $clock = null, ?callable $limit = null ) {
 		$this->clock = $clock;
@@ -63,7 +61,7 @@ final class Yoast {
 	}
 
 	/**
-	 * Hooks into the plugin's re-parent action, its own run and the export.
+	 * Hooks into core.
 	 */
 	public function register(): void {
 		add_action( 'kiln_hierarchy_guard_children_reparented', [ $this, 'rebuild' ] );
@@ -72,11 +70,10 @@ final class Yoast {
 	}
 
 	/**
-	 * Rebuilds the indexables of pages one step moved, when Yoast SEO is
-	 * active: a page without subpages at once, a page with subpages in the
-	 * next run.
+	 * Rebuilds the indexables of moved pages. Pages with subpages are marked as
+	 * pending and rebuilt in a scheduled run.
 	 *
-	 * @param mixed $ids Moved post IDs.
+	 * @param mixed $ids IDs of the moved posts.
 	 */
 	public function rebuild( $ids ): void {
 		$watcher = self::watcher();
@@ -98,22 +95,20 @@ final class Yoast {
 	}
 
 	/**
-	 * The run: rebuilds pending pages, oldest first, until none is left or
-	 * the time is up. Each page is one call into Yoast, as when it is saved
-	 * in the editor; the time is checked before each page, so a run that
-	 * finds the request's shared box spent builds none.
+	 * Rebuilds the indexables of pending pages, oldest first, until none is left or
+	 * the time limit is reached.
 	 */
 	public function rebuild_pending(): void {
 		$watcher = self::watcher();
 		if ( null === $watcher ) {
 			return;
 		}
-		// The same box as the background run's: under PHP's time limit, one for the whole request.
+		// Uses the same time limit as the background jobs.
 		$max   = null === $this->limit ? Processor::max_execution_time() : (int) ( $this->limit )();
 		$limit = Processor::time_limit( $max );
 		$start = Processor::box_start( $max, $this->now() );
 		$after = 0;
-		// Scheduled first, so a run that dies part way still leaves the next one.
+		// Schedule first, so that work continues if this run is interrupted.
 		self::schedule();
 		while ( true ) {
 			$flags = self::pending( self::BATCH, $after );
@@ -124,22 +119,22 @@ final class Yoast {
 				if ( $this->now() - $start >= $limit ) {
 					return;
 				}
-				// Read past each flag, so one that can't be taken off is tried once a run.
+				// Continue after this row even if it can't be deleted.
 				$after = $meta_id;
-				// Taken off before the call, so a page that kills the run is not tried again forever.
+				// Delete the marker first, so that a page whose rebuild ends the process isn't tried again.
 				Meta_Guard::writing( static fn() => delete_post_meta( $id, self::PENDING ) );
 				self::build( $watcher, $id );
 			}
 		}
 		wp_clear_scheduled_hook( self::HOOK );
-		// A page flagged after the last read found the run scheduled and left it to this one.
+		// Pages marked during this run didn't schedule a new one.
 		if ( [] !== self::pending( 1, $after ) ) {
 			self::schedule();
 		}
 	}
 
 	/**
-	 * Schedules the run when pages wait for it, as on activation.
+	 * Schedules a run on activation if pages are pending.
 	 */
 	public static function resume(): void {
 		if ( [] !== self::pending( 1 ) ) {
@@ -148,17 +143,16 @@ final class Yoast {
 	}
 
 	/**
-	 * Clears the run, as on deactivation.
+	 * Clears the scheduled run on deactivation.
 	 */
 	public static function unschedule(): void {
 		wp_clear_scheduled_hook( self::HOOK );
 	}
 
 	/**
-	 * Leaves the pending flag out of WXR exports: it means something only on
-	 * the site that set it.
+	 * Excludes the pending marker from WXR exports.
 	 *
-	 * @param mixed $skip     Whether to skip the row.
+	 * @param mixed $skip     Whether to skip the meta row.
 	 * @param mixed $meta_key Meta key.
 	 * @return bool
 	 */
@@ -167,9 +161,9 @@ final class Yoast {
 	}
 
 	/**
-	 * Yoast's post watcher, or null when Yoast SEO isn't active or its
-	 * internals changed. An active Yoast SEO whose watcher can't be reached
-	 * is reported under WP_DEBUG.
+	 * Returns Yoast's post watcher, or null when Yoast SEO isn't active. Triggers a
+	 * notice under WP_DEBUG when Yoast SEO is active but the watcher isn't
+	 * available.
 	 *
 	 * @return object|null
 	 */
@@ -198,10 +192,8 @@ final class Yoast {
 	}
 
 	/**
-	 * Rebuilds one page's indexable, and reports under WP_DEBUG a page Yoast
-	 * fails on; the others still get theirs. That page keeps its old
-	 * indexable until it is saved again or Yoast's indexables are rebuilt:
-	 * Yoast's own indexing only picks up posts without a current one.
+	 * Rebuilds the indexable of one post. An error is reported under WP_DEBUG and
+	 * doesn't stop the other posts.
 	 *
 	 * @param object $watcher Yoast's post watcher.
 	 * @param int    $id      Post ID.
@@ -223,8 +215,7 @@ final class Yoast {
 	}
 
 	/**
-	 * Which of these posts have children Yoast keeps indexables for: any
-	 * post type and status but revisions and auto-drafts.
+	 * Returns the posts that have children, ignoring revisions and auto-drafts.
 	 *
 	 * @param int[] $ids Post IDs.
 	 * @return int[]
@@ -235,23 +226,27 @@ final class Yoast {
 		if ( [] === $ids ) {
 			return [];
 		}
-		$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $placeholders holds only %d, one per ID, and the IDs come as one array; one primary-key read per ID, each stopping at its first child on the post_parent index.
-		$found = $wpdb->get_col( $wpdb->prepare( "SELECT p.ID FROM {$wpdb->posts} p WHERE p.ID IN ( {$placeholders} ) AND EXISTS ( SELECT 1 FROM {$wpdb->posts} c WHERE c.post_parent = p.ID AND c.post_type <> 'revision' AND c.post_status <> 'auto-draft' )", $ids ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WordPress has no function that checks several posts for children.
+		$found = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT p.ID FROM {$wpdb->posts} p WHERE p.ID IN ( " . implode( ', ', array_fill( 0, count( $ids ), '%d' ) ) . " ) AND EXISTS ( SELECT 1 FROM {$wpdb->posts} c WHERE c.post_parent = p.ID AND c.post_type <> 'revision' AND c.post_status <> 'auto-draft' )",
+				$ids
+			)
+		);
 		return array_map( 'intval', (array) $found );
 	}
 
 	/**
-	 * Pending pages, oldest first, past a flag already read.
+	 * Returns pending pages, oldest first.
 	 *
-	 * @param int $limit Most to read.
-	 * @param int $after Meta ID of the last flag read, 0 for none.
-	 * @return array<int,int> Post IDs keyed by their flag's meta ID.
+	 * @param int $limit Maximum number of pages.
+	 * @param int $after Meta ID of the last row read, or 0 for none.
+	 * @return array<int,int> Post IDs keyed by meta ID.
 	 */
 	private static function pending( int $limit, int $after = 0 ): array {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A range on the meta_key index, bounded by LIMIT.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The metadata API can't search by key or page by meta ID.
 		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT meta_id, post_id FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_id > %d ORDER BY meta_id ASC LIMIT %d", self::PENDING, $after, max( 1, $limit ) ) );
 		$flags = [];
 		foreach ( (array) $rows as $row ) {
@@ -261,7 +256,7 @@ final class Yoast {
 	}
 
 	/**
-	 * The time in seconds.
+	 * Returns the current time in seconds.
 	 *
 	 * @return float
 	 */
@@ -270,7 +265,7 @@ final class Yoast {
 	}
 
 	/**
-	 * Schedules the run, unless it is scheduled already.
+	 * Schedules the run if it isn't scheduled.
 	 */
 	private static function schedule(): void {
 		if ( false === wp_next_scheduled( self::HOOK ) ) {

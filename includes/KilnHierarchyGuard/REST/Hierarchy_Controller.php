@@ -1,6 +1,6 @@
 <?php
 /**
- * REST routes about one post's hierarchy.
+ * REST routes for a post's hierarchy.
  *
  * @package KilnHierarchyGuard
  */
@@ -12,6 +12,8 @@ namespace KilnHierarchyGuard\REST;
 use KilnHierarchyGuard\Overview;
 use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Read_Failed;
+use KilnHierarchyGuard\Redirects\Server;
 use KilnHierarchyGuard\Settings;
 use KilnHierarchyGuard\Subtree;
 use KilnHierarchyGuard\Trash\Operations;
@@ -27,9 +29,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Backs the editor panel, the Quick Edit warning, the trash dialog and the
- * Tree view's subpages, 50 at a time with tree=1. Every route is read-only
- * and needs edit rights on the post it reads.
+ * Provides data for the editor panel, Quick Edit, the trash dialog and the Tree
+ * view. All routes are read-only.
  */
 final class Hierarchy_Controller {
 
@@ -37,7 +38,7 @@ final class Hierarchy_Controller {
 	public const MAX_PREVIEW = 50;
 
 	/**
-	 * Overview builder.
+	 * Builds the hierarchy summary.
 	 *
 	 * @var Overview
 	 */
@@ -46,7 +47,7 @@ final class Hierarchy_Controller {
 	/**
 	 * Constructor.
 	 *
-	 * @param Overview $overview Overview builder.
+	 * @param Overview $overview Builds the hierarchy summary.
 	 */
 	public function __construct( Overview $overview ) {
 		$this->overview = $overview;
@@ -67,6 +68,15 @@ final class Hierarchy_Controller {
 			'type'     => 'integer',
 			'minimum'  => 1,
 			'required' => true,
+		];
+		// List screens display up to 999 rows.
+		$list = [
+			'type'     => 'array',
+			'items'    => [
+				'type'    => 'integer',
+				'minimum' => 1,
+			],
+			'maxItems' => 1000,
 		];
 
 		register_rest_route(
@@ -89,7 +99,7 @@ final class Hierarchy_Controller {
 						'maximum' => Overview::MAX_CHILDREN_PER_PAGE,
 						'default' => Overview::CHILDREN_PER_PAGE,
 					],
-					// The Tree view reads only the subpages, without the editor panel's fields.
+					// Returns only the subpages, for the Tree view.
 					'tree'              => [
 						'type'    => 'boolean',
 						'default' => false,
@@ -102,29 +112,23 @@ final class Hierarchy_Controller {
 			self::NAMESPACE,
 			'/trash-preview',
 			[
-				// A POST, as the dialog sends it: a whole screen of IDs is too long for a URL. It only reads.
+				// POST, because the list of IDs can be too long for a URL.
 				'methods'             => WP_REST_Server::CREATABLE,
 				'callback'            => [ $this, 'trash_preview' ],
 				'permission_callback' => [ $this, 'can_trash_some' ],
 				'args'                => [
-					'ids' => [
-						'type'     => 'array',
-						'items'    => [
-							'type'    => 'integer',
-							'minimum' => 1,
-						],
-						// A list screen shows at most 999 rows, every one sent; the preview reads the first 50 and counts the rest in more.
-						'maxItems' => 1000,
-						'required' => true,
-					],
+					// Only the first MAX_PREVIEW IDs are read.
+					'ids'      => array_merge( $list, [ 'required' => true ] ),
+					// Other pages that are trashed together with these. None of them is counted as a subpage.
+					'selected' => array_merge( $list, [ 'default' => [] ] ),
 				],
 			]
 		);
 	}
 
 	/**
-	 * Whether the current user may trash posts of some supported type: the
-	 * preview answers only those who can, and checks each page it reads.
+	 * Checks whether the user can delete posts of a supported type. Each post is
+	 * checked separately in trash_preview().
 	 *
 	 * @return bool
 	 */
@@ -139,7 +143,7 @@ final class Hierarchy_Controller {
 	}
 
 	/**
-	 * Whether the current user may edit the requested post of a supported type.
+	 * Checks whether the user can edit the requested post.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return true|WP_Error
@@ -156,8 +160,8 @@ final class Hierarchy_Controller {
 	}
 
 	/**
-	 * GET /posts/{id}/hierarchy: the editor panel's summary, or with tree=1
-	 * only one page of the subpages.
+	 * Returns the hierarchy summary of a post, or only one page of its subpages
+	 * when `tree` is set.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response
@@ -171,20 +175,38 @@ final class Hierarchy_Controller {
 	}
 
 	/**
-	 * POST /trash-preview: what trashing each of the given pages would do to its subpages.
+	 * Returns what trashing the given pages would do to their subpages. The total
+	 * counts each subpage once.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function trash_preview( WP_REST_Request $request ) {
+		try {
+			return $this->preview( $request );
+		} catch ( Read_Failed ) {
+			// The script displays its own message for this error.
+			return new WP_Error( 'kiln_hierarchy_guard_unreadable', '', [ 'status' => 503 ] );
+		}
+	}
+
+	/**
+	 * Builds the response of trash_preview().
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response
+	 * @throws Read_Failed When a read failed.
 	 */
-	public function trash_preview( WP_REST_Request $request ): WP_REST_Response {
+	private function preview( WP_REST_Request $request ): WP_REST_Response {
 		$cap    = Subtree::count_cap();
 		$ids    = array_values( array_unique( array_map( 'absint', (array) $request['ids'] ) ) );
+		$listed = array_merge( $ids, array_map( 'absint', (array) $request['selected'] ) );
 		$more   = max( 0, count( $ids ) - self::MAX_PREVIEW );
 		$ids    = array_slice( $ids, 0, self::MAX_PREVIEW );
 		$pages  = [];
-		$total  = 0;
-		$capped = $more > 0;
-		// The trash moves at most one batch inline across every page it trashes; check no more.
+		$roots  = [];
+		$read   = 0;
+		// One batch is moved per request, so only as many subpages are checked.
 		$checks = Operations::threshold();
 
 		_prime_post_caches( $ids, false, false );
@@ -199,13 +221,17 @@ final class Hierarchy_Controller {
 				continue;
 			}
 
-			// Every page shares one budget, so a large selection stays one capped walk.
-			$budget      = max( 1, $cap - $total );
-			$descendants = Subtree::count_live_descendants( $id, $type, $budget );
-			$total      += min( $descendants, $budget );
-			$capped      = $capped || $descendants > $budget;
+			// All pages share the count cap, which limits the total number of posts read.
+			$budget           = max( 1, $cap - $read );
+			$descendants      = Subtree::count_live_descendants( $id, $type, $budget );
+			$read            += min( $descendants, $budget );
+			$roots[ $type ][] = $id;
+			$pages[]          = $this->preview_page( $post, $children, $descendants, $budget, $checks, $listed );
+		}
 
-			$pages[] = $this->preview_page( $post, $children, $descendants, $budget, $checks );
+		$total = 0;
+		foreach ( $roots as $type => $root_ids ) {
+			$total += Subtree::count_live_below( $root_ids, $listed, (string) $type, $cap );
 		}
 
 		return new WP_REST_Response(
@@ -214,7 +240,7 @@ final class Hierarchy_Controller {
 				'more'   => $more,
 				'total'  => [
 					'count'  => min( $total, $cap ),
-					'capped' => $capped || $total > $cap,
+					'capped' => $more > 0 || $total > $cap,
 				],
 				'policy' => Settings::trash_policy(),
 				'cap'    => $cap,
@@ -223,25 +249,34 @@ final class Hierarchy_Controller {
 	}
 
 	/**
-	 * The preview of one page with subpages.
+	 * Returns the preview of one page.
 	 *
-	 * @param WP_Post $post        Page.
-	 * @param int     $children    Live children, up to the cap plus one.
-	 * @param int     $descendants Live descendants, up to the budget plus one.
-	 * @param int     $budget      The cap the descendants were counted against.
-	 * @param int     $checks      Capability checks left for this request; reduced here.
+	 * @param WP_Post $post        The page.
+	 * @param int     $children    Number of subpages, up to the cap plus one.
+	 * @param int     $descendants Number of descendants, up to the budget plus one.
+	 * @param int     $budget      Maximum number of descendants counted.
+	 * @param int     $checks      Remaining number of subpages to check, by reference.
+	 * @param int[]   $selected    IDs of all selected pages.
 	 * @return array<string,mixed>
+	 * @throws Read_Failed When the subpages or ancestors could not be read.
 	 */
-	private function preview_page( WP_Post $post, int $children, int $descendants, int $budget, int &$checks ): array {
+	private function preview_page( WP_Post $post, int $children, int $descendants, int $budget, int &$checks, array $selected ): array {
 		$id   = (int) $post->ID;
 		$type = (string) $post->post_type;
 		$to   = Trash_Handler::moves_under( $post );
-		$path = Paths::url( $type, Paths::untrashed_uri( $post ) );
+		$path = Paths::url( $type, Paths::untrashed_uri( $post ), Server::front( $id ) );
 
-		// The trash leaves a subpage the user can't edit (moving) or delete (trashing) where it is.
+		// Subpages that the user can't edit or delete stay where they are.
 		$checked = $checks > 0 ? Subtree::live_children( $id, $type, $checks ) : [];
 		$checks -= count( $checked );
 		_prime_post_caches( $checked, false, false );
+		$count    = min( $descendants, $budget );
+		$trashed  = self::count_trashed( $id, $type, $descendants, $budget, $selected );
+		$fallback = self::fallback( $descendants, $budget );
+
+		$denied = self::denied( $checked );
+		// With too many subpages to trash, they move up instead, which needs only the permission to edit them.
+		$denied['denied_trash'] = true === $fallback ? $denied['denied'] : ( $denied['denied_trash'] || $trashed < $descendants );
 
 		return [
 			'id'          => $id,
@@ -250,23 +285,41 @@ final class Hierarchy_Controller {
 			'policy'      => Trash_Handler::policy_for( $post ),
 			'children'    => min( $children, Subtree::count_cap() ),
 			'descendants' => [
-				'count'  => min( $descendants, $budget ),
+				'count'  => $count,
 				'capped' => $descendants > $budget,
 			],
-			'fallback'    => self::fallback( $descendants, $budget ),
+			'staying'     => max( 0, $count - $trashed ),
+			'fallback'    => $fallback,
 			'to'          => $to > 0 ? Overview::ref( $to ) : null,
 			'example'     => '' !== $path ? self::example( $post, $to, $checked ) : null,
-		] + self::denied( $checked );
+		] + $denied;
 	}
 
 	/**
-	 * Whether trashing the subpages too would move them up instead, past the
-	 * cap, whatever the page's own policy, as the dialog offers each policy;
-	 * null when the page was counted against what was left of the shared
-	 * budget, so only a full cap can tell.
+	 * Counts the descendants that are trashed with the page: all but the front page,
+	 * posts page and privacy policy page, and the pages below them. One of these
+	 * pages is trashed if it is selected itself.
 	 *
-	 * @param int $descendants Live descendants, up to the budget plus one.
-	 * @param int $budget      The cap the descendants were counted against.
+	 * @param int    $id          ID of the page.
+	 * @param string $type        Post type name.
+	 * @param int    $descendants Number of descendants, up to the budget plus one.
+	 * @param int    $budget      Maximum number of descendants counted.
+	 * @param int[]  $selected    IDs of all selected pages.
+	 * @return int
+	 * @throws Read_Failed When the descendants could not be read.
+	 */
+	private static function count_trashed( int $id, string $type, int $descendants, int $budget, array $selected ): int {
+		$special = array_filter( array_diff( Operations::special_ids(), $selected ), static fn( int $page ): bool => in_array( $id, get_post_ancestors( $page ), true ) );
+		return [] !== $special ? Subtree::count_live_below( [ $id ], [], $type, $budget, $special ) : $descendants;
+	}
+
+	/**
+	 * Checks whether the page has too many descendants to trash them, so they would
+	 * be moved up instead. Returns null when the count stopped at a budget below
+	 * the cap.
+	 *
+	 * @param int $descendants Number of descendants, up to the budget plus one.
+	 * @param int $budget      Maximum number of descendants counted.
 	 * @return bool|null
 	 */
 	private static function fallback( int $descendants, int $budget ): ?bool {
@@ -277,9 +330,9 @@ final class Hierarchy_Controller {
 	}
 
 	/**
-	 * Whether the user can't edit, or can't delete, any of the subpages checked.
+	 * Checks whether there are subpages that the user can't edit or can't delete.
 	 *
-	 * @param int[] $checked Subpages checked.
+	 * @param int[] $checked IDs of the subpages to check.
 	 * @return array{denied:bool,denied_trash:bool}
 	 */
 	private static function denied( array $checked ): array {
@@ -295,29 +348,31 @@ final class Hierarchy_Controller {
 	}
 
 	/**
-	 * What a URL change looks like, on the first published subpage: a draft
-	 * has no URL to change. The subpage's URL now, where moving up takes
-	 * it, and where it stays while the page is in the Trash, under core's
-	 * trashed slug.
+	 * Returns example URLs for the first published subpage that isn't the front
+	 * page: its current URL, its URL after moving up, and its URL while the page is
+	 * in the Trash.
 	 *
-	 * @param WP_Post $post    Page.
-	 * @param int     $to      The page its subpages would move under, or 0.
-	 * @param int[]   $checked Subpages checked, the ones looked at first.
+	 * @param WP_Post $post    The page.
+	 * @param int     $to      ID of the page that the subpages would move under, or 0.
+	 * @param int[]   $checked IDs of the subpages to look at. If empty, the first subpage is read.
 	 * @return array{from:string,to:string,kept:string}|null
+	 * @throws Read_Failed When the subpages could not be read.
 	 */
 	private static function example( WP_Post $post, int $to, array $checked ): ?array {
-		$type = (string) $post->post_type;
-		foreach ( [] !== $checked ? $checked : Subtree::live_children( (int) $post->ID, $type, 1 ) as $candidate ) {
+		$type       = (string) $post->post_type;
+		$candidates = [] !== $checked ? $checked : Subtree::live_children( (int) $post->ID, $type, 1 );
+		foreach ( array_diff( $candidates, [ Operations::front_page_id() ] ) as $candidate ) {
 			$child = get_post( $candidate );
 			if ( $child instanceof WP_Post && 'publish' === $child->post_status && '' !== $child->post_name ) {
 				$slug   = (string) $child->post_name;
 				$base   = $to > 0 ? Paths::uri( get_post( $to ) ) . '/' : '';
 				$parent = get_post( (int) $post->post_parent );
 				$above  = $parent instanceof WP_Post ? Paths::untrashed_uri( $parent ) . '/' : '';
+				$front  = Server::front( $candidate );
 				return [
-					'from' => Paths::relative( Paths::url( $type, Paths::untrashed_uri( $post ) . '/' . $slug ) ),
-					'to'   => Paths::relative( Paths::url( $type, $base . $slug ) ),
-					'kept' => Paths::relative( Paths::url( $type, $above . Paths::trashed_slug( $post ) . '/' . $slug ) ),
+					'from' => Paths::relative( Paths::url( $type, Paths::untrashed_uri( $post ) . '/' . $slug, $front ) ),
+					'to'   => Paths::relative( Paths::url( $type, $base . $slug, $front ) ),
+					'kept' => Paths::relative( Paths::url( $type, $above . Paths::trashed_slug( $post ) . '/' . $slug, $front ) ),
 				];
 			}
 		}

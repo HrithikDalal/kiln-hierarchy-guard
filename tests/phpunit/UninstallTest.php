@@ -1,6 +1,6 @@
 <?php
 /**
- * Deleting the plugin removes what it stores.
+ * Tests for uninstall.php.
  *
  * @package KilnHierarchyGuard
  */
@@ -24,8 +24,8 @@ use KilnHierarchyGuard\Trash\Operations;
 use WP_UnitTestCase;
 
 /**
- * Each test runs in a process of its own, because uninstall.php needs
- * WP_UNINSTALL_PLUGIN defined.
+ * Each test runs in a separate process, because uninstall.php requires the
+ * WP_UNINSTALL_PLUGIN constant.
  *
  * @coversNothing
  */
@@ -51,20 +51,40 @@ final class UninstallTest extends WP_UnitTestCase {
 	public function test_deleting_the_plugin_removes_what_it_stores(): void {
 		$seeded = $this->seed();
 		$other  = self::factory()->user->create();
-		update_user_meta( $seeded['user'], 'dismissed_wp_pointers', 'wp496_privacy,' . Notices::NUDGE_POINTER );
+		update_user_meta( $seeded['user'], Notices::NUDGE_META, '1' );
+		update_user_meta( $other, Notices::NUDGE_META, '1' );
+		update_user_option( $other, Notices::NUDGE_META, '1' );
 		update_user_meta( $other, 'dismissed_wp_pointers', 'wp496_privacy' );
 		require_once __DIR__ . '/stubs/action-scheduler.php';
 		Action_Scheduler_Stub::reset();
 		Action_Scheduler_Stub::$on = true;
 		as_enqueue_async_action( Queue::HOOK );
+		update_option( 'schema-ActionScheduler_StoreSchema', '7.0.1' );
 
 		$this->uninstall();
 
 		$this->assert_removed( $seeded );
 		$this->assertSame( [], Action_Scheduler_Stub::$queued, 'Action Scheduler actions are cancelled.' );
 		$this->assertSame( [ [ '', [], Queue::GROUP ] ], Action_Scheduler_Stub::$unscheduled, 'Every hook of the plugin\'s group, cancelled once.' );
-		$this->assertSame( 'wp496_privacy', get_user_meta( $seeded['user'], 'dismissed_wp_pointers', true ), 'Only the nudge leaves the dismissed pointers.' );
-		$this->assertSame( 'wp496_privacy', get_user_meta( $other, 'dismissed_wp_pointers', true ) );
+		$this->assertFalse( metadata_exists( 'user', $seeded['user'], Notices::NUDGE_META ) );
+		$this->assertFalse( metadata_exists( 'user', $other, Notices::NUDGE_META ), 'For every user.' );
+		$this->assertFalse( get_user_option( Notices::NUDGE_META, $other ), 'Also the one of the site.' );
+		$this->assertSame( 'wp496_privacy', get_user_meta( $other, 'dismissed_wp_pointers', true ), 'Core’s own user meta stays.' );
+		Action_Scheduler_Stub::reset();
+	}
+
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_deleting_the_plugin_leaves_action_scheduler_alone_on_a_site_without_its_tables(): void {
+		require_once __DIR__ . '/stubs/action-scheduler.php';
+		Action_Scheduler_Stub::reset();
+		Action_Scheduler_Stub::$on = true;
+
+		$this->uninstall();
+
+		$this->assertSame( [], Action_Scheduler_Stub::$unscheduled );
 		Action_Scheduler_Stub::reset();
 	}
 
@@ -91,8 +111,42 @@ final class UninstallTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Stores, on the current site, each kind of data the plugin keeps, with
-	 * the plugin's own writers and key helpers, plus data that must stay.
+	 * The plugin's classes aren't loaded during an uninstall, so uninstall.php
+	 * repeats their names as strings.
+	 */
+	public function test_the_file_s_names_are_the_ones_the_plugin_writes(): void {
+		$names = [];
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A file of the plugin.
+		foreach ( token_get_all( (string) file_get_contents( dirname( __DIR__, 2 ) . '/uninstall.php' ) ) as $token ) {
+			if ( is_array( $token ) && T_CONSTANT_ENCAPSED_STRING === $token[0] && 1 === preg_match( '/kiln.hierarchy.guard/', $token[1] ) ) {
+				$names[] = trim( $token[1], "'" );
+			}
+		}
+		$expected = array_merge(
+			self::NAMED_OPTIONS,
+			self::HOOKS,
+			[
+				Queue::JOB_PREFIX,
+				Queue::LOCK_PREFIX,
+				'_transient_' . substr( Change_Log::key( 1 ), 0, -1 ),
+				'_transient_timeout_' . substr( Change_Log::key( 1 ), 0, -1 ),
+				Meta_Guard::PREFIX,
+				// With and without the prefix of a site.
+				Notices::NUDGE_META,
+				Notices::NUDGE_META,
+				Ledger::CACHE_GROUP,
+				Queue::GROUP,
+			]
+		);
+		sort( $names );
+		sort( $expected );
+
+		$this->assertSame( $expected, $names );
+	}
+
+	/**
+	 * Stores all kinds of plugin data on the current site, and other data that must
+	 * stay.
 	 *
 	 * @return array{root:int,child:int,user:int}
 	 */
@@ -127,10 +181,10 @@ final class UninstallTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A job slot, an offer, a lock, the stepping note and the change records.
+	 * Stores a job, an offer, a lock and the records of a change.
 	 *
-	 * @param int $root Root page.
-	 * @param int $user User.
+	 * @param int $root Root page ID.
+	 * @param int $user User ID.
 	 */
 	private function seed_jobs( int $root, int $user ): void {
 		$jobs = new Queue();
@@ -144,12 +198,11 @@ final class UninstallTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A ledger entry and its override, the trash markers, the aliases and
-	 * Yoast's pending flag, plus a meta row that must stay. Reads the meta
-	 * back, so the post meta cache holds it.
+	 * Stores the plugin's post meta and one other meta row, and loads them into the
+	 * cache.
 	 *
-	 * @param int $root  Root page.
-	 * @param int $child Subpage.
+	 * @param int $root  Root page ID.
+	 * @param int $child Subpage ID.
 	 */
 	private function seed_meta( int $root, int $child ): void {
 		Meta_Guard::writing(
@@ -168,19 +221,18 @@ final class UninstallTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Runs uninstall.php as core does on delete.
+	 * Runs uninstall.php.
 	 */
 	private function uninstall(): void {
-		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Core's constant, as uninstall_plugin() defines it.
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Core's constant.
 		define( 'WP_UNINSTALL_PLUGIN', plugin_basename( KILN_HIERARCHY_GUARD_FILE ) );
 		require dirname( __DIR__, 2 ) . '/uninstall.php';
 	}
 
 	/**
-	 * Asserts the current site holds nothing of the plugin's, and keeps what
-	 * isn't the plugin's.
+	 * Asserts that the plugin's data is deleted and other data is kept.
 	 *
-	 * @param array{root:int,child:int,user:int} $seeded What seed() stored.
+	 * @param array{root:int,child:int,user:int} $seeded Return value of seed().
 	 */
 	private function assert_removed( array $seeded ): void {
 		global $wpdb;
@@ -201,7 +253,7 @@ final class UninstallTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The plugin's meta keys on a post, read through the post meta cache.
+	 * Returns the plugin's meta keys of a post.
 	 *
 	 * @param int $post_id Post ID.
 	 * @return string[]

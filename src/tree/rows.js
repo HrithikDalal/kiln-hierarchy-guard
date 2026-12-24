@@ -1,10 +1,12 @@
 /**
- * The rows the Tree view adds to core's table: a subpage the hierarchy route
- * loaded, with the list's columns, and the status rows under an opened page.
+ * Table rows that the Tree view adds: loaded subpages, and status rows below an
+ * opened page.
  */
 import { addQueryArgs } from '@wordpress/url';
 import {
 	childOfLabel,
+	commentLabels,
+	formatCount,
 	lockedLabel,
 	subpagesLabel,
 	treeRowLabels,
@@ -13,12 +15,12 @@ import {
 import contract from '../common/contract.json';
 
 /**
- * An element with a class and text.
+ * Creates an element with a class and text.
  *
  * @param {Document} doc       The document.
  * @param {string}   tag       Tag name.
- * @param {string}   className Class, or ''.
- * @param {string}   text      Text, or ''.
+ * @param {string}   className Class, or an empty string.
+ * @param {string}   text      Text, or an empty string.
  * @return {HTMLElement} Element.
  */
 function el( doc, tag, className = '', text = '' ) {
@@ -33,17 +35,16 @@ function el( doc, tag, className = '', text = '' ) {
 }
 
 /**
- * A link's address when it is an http(s) address or a path, or '' for any
- * other scheme, javascript: included. That is on purpose stricter than core's
- * own rows, which print the View link unescaped, and than esc_url(), which
- * keeps mailto:, tel: and the other protocols WordPress allows.
+ * Returns a URL if it is relative or uses http or https. URLs with other
+ * schemes, such as javascript:, return an empty string.
  *
  * @param {string} href URL.
- * @return {string} The URL, or ''.
+ * @return {string} URL, or an empty string.
  */
 export function safeHref( href ) {
 	const value = String( href || '' );
-	// Browsers drop spaces and control characters from a scheme, as in "java\tscript:".
+	// Browsers ignore spaces and control characters in a scheme, such as
+	// "java\tscript:".
 	const bare = Array.from( value )
 		.filter( ( char ) => char.charCodeAt( 0 ) > 32 )
 		.join( '' );
@@ -52,12 +53,12 @@ export function safeHref( href ) {
 }
 
 /**
- * A link.
+ * Creates a link.
  *
  * @param {Document} doc   The document.
  * @param {string}   href  URL.
  * @param {string}   text  Text.
- * @param {string}   label Accessible name, or ''.
+ * @param {string}   label Accessible name, or an empty string.
  * @return {HTMLAnchorElement} Link.
  */
 function link( doc, href, text, label = '' ) {
@@ -70,12 +71,12 @@ function link( doc, href, text, label = '' ) {
 }
 
 /**
- * The tree's place to come back to after a trash: the view at its page and
- * sort, opened at a page, at the page of its subpages a row was on.
+ * Returns the URL of the Tree view with a page opened, for the redirect after a
+ * trash.
  *
- * @param {string} place  The view's URL at its page and sort.
- * @param {number} parent Page to open, or 0.
- * @param {number} page   Page of its subpages, from 1.
+ * @param {string} place  URL of the view with its page and sort order.
+ * @param {number} parent ID of the page to open, or 0.
+ * @param {number} page   Page number of its subpages.
  * @return {string} URL.
  */
 export function placeUrl( place, parent, page = 1 ) {
@@ -89,12 +90,11 @@ export function placeUrl( place, parent, page = 1 ) {
 }
 
 /**
- * The list filtered to a page's subtree, as "View subpages" links it: on the
- * admin screen of the tree's place, as the server's absolute links are.
+ * Returns the URL of the list filtered to the subpages of a page.
  *
- * @param {string} place The view's URL at its page and sort.
+ * @param {string} place URL of the view with its page and sort order.
  * @param {string} type  Post type.
- * @param {number} id    Page ID.
+ * @param {number} id    Post ID.
  * @return {string} URL.
  */
 function subtreeUrl( place, type, id ) {
@@ -105,11 +105,11 @@ function subtreeUrl( place, type, id ) {
 }
 
 /**
- * Core's row actions, "Edit | Trash | View | View subpages".
+ * Creates core's row actions markup.
  *
  * @param {Document}                doc     The document.
- * @param {Array<[string,Element]>} actions Action class and link.
- * @return {HTMLElement} The row actions.
+ * @param {Array<[string,Element]>} actions Class and link of each action.
+ * @return {HTMLElement} Row actions.
  */
 function rowActions( doc, actions ) {
 	const box = el( doc, 'div', contract.CORE_ROW_ACTIONS );
@@ -127,11 +127,10 @@ function rowActions( doc, actions ) {
 }
 
 /**
- * Core's lock notice, which its heartbeat fills when another user starts
- * editing.
+ * Creates core's edit lock notice.
  *
  * @param {Document} doc   The document.
- * @param {Object}   child The subpage from the route.
+ * @param {Object}   child Subpage from the REST route.
  * @return {HTMLElement} Notice.
  */
 function lockNotice( doc, child ) {
@@ -150,13 +149,12 @@ function lockNotice( doc, child ) {
 }
 
 /**
- * The title, linked to the editor when the user may edit the page, with
- * the "Child of" description core gives it: hidden and pointed to from a
- * link, read in brackets after plain text.
+ * Creates the title with a hidden "Child of" description. The title is linked
+ * to the editor if the user can edit the page.
  *
  * @param {Document} doc     The document.
- * @param {Object}   child   The subpage from the route.
- * @param {Object}   context Where it goes.
+ * @param {Object}   child   Subpage from the REST route.
+ * @param {Object}   context Position of the row; see childRow().
  * @return {DocumentFragment} Title.
  */
 function titleWithDescription( doc, child, context ) {
@@ -196,12 +194,11 @@ function titleWithDescription( doc, child, context ) {
 }
 
 /**
- * The post states after the title, as core prints them: " — " then each
- * state, comma-separated, as the route reads them from get_post_states().
+ * Adds the post states after the title, with core's markup.
  *
  * @param {Document}    doc    The document.
- * @param {HTMLElement} strong The title's strong.
- * @param {Object}      child  The subpage from the route.
+ * @param {HTMLElement} strong The title's strong element.
+ * @param {Object}      child  Subpage from the REST route.
  */
 function appendStates( doc, strong, child ) {
 	const states = child.states;
@@ -222,14 +219,13 @@ function appendStates( doc, strong, child ) {
 }
 
 /**
- * The row's actions the user may take, each with its key: Edit, Trash
- * (back to this place in the Tree view), View, and View subpages.
+ * Returns the row actions that the user can use.
  *
  * @param {Document}              doc     The document.
- * @param {Object}                child   The subpage from the route.
- * @param {Object}                context Where it goes.
- * @param {Object<string,string>} labels  The row's labels, from treeRowLabels().
- * @return {Array<Array>} Actions, each [ key, link ].
+ * @param {Object}                child   Subpage from the REST route.
+ * @param {Object}                context Position of the row; see childRow().
+ * @param {Object<string,string>} labels  Labels from treeRowLabels().
+ * @return {Array<Array>} Name and link of each action.
  */
 function actionsOf( doc, child, context, labels ) {
 	const actions = [];
@@ -280,13 +276,12 @@ function actionsOf( doc, child, context, labels ) {
 }
 
 /**
- * The title cell's content as core prints it: the edit lock, the title with
- * its "Child of" description and its post states, and the row actions.
+ * Creates the content of the title cell, with core's markup.
  *
  * @param {Document}              doc     The document.
- * @param {Object}                child   The subpage from the route.
- * @param {Object}                context Where it goes.
- * @param {Object<string,string>} labels  The row's labels, from treeRowLabels().
+ * @param {Object}                child   Subpage from the REST route.
+ * @param {Object}                context Position of the row; see childRow().
+ * @param {Object<string,string>} labels  Labels from treeRowLabels().
  * @return {DocumentFragment} Content.
  */
 function titleContent( doc, child, context, labels ) {
@@ -302,7 +297,7 @@ function titleContent( doc, child, context, labels ) {
 	const actions = actionsOf( doc, child, context, labels );
 	if ( actions.length ) {
 		out.appendChild( rowActions( doc, actions ) );
-		// Core prints "Show more details" with the row actions, and neither without them.
+		// Core displays this button only for rows with row actions.
 		const details = el( doc, 'button', 'toggle-row' );
 		details.type = 'button';
 		details.appendChild(
@@ -314,13 +309,13 @@ function titleContent( doc, child, context, labels ) {
 }
 
 /**
- * The Hierarchy cell: the subpage count as a link to the subtree, with the
- * row's place in the tree for the script, as the server prints it.
+ * Creates the content of the Hierarchy cell, with the same markup and data
+ * attributes as the server.
  *
  * @param {Document}              doc     The document.
- * @param {Object}                child   The subpage from the route.
- * @param {Object}                context Where it goes.
- * @param {Object<string,string>} labels  The row's labels, from treeRowLabels().
+ * @param {Object}                child   Subpage from the REST route.
+ * @param {Object}                context Position of the row; see childRow().
+ * @param {Object<string,string>} labels  Labels from treeRowLabels().
  * @return {HTMLElement} Cell content.
  */
 function hierarchyContent( doc, child, context, labels ) {
@@ -336,7 +331,6 @@ function hierarchyContent( doc, child, context, labels ) {
 		[ contract.DATA_PARENT ]: context.parent,
 		[ contract.DATA_PAGE ]: context.page,
 	};
-	// A place left out or null is not printed, as the server leaves it off.
 	if ( undefined !== context.position && null !== context.position ) {
 		data[ contract.DATA_POSITION ] = context.position;
 	}
@@ -360,25 +354,135 @@ function hierarchyContent( doc, child, context, labels ) {
 			)
 		);
 	} else {
-		const dash = el( doc, 'span', '', '—' );
-		dash.setAttribute( 'aria-hidden', 'true' );
-		cell.appendChild( dash );
-		cell.appendChild(
-			el( doc, 'span', 'screen-reader-text', labels.noSubpages )
-		);
+		cell.appendChild( dashWithText( doc, labels.noSubpages ) );
 	}
 	return cell;
 }
 
 /**
- * Fills one cell of a loaded row.
+ * Creates a dash with a text for screen readers.
+ *
+ * @param {Document} doc  The document.
+ * @param {string}   text Text for screen readers.
+ * @return {DocumentFragment} Content.
+ */
+function dashWithText( doc, text ) {
+	const out = doc.createDocumentFragment();
+	const dash = el( doc, 'span', '', '—' );
+	dash.setAttribute( 'aria-hidden', 'true' );
+	out.append( dash, el( doc, 'span', 'screen-reader-text', text ) );
+	return out;
+}
+
+/**
+ * Creates the content of the Author cell, with core's markup.
  *
  * @param {Document}              doc     The document.
- * @param {HTMLElement}           cell    The new cell.
+ * @param {Object}                child   Subpage from the REST route.
+ * @param {Object}                context Position of the row; see childRow().
+ * @param {Object<string,string>} labels  Labels from treeRowLabels().
+ * @return {Node} Content.
+ */
+function authorContent( doc, child, context, labels ) {
+	return child.author
+		? link(
+				doc,
+				addQueryArgs( 'edit.php', {
+					post_type: context.type,
+					author: child.author_id,
+				} ),
+				child.author
+			)
+		: dashWithText( doc, labels.noAuthor );
+}
+
+/**
+ * Creates one of the two bubbles in the Comments cell. It is a link to the
+ * comments when there are any.
+ *
+ * @param {Document} doc    The document.
+ * @param {number}   id     Post ID.
+ * @param {string}   kind   "approved" or "pending".
+ * @param {string}   status Comment status in the link.
+ * @param {number}   count  Number of comments.
+ * @param {string}   text   Text for screen readers.
+ * @return {HTMLElement} Bubble.
+ */
+function commentBubble( doc, id, kind, status, count, text ) {
+	const none = 'approved' === kind ? 'no-comments' : 'no-pending';
+	const bubble = count
+		? link(
+				doc,
+				addQueryArgs( 'edit-comments.php', {
+					p: id,
+					comment_status: status,
+				} ),
+				''
+			)
+		: el( doc, 'span' );
+	const name = count || 'pending' === kind ? ` post-com-count-${ kind }` : '';
+	bubble.className = `post-com-count${ name }${
+		count ? '' : ` post-com-count-${ none }`
+	}`;
+	const number = el(
+		doc,
+		'span',
+		count
+			? `comment-count-${ kind }`
+			: `comment-count comment-count-${ none }`,
+		formatCount( count )
+	);
+	number.setAttribute( 'aria-hidden', 'true' );
+	bubble.append( number, el( doc, 'span', 'screen-reader-text', text ) );
+	return bubble;
+}
+
+/**
+ * Creates the content of the Comments cell, with core's markup.
+ *
+ * @param {Document} doc   The document.
+ * @param {Object}   child Subpage from the REST route.
+ * @return {HTMLElement} Content.
+ */
+function commentsContent( doc, child ) {
+	const box = el( doc, 'div', 'post-com-count-wrapper' );
+	if ( ! child.comments ) {
+		return box;
+	}
+	const { approved, pending } = child.comments;
+	const text = commentLabels( approved, pending );
+	box.append(
+		approved || pending
+			? commentBubble(
+					doc,
+					child.id,
+					'approved',
+					'approved',
+					approved,
+					text.approved
+				)
+			: dashWithText( doc, text.approved ),
+		commentBubble(
+			doc,
+			child.id,
+			'pending',
+			'moderated',
+			pending,
+			text.pending
+		)
+	);
+	return box;
+}
+
+/**
+ * Adds the content of a cell.
+ *
+ * @param {Document}              doc     The document.
+ * @param {HTMLElement}           cell    Cell.
  * @param {string}                column  Column name.
- * @param {Object}                child   The subpage from the route.
- * @param {Object}                context Where it goes.
- * @param {Object<string,string>} labels  The row's labels, from treeRowLabels().
+ * @param {Object}                child   Subpage from the REST route.
+ * @param {Object}                context Position of the row; see childRow().
+ * @param {Object<string,string>} labels  Labels from treeRowLabels().
  */
 function fill( doc, cell, column, child, context, labels ) {
 	if ( 'title' === column ) {
@@ -386,16 +490,9 @@ function fill( doc, cell, column, child, context, labels ) {
 	} else if ( contract.COLUMN_HIERARCHY === column ) {
 		cell.appendChild( hierarchyContent( doc, child, context, labels ) );
 	} else if ( 'author' === column ) {
-		if ( child.author ) {
-			cell.textContent = child.author;
-		} else {
-			const dash = el( doc, 'span', '', '—' );
-			dash.setAttribute( 'aria-hidden', 'true' );
-			cell.appendChild( dash );
-			cell.appendChild(
-				el( doc, 'span', 'screen-reader-text', labels.noAuthor )
-			);
-		}
+		cell.appendChild( authorContent( doc, child, context, labels ) );
+	} else if ( 'comments' === column ) {
+		cell.appendChild( commentsContent( doc, child ) );
 	} else if ( 'date' === column && child.date ) {
 		cell.appendChild(
 			child.date.missed
@@ -408,19 +505,18 @@ function fill( doc, cell, column, child, context, labels ) {
 }
 
 /**
- * A row for a subpage the route loaded. Its cells copy the columns of a row
- * core printed, so hidden columns stay hidden and another plugin's column
- * keeps its place, empty.
+ * Creates the row of a loaded subpage. Its cells copy the columns of an
+ * existing row, including hidden columns; columns of other plugins stay empty.
  *
- * @param {HTMLTableRowElement} template A row core printed.
- * @param {Object}              child    The subpage from the route.
- * @param {Object}              context  Where it goes: level (from 0), parent, parentTitle ('' for an untitled parent, left out for none), page, position and setsize (or null, or left out), place, type.
+ * @param {HTMLTableRowElement} template Row printed by core.
+ * @param {Object}              child    Subpage from the REST route.
+ * @param {Object}              context  Position of the row: level (from 0), parent, parentTitle, page, position, setsize, place and type. Without parentTitle there is no "Child of" description.
  * @return {HTMLTableRowElement} Row.
  */
 export function childRow( template, child, context ) {
 	const doc = template.ownerDocument;
 	const labels = treeRowLabels( child.title );
-	// Core's classes for the row, from the route, then the level and the lock, as core adds them.
+	// Classes that core adds to a row, and one for loaded rows.
 	const row = el(
 		doc,
 		'tr',
@@ -448,7 +544,7 @@ export function childRow( template, child, context ) {
 			.find( ( name ) => name.startsWith( contract.CORE_COLUMN ) )
 			?.slice( contract.CORE_COLUMN.length );
 		if ( 'title' === column && source.hasAttribute( 'aria-label' ) ) {
-			// WordPress 7.1 names the row by its title alone, or "no title".
+			// WordPress 7.1 adds an aria-label with the title.
 			cell.setAttribute(
 				'aria-label',
 				child.untitled ? labels.noTitle : child.title
@@ -461,20 +557,18 @@ export function childRow( template, child, context ) {
 }
 
 /**
- * A row under an opened page that is not a page: "Show more", the cap, a
- * load in progress or a failure. It spans the table and sits at the level
- * of the subpages it is about.
+ * Creates a status row below an opened page, such as "Show more" or an error.
+ * It spans all visible columns.
  *
- * @param {HTMLTableRowElement} template A row core printed.
- * @param {number}              parent   The opened page.
+ * @param {HTMLTableRowElement} template Row printed by core.
+ * @param {number}              parent   ID of the opened page.
  * @param {number}              level    Level of its subpages, from 0.
- * @return {{row: HTMLTableRowElement, cell: HTMLTableCellElement}} The row and its one cell.
+ * @return {{row: HTMLTableRowElement, cell: HTMLTableCellElement}} The row and its cell.
  */
 export function statusRow( template, parent, level ) {
 	const doc = template.ownerDocument;
 	const row = el( doc, 'tr', `level-${ level } kiln-hierarchy-guard-status` );
 	row.dataset.parent = String( parent );
-	// Its level for the keys, from 0 as the row's class and the cells count it.
 	row.dataset.level = String( level );
 	const cell = el( doc, 'td', 'colspanchange' );
 	cell.colSpan = Array.from( template.children ).filter(

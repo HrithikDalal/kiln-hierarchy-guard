@@ -1,35 +1,36 @@
 // @vitest-environment happy-dom
 /**
- * The trash dialog's Move to Trash, once pressed.
+ * Tests for the "Move to Trash" button of the trash dialog.
  */
 import { describe, expect, it, vi } from 'vitest';
 
+vi.mock( '@wordpress/a11y', () => ( { speak: vi.fn() } ) );
+
+const total = { count: 2, capped: false };
+const about = {
+	id: 7,
+	title: 'About',
+	children: 2,
+	descendants: { count: 2, capped: false },
+	policy: 'reparent',
+	fallback: false,
+	denied: true,
+	denied_trash: true,
+};
 vi.mock( '../../common/api', () => ( {
-	trashPreview: () =>
-		Promise.resolve( {
-			more: 0,
-			total: { count: 2, capped: false },
-			pages: [
-				{
-					id: 7,
-					title: 'About',
-					children: 2,
-					descendants: { count: 2, capped: false },
-					policy: 'reparent',
-				},
-			],
-		} ),
+	trashPreview: () => Promise.resolve( { more: 0, total, pages: [ about ] } ),
 } ) );
 
 const { createElement, createRoot, flushSync } =
 	await import( '@wordpress/element' );
+const { speak } = await import( '@wordpress/a11y' );
 const { default: config } = await import( '../../common/config' );
 const { default: TrashDialog } = await import( '../trash-dialog' );
 
 /**
- * Lets React and the preview settle.
+ * Waits for React and the preview.
  *
- * @return {Promise<void>} Settled.
+ * @return {Promise<void>} Resolves after a short delay.
  */
 const settle = () =>
 	new Promise( ( resolve ) => window.setTimeout( resolve, 20 ) );
@@ -54,6 +55,7 @@ describe( 'the trash dialog’s Move to Trash', () => {
 			root.render(
 				createElement( TrashDialog, {
 					ids: [ 7 ],
+					selectedIds: [ 7 ],
 					selected: 1,
 					withChildren: 1,
 					title: 'About',
@@ -86,5 +88,122 @@ describe( 'the trash dialog’s Move to Trash', () => {
 
 		expect( onConfirm ).toHaveBeenCalledTimes( 1 );
 		root.unmount();
+	} );
+
+	it( 'announces for a chosen option only the note about subpages the user can’t change', async () => {
+		const host = window.document.createElement( 'div' );
+		window.document.body.appendChild( host );
+		const root = createRoot( host );
+		flushSync( () =>
+			root.render(
+				createElement( TrashDialog, {
+					ids: [ 7 ],
+					selectedIds: [ 7 ],
+					selected: 1,
+					withChildren: 1,
+					title: 'About',
+					children: 2,
+					capped: false,
+					policy: 'reparent',
+					onCancel: () => {},
+					onConfirm: () => {},
+				} )
+			)
+		);
+		await settle();
+		speak.mockClear();
+
+		window.document
+			.querySelector( 'input[value="trash_children"]' )
+			.click();
+		await settle();
+
+		const shown = Array.from(
+			window.document.querySelectorAll(
+				'#kiln-hierarchy-guard-trash-sentence p'
+			)
+		).map( ( line ) => line.textContent );
+		expect( shown ).toHaveLength( 2 );
+		expect( shown[ 1 ] ).toBe(
+			'You can’t move some of the subpages to the Trash. They’ll stay where they are.'
+		);
+		expect( speak ).toHaveBeenCalledTimes( 1 );
+		expect( speak ).toHaveBeenCalledWith( shown[ 1 ], 'polite' );
+
+		speak.mockClear();
+		window.document.querySelector( 'input[value="keep"]' ).click();
+		await settle();
+
+		expect( speak ).not.toHaveBeenCalled();
+		root.unmount();
+	} );
+
+	it.each( [ true, null ] )(
+		'announces for several pages that too many subpages move up instead (fallback: %s)',
+		async ( fallback ) => {
+			about.fallback = fallback;
+			const host = window.document.createElement( 'div' );
+			window.document.body.appendChild( host );
+			const root = createRoot( host );
+			flushSync( () =>
+				root.render(
+					createElement( TrashDialog, {
+						ids: [ 7 ],
+						selectedIds: [ 7, 8 ],
+						selected: 2,
+						withChildren: 1,
+						title: '',
+						children: 0,
+						capped: false,
+						policy: 'reparent',
+						onCancel: () => {},
+						onConfirm: () => {},
+					} )
+				)
+			);
+			await settle();
+			speak.mockClear();
+
+			window.document
+				.querySelector( 'input[value="trash_children"]' )
+				.click();
+			await settle();
+
+			expect( speak.mock.calls ).toEqual( [
+				[
+					'A page with more than 1,000 subpages has them moved up instead. You can’t move some of the subpages to the Trash. They’ll stay where they are.',
+					'polite',
+				],
+			] );
+			root.unmount();
+			about.fallback = false;
+		}
+	);
+
+	it( 'trashes without asking when every subpage is selected too', async () => {
+		total.count = 0;
+		const onConfirm = vi.fn();
+		const root = createRoot( window.document.createElement( 'div' ) );
+		flushSync( () =>
+			root.render(
+				createElement( TrashDialog, {
+					ids: [ 7 ],
+					selectedIds: [ 7, 8, 9 ],
+					selected: 3,
+					withChildren: 1,
+					title: '',
+					children: 0,
+					capped: false,
+					policy: 'keep',
+					onCancel: () => {},
+					onConfirm,
+				} )
+			)
+		);
+		await settle();
+
+		expect( onConfirm ).toHaveBeenCalledWith( 'keep' );
+		root.unmount();
+		total.count = 2;
 	} );
 } );

@@ -1,15 +1,15 @@
 /**
- * A URL path that breaks only after a slash; a slug longer than the line breaks inside.
+ * Displays a URL path that wraps after slashes.
  */
 import { Fragment } from '@wordpress/element';
 import urlParts from './url-parts';
 
 /**
- * The path in a code element, each slug with its trailing slash.
+ * URL path in a code element.
  *
  * @param {Object} props       Props.
  * @param {string} props.value Path, such as /about/team/.
- * @return {Element} Code.
+ * @return {Element} Code element.
  */
 export default function Url( { value } ) {
 	return (

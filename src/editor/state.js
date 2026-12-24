@@ -1,17 +1,14 @@
 /**
- * What the block editor plugin decides from the editor's state: when it
- * loads the page's hierarchy, and when a save is one whose change it
- * announces.
+ * Decides when to load the hierarchy and when to display a notice after a save.
  */
 
 /**
- * Whether something shows the hierarchy, so it is loaded: the open panel,
- * or the warning before a save of an edited slug or parent, on a saved
- * page of a supported type.
+ * Checks whether the hierarchy is needed: the panel is open, or the slug or
+ * parent was edited.
  *
- * @param {boolean} supported Whether the page's type is supported.
- * @param {Object}  edited    The editor's state: postId, opened, urlEdited.
- * @return {boolean} Whether to load it.
+ * @param {boolean} supported Whether the post type is supported.
+ * @param {Object}  edited    Editor data from useEditedPost().
+ * @return {boolean} Whether to load the hierarchy.
  */
 export function needsHierarchy( supported, edited ) {
 	return (
@@ -20,14 +17,12 @@ export function needsHierarchy( supported, edited ) {
 }
 
 /**
- * One step of watching the saves. A save that is not an autosave and
- * starts with the slug or parent edited is marked; an autosave changes
- * nothing. When the marked save ends, the mark is cleared, and its change
- * is announced if it succeeded.
+ * Tracks whether a save includes an edited slug or parent. Autosaves are
+ * ignored.
  *
- * @param {boolean} marked Whether a save with an edited slug or parent is running.
- * @param {Object}  editor The editor's state: saving, autosaving, saved, urlEdited.
- * @return {{marked: boolean, announce: boolean}} The mark now, and whether to announce.
+ * @param {boolean} marked Whether such a save is running.
+ * @param {Object}  editor Editor data from useEditedPost().
+ * @return {{marked: boolean, announce: boolean}} The new value of `marked`, and whether to announce the change.
  */
 export function saveStep( marked, editor ) {
 	if ( editor.saving && ! editor.autosaving ) {

@@ -1,5 +1,5 @@
 /**
- * What each key does on a Tree view row.
+ * Tests for the keyboard actions of the Tree view.
  */
 import { describe, expect, it } from 'vitest';
 import { keyAction } from '../tree';

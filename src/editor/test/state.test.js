@@ -1,6 +1,5 @@
 /**
- * When the block editor plugin loads the hierarchy, and which saves it
- * announces.
+ * Tests for loading the hierarchy and announcing saves.
  */
 import { describe, expect, it } from 'vitest';
 import { needsHierarchy, saveStep } from '../state';
@@ -43,7 +42,7 @@ describe( 'which save is announced', () => {
 			urlEdited: true,
 		} );
 		expect( step ).toEqual( { marked: true, announce: false } );
-		// The editor clears the edit as the save lands, before saving ends.
+		// The editor clears the edits before the save ends.
 		step = saveStep( step.marked, { ...idle, saving: true } );
 		expect( step ).toEqual( { marked: true, announce: false } );
 		step = saveStep( step.marked, { ...idle, saved: true } );

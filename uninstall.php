@@ -1,110 +1,93 @@
 <?php
 /**
- * Removes what the plugin stores when it is deleted: on each site, its
- * options, job rows, change transients, post meta, scheduled events and
- * Action Scheduler actions; and its pointer from users' dismissed pointers.
- *
- * Under an external object cache, change transients live only in the cache,
- * where they can't be listed; they expire within 35 minutes.
+ * Removes the plugin's data when it is deleted. Change records stored in a
+ * persistent object cache can't be listed; they expire within 35 minutes.
  *
  * @package KilnHierarchyGuard
  */
 
 declare( strict_types=1 );
 
-namespace KilnHierarchyGuard;
-
-use KilnHierarchyGuard\Admin\Notices;
-use KilnHierarchyGuard\Batch\Queue;
-use KilnHierarchyGuard\Compat\Yoast;
-
 defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 
-// For the class constants only: the main file is not loaded, and no plugin method runs.
-spl_autoload_register(
-	static function ( string $class_name ): void {
-		$prefix = __NAMESPACE__ . '\\';
-		if ( 0 !== strpos( $class_name, $prefix ) ) {
-			return;
-		}
-		$file = __DIR__ . '/includes/KilnHierarchyGuard/' . str_replace( '\\', '/', substr( $class_name, strlen( $prefix ) ) ) . '.php';
-		if ( is_readable( $file ) ) {
-			require $file;
-		}
-	}
-);
-
-( static function (): void {
+/**
+ * Removes the plugin's options, change records, post meta and scheduled events
+ * from the current site.
+ */
+function kiln_hierarchy_guard_uninstall_site(): void {
 	global $wpdb;
 
-	$options = static function () use ( $wpdb ): void {
-		$named = [ Settings::OPTION, Plugin::VERSION_OPTION, Plugin::NETWORK_OPTION, Recent_Records::OPTION, Recent_Records::STATE, Root_List::OPTION, Root_List::TARGETS, Queue::STEPPING ];
-		// Job slots with their offers, locks, and the transients named by Change_Log::key() and job_key().
-		foreach ( [ Queue::JOB_PREFIX, Queue::LOCK_PREFIX, '_transient_kiln_hierarchy_guard_change_', '_transient_timeout_kiln_hierarchy_guard_change_' ] as $prefix ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Rows by prefix, read once at uninstall.
-			$named = array_merge( $named, $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( $prefix ) . '%' ) ) );
-		}
-		array_map( 'delete_option', $named );
-	};
+	delete_option( 'kiln_hierarchy_guard_settings' );
+	delete_option( 'kiln_hierarchy_guard_version' );
+	delete_option( 'kiln_hierarchy_guard_network_setup' );
+	delete_option( 'kiln_hierarchy_guard_recent_records' );
+	delete_option( 'kiln_hierarchy_guard_recent_state' );
+	delete_option( 'kiln_hierarchy_guard_root_paths' );
+	delete_option( 'kiln_hierarchy_guard_root_targets' );
+	delete_option( 'kiln_hierarchy_guard_stepping' );
 
-	$post_meta = static function () use ( $wpdb ): void {
-		$like = $wpdb->esc_like( Meta_Guard::PREFIX ) . '%';
-		do {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The keys carry hashes and page IDs, so they are found by prefix, in batches.
-			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT meta_id, post_id FROM {$wpdb->postmeta} WHERE meta_key LIKE %s LIMIT 1000", $like ) );
-			$ids  = array_map( 'intval', wp_list_pluck( $rows, 'meta_id' ) );
-			$read = count( $ids );
-			if ( 0 === $read ) {
-				break;
-			}
-			$placeholders = implode( ',', array_fill( 0, $read, '%d' ) );
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $placeholders holds only %d, one per ID read above; the post meta caches are cleared below.
-			$deleted = $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->postmeta} WHERE meta_id IN ( {$placeholders} )", $ids ) );
-			foreach ( array_unique( wp_list_pluck( $rows, 'post_id' ) ) as $post_id ) {
-				wp_cache_delete( (int) $post_id, 'post_meta' );
-			}
-		} while ( $deleted && 1000 === $read );
-		wp_cache_set_last_changed( Ledger::CACHE_GROUP );
-	};
-
-	$schedules = static function (): void {
-		foreach ( [ Queue::HOOK, Queue::WATCHDOG, Recent_Records::REBUILD_HOOK, Yoast::HOOK ] as $hook ) {
-			wp_unschedule_hook( $hook );
-		}
-		if ( function_exists( 'as_unschedule_all_actions' ) ) {
-			as_unschedule_all_actions( '', [], Queue::GROUP );
-		}
-	};
-
-	$site = static function () use ( $options, $post_meta, $schedules ): void {
-		$options();
-		$post_meta();
-		$schedules();
-	};
-
-	// User meta is shared by every site of a network, so once.
-	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Only the users who dismissed the nudge, read once at uninstall.
-	$dismissed = $wpdb->get_results( $wpdb->prepare( "SELECT user_id, meta_value FROM {$wpdb->usermeta} WHERE meta_key = 'dismissed_wp_pointers' AND meta_value LIKE %s", '%' . $wpdb->esc_like( Notices::NUDGE_POINTER ) . '%' ) );
-	foreach ( $dismissed as $row ) {
-		$pointers = explode( ',', (string) $row->meta_value );
-		$kept     = array_diff( $pointers, [ Notices::NUDGE_POINTER ] );
-		if ( $kept !== $pointers ) {
-			update_user_meta( (int) $row->user_id, 'dismissed_wp_pointers', implode( ',', $kept ) );
-		}
+	// Background jobs, locks and change records; their option names end in an ID.
+	foreach ( [
+		'kiln_hierarchy_guard_job_',
+		'kiln_hierarchy_guard_lock_',
+		'_transient_kiln_hierarchy_guard_change_',
+		'_transient_timeout_kiln_hierarchy_guard_change_',
+	] as $prefix ) {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The options API can't search by name prefix.
+		$options = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( $prefix ) . '%' ) );
+		array_map( 'delete_option', $options );
 	}
 
-	if ( ! is_multisite() ) {
-		$site();
-		return;
+	// Delete post meta 1,000 rows at a time.
+	do {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The metadata API can't search by key prefix.
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT meta_id, post_id FROM {$wpdb->postmeta} WHERE meta_key LIKE %s LIMIT 1000", $wpdb->esc_like( '_kiln_hierarchy_guard_' ) . '%' ) );
+		$ids  = array_map( 'intval', wp_list_pluck( $rows, 'meta_id' ) );
+		$read = count( $ids );
+		if ( 0 === $read ) {
+			break;
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- The metadata API can't delete by a list of meta IDs in one query; the caches are cleared below.
+		$deleted = $wpdb->query(
+			$wpdb->prepare(
+				"DELETE FROM {$wpdb->postmeta} WHERE meta_id IN ( " . implode( ', ', array_fill( 0, count( $ids ), '%d' ) ) . ' )',
+				$ids
+			)
+		);
+		foreach ( array_unique( wp_list_pluck( $rows, 'post_id' ) ) as $post_id ) {
+			wp_cache_delete( (int) $post_id, 'post_meta' );
+		}
+	} while ( $deleted && 1000 === $read );
+	wp_cache_set_last_changed( 'kiln_hierarchy_guard' );
+
+	// Core adds this prefix to the user options of a site.
+	delete_metadata( 'user', 0, $wpdb->get_blog_prefix() . 'kiln_hierarchy_guard_nudge_dismissed', '', true );
+
+	wp_unschedule_hook( 'kiln_hierarchy_guard_process_batch' );
+	wp_unschedule_hook( 'kiln_hierarchy_guard_watchdog' );
+	wp_unschedule_hook( 'kiln_hierarchy_guard_rebuild_recent' );
+	wp_unschedule_hook( 'kiln_hierarchy_guard_yoast_rebuild' );
+	// Action Scheduler stores this option on each site where it created its tables.
+	if ( function_exists( 'as_unschedule_all_actions' ) && false !== get_option( 'schema-ActionScheduler_StoreSchema' ) ) {
+		as_unschedule_all_actions( '', [], 'kiln-hierarchy-guard' );
 	}
-	foreach ( get_sites(
+}
+
+// User meta is shared by all sites of a network.
+delete_metadata( 'user', 0, 'kiln_hierarchy_guard_nudge_dismissed', '', true );
+
+if ( is_multisite() ) {
+	$kiln_hierarchy_guard_sites = get_sites(
 		[
 			'fields' => 'ids',
 			'number' => 0,
 		]
-	) as $site_id ) {
-		switch_to_blog( (int) $site_id );
-		$site();
+	);
+	foreach ( $kiln_hierarchy_guard_sites as $kiln_hierarchy_guard_site ) {
+		switch_to_blog( (int) $kiln_hierarchy_guard_site );
+		kiln_hierarchy_guard_uninstall_site();
 		restore_current_blog();
 	}
-} )();
+} else {
+	kiln_hierarchy_guard_uninstall_site();
+}

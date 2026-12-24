@@ -1,5 +1,5 @@
 /**
- * How a URL path is split for printing.
+ * Tests for splitting a URL path.
  */
 import { describe, expect, it } from 'vitest';
 import urlParts from '../url-parts';

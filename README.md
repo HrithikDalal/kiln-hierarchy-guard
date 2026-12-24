@@ -3,19 +3,21 @@
 Shows page hierarchy in wp-admin, warns before a change breaks subpage URLs, and records old URLs so they can be redirected.
 
 - Requires WordPress 6.6 or later and PHP 8.0 or later.
-- Tested up to WordPress 7.1.
+- Tested up to WordPress 7.2.
 - License: GPLv2 or later.
 - WordPress.org: https://wordpress.org/plugins/kiln-hierarchy-guard/
+- Website: https://hrithikdalal.com/kiln/hierarchy-guard/
+- Kiln: https://hrithikdalal.com/kiln/
 
-A page's URL is built from its parent pages. Rename a parent, move it under another page or trash it, and the URL of every subpage below it changes. WordPress keeps old slugs for posts, but not for pages or other hierarchical post types, so the old URLs show "Page not found".
+A page's URL is built from its parent pages. Rename a parent, move it under another page or trash it, and the URL of every subpage below it changes. WordPress keeps old slugs for posts, but not for pages or other hierarchical post types, so the old URLs show "Page not found" or lead to a page that WordPress guesses.
 
-Kiln Hierarchy Guard shows the structure of your pages in wp-admin, warns before a change moves subpages to new URLs, and records every old URL so it can still reach its page. It is for editors and site owners who manage many nested pages, such as documentation, locations or company sections.
+Kiln Hierarchy Guard shows the structure of your pages in wp-admin, warns before a change moves subpages to new URLs, and records old URLs so they can still reach their pages. It is for editors and site owners who manage many nested pages, such as documentation, locations or company sections.
 
 ## Features
 
 ### See the hierarchy
 
-- A Hierarchy column on the Pages list shows each page's parent and its number of subpages. The number, and the "View subpages" row action, filter the list to that page's subtree.
+- A Hierarchy column on the Pages list shows each page's parent and how many subpages are directly under it. The number, and the "View subpages" row action, filter the list to all pages below it.
 - A Tree view, next to All and Published in the list's views, shows the top-level pages. Each page's subpages open below it on demand, 50 at a time. It works with the arrow keys and without JavaScript.
 - In the block editor, a Hierarchy panel shows the page's subpages, and its parent pages when it has more than one level above it, and says what trashing the page does to them. The classic editor gets the same as a box.
 
@@ -29,23 +31,25 @@ Kiln Hierarchy Guard shows the structure of your pages in wp-admin, warns before
 On its own, WordPress trashes the page and leaves its subpages under it, at URLs that contain `__trashed`. Hierarchy Guard applies one of three options instead:
 
 - Move subpages up one level. This is the default.
-- Trash subpages too. Restoring their parent restores them with their original status.
-- Leave subpages where they are.
+- Trash subpages too. Restoring their parent restores them with their original status. The front page, posts page and privacy policy page stay out of the Trash. If a page has more than 1,000 subpages, they move up instead.
+- Leave subpages where they are. Their URLs contain `__trashed` until you move them or restore the page, and their old URLs aren't recorded.
 
 Where no dialog can ask, for example in the editor, the REST API or WP-CLI, the option chosen in Settings applies. Restoring the page, by Undo, Restore or a status change, moves its subpages back. Subpages the user can't change stay where they are, and the notice says so.
 
 ### Old URLs and redirects
 
-With pretty permalinks, every URL change is recorded: a page renamed or moved, and subpages moved by a trash. After each change, a notice says how many URLs changed, and "View redirects" lists each old URL with its new one.
+With pretty permalinks, old URLs are recorded when a page is renamed or moved, and when trashing a page moves its subpages. After each change, a notice says how many URLs changed.
+
+If built-in redirects are off, "View redirects" in that notice lists each old URL with its new one, up to 1,000, with a CSV download. In the classic editor, the notice offers only the CSV. The list is kept for 30 minutes or until your next change.
 
 Hierarchy Guard is not a redirect plugin. Redirects are a small add-on for sites that need them:
 
-- If a redirect plugin is active, the notice asks you to add the redirects there and offers a CSV to import. Redirection, Safe Redirect Manager, Yoast SEO Premium, Rank Math and Simple 301 Redirects get their own import layout. All in One SEO, SEOPress PRO and others get a plain source, target and code file.
+- If a redirect plugin is active, the notice asks you to add the redirects there and offers a CSV to import. Redirection, Safe Redirect Manager, Yoast SEO Premium, Rank Math and Simple 301 Redirects get their own import layout. Safe Redirect Manager imports a CSV only with WP-CLI, and Rank Math only in its PRO version. All in One SEO, SEOPress PRO and others get a plain source, target and code file.
 - If there is none, turn on Built-in redirects in Settings › Hierarchy Guard. Old URLs then redirect to their pages' current URLs. A redirect runs only where WordPress would show "Page not found", so a live page at an old URL always wins.
 
 Redirects use 301, or 302 while restoring a page from the Trash could still undo the move. Built-in redirects are off by default, and need a permalink structure other than Plain.
 
-The Redirects tab in Settings › Hierarchy Guard lists every redirect the plugin recorded, with where it leads, its code and whether it is served. Administrators can point one at another page or URL, change its code or delete it. Redirects can't be added by hand there: that is a redirect plugin's job.
+The Redirects tab in Settings › Hierarchy Guard lists the newest 1,000 redirects the plugin recorded, with where each one leads, its code and whether it is served. To find an older one, search for its full old URL. Administrators can point one at another page or URL, change its code or delete it. Redirects can't be added by hand there: that is a redirect plugin's job.
 
 ### Yoast SEO
 
@@ -57,8 +61,8 @@ The Redirects tab in Settings › Hierarchy Guard lists every redirect the plugi
 
 - Data is stored in post meta and options. There are no custom tables.
 - Large subtrees are handled in batches, so no single request has to process a whole subtree. Counts stop at 1,000 and show "1,000+".
-- One request moves up to 200 subpages, or trashes or restores up to 25. The rest runs in background batches through WP-Cron, or Action Scheduler when it is installed, with a progress notice on the Pages list.
-- On WordPress VIP, when a recorded redirect changes, its exact old URL is purged from VIP's edge cache. URLs under it keep a cached redirect until it expires.
+- One request moves up to 200 subpages, or trashes or restores up to 25. The rest runs in background batches through WP-Cron, or Action Scheduler when it is installed, with a progress notice on the Pages list. Until it is done, the list of redirects is incomplete.
+- On WordPress VIP, when a recorded redirect changes, its exact old URL is purged from VIP's edge cache, up to 50 URLs per request. URLs under it keep a cached redirect until it expires.
 
 ### Without WP-Cron
 
@@ -78,6 +82,10 @@ wp cron event run kiln_hierarchy_guard_rebuild_recent
 
 Hierarchy Guard records no URL changes, shows no URL warnings and serves no redirects.
 
+### Translation plugins
+
+Old URLs redirect if the translation plugin puts the language in front of the path, such as `/de/about/`, or uses a domain per language. This is tested with Polylang. If pages in two languages had the same address apart from the language, only the newest of the old URLs redirects.
+
 ### ElasticPress
 
 Moved subpages are updated directly in the database, so ElasticPress keeps their old URLs until its next sync. Re-sync them from the `kiln_hierarchy_guard_children_reparented` action.
@@ -93,10 +101,10 @@ Filters:
 | `kiln_hierarchy_guard_trash_policy` | `string $policy, WP_Post $post` | Choose the trash option for one page. |
 | `kiln_hierarchy_guard_batch_threshold` | `int $threshold` | Subpages one request moves directly. Default 200. |
 | `kiln_hierarchy_guard_core_call_threshold` | `int $threshold` | Subpages one request trashes or restores through core. Default 25. |
-| `kiln_hierarchy_guard_count_cap` | `int $cap` | Where counts and subtree lists stop. Default 1,000. |
+| `kiln_hierarchy_guard_count_cap` | `int $cap` | Where counts, subtree lists and redirect lists stop, and the most subpages "Trash subpages too" accepts. Default 1,000. |
 | `kiln_hierarchy_guard_redirect_providers` | `array $providers` | Add or remove detected redirect plugins. |
-| `kiln_hierarchy_guard_redirect_url` | `string $url, ?WP_Post $post, string $path` | Change a built-in redirect's target. `$post` is null for a URL target. |
-| `kiln_hierarchy_guard_redirect_status` | `int $status, ?WP_Post $post, string $path` | Change a redirect's status code. The redirect lists and CSV files use it too. |
+| `kiln_hierarchy_guard_redirect_url` | `string $url, ?WP_Post $post, string $path` | Change a built-in redirect's target. `$post` is null for a URL target. A host other than the saved one must be allowed with `allowed_redirect_hosts`. |
+| `kiln_hierarchy_guard_redirect_status` | `int $status, ?WP_Post $post, string $path` | Change a redirect's status code to 301, 302, 307 or 308. CSV files use it too, with 301 for 308 and 302 for 307. |
 | `kiln_hierarchy_guard_should_record` | `bool $record, WP_Post $post, string $old_path` | Skip recording an old URL. |
 | `kiln_hierarchy_guard_max_segments` | `int $segments` | The deepest URL path the built-in redirects resolve. Default 20. |
 
@@ -107,13 +115,18 @@ Actions:
 | `kiln_hierarchy_guard_children_reparented` | `int[] $ids, int $from, int $to` | Subpages moved directly in the database, on a trash and again on a restore. |
 | `kiln_hierarchy_guard_job_finished` | `array $job` | A background job finished. |
 
-`KilnHierarchyGuard\Plugin::instance()->get( $class_name )` returns the plugin's object of a class as it was hooked in, so an integration can unhook one part, such as the built-in redirects:
+`KilnHierarchyGuard\Plugin::instance()->get( $class_name )` returns the plugin's object of a class as it was hooked in, so an integration can unhook one part, such as the built-in redirects. Run it on `init`, when the plugin is loaded:
 
 ```php
 use KilnHierarchyGuard\Plugin;
 use KilnHierarchyGuard\Redirects\Server;
 
-remove_action( 'template_redirect', [ Plugin::instance()->get( Server::class ), 'maybe_redirect' ], Server::PRIORITY );
+add_action(
+	'init',
+	static function (): void {
+		remove_action( 'template_redirect', [ Plugin::instance()->get( Server::class ), 'maybe_redirect' ], Server::PRIORITY );
+	}
+);
 ```
 
 ## Development
@@ -147,6 +160,7 @@ npm run test:php           # PHPUnit inside the wp-env tests container
 npm run test:php:multisite # the same suite on a multisite network
 npm run test:js            # JavaScript unit tests
 composer lint              # PHPCS
+composer lint:strict       # nonces, input, escaping, SQL and redirects in the shipped PHP, ignore comments not counted
 npm run lint:js
 npm run lint:style
 ```

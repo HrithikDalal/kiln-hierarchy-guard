@@ -1,6 +1,6 @@
 <?php
 /**
- * The compiled scripts and their settings.
+ * Tests for the scripts and their settings.
  *
  * @package KilnHierarchyGuard
  */
@@ -45,44 +45,41 @@ final class AssetsTest extends WP_UnitTestCase {
 			wp_dequeue_script( 'kiln-hierarchy-guard-' . $bundle );
 			wp_deregister_script( 'kiln-hierarchy-guard-' . $bundle );
 		}
-		unset( $_GET['tab'] );
 		foreach ( [ 'list-table', 'editor' ] as $bundle ) {
 			wp_dequeue_style( 'kiln-hierarchy-guard-' . $bundle );
 			wp_deregister_style( 'kiln-hierarchy-guard-' . $bundle );
 		}
 		wp_dequeue_style( 'wp-components' );
 		set_current_screen( 'front' );
-		// The page's screen as before any page was added: each test adds the page it needs.
-		$screen = new \ReflectionProperty( Settings_Page::class, 'screen' );
-		$screen->setAccessible( true );
+		// Remove the admin pages, so that each test adds the ones it needs.
+		$screen = new \ReflectionProperty( Settings_Page::class, 'redirects_screen' );
+		Harness::open( $screen );
 		$screen->setValue( null, '' );
-		unset( $GLOBALS['admin_page_hooks']['options-general.php'], $GLOBALS['submenu']['options-general.php'], $GLOBALS['_parent_pages'][ Settings_Page::SLUG ] );
+		unset( $GLOBALS['admin_page_hooks']['options-general.php'], $GLOBALS['submenu']['options-general.php'], $GLOBALS['_parent_pages'], $GLOBALS['_registered_pages'] );
 		parent::tear_down();
 	}
 
 	/**
-	 * Adds the plugin's page as core does, with core's menu naming the
-	 * Settings menu: its screen is then {menu}_page_kiln-hierarchy-guard.
+	 * Adds the plugin's pages below a parent menu. Core derives the screen ID from
+	 * the menu's name.
 	 *
-	 * @param string $menu The name core's menu gives the parent, settings for Settings.
+	 * @param string $menu Name of the parent menu, such as settings.
 	 */
 	private function add_page( string $menu ): void {
 		$GLOBALS['admin_page_hooks']['options-general.php'] = $menu;
-		( new Settings_Page( new Providers(), new Records( new Ledger() ) ) )->add_page();
+		( new Settings_Page( new Providers(), new Records( new Ledger() ) ) )->add_pages();
 	}
 
 	/**
-	 * Writes a fake compiled bundle.
+	 * Creates an empty script and its asset file.
 	 *
 	 * @param string   $name Bundle name.
 	 * @param string[] $deps Dependencies.
 	 */
 	private function build( string $name, array $deps ): void {
 		$list = implode( ', ', array_map( static fn( string $dep ): string => "'" . $dep . "'", $deps ) );
-		// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- A throwaway file in the temp directory.
 		file_put_contents( $this->dir . '/build/' . $name . '.asset.php', "<?php return array( 'dependencies' => array( {$list} ), 'version' => 'abc123' );" );
 		file_put_contents( $this->dir . '/build/' . $name . '.js', '' );
-		// phpcs:enable WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 	}
 
 	public function test_a_bundle_that_was_never_built_is_skipped(): void {
@@ -101,6 +98,27 @@ final class AssetsTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'window.kilnHierarchyGuard = {', implode( '', (array) $script->extra['before'] ) );
 		$this->assertSame( 'kiln-hierarchy-guard', $script->textdomain );
 		$this->assertTrue( wp_style_is( 'wp-components', 'enqueued' ), 'Components need their styles.' );
+	}
+
+	public function test_a_provider_name_with_markup_leaves_none_in_the_settings_script(): void {
+		$this->build( 'list-table', [] );
+		add_filter(
+			'kiln_hierarchy_guard_redirect_providers',
+			static fn(): array => [
+				'other' => [
+					'name'   => 'Me & <!--<script>',
+					'active' => true,
+					'url'    => 'https://example.org/wp-admin/',
+					'csv'    => 'generic',
+				],
+			]
+		);
+
+		( new Assets( new Providers(), $this->dir ) )->enqueue( 'list-table' );
+
+		$script = implode( '', (array) wp_scripts()->registered['kiln-hierarchy-guard-list-table']->extra['before'] );
+		$this->assertStringNotContainsString( '<', $script );
+		$this->assertStringContainsString( 'Me &', $script, 'Precondition: the name is among the settings.' );
 	}
 
 	public function test_the_editor_bundle_loads_in_the_block_editor_of_a_supported_type_and_in_the_site_editor(): void {
@@ -125,10 +143,8 @@ final class AssetsTest extends WP_UnitTestCase {
 		$assets = new Assets( new Providers(), $this->dir );
 		foreach ( [ 'list-table', 'editor' ] as $bundle ) {
 			$this->build( $bundle, [] );
-			// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Throwaway files in the temp directory.
 			file_put_contents( $this->dir . '/build/' . $bundle . '.css', '' );
 			file_put_contents( $this->dir . '/build/' . $bundle . '-rtl.css', '' );
-			// phpcs:enable WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 
 			$assets->enqueue( $bundle );
 
@@ -138,7 +154,7 @@ final class AssetsTest extends WP_UnitTestCase {
 
 	public function test_a_stylesheet_without_a_right_to_left_build_is_left_alone(): void {
 		$this->build( 'list-table', [] );
-		file_put_contents( $this->dir . '/build/list-table.css', '' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- A throwaway file in the temp directory.
+		file_put_contents( $this->dir . '/build/list-table.css', '' );
 
 		( new Assets( new Providers(), $this->dir ) )->enqueue( 'list-table' );
 
@@ -172,7 +188,7 @@ final class AssetsTest extends WP_UnitTestCase {
 		$this->assertFalse( $config['served'] );
 		$this->assertFalse( $config['urlsChange'], 'This test site has plain permalinks.' );
 		$this->assertNull( $config['provider'] );
-		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard&tab=redirects' ), $config['setupUrl'], 'This test site has plain permalinks and built-in redirects off: the Redirects tab names both.' );
+		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects' ), $config['setupUrl'], 'This test site has plain permalinks and built-in redirects off: the Redirects tab names both.' );
 		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-trash-policy' ), $config['policyUrl'] );
 		$this->assertSame( Settings::POLICY_REPARENT, $config['policy'] );
 		$this->assertSame( [ 'reparent', 'trash_children', 'keep' ], array_keys( $config['policyCopy'] ), 'The trash dialog’s options, in order.' );
@@ -231,24 +247,26 @@ final class AssetsTest extends WP_UnitTestCase {
 	public function test_the_tree_view_asks_for_the_tree_s_bundle(): void {
 		global $wp_filter;
 		$found = false;
-		foreach ( $wp_filter[ Tree_View::SCRIPT ]->callbacks[10] ?? [] as $callback ) {
+		foreach ( $wp_filter['kiln_hierarchy_guard_tree_script']->callbacks[10] ?? [] as $callback ) {
 			$found = $found || ( is_array( $callback['function'] ) && $callback['function'][0] instanceof Assets && 'want_tree' === $callback['function'][1] );
 		}
 		$this->assertTrue( $found );
 
 		$pagenow = $GLOBALS['pagenow'] ?? '';
 		set_current_screen( 'edit-page' );
-		$GLOBALS['pagenow'] = 'edit.php'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- As the list screen sets it.
+		$GLOBALS['pagenow'] = 'edit.php';
 		$_GET               = [
 			'post_type'          => 'page',
 			Tree_View::QUERY_VAR => Tree_View::VIEW,
 		];
+		$tree               = new Tree_View();
+		$tree->filter_request( Harness::list_vars() );
 		ob_start();
-		( new Tree_View() )->controls( 'page' );
+		$tree->controls( 'page' );
 		ob_end_clean();
 		$_GET               = [];
-		$GLOBALS['pagenow'] = $pagenow; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Put back.
-		$this->assertSame( 1, did_action( Tree_View::SCRIPT ) );
+		$GLOBALS['pagenow'] = $pagenow;
+		$this->assertSame( 1, did_action( 'kiln_hierarchy_guard_tree_script' ) );
 	}
 
 	public function test_an_unsupported_screen_gets_nothing(): void {
@@ -274,7 +292,7 @@ final class AssetsTest extends WP_UnitTestCase {
 
 	public function test_the_list_s_stylesheet_loads_in_the_head_of_every_list_screen_and_its_script_in_the_footer(): void {
 		$this->build( 'list-table', [] );
-		file_put_contents( $this->dir . '/build/list-table.css', '' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- A throwaway file in the temp directory.
+		file_put_contents( $this->dir . '/build/list-table.css', '' );
 		set_current_screen( 'edit-page' );
 		$assets = new Assets( new Providers(), $this->dir );
 
@@ -293,8 +311,7 @@ final class AssetsTest extends WP_UnitTestCase {
 		$assets->enqueue_admin( 'settings_page_kiln-hierarchy-guard' );
 		$this->assertFalse( wp_script_is( 'kiln-hierarchy-guard-redirects', 'enqueued' ), 'Not on the Settings tab.' );
 
-		$_GET['tab'] = 'redirects';
-		$assets->enqueue_admin( 'settings_page_kiln-hierarchy-guard' );
+		$assets->enqueue_admin( 'settings_page_kiln-hierarchy-guard-redirects' );
 		$this->assertTrue( wp_script_is( 'kiln-hierarchy-guard-redirects', 'enqueued' ) );
 		$script = wp_scripts()->registered['kiln-hierarchy-guard-redirects'];
 		$this->assertStringNotContainsString( 'window.kilnHierarchyGuard', implode( '', (array) ( $script->extra['before'] ?? [] ) ), 'It reads only the questions the page prints: no settings, and no REST nonce.' );
@@ -307,15 +324,14 @@ final class AssetsTest extends WP_UnitTestCase {
 
 	public function test_the_redirects_tab_s_bundle_loads_on_the_screen_core_gave_the_page(): void {
 		$this->build( 'redirects', [ 'wp-dom-ready' ] );
-		$assets      = new Assets( new Providers(), $this->dir );
-		$_GET['tab'] = 'redirects';
-		// The page added under another menu, such as Tools: core names its screen after that menu.
+		$assets = new Assets( new Providers(), $this->dir );
+		// Under another menu the page has a different screen ID.
 		$this->add_page( 'tools' );
 
-		$assets->enqueue_admin( 'settings_page_kiln-hierarchy-guard' );
+		$assets->enqueue_admin( 'settings_page_kiln-hierarchy-guard-redirects' );
 		$this->assertFalse( wp_script_is( 'kiln-hierarchy-guard-redirects', 'enqueued' ), 'Not a screen the page has.' );
 
-		$assets->enqueue_admin( 'tools_page_kiln-hierarchy-guard' );
+		$assets->enqueue_admin( 'tools_page_kiln-hierarchy-guard-redirects' );
 		$this->assertTrue( wp_script_is( 'kiln-hierarchy-guard-redirects', 'enqueued' ), 'The page’s own screen asks before a Delete.' );
 	}
 }

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * Quick Edit's announcements.
+ * Tests for the Quick Edit warning and notice.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -23,11 +23,10 @@ const {
 } = await import( '../quick-edit' );
 
 /**
- * Core's list with row 5 and the Quick Edit form core's script made for it,
- * after the heading's end.
+ * Renders a list with row 5 and its Quick Edit form.
  *
- * @param {string} cell The row's Hierarchy cell's data attributes.
- * @param {string} bar  The save bar's markup.
+ * @param {string} cell Data attributes of the Hierarchy cell.
+ * @param {string} bar  Markup of the save bar.
  */
 function render(
 	cell = 'data-children="4" data-capped="0" data-urls-change="1"',
@@ -37,9 +36,9 @@ function render(
 }
 
 /**
- * Lets the requests' promises settle.
+ * Waits for the requests.
  *
- * @return {Promise<void>} Settled.
+ * @return {Promise<void>} Resolves after the pending promises.
  */
 const settle = () =>
 	new Promise( ( resolve ) => window.setTimeout( resolve, 0 ) );
@@ -257,9 +256,9 @@ describe( 'Quick Edit on the screen', () => {
 	} );
 
 	/**
-	 * A row without subpages, its slug edited in Quick Edit and saved.
+	 * Saves a new slug for a page without subpages.
 	 *
-	 * @param {string} after The page's latest change once saved.
+	 * @param {string} after ID of the latest change after the save.
 	 */
 	const saveLeaf = async ( after ) => {
 		render( 'data-children="0" data-capped="0" data-urls-change="1"' );
@@ -339,8 +338,7 @@ describe( 'the announcement after a Quick Edit save', () => {
 	beforeEach( () => {
 		speak.mockClear();
 		finish = null;
-		// Row 7 is still fading in; row 9 has finished, so core has already
-		// said its words; any other row is gone.
+		// Row 7 is fading in, row 9 has faded in, and other rows don't exist.
 		const rows = {
 			'#post-7': true,
 			'#post-9': false,

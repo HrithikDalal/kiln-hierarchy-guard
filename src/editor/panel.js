@@ -1,7 +1,6 @@
 /**
- * The Hierarchy plugin for the block editor: a warning in the document
- * sidebar's status area before a save changes subpage URLs, a notice with that change's redirects
- * after it did, and a panel with what is above and below the page.
+ * Block editor plugin with the Hierarchy panel, the warning before a save
+ * changes URLs, and the notice after it.
  */
 import { BaseControl, Notice, Spinner } from '@wordpress/components';
 import { useDispatch, useSelect } from '@wordpress/data';
@@ -31,10 +30,10 @@ const PANEL = 'kiln-hierarchy-guard/kiln-hierarchy-guard';
 const NOTICE = 'kiln-hierarchy-guard-urls-changed';
 
 /**
- * A title linked to its editor when the user may edit it.
+ * Page title, linked to the editor if the user can edit the page.
  *
  * @param {Object} props      Props.
- * @param {Object} props.item Post reference from the REST route.
+ * @param {Object} props.item Page from the REST route.
  * @return {Element} Link or text.
  */
 function Title( { item } ) {
@@ -46,10 +45,10 @@ function Title( { item } ) {
 }
 
 /**
- * A section heading with core's label styling.
+ * Section heading.
  *
  * @param {Object}  props          Props.
- * @param {Element} props.children Text.
+ * @param {Element} props.children Heading text.
  * @return {Element} Heading.
  */
 function Heading( { children } ) {
@@ -64,11 +63,11 @@ function Heading( { children } ) {
 }
 
 /**
- * What the panel shows once the hierarchy is loaded.
+ * Parent pages and subpages.
  *
  * @param {Object} props      Props.
  * @param {Object} props.data Hierarchy from the REST route.
- * @return {Element} Sections.
+ * @return {Element} Panel sections.
  */
 function Overview( { data } ) {
 	return (
@@ -156,10 +155,9 @@ function Overview( { data } ) {
 }
 
 /**
- * What the plugin reads from the editor: the page, whether its slug or
- * parent differs from the saved one, the save's state and the panel's.
+ * Returns the data that the plugin needs from the editor store.
  *
- * @return {Object} The editor's state.
+ * @return {Object} Editor data.
  */
 function useEditedPost() {
 	return useSelect( ( select ) => {
@@ -182,33 +180,28 @@ function useEditedPost() {
 }
 
 /**
- * The page's hierarchy from the REST route, loaded once something needs it
- * and again when the page's saved status changes, as its answers (whether
- * its URL changes, its trash note) follow the status.
+ * Loads the page's hierarchy when it is needed, and again when the saved status
+ * changes.
  *
  * @param {number}  postId Post ID.
- * @param {boolean} needed Whether something shows the data.
- * @param {string}  status The page's saved status.
- * @return {{data: Object|null, error: string, load: function(boolean=): Promise, baseline: Object}} The hierarchy, its error, a loader, and the page's latest change as first loaded.
+ * @param {boolean} needed Whether the data is needed.
+ * @param {string}  status Saved status of the page.
+ * @return {{data: Object|null, error: string, load: function(boolean=): Promise, baseline: Object}} Hierarchy, error message, load function, and a ref with the ID of the page's latest change.
  */
 function useHierarchy( postId, needed, status ) {
 	const [ data, setData ] = useState( null );
 	const [ error, setError ] = useState( '' );
 	const requested = useRef( false );
 	const loadedStatus = useRef( status );
-	// The page's latest change as first loaded: a save's change is the one after it.
+	// ID of the latest change before a save.
 	const baseline = useRef( undefined );
 	const loads = useRef( null );
 	if ( null === loads.current ) {
 		loads.current = loadSequence();
 	}
 
-	// Resolves to the hierarchy, null when it couldn't be loaded, or undefined
-	// when the caller no longer waits for it. Only the latest load's answer
-	// is shown, as an earlier one may be from before a later save; a load
-	// after a save answers that save until a later save's load starts. When
-	// the load on screen fails, the next trigger asks again, whichever load
-	// it superseded.
+	// Resolves to the hierarchy, null on an error, or undefined when a newer
+	// request replaced it.
 	const load = useCallback(
 		( afterSaving = false ) => {
 			const ticket = loads.current.start( afterSaving );
@@ -259,13 +252,11 @@ function useHierarchy( postId, needed, status ) {
 }
 
 /**
- * Raises a notice of a change's redirects: the server's
- * (Notices::change_notice()), which comes with the first page of its pairs,
- * or failureNotice() when they couldn't be loaded.
+ * Displays the notice about changed URLs.
  *
- * @param {Object}                                                     notice       The notice: status, sentence, view label, setup.
- * @param {(status: string, content: string, options: Object) => void} createNotice The notices store's action.
- * @param {(() => void)|null}                                          view         Opens the change's redirects, or null when the change isn't known.
+ * @param {Object}                                                     notice       Notice with status, sentence, view label and setup URL.
+ * @param {(status: string, content: string, options: Object) => void} createNotice Action of the notices store.
+ * @param {(() => void)|null}                                          view         Opens the change's redirects, or null when the change is unknown.
  */
 function changeNoticeOf( notice, createNotice, view ) {
 	createNotice( notice.status, notice.sentence, {
@@ -276,16 +267,16 @@ function changeNoticeOf( notice, createNotice, view ) {
 }
 
 /**
- * After a save that edited the slug or parent: the hierarchy is reloaded,
- * and the change it recorded, if any, is announced with its redirects.
+ * Reloads the hierarchy after a save that edited the slug or parent, and
+ * displays a notice if URLs changed.
  *
  * @param {Object}                                                   args            Arguments.
- * @param {boolean}                                                  args.saving     Whether a save is running.
- * @param {boolean}                                                  args.autosaving Whether it is an autosave.
+ * @param {boolean}                                                  args.saving     Whether the post is being saved.
+ * @param {boolean}                                                  args.autosaving Whether the save is an autosave.
  * @param {boolean}                                                  args.saved      Whether the last save succeeded.
  * @param {boolean}                                                  args.urlEdited  Whether the slug or parent differs from the saved one.
  * @param {(afterSaving: boolean) => Promise<Object|null|undefined>} args.load       Loads the hierarchy.
- * @param {Object}                                                   args.baseline   The page's latest change as known.
+ * @param {Object}                                                   args.baseline   Ref with the ID of the latest change.
  * @param {(modal: Object|null) => void}                             args.setModal   Opens the redirects modal.
  */
 function useSaveNotice( {
@@ -311,22 +302,21 @@ function useSaveNotice( {
 		if ( ! step.announce ) {
 			return;
 		}
-		// Without a baseline, any latest change on the page is new to this session.
+		// Undefined when the hierarchy wasn't loaded before the save.
 		const before = baseline.current;
 		load( true ).then( ( result ) => {
 			const next = afterSave( before, result );
 			if ( 'failed' === next.action ) {
-				// Which change the save made is not known, so there is nothing to view.
+				// Without the hierarchy, the ID of the change is unknown.
 				changeNoticeOf( failureNotice(), createNotice, null );
 				return;
 			}
-			// A later load answers instead, or the notice on screen still holds.
 			if ( 'announce' !== next.action ) {
 				return;
 			}
 			const change = next.change;
 			baseline.current = change;
-			// The earlier notice's change is gone now.
+			// Remove the notice of the previous change.
 			removeNotice( NOTICE );
 			const current = () => change === baseline.current;
 			const source = { change };
@@ -358,8 +348,7 @@ function useSaveNotice( {
 }
 
 /**
- * The warning in the document sidebar's status area before a save that
- * changes the URLs of a page with subpages: the server says whether it does.
+ * Warning before a save changes the URLs of subpages.
  *
  * @param {Object}      props           Props.
  * @param {Object|null} props.data      The hierarchy, or null.
@@ -381,13 +370,11 @@ function SaveWarning( { data, urlEdited } ) {
 }
 
 /**
- * The panel's content: the error, the spinner until the hierarchy loads,
- * then what is above and below the page. Core renders it only while the
- * panel is on screen, so the spinner is said only then.
+ * Content of the Hierarchy panel.
  *
  * @param {Object}      props       Props.
  * @param {Object|null} props.data  The hierarchy, or null.
- * @param {string}      props.error Why it couldn't be loaded, or ''.
+ * @param {string}      props.error Error message, or an empty string.
  * @return {Element} Content.
  */
 function PanelBody( { data, error } ) {
@@ -417,14 +404,13 @@ function PanelBody( { data, error } ) {
 }
 
 /**
- * The plugin.
+ * Plugin component.
  *
- * @return {Element|null} Its parts, or null for unsupported types.
+ * @return {Element|null} Plugin, or null for unsupported post types.
  */
 export default function HierarchyPlugin() {
 	const edited = useEditedPost();
 	const supported = config.postTypes.includes( edited.postType );
-	// Load once something shows the data: the panel, or the warning before a save.
 	const needed = needsHierarchy( supported, edited );
 	const { data, error, load, baseline } = useHierarchy(
 		edited.postId,

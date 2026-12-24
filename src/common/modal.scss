@@ -1,4 +1,4 @@
-// Layout only: colours, radii and type come from the admin theme.
+// Layout only. Colors and type come from the admin styles.
 .kiln-hierarchy-guard-modal {
 
 	.kiln-hierarchy-guard-pairs {
@@ -19,8 +19,8 @@
 	}
 }
 
-// A path breaks only after a slash; a slug longer than the line breaks inside.
-// The code is an inline-block so the parts' 100% fits inside its padding.
+// Paths wrap after a slash, and slugs longer than the line wrap inside. As an
+// inline-block, the code element keeps its parts inside its padding.
 .kiln-hierarchy-guard-url {
 	display: inline-block;
 	max-width: 100%;

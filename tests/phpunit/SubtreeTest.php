@@ -1,6 +1,6 @@
 <?php
 /**
- * Bounded subtree queries.
+ * Tests for the subtree queries.
  *
  * @package KilnHierarchyGuard
  */
@@ -20,7 +20,7 @@ final class SubtreeTest extends WP_UnitTestCase {
 	use Trash_Fixtures;
 
 	/**
-	 * Page IDs.
+	 * Page IDs, keyed by slug.
 	 *
 	 * @var array<string,int>
 	 */
@@ -178,7 +178,7 @@ final class SubtreeTest extends WP_UnitTestCase {
 
 	public function test_descendant_ids_lists_each_page_once_when_the_parents_loop(): void {
 		global $wpdb;
-		// About under its own grandchild: core refuses this, direct SQL or an import does not.
+		// Core prevents a loop of parents, but an import or a direct query can create one.
 		$wpdb->update( $wpdb->posts, [ 'post_parent' => $this->ids['leadership'] ], [ 'ID' => $this->ids['about'] ] );
 		clean_post_cache( $this->ids['about'] );
 

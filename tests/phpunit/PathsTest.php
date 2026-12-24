@@ -1,6 +1,6 @@
 <?php
 /**
- * Path normalization and slug-chain URIs.
+ * Tests for normalizing and building paths.
  *
  * @package KilnHierarchyGuard
  */
@@ -47,7 +47,7 @@ final class PathsTest extends WP_UnitTestCase {
 	}
 
 	public function test_home_absolute_takes_the_home_url_s_scheme_whatever_the_request_s(): void {
-		$https = $_SERVER['HTTPS'] ?? null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Saved as it was, to put back.
+		$https = $_SERVER['HTTPS'] ?? null;
 		$home  = 'http://example.org/blog';
 		$read  = static function () use ( &$home ): string {
 			return $home;
@@ -316,7 +316,7 @@ final class PathsTest extends WP_UnitTestCase {
 			]
 		);
 
-		// about trashed with core's desired-slug meta; team trashed second, numbered, without it.
+		// About has core's meta with the original slug; Team has only the numbered suffix.
 		add_post_meta( $about, '_wp_desired_post_slug', 'about' );
 		$wpdb->update( $wpdb->posts, [ 'post_name' => 'about__trashed' ], [ 'ID' => $about ] );
 		$wpdb->update( $wpdb->posts, [ 'post_name' => 'team__trashed-2' ], [ 'ID' => $team ] );
@@ -373,6 +373,33 @@ final class PathsTest extends WP_UnitTestCase {
 		$this->assertSame( '/about/team/', Paths::relative( home_url( '/about/team/' ) ) );
 		$this->assertSame( '/', Paths::relative( home_url() ) );
 		$this->assertSame( '/about/?x=1', Paths::relative( home_url( '/about/?x=1' ) ) );
+	}
+
+	/**
+	 * URLs, and how they are displayed.
+	 *
+	 * @return array<string,array{string,string}>
+	 */
+	public static function displayed_urls(): array {
+		return [
+			'other scripts'           => [ 'https://example.org/caf%C3%A9/%d9%85/', 'https://example.org/café/م/' ],
+			'an encoded slash'        => [ '/a%2fb/a%2Fb/', '/a%2fb/a%2Fb/' ],
+			'a segment in Latin-1'    => [ '/caf%e9/caf%C3%A9/', '/caf%e9/café/' ],
+			'a percent sign'          => [ '/100%/%25/', '/100%/%/' ],
+			'an encoded percent sign' => [ '/a%252fb/', '/a%2fb/' ],
+			'nothing'                 => [ '', '' ],
+		];
+	}
+
+	/**
+	 * @dataProvider displayed_urls
+	 *
+	 * @param string $url   URL.
+	 * @param string $shown Displayed URL.
+	 */
+	public function test_a_displayed_url_keeps_what_cannot_be_decoded( string $url, string $shown ): void {
+		$this->assertSame( $shown, Paths::decoded( $url ) );
+		$this->assertSame( $shown, html_entity_decode( esc_html( $shown ) ), 'Not blank when it is printed.' );
 	}
 
 	public function test_relative_strips_a_subdirectory_home(): void {

@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Wires every hook to its handler.
+ * Creates the plugin's objects and registers their hooks.
  */
 final class Plugin {
 
@@ -36,7 +36,7 @@ final class Plugin {
 	private bool $registered = false;
 
 	/**
-	 * The objects register() created, by class name.
+	 * Objects created by register(), keyed by class name.
 	 *
 	 * @var array<string,object>
 	 */
@@ -55,16 +55,14 @@ final class Plugin {
 	}
 
 	/**
-	 * The plugin's object of a class, as it was hooked in, or null. With it
-	 * an integration can unhook one part, for example the redirect server:
-	 * remove_action( 'template_redirect', [ Plugin::instance()->get( Redirects\Server::class ), 'maybe_redirect' ], Redirects\Server::PRIORITY ).
-	 * A class the plugin keeps no object of, as a misspelt name, gives null
-	 * and a _doing_it_wrong() notice naming it.
+	 * Returns one of the plugin's registered objects, for example to unhook it:
+	 *
+	 * remove_action( 'template_redirect', [ Plugin::instance()->get( Redirects\Server::class ), 'maybe_redirect' ], Redirects\Server::PRIORITY );
 	 *
 	 * @since 1.0.0
 	 *
 	 * @param string $class_name Class name, such as Redirects\Server::class.
-	 * @return object|null
+	 * @return object|null Null, with a _doing_it_wrong() notice, for a class the plugin keeps no object of.
 	 */
 	public function get( string $class_name ): ?object {
 		$class_name = ltrim( $class_name, '\\' );
@@ -77,7 +75,7 @@ final class Plugin {
 	}
 
 	/**
-	 * Keeps an object register() creates, for get().
+	 * Stores an object so that get() can return it.
 	 *
 	 * @template T of object
 	 * @param T $service The object.
@@ -89,13 +87,8 @@ final class Plugin {
 	}
 
 	/**
-	 * What a site needs once, on activation, after an update and after a
-	 * network activation: the watchdog when jobs wait, the daily rebuild when
-	 * the ledger holds entries, and Yoast's run when pages wait for it.
-	 * Records the version and the network activation it was done for. Core
-	 * stores a network activation's time only after the activation hook
-	 * runs, so on the site that hook ran on, 0 is recorded, and its next
-	 * admin load runs setup() once more.
+	 * Sets up the current site: schedules the events it needs and stores the plugin
+	 * version.
 	 */
 	public static function setup(): void {
 		Batch\Processor::activate();
@@ -108,13 +101,42 @@ final class Plugin {
 	}
 
 	/**
-	 * Runs setup() when the stored version differs from the code's: after
-	 * an update, on a subsite of a network activation, or where the plugin
-	 * is loaded without its activation hook. On a network it runs, too, once
-	 * the plugin was network-activated again since this subsite was set up,
-	 * because core runs the activation hook on one site only. Otherwise one
-	 * read of an autoloaded option, and on a network one of a network option
-	 * core has loaded already.
+	 * Clears the plugin's scheduled events, on every site when deactivated for the
+	 * network.
+	 *
+	 * @param mixed $network_wide Whether the plugin is deactivated for the whole network.
+	 */
+	public static function deactivate( $network_wide ): void {
+		if ( ! is_multisite() || ! $network_wide ) {
+			self::clear_events();
+			return;
+		}
+		$sites = get_sites(
+			[
+				'fields' => 'ids',
+				'number' => 0,
+			]
+		);
+		foreach ( $sites as $site ) {
+			switch_to_blog( (int) $site );
+			self::clear_events();
+			restore_current_blog();
+		}
+	}
+
+	/**
+	 * Clears the plugin's scheduled events on the current site.
+	 */
+	private static function clear_events(): void {
+		Batch\Processor::deactivate();
+		Recent_Records::unschedule_rebuild();
+		Compat\Yoast::unschedule();
+	}
+
+	/**
+	 * Runs setup() when the stored version is out of date, or when the plugin was
+	 * network-activated after this site was set up. Core runs the activation hook
+	 * on one site of a network only.
 	 */
 	public static function maybe_upgrade(): void {
 		if ( KILN_HIERARCHY_GUARD_VERSION !== get_option( self::VERSION_OPTION ) || ( is_multisite() && self::network_activated() !== (int) get_option( self::NETWORK_OPTION, 0 ) ) ) {
@@ -123,8 +145,8 @@ final class Plugin {
 	}
 
 	/**
-	 * When the plugin was last network-activated, from core's own list, or
-	 * 0 when it isn't network-active.
+	 * Returns the time the plugin was network-activated, or 0 when it isn't
+	 * network-active.
 	 *
 	 * @return int
 	 */
@@ -134,7 +156,7 @@ final class Plugin {
 	}
 
 	/**
-	 * Registers hooks. Safe to call more than once.
+	 * Registers all hooks. Only the first call has an effect.
 	 */
 	public function register(): void {
 		if ( $this->registered ) {
@@ -150,13 +172,13 @@ final class Plugin {
 		add_action( 'switch_blog', [ Post_Types::class, 'reset' ] );
 		add_action( 'switch_blog', [ Redirects\Providers::class, 'reset' ] );
 
-		// The newest-records list drops an entry whenever its row goes, however it goes: a post deleted for good writes it once, its entries and the paths moved off it together.
+		// Remove entries from the newest-records list when their post meta is deleted.
 		add_action( 'deleted_post_meta', [ Recent_Records::class, 'on_deleted_meta' ], 10, 3 );
 		add_action( 'before_delete_post', [ Recent_Records::class, 'begin_delete' ], PHP_INT_MIN, 2 );
 		add_action( 'delete_post', [ Recent_Records::class, 'end_delete' ], PHP_INT_MAX );
-		// A delete another plugin broke off before delete_post still writes what it held.
+		// Finish a deletion that another plugin stopped before delete_post.
 		add_action( 'shutdown', [ Recent_Records::class, 'close_stale' ] );
-		// The newest-records list is rebuilt daily from WP-Cron, once the ledger holds an entry.
+		// Daily rebuild of the newest-records list.
 		add_action( Recent_Records::REBUILD_HOOK, [ Recent_Records::class, 'rebuild' ] );
 		add_action( 'admin_init', [ self::class, 'maybe_upgrade' ] );
 
@@ -174,7 +196,8 @@ final class Plugin {
 		$operations = $this->keep( new Trash\Operations( $ledger, new Trash\Mover() ) );
 		$processor  = $this->keep( new Batch\Processor( $queue, $operations, $log ) );
 		$processor->register();
-		$this->keep( new Trash\Trash_Handler( $ledger, $operations, $queue, $log ) )->register();
+		add_action( 'switch_blog', [ $queue, 'forget_queued' ] );
+		$this->keep( new Trash\Trash_Handler( $operations, $queue, $log ) )->register();
 		Trash\Request::register();
 		$this->keep( new Compat\Yoast() )->register();
 
@@ -186,9 +209,10 @@ final class Plugin {
 		$tree->register();
 		$this->keep( new Admin\List_Table( $tree ) )->register();
 		$this->keep( new REST\Hierarchy_Controller( $overview ) )->register();
-		$this->keep( new REST\Csv_Download() )->register();
 		$this->keep( new Admin\Trash_Choice() )->register();
-		$this->keep( new REST\Changes_Controller( $log, $pairs, $notices ) )->register();
+		$changes = $this->keep( new REST\Changes_Controller( $log, $pairs, $notices ) );
+		$changes->register();
+		$this->keep( new Admin\Csv_Download( $changes, $pairs ) )->register();
 		$this->keep( new Admin\Meta_Box( $overview ) )->register();
 		$this->keep( new Admin\Assets( $providers ) )->register();
 

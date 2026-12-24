@@ -1,12 +1,13 @@
 <?php
 /**
  * Plugin Name:       Kiln Hierarchy Guard
- * Plugin URI:        https://github.com/HrithikDalal/kiln-hierarchy-guard
+ * Plugin URI:        https://hrithikdalal.com/kiln/hierarchy-guard/
  * Description:       Shows page hierarchy in wp-admin, warns before a slug, parent or trash change breaks subpage URLs, and records old URLs so they can be redirected to their pages.
  * Version:           1.0.0
  * Requires at least: 6.6
  * Requires PHP:      8.0
  * Author:            Hrithik Dalal
+ * Author URI:        https://hrithikdalal.com/
  * License:           GPLv2 or later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain:       kiln-hierarchy-guard
@@ -27,8 +28,7 @@ define( 'KILN_HIERARCHY_GUARD_FILE', __FILE__ );
 define( 'KILN_HIERARCHY_GUARD_DIR', __DIR__ );
 
 /*
- * PSR-4 autoloader for the plugin's own classes. The plugin has no runtime
- * Composer dependencies, so vendor/autoload.php is only needed for tests.
+ * PSR-4 autoloader for the plugin's classes.
  */
 spl_autoload_register(
 	static function ( string $class_name ): void {
@@ -45,8 +45,6 @@ spl_autoload_register(
 );
 
 register_activation_hook( __FILE__, [ Plugin::class, 'setup' ] );
-register_deactivation_hook( __FILE__, [ Batch\Processor::class, 'deactivate' ] );
-register_deactivation_hook( __FILE__, [ Recent_Records::class, 'unschedule_rebuild' ] );
-register_deactivation_hook( __FILE__, [ Compat\Yoast::class, 'unschedule' ] );
+register_deactivation_hook( __FILE__, [ Plugin::class, 'deactivate' ] );
 
 Plugin::instance()->register();

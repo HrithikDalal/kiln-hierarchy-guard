@@ -1,7 +1,6 @@
 <?php
 /**
- * Scripts for the editor panel, the list screen, the classic editor and the
- * Redirects tab of Settings › Hierarchy Guard.
+ * Loads the plugin's admin scripts and styles.
  *
  * @package KilnHierarchyGuard
  */
@@ -25,43 +24,36 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Enqueues the compiled bundles from build/ for the editor panel, the list
- * screen, the classic editor and the Redirects tab of Settings › Hierarchy
- * Guard, each with the dependencies its .asset.php file lists and, except
- * the Redirects tab's, which reads only the questions the page prints, its
- * translations and the plugin's settings. A bundle that was never built is
- * skipped, so a checkout without npm still runs. The list-screen bundle
- * loads only when the screen prints something it acts on: a row with
- * subpages, the breadcrumb, a URLs notice or the nudge. In the Tree view its
- * stylesheet, which holds the indents, loads in the head.
+ * Enqueues the bundles in build/ on the admin screens that use them. A bundle
+ * that hasn't been built is skipped.
  */
 final class Assets {
 
 	public const HANDLE_PREFIX = 'kiln-hierarchy-guard-';
 
 	/**
-	 * Providers.
+	 * Redirect plugin detection.
 	 *
 	 * @var Providers
 	 */
 	private Providers $providers;
 
 	/**
-	 * Plugin directory holding build/.
+	 * Plugin directory that contains build/.
 	 *
 	 * @var string
 	 */
 	private string $dir;
 
 	/**
-	 * Whether the list screen asked for its script.
+	 * Whether the list screen needs the list-table script.
 	 *
 	 * @var bool
 	 */
 	private bool $wanted = false;
 
 	/**
-	 * Whether the Tree view asked for the tree's script.
+	 * Whether the list screen needs the tree script.
 	 *
 	 * @var bool
 	 */
@@ -71,7 +63,7 @@ final class Assets {
 	 * Constructor.
 	 *
 	 * @param Providers $providers Redirect plugin detection.
-	 * @param string    $dir       Plugin directory holding build/.
+	 * @param string    $dir       Plugin directory that contains build/.
 	 */
 	public function __construct( Providers $providers, string $dir = KILN_HIERARCHY_GUARD_DIR ) {
 		$this->providers = $providers;
@@ -84,47 +76,45 @@ final class Assets {
 	public function register(): void {
 		add_action( 'enqueue_block_editor_assets', [ $this, 'enqueue_editor' ] );
 		add_action( 'admin_enqueue_scripts', [ $this, 'enqueue_admin' ] );
-		add_action( List_Table::SCRIPT, [ $this, 'want_list_table' ] );
-		add_action( Tree_View::SCRIPT, [ $this, 'want_tree' ] );
+		add_action( 'kiln_hierarchy_guard_list_script', [ $this, 'want_list_table' ] );
+		add_action( 'kiln_hierarchy_guard_tree_script', [ $this, 'want_tree' ] );
 		add_action( 'admin_footer', [ $this, 'enqueue_list_table' ] );
 	}
 
 	/**
-	 * Notes that the list screen printed something its script acts on.
+	 * Marks the list-table script as needed.
 	 */
 	public function want_list_table(): void {
 		$this->wanted = true;
 	}
 
 	/**
-	 * Notes that the Tree view loads, which needs the tree's script too.
+	 * Marks the tree script as needed.
 	 */
 	public function want_tree(): void {
 		$this->tree = true;
 	}
 
 	/**
-	 * Enqueues the list-screen script in the footer, if the screen asked for
-	 * it, and in the Tree view the tree's after it, sharing its settings.
-	 * Footer scripts and late styles enqueued here still print.
+	 * Enqueues the list-table script, and the tree script in the Tree view, in the
+	 * footer.
 	 */
 	public function enqueue_list_table(): void {
 		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
 		if ( ! $this->wanted || ! $screen instanceof WP_Screen || 'edit' !== $screen->base || ! Post_Types::is_supported( (string) $screen->post_type ) ) {
 			return;
 		}
-		// Quick Edit's script defines the object the list-table script wraps.
+		// The script extends the object defined by core's inline-edit-post.
 		$this->enqueue( 'list-table', [ 'jquery', 'inline-edit-post' ] );
 		if ( $this->tree ) {
-			// Its strings are its own; the settings it reads print once, with the list's bundle.
+			// The tree script uses the settings printed for list-table.
 			$this->enqueue( 'tree', [ self::HANDLE_PREFIX . 'list-table' ], false );
 		}
 	}
 
 	/**
-	 * The editor panel, for supported types, and in the Site Editor, whose
-	 * Pages screen edits pages too: there the screen names no post type, and
-	 * the panel acts only while the page it edits is of a supported type.
+	 * Enqueues the editor panel script. The Site Editor's screen has no post type,
+	 * so the script checks the edited page itself.
 	 */
 	public function enqueue_editor(): void {
 		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
@@ -138,14 +128,14 @@ final class Assets {
 	}
 
 	/**
-	 * The classic-editor script where the block editor is off, and the
-	 * Redirects tab's script, which asks before a Delete.
+	 * Enqueues the list-table styles, the classic editor script and the Redirects
+	 * tab script on their screens.
 	 *
-	 * @param mixed $hook_suffix Admin page.
+	 * @param mixed $hook_suffix Current admin page.
 	 */
 	public function enqueue_admin( $hook_suffix ): void {
-		if ( Settings_Page::screen() === $hook_suffix && Settings_Page::TAB_REDIRECTS === Settings_Page::current_tab() ) {
-			// It reads only the questions the page prints: no settings, no strings.
+		if ( '' !== $hook_suffix && Settings_Page::redirects_screen() === $hook_suffix ) {
+			// This script uses no settings or translations.
 			$this->enqueue( 'redirects', [], false, false );
 			return;
 		}
@@ -154,24 +144,23 @@ final class Assets {
 			return;
 		}
 		if ( 'edit.php' === $hook_suffix ) {
-			// In the head, so the Hierarchy column's width and the Tree view's indents are there as the rows paint; the script follows in the footer when the screen asks for it.
+			// Loaded in the head to avoid a layout shift.
 			$this->enqueue_style( 'list-table' );
 		}
 		if ( in_array( $hook_suffix, [ 'post.php', 'post-new.php' ], true ) && ! $screen->is_block_editor() ) {
-			// It binds a jQuery submit handler, which core's own handler runs after.
+			// The script adds a jQuery submit handler.
 			$this->enqueue( 'classic', [ 'jquery' ] );
 		}
 	}
 
 	/**
-	 * Enqueues one bundle with its styles and, unless told otherwise, its
-	 * translations and settings.
+	 * Enqueues a bundle's script, translations, settings and styles.
 	 *
 	 * @param string   $name     Bundle name, as in build/{name}.js.
-	 * @param string[] $extra    Script handles the bundle uses without importing them.
-	 * @param bool     $settings Whether the bundle reads window.kilnHierarchyGuard printed before it.
-	 * @param bool     $strings  Whether the bundle has strings to translate.
-	 * @return bool Whether the bundle was built and enqueued.
+	 * @param string[] $extra    Additional script dependencies.
+	 * @param bool     $settings Whether to print window.kilnHierarchyGuard before the script.
+	 * @param bool     $strings  Whether the script has translatable strings.
+	 * @return bool False when the bundle hasn't been built.
 	 */
 	public function enqueue( string $name, array $extra = [], bool $settings = true, bool $strings = true ): bool {
 		$asset = $this->asset( $name );
@@ -188,7 +177,7 @@ final class Assets {
 			wp_set_script_translations( $handle, 'kiln-hierarchy-guard' );
 		}
 		if ( $settings ) {
-			wp_add_inline_script( $handle, 'window.kilnHierarchyGuard = ' . wp_json_encode( $this->config() ) . ';', 'before' );
+			wp_add_inline_script( $handle, 'window.kilnHierarchyGuard = ' . wp_json_encode( $this->config(), JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ) . ';', 'before' );
 		}
 		$this->style( $name, $deps, $asset['version'] );
 
@@ -196,10 +185,10 @@ final class Assets {
 	}
 
 	/**
-	 * Enqueues one bundle's styles alone, as its script would.
+	 * Enqueues only a bundle's styles.
 	 *
 	 * @param string $name Bundle name, as in build/{name}.css.
-	 * @return bool Whether the bundle was built.
+	 * @return bool False when the bundle hasn't been built.
 	 */
 	public function enqueue_style( string $name ): bool {
 		$asset = $this->asset( $name );
@@ -211,8 +200,8 @@ final class Assets {
 	}
 
 	/**
-	 * A built bundle's dependencies and version, from its .asset.php file, or
-	 * null when it was never built.
+	 * Returns a bundle's dependencies and version from its .asset.php file, or null
+	 * when it hasn't been built.
 	 *
 	 * @param string $name Bundle name.
 	 * @return array{dependencies:string[],version:string}|null
@@ -233,8 +222,8 @@ final class Assets {
 	}
 
 	/**
-	 * Enqueues a bundle's stylesheet, with its right-to-left build, and the
-	 * components' styles when the bundle uses them.
+	 * Enqueues a bundle's stylesheet, and the wp-components styles if the bundle
+	 * needs them.
 	 *
 	 * @param string   $name    Bundle name.
 	 * @param string[] $deps    The bundle's script dependencies.
@@ -246,7 +235,7 @@ final class Assets {
 		if ( is_readable( $this->dir . '/build/' . $name . '.css' ) ) {
 			wp_enqueue_style( $handle, plugins_url( 'build/' . $name . '.css', $this->dir . '/kiln-hierarchy-guard.php' ), $styles, $version );
 			if ( is_readable( $this->dir . '/build/' . $name . '-rtl.css' ) ) {
-				// The build's mirrored stylesheet, {name}-rtl.css, loads in its place right to left.
+				// Load {name}-rtl.css instead in right-to-left languages.
 				wp_style_add_data( $handle, 'rtl', 'replace' );
 			}
 		} elseif ( [] !== $styles ) {
@@ -255,7 +244,7 @@ final class Assets {
 	}
 
 	/**
-	 * The post type of the screen the bundles load on, '' for none.
+	 * Returns the current screen's post type, or an empty string.
 	 *
 	 * @return string
 	 */
@@ -265,8 +254,8 @@ final class Assets {
 	}
 
 	/**
-	 * What every bundle needs to know about the site, keyed by the
-	 * Contract's CONFIG_ names.
+	 * Returns the settings passed to the scripts, keyed by the Contract::CONFIG_
+	 * constants.
 	 *
 	 * @return array<string,mixed>
 	 */
@@ -278,15 +267,13 @@ final class Assets {
 			Contract::CONFIG_URLS_CHANGE => Paths::pretty(),
 			Contract::CONFIG_PROVIDER    => Providers::described( $provider ),
 			Contract::CONFIG_SETUP_URL   => Notices::setup_url( $provider ),
-			// With the Trash off no setting changes what deleting a page does, so none is offered.
+			// The trash policy has no effect when the Trash is turned off.
 			Contract::CONFIG_POLICY_URL  => current_user_can( Settings_Page::CAPABILITY ) && ! Trash_Handler::trash_is_off() ? Settings_Page::policy_url() : '',
 			Contract::CONFIG_POLICY      => Settings::trash_policy(),
 			Contract::CONFIG_POLICY_COPY => Settings::policy_copy(),
 			Contract::CONFIG_POST_TYPES  => Post_Types::supported(),
 			Contract::CONFIG_CAP         => Subtree::count_cap(),
 			Contract::CONFIG_LOCALE      => str_replace( '_', '-', get_user_locale() ),
-			Contract::CONFIG_REST_NONCE  => wp_create_nonce( 'wp_rest' ),
-			Contract::CONFIG_REST_URL    => esc_url_raw( rest_url() ),
 		];
 	}
 }

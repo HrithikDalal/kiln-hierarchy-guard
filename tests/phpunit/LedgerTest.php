@@ -1,6 +1,6 @@
 <?php
 /**
- * The old-path ledger.
+ * Tests for the ledger of old paths.
  *
  * @package KilnHierarchyGuard
  */
@@ -15,6 +15,7 @@ use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Read_Failed;
 use KilnHierarchyGuard\Recent_Records;
+use KilnHierarchyGuard\Redirects\Overrides;
 use KilnHierarchyGuard\Root_List;
 use KilnHierarchyGuard\Settings;
 use WP_UnitTestCase;
@@ -67,7 +68,7 @@ final class LedgerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Each method that changes an old URL's record, and the URL it purges.
+	 * Methods that change a record, and the URLs that they purge.
 	 *
 	 * @return array<string,string[]>
 	 */
@@ -85,15 +86,13 @@ final class LedgerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Each method alone, after this request's purges are forgotten, so the
-	 * URL it purges is its own. In a process of its own, so VIP's functions
-	 * exist for this test only.
+	 * Runs in a separate process, because it loads stubs of VIP's functions.
 	 *
 	 * @dataProvider purge_sites
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 *
-	 * @param string ...$urls The URLs the method purges, in order.
+	 * @param string ...$urls Expected URLs, in order.
 	 */
 	public function test_each_change_to_an_old_url_s_record_purges_it_from_a_vip_edge_cache( string ...$urls ): void {
 		require_once __DIR__ . '/stubs/vip.php';
@@ -108,11 +107,10 @@ final class LedgerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * What the site's method needs in place before it runs: the record it
-	 * changes, or the page that takes or is back at a recorded path.
+	 * Creates the record or page that a method needs.
 	 *
-	 * @param string $site The method, as the data set names it.
-	 * @return int The page claim() takes the path for; 0 for the others.
+	 * @param string $site Name of the data set.
+	 * @return int ID of the page that takes the path in claim(), or 0.
 	 */
 	private function arrange_purge_site( string $site ): int {
 		global $wpdb;
@@ -132,7 +130,7 @@ final class LedgerTest extends WP_UnitTestCase {
 						'post_name' => 'spot-new',
 					]
 				);
-				// Takes the path without a save, so only claim() acts on it.
+				// Change the slug without a save, so that only claim() runs.
 				$wpdb->update( $wpdb->posts, [ 'post_name' => 'spot' ], [ 'ID' => $spot ] );
 				clean_post_cache( $spot );
 				return $spot;
@@ -141,7 +139,7 @@ final class LedgerTest extends WP_UnitTestCase {
 				break;
 			case 'prune':
 				$this->ledger->record( $this->about, 'about-us' );
-				// Back at the recorded path without a save, so only prune() acts on it.
+				// Change the slug without a save, so that only prune() runs.
 				$wpdb->update( $wpdb->posts, [ 'post_name' => 'about-us' ], [ 'ID' => $this->about ] );
 				clean_post_cache( $this->about );
 				break;
@@ -150,10 +148,10 @@ final class LedgerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Runs the site's method.
+	 * Runs the method of a data set.
 	 *
-	 * @param string $site The method, as the data set names it.
-	 * @param int    $spot The page claim() takes the path for.
+	 * @param string $site Name of the data set.
+	 * @param int    $spot ID of the page that takes the path in claim().
 	 */
 	private function purge_site( string $site, int $spot ): void {
 		switch ( $site ) {
@@ -185,7 +183,7 @@ final class LedgerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * In a process of its own, so VIP's functions exist for this test only.
+	 * Runs in a separate process, because it loads stubs of VIP's functions.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
@@ -211,13 +209,13 @@ final class LedgerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Clears what the VIP stubs recorded and what this request purged.
+	 * Clears the purged URLs and the calls recorded by the stubs.
 	 */
 	private function forget_purges(): void {
 		$GLOBALS['kiln_hierarchy_guard_purged']            = [];
 		$GLOBALS['kiln_hierarchy_guard_purged_deprecated'] = [];
 		$purged = new \ReflectionProperty( Edge_Purge::class, 'purged' );
-		$purged->setAccessible( true );
+		Harness::open( $purged );
 		$purged->setValue( null, [] );
 	}
 
@@ -252,7 +250,7 @@ final class LedgerTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_target_kept_as_a_path_is_read_with_the_home_url_s_scheme_whatever_the_request_s(): void {
-		$https = $_SERVER['HTTPS'] ?? null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Saved as it was, to put back.
+		$https = $_SERVER['HTTPS'] ?? null;
 		$home  = static fn(): string => 'http://example.org';
 		add_filter( 'pre_option_home', $home );
 		try {
@@ -273,7 +271,8 @@ final class LedgerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * URLs typed for a site at http://example.org/blog, and what is stored.
+	 * URLs entered on a site at http://example.org/blog, with the stored and the
+	 * returned value.
 	 *
 	 * @return array<string,array{0:string,1:string}>
 	 */
@@ -290,17 +289,17 @@ final class LedgerTest extends WP_UnitTestCase {
 			'the www host'                   => [ 'http://www.example.org/blog/about/', 'http://www.example.org/blog/about/', 'http://www.example.org/blog/about/' ],
 			'a path outside the home path'   => [ 'http://example.org/other/', 'http://example.org/other/', 'http://example.org/other/' ],
 			'a path starting like the home'  => [ 'http://example.org/blogroll/', 'http://example.org/blogroll/', 'http://example.org/blogroll/' ],
-			'a doubled slash after the home' => [ 'http://example.org/blog//about/?a=1', '/about/?a=1', 'http://example.org/blog/about/?a=1' ],
-			'slashes that look like a host'  => [ 'http://example.org/blog///evil.example/x', '/evil.example/x', 'http://example.org/blog/evil.example/x' ],
+			'a doubled slash after the home' => [ 'http://example.org/blog//about/?a=1', 'http://example.org/blog//about/?a=1', 'http://example.org/blog//about/?a=1' ],
+			'slashes that look like a host'  => [ 'http://example.org/blog///evil.example/x', 'http://example.org/blog///evil.example/x', 'http://example.org/blog///evil.example/x' ],
 		];
 	}
 
 	/**
 	 * @dataProvider same_site_forms
 	 *
-	 * @param string $typed  URL entered as the target.
-	 * @param string $stored What the record keeps.
-	 * @param string $read   What it is read back as.
+	 * @param string $typed  Entered URL.
+	 * @param string $stored Stored value.
+	 * @param string $read   Returned value.
 	 */
 	public function test_a_target_on_a_site_in_a_subdirectory_is_kept_as_a_path_only_when_it_is_under_the_home_url( string $typed, string $stored, string $read ): void {
 		$home = static fn(): string => 'http://example.org/blog';
@@ -414,7 +413,82 @@ final class LedgerTest extends WP_UnitTestCase {
 
 		$this->assertTrue( $this->ledger->set_target( 'page', 'old-about', $this->about, '', 0 ) );
 		$this->assertTrue( $this->ledger->set_target( 'page', 'old-about', $this->about, '', 0 ), 'Nothing to remove: none is stored, as asked.' );
+		$this->ledger->record_root( 'page', 'section' );
 		$this->assertTrue( $this->ledger->set_target( 'page', 'section', 0, '', 302 ), 'A root-list entry\'s override.' );
+	}
+
+	/**
+	 * Returns the number of override rows of About in the database.
+	 *
+	 * @return int
+	 */
+	private function stored_targets(): int {
+		global $wpdb;
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key LIKE %s", $this->about, $wpdb->esc_like( Ledger::TARGET_PREFIX ) . '%' ) );
+	}
+
+	public function test_an_override_saved_while_its_entry_is_deleted_is_not_kept(): void {
+		global $wpdb;
+		$this->ledger->record( $this->about, 'old-about' );
+		$this->ledger->paths_for( $this->about );
+		// Another request deletes the entry just before the override is stored.
+		$delete = function ( $check, $post_id, $key ) use ( $wpdb ) {
+			if ( Ledger::target_key( 'page', 'old-about' ) === $key ) {
+				$wpdb->delete(
+					$wpdb->postmeta,
+					[
+						'post_id'  => $post_id,
+						'meta_key' => Ledger::key( 'page', 'old-about' ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Test data.
+					]
+				);
+			}
+			return $check;
+		};
+		add_filter( 'update_post_metadata', $delete, 20, 3 );
+		$saved = $this->ledger->set_target( 'page', 'old-about', $this->about, 'https://example.org/new/', 0 );
+		remove_filter( 'update_post_metadata', $delete, 20 );
+
+		$this->assertFalse( $saved );
+		$this->assertSame( 0, $this->stored_targets() );
+	}
+
+	public function test_an_override_stored_while_its_entry_is_deleted_goes_with_it(): void {
+		global $wpdb;
+		$this->ledger->record( $this->about, 'old-about' );
+		// Another request stores an override just before the entry is deleted.
+		$store = function ( $check, $post_id, $key ) use ( $wpdb ) {
+			if ( Ledger::key( 'page', 'old-about' ) === $key ) {
+				$wpdb->insert(
+					$wpdb->postmeta,
+					[
+						'post_id'    => $post_id,
+						'meta_key'   => Ledger::target_key( 'page', 'old-about' ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Test data.
+						'meta_value' => maybe_serialize( Overrides::to_store( 'https://example.org/new/', 0 ) ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Test data.
+					]
+				);
+			}
+			return $check;
+		};
+		add_filter( 'delete_post_metadata', $store, 20, 3 );
+		$deleted = $this->ledger->forget( $this->about, 'old-about' );
+		remove_filter( 'delete_post_metadata', $store, 20 );
+
+		$this->assertTrue( $deleted );
+		$this->assertSame( 0, $this->stored_targets() );
+	}
+
+	public function test_a_new_entry_never_uses_an_override_left_over_from_a_deleted_one(): void {
+		$this->ledger->record( $this->about, 'old-about' );
+		$this->ledger->set_target( 'page', 'old-about', $this->about, 'https://example.org/stale/', 0 );
+		$refuse = static fn( $check, $object_id, $meta_key ) => str_starts_with( (string) $meta_key, Ledger::TARGET_PREFIX ) ? false : $check;
+		add_filter( 'delete_post_metadata', $refuse, 20, 3 );
+		$this->ledger->forget( $this->about, 'old-about' );
+		$this->assertSame( 1, $this->stored_targets(), 'Precondition: the override could not be removed.' );
+		$this->assertFalse( $this->ledger->record( $this->about, 'old-about' ), 'It still can’t be removed.' );
+		remove_filter( 'delete_post_metadata', $refuse, 20 );
+
+		$this->assertTrue( $this->ledger->record( $this->about, 'old-about' ) );
+		$this->assertNull( $this->ledger->target( 'page', 'old-about', $this->about ) );
 	}
 
 	public function test_a_read_of_an_override_that_fails_is_reported_and_not_kept(): void {
@@ -442,7 +516,7 @@ final class LedgerTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_read_of_an_override_whose_connection_is_lost_is_reported_and_not_kept(): void {
-		// With no connection, core's escaping says so too, as it would in the request.
+		// wpdb reports an error when it escapes a value without a connection.
 		$this->setExpectedIncorrectUsage( 'wpdb' );
 		$this->ledger->record( $this->about, 'old-about' );
 		$this->ledger->set_target( 'page', 'old-about', $this->about, 'https://example.org/new/', 302 );
@@ -521,7 +595,7 @@ final class LedgerTest extends WP_UnitTestCase {
 
 		$this->ledger->record( $this->about, 'old-about' );
 
-		// Change the slug without firing hooks, so only prune() is under test.
+		// Change the slug without a save, so that only prune() runs.
 		$wpdb->update( $wpdb->posts, [ 'post_name' => 'old-about' ], [ 'ID' => $this->about ] );
 		clean_post_cache( $this->about );
 
@@ -586,13 +660,13 @@ final class LedgerTest extends WP_UnitTestCase {
 	public function test_a_check_for_any_record_that_fails_is_not_kept_as_none(): void {
 		global $wpdb;
 
-		// Written without the ledger, so no write moves the cache key between the two reads.
+		// Add the row directly, so that the cache isn't invalidated.
 		$wpdb->insert(
 			$wpdb->postmeta,
 			[
 				'post_id'    => $this->about,
-				'meta_key'   => Ledger::key( 'page', 'old-about' ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- A test fixture.
-				'meta_value' => 'old-about', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- A test fixture.
+				'meta_key'   => Ledger::key( 'page', 'old-about' ),
+				'meta_value' => 'old-about', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Test data.
 			]
 		);
 		$break  = static fn( string $query ): string => str_starts_with( $query, 'SELECT 1 FROM' ) && str_contains( $query, 'WHERE meta_key LIKE' ) ? 'SELECT nope FROM nowhere' : $query;
@@ -616,7 +690,7 @@ final class LedgerTest extends WP_UnitTestCase {
 		);
 		$this->ledger->record( $team, 'company/team' );
 		$this->ledger->record_root( 'page', 'company' );
-		// A page now in the trash held company too: the root list answers for it.
+		// A page in the Trash with the same old path.
 		$gone = self::factory()->post->create(
 			[
 				'post_type' => 'page',
@@ -628,7 +702,7 @@ final class LedgerTest extends WP_UnitTestCase {
 		clean_post_cache( $gone );
 		$read = static fn( string $query ): bool => str_contains( $query, "option_name = '" . Root_List::OPTION . "'" );
 
-		// The holders of company are cached once read; whether the root list answers for the one in the trash is read on each lookup.
+		// The holders of the path are cached. The root list is read on each lookup.
 		$this->assertSame( [ 'company' => 0 ], $this->ledger->find_prefixes( 'page', 'company' ) );
 		foreach ( [
 			'holders'               => 'company/team',
@@ -655,7 +729,7 @@ final class LedgerTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_check_for_any_record_whose_root_list_read_fails_is_not_kept_as_none(): void {
-		// Only the root list holds records.
+		// Only the root list has a record.
 		$this->ledger->record_root( 'page', 'old' );
 		wp_cache_delete( Root_List::OPTION, 'options' );
 		$read = static fn( string $query ): bool => str_contains( $query, "option_name = '" . Root_List::OPTION . "'" );
@@ -1033,5 +1107,45 @@ final class LedgerTest extends WP_UnitTestCase {
 		$this->ledger->set_target( 'page', 'about-us', $this->about, '', 302 );
 		$this->assertNotSame( $before, wp_cache_get_last_changed( Ledger::CACHE_GROUP ), 'An edit bumps the ledger cache key.' );
 		$this->assertSame( 302, $this->ledger->target( 'page', 'about-us', $this->about )['code'] );
+	}
+
+	public function test_both_lookups_are_cached_for_five_minutes(): void {
+		$this->ledger->record( $this->about, 'old-about' );
+		$this->ledger->set_target( 'page', 'old-about', $this->about, '', 302 );
+		$old   = $GLOBALS['wp_object_cache'];
+		$cache = new class() extends \WP_Object_Cache {
+			/**
+			 * Lifetimes in seconds, by key.
+			 *
+			 * @var array<string,int>
+			 */
+			public array $lifetimes = [];
+
+			/**
+			 * Stores a value and records its lifetime.
+			 *
+			 * @param int|string $key    Key.
+			 * @param mixed      $data   Value.
+			 * @param string     $group  Group.
+			 * @param int        $expire Lifetime in seconds.
+			 * @return bool
+			 */
+			public function set( $key, $data, $group = 'default', $expire = 0 ) {
+				if ( Ledger::CACHE_GROUP === $group && 'last_changed' !== $key ) {
+					$this->lifetimes[ $key ] = $expire;
+				}
+				return parent::set( $key, $data, $group, $expire );
+			}
+		};
+
+		$GLOBALS['wp_object_cache'] = $cache; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restored below.
+		try {
+			$this->ledger->find( 'page', 'old-about' );
+			$this->ledger->target( 'page', 'old-about', $this->about );
+		} finally {
+			$GLOBALS['wp_object_cache'] = $old; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restores the original.
+		}
+
+		$this->assertSame( [ 300, 300 ], array_values( $cache->lifetimes ) );
 	}
 }

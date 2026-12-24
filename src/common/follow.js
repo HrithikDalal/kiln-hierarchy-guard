@@ -1,17 +1,13 @@
 /**
- * What follows a link: a click, or a middle-click, which opens the link in
- * a new tab with an auxclick and no click. Another button, as the right one
- * that opens a menu, follows nothing. And what a form's submit leads to.
- * An event another handler already stopped leads nowhere, so nothing is
- * asked about it.
+ * Listeners for followed links and submitted forms.
  */
 
 /**
- * Calls the handler for every event that may follow a link on the page,
- * unless another handler already stopped it.
+ * Calls the handler when a link may be opened by a click or middle-click,
+ * unless another handler has canceled the event.
  *
  * @param {Document}               doc     The document.
- * @param {(event: Event) => void} handler Gets the click or the middle-click.
+ * @param {(event: Event) => void} handler Receives the event.
  */
 export function onFollow( doc, handler ) {
 	doc.addEventListener( 'click', ( event ) => {
@@ -27,11 +23,11 @@ export function onFollow( doc, handler ) {
 }
 
 /**
- * Calls the handler for every submit that reaches the target, unless
- * another handler already stopped it.
+ * Calls the handler when a form is submitted, unless another handler has
+ * canceled the event.
  *
- * @param {EventTarget}            target  The form, or the document.
- * @param {(event: Event) => void} handler Gets the submit.
+ * @param {EventTarget}            target  Form or document.
+ * @param {(event: Event) => void} handler Receives the event.
  */
 export function onSubmit( target, handler ) {
 	target.addEventListener( 'submit', ( event ) => {

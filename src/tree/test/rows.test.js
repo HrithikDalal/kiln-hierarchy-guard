@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * The rows the Tree view adds: a loaded subpage reads as one core prints.
+ * Tests for the rows that the Tree view adds.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { childRow, placeUrl, safeHref, statusRow } from '../rows';
@@ -313,6 +313,46 @@ describe( 'a loaded subpage’s row', () => {
 		expect( row.children[ 2 ].textContent ).toBe( '—(no author)' );
 	} );
 
+	it( 'links the author to their pages, as core’s rows do', () => {
+		const row = childRow( template, child( 5, 'About' ), context() );
+
+		const author = row.querySelector( '.column-author a' );
+		expect( author.textContent ).toBe( 'Priya' );
+		expect( author.getAttribute( 'href' ) ).toBe(
+			'edit.php?post_type=page&author=9'
+		);
+	} );
+
+	it.each( [
+		[ null, '' ],
+		[
+			{ approved: 0, pending: 0 },
+			'<span aria-hidden="true">—</span><span class="screen-reader-text">No comments</span><span class="post-com-count post-com-count-pending post-com-count-no-pending"><span class="comment-count comment-count-no-pending" aria-hidden="true">0</span><span class="screen-reader-text">No comments</span></span>',
+		],
+		[
+			{ approved: 1, pending: 0 },
+			'<a href="edit-comments.php?p=5&amp;comment_status=approved" class="post-com-count post-com-count-approved"><span class="comment-count-approved" aria-hidden="true">1</span><span class="screen-reader-text">1 comment</span></a><span class="post-com-count post-com-count-pending post-com-count-no-pending"><span class="comment-count comment-count-no-pending" aria-hidden="true">0</span><span class="screen-reader-text">No pending comments</span></span>',
+		],
+		[
+			{ approved: 2, pending: 3 },
+			'<a href="edit-comments.php?p=5&amp;comment_status=approved" class="post-com-count post-com-count-approved"><span class="comment-count-approved" aria-hidden="true">2</span><span class="screen-reader-text">2 approved comments</span></a><a href="edit-comments.php?p=5&amp;comment_status=moderated" class="post-com-count post-com-count-pending"><span class="comment-count-pending" aria-hidden="true">3</span><span class="screen-reader-text">3 pending comments</span></a>',
+		],
+		[
+			{ approved: 0, pending: 1 },
+			'<span class="post-com-count post-com-count-no-comments"><span class="comment-count comment-count-no-comments" aria-hidden="true">0</span><span class="screen-reader-text">No approved comments</span></span><a href="edit-comments.php?p=5&amp;comment_status=moderated" class="post-com-count post-com-count-pending"><span class="comment-count-pending" aria-hidden="true">1</span><span class="screen-reader-text">1 pending comment</span></a>',
+		],
+	] )( 'prints core’s Comments cell for %o', ( comments, html ) => {
+		const row = childRow(
+			template,
+			child( 5, 'About', { comments } ),
+			context()
+		);
+
+		expect( row.querySelector( '.column-comments' ).innerHTML ).toBe(
+			`<div class="post-com-count-wrapper">${ html }</div>`
+		);
+	} );
+
 	it( 'shows a title with markup or entities as text', () => {
 		const title = '<img src=x onerror=alert(1)> Tom & “Jerry”';
 		const row = childRow(
@@ -528,7 +568,7 @@ describe( 'a status row under an opened page', () => {
 		expect( Array.from( row.children ) ).toEqual( [ cell ] );
 		expect( cell.tagName ).toBe( 'TD' );
 		expect( cell.className ).toBe( 'colspanchange' );
-		// Five columns, one hidden in Screen Options.
+		// Five columns, one of them hidden.
 		expect( cell.colSpan ).toBe( 4 );
 	} );
 } );

@@ -1,6 +1,6 @@
 <?php
 /**
- * Job slots, offers, locks and scheduling.
+ * Tests for the job queue.
  *
  * @package KilnHierarchyGuard
  */
@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace KilnHierarchyGuard\Tests;
 
 use KilnHierarchyGuard\Batch\Queue;
+use KilnHierarchyGuard\Plugin;
 use KilnHierarchyGuard\Trash\Operations;
 use WP_UnitTestCase;
 
@@ -17,6 +18,8 @@ use WP_UnitTestCase;
  * @covers \KilnHierarchyGuard\Batch\Queue
  */
 final class QueueTest extends WP_UnitTestCase {
+
+	use Error_Reports;
 
 	private Queue $queue;
 
@@ -38,8 +41,8 @@ final class QueueTest extends WP_UnitTestCase {
 	 */
 	public function test_a_bulk_trash_asks_action_scheduler_once_until_the_run_is_cleared(): void {
 		require_once __DIR__ . '/stubs/action-scheduler.php';
-		Action_Scheduler_Stub::$on = true;
-		$queue                     = new Queue();
+		Action_Scheduler_Stub::turn_on();
+		$queue = new Queue();
 
 		$this->assertTrue( $queue->schedule() );
 		$this->assertTrue( $queue->schedule() );
@@ -128,6 +131,42 @@ final class QueueTest extends WP_UnitTestCase {
 		$this->assertNull( $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", Queue::job_option( 10 ) ) ) );
 		$this->assertNotNull( $this->queue->offered( 10 ), 'The offer beside it decodes, and stays.' );
 		$this->assertNotNull( $this->queue->load( 11 ) );
+	}
+
+	public function test_an_array_that_is_not_a_job_is_dropped(): void {
+		global $wpdb;
+		$wpdb->insert(
+			$wpdb->options,
+			[
+				'option_name'  => Queue::job_option( 10 ),
+				'option_value' => maybe_serialize( [ 'root' => 10 ] ),
+				'autoload'     => 'off',
+			]
+		);
+		$this->assertNull( $this->queue->load( 10 ) );
+
+		$this->queue->drop_unreadable( 10 );
+
+		$this->assertSame( [], $this->queue->roots() );
+	}
+
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_a_run_is_queued_on_each_site_that_the_request_switches_to(): void {
+		require_once __DIR__ . '/stubs/action-scheduler.php';
+		Action_Scheduler_Stub::turn_on();
+		$queue = Plugin::instance()->get( Queue::class );
+		$queue->schedule();
+		// The next site has no actions yet.
+		Action_Scheduler_Stub::$queued = [];
+
+		do_action( 'switch_blog', get_current_blog_id(), get_current_blog_id(), 'switch' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook.
+		$queue->schedule();
+
+		$this->assertSame( [ Queue::HOOK ], Action_Scheduler_Stub::$queued );
+		Action_Scheduler_Stub::reset();
 	}
 
 	public function test_overlapping_runs_write_and_delete_only_their_own_stepping_note(): void {
@@ -248,8 +287,8 @@ final class QueueTest extends WP_UnitTestCase {
 	 */
 	public function test_the_earliest_run_asked_for_wins_in_action_scheduler(): void {
 		require_once __DIR__ . '/stubs/action-scheduler.php';
-		Action_Scheduler_Stub::$on = true;
-		$queue                     = new Queue();
+		Action_Scheduler_Stub::turn_on();
+		$queue = new Queue();
 		$queue->schedule( 300 );
 		$this->assertSame( [ Queue::HOOK ], Action_Scheduler_Stub::$queued, 'Precondition.' );
 
@@ -259,6 +298,24 @@ final class QueueTest extends WP_UnitTestCase {
 		$this->assertLessThanOrEqual( time(), max( Action_Scheduler_Stub::$due ), 'Due now.' );
 		$queue->schedule( 300 );
 		$this->assertLessThanOrEqual( time(), max( Action_Scheduler_Stub::$due ), 'A later one doesn’t push it back.' );
+	}
+
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_a_site_without_the_tables_of_action_scheduler_uses_wp_cron(): void {
+		require_once __DIR__ . '/stubs/action-scheduler.php';
+		Action_Scheduler_Stub::$on = true;
+		$queue                     = new Queue();
+
+		$this->assertTrue( $queue->schedule() );
+		$this->assertTrue( $queue->is_scheduled() );
+		$this->assertNotFalse( wp_next_scheduled( Queue::HOOK ) );
+		$queue->unschedule();
+		$this->assertFalse( $queue->is_scheduled() );
+
+		$this->assertSame( [ 0, 0, [], [] ], [ Action_Scheduler_Stub::$asked, Action_Scheduler_Stub::$checked, Action_Scheduler_Stub::$queued, Action_Scheduler_Stub::$unscheduled ], 'Action Scheduler isn’t called.' );
 	}
 
 	public function test_schedule_uses_wp_cron_without_action_scheduler(): void {
@@ -312,11 +369,27 @@ final class QueueTest extends WP_UnitTestCase {
 		$renewed = $this->queue->extend( 10, $token );
 		$this->assertGreaterThan( $token, $renewed );
 
-		// Another process took the lock over: its token differs from this run's.
+		// Another process has taken over the lock.
 		$other = $renewed + 1000;
 		$wpdb->update( $wpdb->options, [ 'option_value' => (string) $other ], [ 'option_name' => Queue::lock_option( 10 ) ] );
 
 		$this->assertSame( 0, $this->queue->extend( 10, $renewed ), 'A run whose lock was taken over learns it.' );
 		$this->assertGreaterThan( $other, $this->queue->extend( 10, $other ) );
+	}
+
+	public function test_a_job_that_cannot_be_saved_is_reported(): void {
+		$job = Operations::new_job( Operations::TYPE_REPARENT, 42, 'page', 0 );
+
+		$reports = $this->reports(
+			function () use ( $job, &$saved ): void {
+				$saved = Harness::while_failing( static fn( string $query ): bool => str_starts_with( $query, 'INSERT INTO' ) && str_contains( $query, Queue::job_option( 42 ) ), fn() => $this->queue->save( $job ) );
+			}
+		);
+
+		$this->assertFalse( $saved );
+		if ( null !== $reports ) {
+			$this->assertCount( 1, $reports );
+			$this->assertStringStartsWith( 'KilnHierarchyGuard\\Batch\\Queue::write(): The background job for post 42 failed: ', $reports[0] );
+		}
 	}
 }

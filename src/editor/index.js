@@ -1,5 +1,5 @@
 /**
- * The Hierarchy panel in the block editor's document settings.
+ * Registers the block editor plugin.
  */
 import { registerPlugin } from '@wordpress/plugins';
 import HierarchyPanel from './panel';

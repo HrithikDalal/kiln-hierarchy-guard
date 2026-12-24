@@ -1,6 +1,6 @@
 <?php
 /**
- * Yoast SEO's indexables after the trash flow moves subpages.
+ * Tests for rebuilding Yoast SEO's indexables.
  *
  * @package KilnHierarchyGuard
  */
@@ -15,8 +15,7 @@ use WP_UnitTestCase;
 use Yoast\WP\SEO\Integrations\Watchers\Indexable_Post_Watcher;
 
 /**
- * Each test runs in a process of its own, so the stub Yoast SEO it loads
- * never reaches another test class.
+ * Each test runs in a separate process, because it loads stubs of Yoast SEO.
  *
  * @covers \KilnHierarchyGuard\Compat\Yoast
  * @runTestsInSeparateProcesses
@@ -28,20 +27,19 @@ final class YoastCompatTest extends WP_UnitTestCase {
 	use Trash_Fixtures;
 
 	/**
-	 * Page IDs.
+	 * Page IDs, keyed by slug.
 	 *
 	 * @var array<string,int>
 	 */
 	private array $ids;
 
 	/**
-	 * The test that runs with Yoast SEO active but without its post watcher
-	 * class, as after Yoast moves it to another namespace.
+	 * Name of the test that runs without Yoast's post watcher class.
 	 */
 	private const WITHOUT_WATCHER = 'test_a_yoast_without_its_post_watcher_class_is_reported_and_the_trash_finishes';
 
 	public function set_up(): void {
-		// Here rather than before the class, which also runs in the parent process.
+		// The stubs are loaded here, because set_up_before_class() also runs in the main process.
 		if ( self::WITHOUT_WATCHER !== $this->getName( false ) ) {
 			require_once __DIR__ . '/stubs/yoast-watcher.php';
 		}
@@ -214,8 +212,8 @@ final class YoastCompatTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A run whose clock each build moves 12 seconds on, so the second build
-	 * ends past a run's 20.
+	 * Returns an instance whose clock advances by 12 seconds with each build, so
+	 * that a run ends after two builds.
 	 *
 	 * @return Yoast
 	 */
@@ -224,7 +222,7 @@ final class YoastCompatTest extends WP_UnitTestCase {
 		$this->watcher()->after = static function () use ( &$now ): void {
 			$now += 12;
 		};
-		// No time limit, as in WP-CLI, whatever PHPUnit runs with: the run has a box of its own.
+		// No time limit.
 		return new Yoast(
 			static function () use ( &$now ): float {
 				return $now;
@@ -237,7 +235,7 @@ final class YoastCompatTest extends WP_UnitTestCase {
 		$this->page( 'jobs', $this->page( 'careers', $this->ids['about'] ) );
 		$this->page( 'news', $this->page( 'press', $this->ids['about'] ) );
 		wp_trash_post( $this->ids['about'] );
-		// As when cron runs the event: it is no longer scheduled.
+		// WP-Cron removes the event before it runs.
 		wp_clear_scheduled_hook( Yoast::HOOK );
 		$this->watcher()->built = [];
 		$this->assertSame( Processor::TIME_LIMIT, Processor::time_limit(), 'Precondition: a 20-second run.' );
@@ -254,16 +252,14 @@ final class YoastCompatTest extends WP_UnitTestCase {
 					'fields'    => 'ids',
 				]
 			)
-		); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Three test pages.
+		);
 		$this->assertNotFalse( wp_next_scheduled( Yoast::HOOK ), 'Scheduled before the work, so the page left waits for the next run.' );
 	}
 
 	/**
-	 * A run 21 seconds into a request that started at 1000 seconds, so an
-	 * earlier run of the request has spent a 20-second box, under PHP's
-	 * time limit in seconds.
+	 * Returns an instance whose clock is 21 seconds after the start of the request.
 	 *
-	 * @param int $max PHP's time limit, 0 for none.
+	 * @param int $max PHP's time limit in seconds, or 0 for none.
 	 * @return Yoast
 	 */
 	private function late_in_request( int $max ): Yoast {
@@ -302,7 +298,7 @@ final class YoastCompatTest extends WP_UnitTestCase {
 		$keep                   = static fn( $check, $object_id, $meta_key ) => Yoast::PENDING === $meta_key ? false : $check;
 		add_filter( 'delete_post_metadata', $keep, 10, 3 );
 
-		// Its clock bounds the run to two builds, should it loop.
+		// The clock stops the run after two builds, even if the page is tried again.
 		$this->slow_builds()->rebuild_pending();
 		remove_filter( 'delete_post_metadata', $keep, 10 );
 
@@ -314,7 +310,7 @@ final class YoastCompatTest extends WP_UnitTestCase {
 		wp_trash_post( $this->ids['about'] );
 		$this->assertNotFalse( wp_next_scheduled( Yoast::HOOK ), 'Precondition: a page waits.' );
 
-		do_action( 'deactivate_' . plugin_basename( KILN_HIERARCHY_GUARD_FILE ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's deactivation hook for this plugin.
+		do_action( 'deactivate_' . plugin_basename( KILN_HIERARCHY_GUARD_FILE ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook.
 
 		$this->assertFalse( wp_next_scheduled( Yoast::HOOK ) );
 	}
@@ -337,7 +333,7 @@ final class YoastCompatTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The stub watcher YoastSEO() hands out.
+	 * Returns the watcher stub.
 	 *
 	 * @return Indexable_Post_Watcher
 	 */

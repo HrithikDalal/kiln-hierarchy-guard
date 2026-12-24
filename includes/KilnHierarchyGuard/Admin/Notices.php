@@ -1,6 +1,6 @@
 <?php
 /**
- * The outcome notice after a trash, a restore or a URL-changing save, background progress, and the redirects nudge.
+ * Admin notices about trashed, restored and moved pages.
  *
  * @package KilnHierarchyGuard
  */
@@ -16,7 +16,6 @@ use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Overview;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Read_Failed;
-use KilnHierarchyGuard\REST\Hierarchy_Controller;
 use KilnHierarchyGuard\Redirects\Pairs;
 use KilnHierarchyGuard\Redirects\Pairs_Blocks;
 use KilnHierarchyGuard\Redirects\Providers;
@@ -24,8 +23,8 @@ use KilnHierarchyGuard\Redirects\Server;
 use KilnHierarchyGuard\Settings;
 use KilnHierarchyGuard\Subtree;
 use KilnHierarchyGuard\Trash\Change_Log;
+use KilnHierarchyGuard\Trash\Guard;
 use KilnHierarchyGuard\Trash\Operations;
-use KilnHierarchyGuard\Trash\Request;
 use WP_Post;
 use WP_Screen;
 
@@ -34,19 +33,29 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Trashing from the editor or the Pages list lands on core's "moved to the
- * Trash" notice. This adds what happened to the subpages to it once per
- * change, keeping core's Undo link last, and prints the URLs the trash
- * changed as a notice of its own, styled by what handles them. A Bulk Edit
- * that changed URLs gets the same URLs notice on the list core returns to,
- * and a save in the classic editor on the edit screen it lands on, each
- * only there. While a background batch runs, the list screen says how far
- * it got.
+ * Adds the result for subpages to core's trash and restore messages. Also
+ * prints notices about changed URLs, background progress and setting up
+ * redirects.
  */
 final class Notices {
 
-	public const NUDGE_POINTER = 'kiln_hierarchy_guard_nudge';
-	public const MAX_PROGRESS  = 3;
+	public const MAX_PROGRESS = 3;
+
+	/**
+	 * Ajax action and nonce name for dismissing the setup notice, and the user meta
+	 * key that stores it.
+	 */
+	public const NUDGE_ACTION = 'kiln_hierarchy_guard_dismiss_nudge';
+	public const NUDGE_META   = 'kiln_hierarchy_guard_nudge_dismissed';
+
+	/**
+	 * Query arguments of the list screen's URL after a trash or restore: the ID of
+	 * the recorded change, the number of restored pages that are drafts, and the
+	 * nonce for both.
+	 */
+	public const ARG_CHANGE = 'kiln_hierarchy_guard_change';
+	public const ARG_DRAFTS = 'kiln_hierarchy_guard_drafts';
+	public const ARG_NONCE  = 'kiln_hierarchy_guard_nonce';
 
 	/**
 	 * Change log.
@@ -56,39 +65,54 @@ final class Notices {
 	private Change_Log $log;
 
 	/**
-	 * Queue.
+	 * Background job queue.
 	 *
 	 * @var Queue
 	 */
 	private Queue $queue;
 
 	/**
-	 * Pairs.
+	 * Builds the redirect list.
 	 *
 	 * @var Pairs
 	 */
 	private Pairs $pairs;
 
 	/**
-	 * Providers.
+	 * Redirect plugin detection.
 	 *
 	 * @var Providers
 	 */
 	private Providers $providers;
 
 	/**
-	 * The change core's notice showed on this request, if any.
+	 * The change added to core's message in this request, if any.
 	 *
 	 * @var array<string,mixed>|null
 	 */
 	private ?array $shown = null;
 
 	/**
+	 * Notice about a trash or restore that is displayed separately from core's
+	 * message. HTML, or an empty string when there is none.
+	 *
+	 * @var string
+	 */
+	private string $separate = '';
+
+	/**
+	 * IDs of the pages restored in this request.
+	 *
+	 * @var int[]
+	 */
+	private array $restored = [];
+
+	/**
 	 * Constructor.
 	 *
 	 * @param Change_Log $log       Change log.
-	 * @param Queue      $queue     Queue.
-	 * @param Pairs      $pairs     Pairs.
+	 * @param Queue      $queue     Background job queue.
+	 * @param Pairs      $pairs     Builds the redirect list.
 	 * @param Providers  $providers Redirect plugin detection.
 	 */
 	public function __construct( Change_Log $log, Queue $queue, Pairs $pairs, Providers $providers ) {
@@ -102,87 +126,224 @@ final class Notices {
 	 * Hooks into core.
 	 */
 	public function register(): void {
+		add_action( 'untrashed_post', [ $this, 'on_restored' ] );
+		add_filter( 'wp_redirect', [ $this, 'link' ] );
+		add_filter( 'removable_query_args', [ self::class, 'removable' ] );
 		add_filter( 'bulk_post_updated_messages', [ $this, 'append' ], 10, 2 );
 		add_action( 'admin_notices', [ $this, 'render' ] );
-		add_action( 'load-edit.php', [ $this, 'carry_restored_ids' ] );
+		add_action( 'wp_ajax_kiln_hierarchy_guard_dismiss_nudge', [ self::class, 'dismiss_nudge' ] );
 	}
 
 	/**
-	 * Core's trash, and its row Restore link, send the list the IDs they
-	 * acted on; its bulk untrash, which Undo uses too, does not. This puts
-	 * the IDs it restores on its redirect, so the notice tells of the change
-	 * those pages made, matched by ID like the others.
+	 * Stores the ID of a page that was restored. Core restores the pages in its
+	 * message outside of any hook. A page restored inside one, such as by another
+	 * plugin when a page is saved, isn't stored.
+	 *
+	 * @param mixed $post_id ID of the restored post.
 	 */
-	public function carry_restored_ids(): void {
-		$ids = Request::restored_ids();
-		if ( [] === $ids ) {
-			return;
+	public function on_restored( $post_id ): void {
+		$id     = (int) $post_id;
+		$nested = count( $GLOBALS['wp_current_filter'] ) > 1;
+		if ( ! $nested && ! Guard::covers( $id ) && Post_Types::is_supported( (string) get_post_type( $id ) ) ) {
+			$this->restored[] = $id;
 		}
-		add_filter(
-			'wp_redirect',
-			static fn( $location ) => is_string( $location ) ? add_query_arg( 'ids', implode( ',', $ids ), $location ) : $location
+	}
+
+	/**
+	 * Adds the change recorded in this request to core's redirect to the list screen
+	 * after a trash or restore, so that the list screen can match it to core's
+	 * message. The change ID is empty when there is no change to add.
+	 *
+	 * @param mixed $location URL of the redirect.
+	 * @return mixed
+	 */
+	public function link( $location ) {
+		if ( ! is_string( $location ) || wp_parse_url( $location, PHP_URL_PATH ) !== wp_parse_url( admin_url( 'edit.php' ), PHP_URL_PATH ) ) {
+			return $location;
+		}
+		parse_str( (string) wp_parse_url( $location, PHP_URL_QUERY ), $args );
+		if ( empty( $args['trashed'] ) && empty( $args['untrashed'] ) ) {
+			return $location;
+		}
+		$trashed = ! empty( $args['trashed'] );
+		$change  = $trashed
+			? $this->change_of( Change_Log::ACTION_TRASH, wp_parse_id_list( $args['ids'] ?? '' ) )
+			: $this->change_of( Change_Log::ACTION_RESTORE, count( $this->restored ) > (int) $args['untrashed'] ? [] : $this->restored );
+		$drafts  = $trashed ? 0 : $this->restored_drafts();
+		return add_query_arg(
+			[
+				self::ARG_CHANGE => $change,
+				self::ARG_DRAFTS => $drafts,
+				self::ARG_NONCE  => wp_create_nonce( self::nonce_action( $change, $drafts ) ),
+			],
+			$location
 		);
 	}
 
 	/**
-	 * Adds what happened to the subpages to core's trashed or untrashed message.
+	 * Returns the ID of the change recorded in this request if it only concerns the
+	 * given pages. Another plugin can trash or restore more pages in the same
+	 * request.
 	 *
-	 * @param mixed $messages Messages by post type, then by action.
-	 * @param mixed $counts   Counts by action.
+	 * @param string $action   Change_Log::ACTION_TRASH or Change_Log::ACTION_RESTORE.
+	 * @param int[]  $page_ids IDs of the pages in core's message.
+	 * @return string An empty string when there is none.
+	 */
+	private function change_of( string $action, array $page_ids ): string {
+		$user   = get_current_user_id();
+		$change = $this->log->recorded( $user, $action );
+		$roots  = '' === $change ? [] : array_column( $this->log->latest( $user )['roots'] ?? [], 'root' );
+		return [] === array_diff( $roots, $page_ids ) ? $change : '';
+	}
+
+	/**
+	 * Returns the number of pages restored in this request, or 0 when one of them
+	 * isn't a draft. Also returns 0 for a single page without subpages.
+	 *
+	 * @return int
+	 */
+	private function restored_drafts(): int {
+		foreach ( $this->restored as $id ) {
+			if ( 'draft' !== get_post_status( $id ) ) {
+				return 0;
+			}
+		}
+		$count = count( $this->restored );
+		if ( 1 !== $count ) {
+			return $count;
+		}
+		try {
+			return Subtree::has_live_children( $this->restored[0], (string) get_post_type( $this->restored[0] ) ) ? 1 : 0;
+		} catch ( Read_Failed ) {
+			return 0;
+		}
+	}
+
+	/**
+	 * Returns the nonce action for the arguments added to a redirect.
+	 *
+	 * @param string $change Change ID.
+	 * @param int    $drafts Number of restored pages that are drafts.
+	 * @return string
+	 */
+	private static function nonce_action( string $change, int $drafts ): string {
+		return self::ARG_CHANGE . '_' . $change . '_' . $drafts;
+	}
+
+	/**
+	 * Adds the plugin's arguments to those that core removes from the address bar.
+	 *
+	 * @param mixed $args Names of query arguments.
+	 * @return mixed
+	 */
+	public static function removable( $args ) {
+		return is_array( $args ) ? array_merge( $args, [ self::ARG_CHANGE, self::ARG_DRAFTS, self::ARG_NONCE ] ) : $args;
+	}
+
+	/**
+	 * Returns the arguments that link() added to the current URL.
+	 *
+	 * @return array{change:string,drafts:int}|null Null when the URL has none. Empty values when the nonce is missing or invalid.
+	 */
+	private static function linked(): ?array {
+		if ( ! isset( $_GET[ self::ARG_CHANGE ] ) && ! isset( $_GET[ self::ARG_DRAFTS ] ) && ! isset( $_GET[ self::ARG_NONCE ] ) ) {
+			return null;
+		}
+		$nonce  = isset( $_GET[ self::ARG_NONCE ] ) ? sanitize_key( wp_unslash( $_GET[ self::ARG_NONCE ] ) ) : '';
+		$change = isset( $_GET[ self::ARG_CHANGE ] ) ? sanitize_key( wp_unslash( $_GET[ self::ARG_CHANGE ] ) ) : '';
+		$drafts = isset( $_GET[ self::ARG_DRAFTS ] ) ? absint( wp_unslash( $_GET[ self::ARG_DRAFTS ] ) ) : 0;
+		$valid  = wp_verify_nonce( $nonce, self::nonce_action( $change, $drafts ) );
+		return [
+			'change' => $valid ? $change : '',
+			'drafts' => $valid ? $drafts : 0,
+		];
+	}
+
+	/**
+	 * Adds the result for subpages to core's trashed or untrashed message.
+	 *
+	 * @param mixed $messages Messages keyed by post type, then by action.
+	 * @param mixed $counts   Counts keyed by action.
 	 * @return mixed
 	 */
 	public function append( $messages, $counts ) {
-		$found = $this->told_change( $messages, $counts );
+		$found = self::core_message( $messages, $counts );
 		if ( null === $found ) {
 			return $messages;
 		}
-		[ $change, $slot, $key ] = $found;
+		[ $key, $slot, $count ] = $found;
 
-		$this->log->mark_shown( get_current_user_id(), (string) $change['id'] );
-		$this->shown = $change;
-
-		$extra = $this->told( $change );
+		$linked = self::linked();
+		$first  = (string) $messages[ $key ][ $slot ];
+		$change = $this->told_change( $slot, $count, $linked['change'] ?? null );
+		$extra  = null === $change ? [] : $this->told( $change, $count );
+		if ( [] !== $extra ) {
+			$first = self::first_sentence( $change, $slot, $count, $first );
+		}
+		if ( null !== $linked && 'untrashed' === $slot && $count === $linked['drafts'] ) {
+			$extra = array_unique( array_merge( $extra, [ self::draft_sentence( $count ) ] ) );
+		}
 		if ( [] === $extra ) {
 			return $messages;
 		}
-		$messages[ $key ][ $slot ] = self::first_sentence( $change, $slot, (int) $counts[ $slot ], (string) $messages[ $key ][ $slot ] ) . ' ' . str_replace( '%', '%%', implode( ' ', $extra ) );
-
+		$text = $first . ' ' . str_replace( '%', '%%', implode( ' ', $extra ) );
+		if ( null === $linked ) {
+			// Display the change in a separate notice.
+			$this->separate = sprintf( $text, number_format_i18n( $count ) );
+			return $messages;
+		}
+		$messages[ $key ][ $slot ] = $text;
 		return $messages;
 	}
 
 	/**
-	 * The change core's trashed or untrashed message tells of on this
-	 * screen: the user's latest, unshown, of the screen's supported type,
-	 * matching the IDs core passes, with a message of core's to add to.
+	 * Returns which of core's messages is displayed: the post type key, the trashed
+	 * or untrashed key, and the number of pages.
 	 *
-	 * @param mixed $messages Messages by post type, then by action.
-	 * @param mixed $counts   Counts by action.
-	 * @return array{0:array<string,mixed>,1:string,2:string}|null The change, core's slot and the messages' key, or null.
+	 * @param mixed $messages Messages keyed by post type, then by action.
+	 * @param mixed $counts   Counts keyed by action.
+	 * @return array{0:string,1:string,2:int}|null Null for other messages and for post types that aren't supported.
 	 */
-	private function told_change( $messages, $counts ): ?array {
-		if ( ! is_array( $messages ) || ! is_array( $counts ) || ( empty( $counts['trashed'] ) && empty( $counts['untrashed'] ) ) ) {
+	private static function core_message( $messages, $counts ): ?array {
+		$type = (string) ( $GLOBALS['typenow'] ?? '' );
+		if ( ! is_array( $messages ) || ! is_array( $counts ) || ! Post_Types::is_supported( $type ) ) {
 			return null;
 		}
-		$type   = (string) ( $GLOBALS['typenow'] ?? '' );
-		$change = Post_Types::is_supported( $type ) ? $this->log->latest( get_current_user_id() ) : null;
-		if ( null === $change || ! empty( $change['shown'] ) || $type !== $change['post_type'] ) {
-			return null;
-		}
-		$slot = self::core_slot( (string) $change['action'] );
-		if ( null === $slot || empty( $counts[ $slot ] ) || ! $this->matches( $change ) ) {
-			return null;
-		}
-		$key = isset( $messages[ $type ][ $slot ] ) ? $type : 'post';
-		return isset( $messages[ $key ][ $slot ] ) ? [ $change, $slot, $key ] : null;
+		$slot  = empty( $counts['trashed'] ) ? 'untrashed' : 'trashed';
+		$key   = isset( $messages[ $type ][ $slot ] ) ? $type : 'post';
+		$count = (int) ( $counts[ $slot ] ?? 0 );
+		return $count > 0 && isset( $messages[ $key ][ $slot ] ) ? [ $key, $slot, $count ] : null;
 	}
 
 	/**
-	 * Core's first sentence, or for one page trashed or restored, the same
-	 * sentence with its title, ready for core's sprintf() with the count.
+	 * Returns the user's latest change if it matches core's message and hasn't been
+	 * shown, and marks it as shown.
+	 *
+	 * @param string      $slot   Core's message key: trashed or untrashed.
+	 * @param int         $count  Number of pages in core's message.
+	 * @param string|null $linked ID of the change in the URL, or null when the URL has none, as after a trash in the block editor.
+	 * @return array<string,mixed>|null
+	 */
+	private function told_change( string $slot, int $count, ?string $linked ): ?array {
+		$change = $this->log->latest( get_current_user_id() );
+		if ( null === $change || ! empty( $change['shown'] ) || ( $GLOBALS['typenow'] ?? '' ) !== $change['post_type'] ) {
+			return null;
+		}
+		if ( self::core_slot( (string) $change['action'] ) !== $slot || $count < count( (array) $change['roots'] ) || ! in_array( $linked, [ null, $change['id'] ], true ) ) {
+			return null;
+		}
+		$this->log->mark_shown( get_current_user_id(), (string) $change['id'] );
+		$this->shown = $change;
+		return $change;
+	}
+
+	/**
+	 * Returns core's message, or for a single page the same message with the page's
+	 * title.
 	 *
 	 * @param array<string,mixed> $change The change.
-	 * @param string              $slot   Core's slot: trashed or untrashed.
-	 * @param int                 $count  Core's count for the slot.
+	 * @param string              $slot   Core's message key: trashed or untrashed.
+	 * @param int                 $count  Number of pages in core's message.
 	 * @param string              $first  Core's message.
 	 * @return string HTML.
 	 */
@@ -193,20 +354,19 @@ final class Notices {
 		}
 		$title = Overview::title_html( (int) $roots[0]['root'] );
 		$first = 'trashed' === $slot
-			/* translators: %s: page title. */
-			? sprintf( esc_html__( '“%s” moved to the Trash.', 'kiln-hierarchy-guard' ), $title )
-			/* translators: %s: page title. */
-			: sprintf( esc_html__( '“%s” restored from the Trash.', 'kiln-hierarchy-guard' ), $title );
-		// Core runs the message through sprintf() with the count.
+			? /* translators: %s: page title. */
+			sprintf( esc_html__( '“%s” moved to the Trash.', 'kiln-hierarchy-guard' ), $title )
+			: /* translators: %s: page title. */
+			sprintf( esc_html__( '“%s” restored from the Trash.', 'kiln-hierarchy-guard' ), $title );
+		// Core passes the message to sprintf().
 		return str_replace( '%', '%%', $first );
 	}
 
 	/**
-	 * Which of core's messages tells of a change: trashed or untrashed. A
-	 * save's notice is its own, on the screen the save was made from.
+	 * Returns the key of core's message for an action.
 	 *
 	 * @param string $action One of the Change_Log::ACTION_ constants.
-	 * @return string|null Core's key, or null for a save.
+	 * @return string|null Null for a save, which has its own notice.
 	 */
 	private static function core_slot( string $action ): ?string {
 		return match ( $action ) {
@@ -217,17 +377,11 @@ final class Notices {
 	}
 
 	/**
-	 * What the notice about the URLs a trash or a save changed says, for the
-	 * list screen and the classic editor to print and the scripts to show:
-	 * its status, its sentence, the label of its "View redirects" link (none
-	 * while the server serves them) and where to set redirects up (none
-	 * when that isn't offered).
-	 *
-	 * A list whose ledger read failed has nothing to say for this load, and
-	 * is built again on the next.
+	 * Returns the content of the notice about URLs changed by a trash or a save,
+	 * used in both PHP and JavaScript.
 	 *
 	 * @param array<string,mixed> $change A change from Change_Log.
-	 * @return array{status:string,sentence:string,view:string,setup:string}|null Null when no URL changed, or the list couldn't be read.
+	 * @return array{status:string,sentence:string,view:string,setup:string}|null Null when no URL changed or the redirect list couldn't be read. `view` and `setup` are empty when their link isn't displayed.
 	 */
 	public function change_notice( array $change ): ?array {
 		if ( ! Pairs_Blocks::lists_pairs( (string) $change['action'] ) ) {
@@ -245,14 +399,13 @@ final class Notices {
 	}
 
 	/**
-	 * The notice for a number of changed URLs of a type, by what handles
-	 * their redirects: the server, whenever it serves the type
-	 * (Server::serves()); else the redirect plugin detected; else nothing.
+	 * Builds the notice's content depending on what serves the redirects: the
+	 * plugin, a redirect plugin or nothing.
 	 *
-	 * @param int                      $n        Old URLs.
-	 * @param string                   $shown    The number as shown, such as 12 or 1,000+.
+	 * @param int                      $n        Number of old URLs.
+	 * @param string                   $shown    The number, formatted, such as 12 or 1,000+.
 	 * @param string                   $type     Post type name.
-	 * @param array<string,mixed>|null $provider The redirect plugin detected, or null.
+	 * @param array<string,mixed>|null $provider The detected redirect plugin, or null.
 	 * @return array{status:string,sentence:string,view:string,setup:string}
 	 */
 	public static function notice_model( int $n, string $shown, string $type, ?array $provider ): array {
@@ -267,10 +420,10 @@ final class Notices {
 	}
 
 	/**
-	 * The sentence while the server serves the old URLs.
+	 * Returns the sentence for redirects served by the plugin.
 	 *
-	 * @param int    $n     Old URLs.
-	 * @param string $shown The number as shown.
+	 * @param int    $n     Number of old URLs.
+	 * @param string $shown The number, formatted.
 	 * @return string
 	 */
 	private static function served_sentence( int $n, string $shown ): string {
@@ -279,12 +432,11 @@ final class Notices {
 	}
 
 	/**
-	 * The sentence while the server doesn't serve the old URLs: where to add
-	 * their redirects, or that they may show "Page not found".
+	 * Returns the sentence for redirects that the plugin doesn't serve.
 	 *
-	 * @param int                      $n        Old URLs.
-	 * @param string                   $shown    The number as shown.
-	 * @param array<string,mixed>|null $provider The redirect plugin detected, or null.
+	 * @param int                      $n        Number of old URLs.
+	 * @param string                   $shown    The number, formatted.
+	 * @param array<string,mixed>|null $provider The detected redirect plugin, or null.
 	 * @return string
 	 */
 	private static function unserved_sentence( int $n, string $shown, ?array $provider ): string {
@@ -296,25 +448,19 @@ final class Notices {
 		/* translators: %s: number of URLs, such as 12 or 1,000+. */
 		$text = sprintf( _n( '%s URL changed.', '%s URLs changed.', $n, 'kiln-hierarchy-guard' ), $shown ) . ' ';
 		return $text . ( '' !== $name
-			/* translators: %s: name of the redirect plugin; "its" and "their" are the changed URLs'. */
-			? sprintf( _n( 'Add its redirect in %s.', 'Add their redirects in %s.', $n, 'kiln-hierarchy-guard' ), $name )
-			/* translators: "its" and "their" are the changed URLs'. */
-			: _n( 'Add its redirect in your redirect plugin.', 'Add their redirects in your redirect plugin.', $n, 'kiln-hierarchy-guard' ) );
+			? /* translators: %s: name of the redirect plugin; "its" and "their" are the changed URLs'. */
+			sprintf( _n( 'Add its redirect in %s.', 'Add their redirects in %s.', $n, 'kiln-hierarchy-guard' ), $name )
+			: /* translators: "its" and "their" are the changed URLs'. */
+			_n( 'Add its redirect in your redirect plugin.', 'Add their redirects in your redirect plugin.', $n, 'kiln-hierarchy-guard' ) );
 	}
 
 	/**
-	 * Where to set up redirects, by the site's switches that stop the server
-	 * (Server::switch_refusals()), the same for every type: built-in
-	 * redirects off, their checkbox; plain permalinks, whether built-in
-	 * redirects are on or off, the Redirects tab, whose notices name each
-	 * and link to its setting. With the switches on, the server serves the
-	 * type, or the type isn't viewable, which no setting changes: nothing is
-	 * offered. Nor is it while a redirect plugin is detected, or to a user
-	 * who can't change the settings. Every notice, nudge and modal that
-	 * offers "Set up redirects" reads it.
+	 * Returns the URL of the setting that turns on redirects. Empty when a redirect
+	 * plugin is active, the user can't change settings or built-in redirects are
+	 * already on.
 	 *
-	 * @param array<string,mixed>|null $provider The redirect plugin detected, or null.
-	 * @return string URL, or ''.
+	 * @param array<string,mixed>|null $provider The detected redirect plugin, or null.
+	 * @return string URL, or an empty string.
 	 */
 	public static function setup_url( ?array $provider ): string {
 		if ( null !== $provider || ! current_user_can( Settings_Page::CAPABILITY ) ) {
@@ -322,19 +468,17 @@ final class Notices {
 		}
 		$reasons = Server::switch_refusals();
 		if ( in_array( Server::REFUSAL_PLAIN, $reasons, true ) ) {
-			return Settings_Page::url( Settings_Page::TAB_REDIRECTS );
+			return Settings_Page::url( Settings_Page::SLUG_REDIRECTS );
 		}
 		return [] === $reasons ? '' : Settings_Page::redirects_url();
 	}
 
 	/**
-	 * The notice about the URLs a trash or a save changed, as the list
-	 * screen and the classic editor print it: change_notice()'s sentence,
-	 * its "View redirects" as a CSV download the list script turns into the
-	 * modal's button, and "Set up redirects".
+	 * Returns the type and HTML of the notice about changed URLs. Its download link
+	 * is replaced by a button in the list-table script.
 	 *
 	 * @param array<string,mixed> $change A trash or save change.
-	 * @return array{type:string,message:string}|null Null when no URL changed.
+	 * @return array{type:string,message:string}|null Null when there is no notice.
 	 */
 	public function urls_notice( array $change ): ?array {
 		$notice = $this->change_notice( $change );
@@ -355,18 +499,16 @@ final class Notices {
 	}
 
 	/**
-	 * The link that downloads a change's CSV, in the detected redirect
-	 * plugin's layout, carrying the change and the modal button's label.
+	 * Returns the link that downloads a change's redirects as CSV.
 	 *
 	 * @param string $change_id Change ID.
-	 * @param string $label     "View redirects (12)".
+	 * @param string $label     Button label for the script, such as "View redirects (12)".
 	 * @return string HTML.
 	 */
 	private function download_link( string $change_id, string $label ): string {
-		$provider = $this->providers->detect();
 		return sprintf(
 			'<a href="%1$s" class="%2$s"%3$s download>%4$s</a>',
-			esc_url( self::change_csv_url( $change_id, null !== $provider ? $provider['csv'] : Csv::GENERIC ) ),
+			esc_url( $this->csv_url( $change_id ) ),
 			esc_attr( Contract::CLASS_VIEW_REDIRECTS ),
 			Contract::attributes(
 				[
@@ -379,26 +521,19 @@ final class Notices {
 	}
 
 	/**
-	 * The download URL for a change's pairs, signed for the REST cookie check.
+	 * Returns the CSV download URL of a change, in the format of the detected
+	 * redirect plugin.
 	 *
 	 * @param string $change_id Change ID.
-	 * @param string $layout    CSV layout.
-	 * @return string
+	 * @return string Unescaped URL.
 	 */
-	public static function change_csv_url( string $change_id, string $layout ): string {
-		return add_query_arg(
-			[
-				'format'   => $layout,
-				'_wpnonce' => wp_create_nonce( 'wp_rest' ),
-			],
-			rest_url( Hierarchy_Controller::NAMESPACE . '/changes/' . rawurlencode( $change_id ) . '/csv' )
-		);
+	public function csv_url( string $change_id ): string {
+		$provider = $this->providers->detect();
+		return Csv_Download::url( $change_id, null !== $provider ? $provider['csv'] : Csv::GENERIC );
 	}
 
 	/**
-	 * Prints the URLs notice of a trash or a Bulk Edit, background progress and
-	 * the redirects nudge on supported list screens, and a save's URLs notice
-	 * on the classic edit screen.
+	 * Prints the notices on the list screen and the classic edit screen.
 	 */
 	public function render(): void {
 		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
@@ -415,19 +550,26 @@ final class Notices {
 	}
 
 	/**
-	 * The list screen's notices: the URLs notice of this load's trash or
-	 * restore, which already says what is still running and what to do;
-	 * otherwise a save's URLs notice; otherwise background progress and the
-	 * redirects nudge.
+	 * Prints the list screen's notices: the result of a trash and changed URLs, or
+	 * else background progress and the setup notice.
 	 *
-	 * @param string $post_type The list's post type.
+	 * @param string $post_type Post type of the list.
 	 */
 	private function render_list( string $post_type ): void {
+		if ( '' !== $this->separate ) {
+			wp_admin_notice(
+				wp_kses_post( $this->separate ),
+				[
+					'type'        => 'success',
+					'dismissible' => true,
+				]
+			);
+		}
 		if ( null !== $this->shown ) {
 			$notice = $this->urls_notice( $this->shown );
 			if ( null !== $notice ) {
 				/** This action is documented in includes/KilnHierarchyGuard/Admin/List_Table.php */
-				do_action( List_Table::SCRIPT ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- The plugin's own hook, by its constant: kiln_hierarchy_guard_list_script.
+				do_action( 'kiln_hierarchy_guard_list_script' );
 				self::print_urls( $notice );
 			}
 			return;
@@ -437,12 +579,12 @@ final class Notices {
 		}
 		$progress = $this->progress_sentences( $post_type );
 		if ( [] !== $progress ) {
-			// A job of this user's waits: if the cron option lost its watchdog, it is brought back.
+			// Schedule the watchdog if its cron event is missing.
 			$this->queue->keep_going();
 		}
 		foreach ( $progress as $sentence ) {
 			wp_admin_notice(
-				$sentence,
+				wp_kses_post( $sentence ),
 				[
 					'type'               => 'info',
 					'additional_classes' => [ 'kiln-hierarchy-guard-progress' ],
@@ -455,13 +597,13 @@ final class Notices {
 	}
 
 	/**
-	 * The one-time nudge: old URLs are recorded, but nothing redirects them.
+	 * Prints the notice that old URLs are recorded but not redirected.
 	 *
-	 * @param string $setup Where to set redirects up, from setup_url().
+	 * @param string $setup URL from setup_url().
 	 */
 	private function render_nudge( string $setup ): void {
 		/** This action is documented in includes/KilnHierarchyGuard/Admin/List_Table.php */
-		do_action( List_Table::SCRIPT ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- The plugin's own hook, by its constant: kiln_hierarchy_guard_list_script.
+		do_action( 'kiln_hierarchy_guard_list_script' );
 		wp_admin_notice(
 			sprintf(
 				'%1$s <a href="%2$s">%3$s</a>',
@@ -473,18 +615,28 @@ final class Notices {
 				'type'               => 'info',
 				'dismissible'        => true,
 				'additional_classes' => [ Contract::CLASS_NUDGE ],
+				'attributes'         => [ Contract::DATA_NONCE => wp_create_nonce( self::NUDGE_ACTION ) ],
 			]
 		);
 	}
 
 	/**
-	 * Prints the URLs notice of the user's latest change on the classic edit
-	 * screen, once, when that change is a save of the post being edited made
-	 * in the classic editor: the screen that save lands on. Its link
-	 * downloads the CSV, which needs no script. The block editor and Quick
-	 * Edit raise their own notice, and a Bulk Edit's prints on the Pages list.
+	 * Stores that the current user dismissed the setup notice on this site.
+	 */
+	public static function dismiss_nudge(): void {
+		check_ajax_referer( self::NUDGE_ACTION );
+		if ( ! current_user_can( Settings_Page::CAPABILITY ) ) {
+			wp_send_json_error( null, 403 );
+		}
+		update_user_option( get_current_user_id(), self::NUDGE_META, '1' );
+		wp_send_json_success();
+	}
+
+	/**
+	 * Prints the notice about changed URLs after a save in the classic editor,
+	 * once.
 	 *
-	 * @param WP_Screen $screen Edit screen.
+	 * @param WP_Screen $screen Current screen.
 	 */
 	private function render_save( WP_Screen $screen ): void {
 		$post = get_post();
@@ -505,13 +657,11 @@ final class Notices {
 	}
 
 	/**
-	 * Prints the URLs notice of the user's latest change on the list screen
-	 * of its type, once, when that change is an unshown save made on the
-	 * list: a Bulk Edit's, as core redirects back here after it. Quick Edit
-	 * shows its own change in place and records it as shown.
+	 * Prints the notice about changed URLs after a Bulk Edit, once. Quick Edit
+	 * displays its own notice.
 	 *
-	 * @param string $post_type List screen's post type.
-	 * @return bool Whether it printed the notice.
+	 * @param string $post_type Post type of the list.
+	 * @return bool Whether a notice was printed.
 	 */
 	private function render_list_save( string $post_type ): bool {
 		$user   = get_current_user_id();
@@ -525,21 +675,20 @@ final class Notices {
 		if ( null === $notice ) {
 			return false;
 		}
-		// The list script turns its download link into the modal's button.
 		/** This action is documented in includes/KilnHierarchyGuard/Admin/List_Table.php */
-		do_action( List_Table::SCRIPT ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- The plugin's own hook, by its constant: kiln_hierarchy_guard_list_script.
+		do_action( 'kiln_hierarchy_guard_list_script' );
 		self::print_urls( $notice );
 		return true;
 	}
 
 	/**
-	 * Prints a URLs notice.
+	 * Prints the notice about changed URLs.
 	 *
-	 * @param array{type:string,message:string} $notice From urls_notice().
+	 * @param array{type:string,message:string} $notice Notice from urls_notice().
 	 */
 	private static function print_urls( array $notice ): void {
 		wp_admin_notice(
-			$notice['message'],
+			wp_kses_post( $notice['message'] ),
 			[
 				'type'               => $notice['type'],
 				'dismissible'        => true,
@@ -549,11 +698,11 @@ final class Notices {
 	}
 
 	/**
-	 * One sentence per root of the user's change whose batch is still running,
-	 * for the first few, then one for the rest, each escaped for HTML.
+	 * Returns a sentence for each page whose subpages are still being processed, up
+	 * to MAX_PROGRESS, and one for the rest.
 	 *
-	 * @param string $post_type List screen's post type.
-	 * @return string[]
+	 * @param string $post_type Post type of the list.
+	 * @return string[] Escaped HTML.
 	 */
 	public function progress_sentences( string $post_type ): array {
 		$change = $this->log->latest( get_current_user_id() );
@@ -563,15 +712,14 @@ final class Notices {
 
 		$roots   = array_filter( (array) $change['roots'], static fn( array $root ): bool => ! empty( $root['job'] ) );
 		$stopped = array_filter( $roots, static fn( array $root ): bool => ! empty( $root['failed'] ) );
-		// Stopped roots first, so each one up to the limit is named.
+		// List failed jobs first.
 		$running = array_values( $stopped + $roots );
 		$first   = array_slice( $running, 0, self::MAX_PROGRESS );
 		_prime_post_caches( array_map( static fn( array $root ): int => (int) $root['root'], $first ), false, false );
 
 		$out = array_values( array_filter( array_map( fn( array $root ): string => $this->root_progress( $change, $root ), $first ) ) );
 
-		// A stopped root past the limit isn't still being processed. One whose job a newer offer replaced is still counted:
-		// telling it apart would read the queue for every root of a bulk trash.
+		// Failed jobs above the limit aren't running, so they aren't counted.
 		$rest = count( $running ) - count( $first ) - max( 0, count( $stopped ) - self::MAX_PROGRESS );
 		if ( $rest > 0 && [] !== $out ) {
 			/* translators: %s: number of pages. */
@@ -581,14 +729,12 @@ final class Notices {
 	}
 
 	/**
-	 * One root's progress sentence: how far its job got, or, when its step
-	 * keeps failing, that the work stopped and what to do; '' when the
-	 * change's job for it no longer runs, or is a restore that has counted
-	 * nothing yet (Operations::nothing_counted()).
+	 * Returns the progress sentence for one page of a change, or an empty string
+	 * when there is nothing to report.
 	 *
-	 * @param array<string,mixed> $change The user's change.
-	 * @param array<string,mixed> $root   One of its roots.
-	 * @return string Escaped for HTML.
+	 * @param array<string,mixed> $change The change.
+	 * @param array<string,mixed> $root   One of the change's root pages.
+	 * @return string Escaped HTML.
 	 */
 	private function root_progress( array $change, array $root ): string {
 		if ( ! empty( $root['failed'] ) ) {
@@ -603,12 +749,10 @@ final class Notices {
 	}
 
 	/**
-	 * The change's own job for one of its roots while it waits, in the
-	 * root's slot or as an offer; null once it finished or a newer job of
-	 * the page replaced it.
+	 * Returns the unfinished job of a change for one of its root pages.
 	 *
 	 * @param array<string,mixed> $change The change.
-	 * @param array<string,mixed> $root   One of its roots.
+	 * @param array<string,mixed> $root   One of the change's root pages.
 	 * @return array<string,mixed>|null
 	 */
 	private function waiting_job( array $change, array $root ): ?array {
@@ -616,14 +760,10 @@ final class Notices {
 	}
 
 	/**
-	 * The job whose progress a root of the change still tells, the one
-	 * answer the progress notice and core's message share: its waiting job,
-	 * unless it is a restore that has counted nothing yet
-	 * (Operations::nothing_counted()). Whether the job's step keeps
-	 * failing, which tells something else, is asked first by each caller.
+	 * Returns the unfinished job if it has progress to report.
 	 *
 	 * @param array<string,mixed> $change The change.
-	 * @param array<string,mixed> $root   One of its roots.
+	 * @param array<string,mixed> $root   One of the change's root pages.
 	 * @return array<string,mixed>|null
 	 */
 	private function telling_job( array $change, array $root ): ?array {
@@ -632,13 +772,11 @@ final class Notices {
 	}
 
 	/**
-	 * One root's sentence when its job's step keeps failing: the subpages
-	 * stay where the step left them, so it names what to do, with the
-	 * WP-CLI command shown as code.
+	 * Returns the sentence for a job that failed.
 	 *
 	 * @param string $action One of the Change_Log::ACTION_ constants.
-	 * @param string $title  The root's title, as HTML.
-	 * @return string Escaped for HTML.
+	 * @param string $title  The page's title as HTML.
+	 * @return string Escaped HTML.
 	 */
 	private static function stopped_sentence( string $action, string $title ): string {
 		$command = '<code>' . esc_html( CLI_Command::PROCESS_JOBS ) . '</code>';
@@ -651,55 +789,52 @@ final class Notices {
 	}
 
 	/**
-	 * One root's sentence while its job runs. A save leaves no work to the
-	 * queue, so only a trash or a restore is told; a save here fails loudly.
+	 * Returns the sentence for a running job. Saves have no background jobs.
 	 *
 	 * @param string $action One of the Change_Log::ACTION_ constants.
-	 * @param string $policy The root's trash policy.
-	 * @param string $title  The root's title, as HTML.
-	 * @param int    $done   Subpages done.
-	 * @param int    $total  Subpages in all, 0 when not known.
-	 * @return string Escaped for HTML.
+	 * @param string $policy Trash policy of the page.
+	 * @param string $title  The page's title as HTML.
+	 * @param int    $done   Number of subpages processed.
+	 * @param int    $total  Total number of subpages, or 0 when unknown.
+	 * @return string Escaped HTML.
 	 */
 	private static function progress_sentence( string $action, string $policy, string $title, int $done, int $total ): string {
 		return match ( $action ) {
 			Change_Log::ACTION_RESTORE => $total > 0
-				/* translators: 1: page title, 2: subpages done, 3: subpages in all. */
-				? sprintf( esc_html__( 'Still restoring the subpages of “%1$s” in the background: %2$s of %3$s done.', 'kiln-hierarchy-guard' ), $title, number_format_i18n( $done ), number_format_i18n( $total ) )
-				/* translators: 1: page title, 2: subpages done. */
-				: sprintf( esc_html__( 'Still restoring the subpages of “%1$s” in the background: %2$s done so far.', 'kiln-hierarchy-guard' ), $title, number_format_i18n( $done ) ),
+				? /* translators: 1: page title, 2: subpages done, 3: subpages in all. */
+				sprintf( esc_html__( 'Still restoring the subpages of “%1$s” in the background: %2$s of %3$s done.', 'kiln-hierarchy-guard' ), $title, esc_html( number_format_i18n( $done ) ), esc_html( number_format_i18n( $total ) ) )
+				: /* translators: 1: page title, 2: subpages done. */
+				sprintf( esc_html__( 'Still restoring the subpages of “%1$s” in the background: %2$s done so far.', 'kiln-hierarchy-guard' ), $title, esc_html( number_format_i18n( $done ) ) ),
 			Change_Log::ACTION_TRASH   => self::trash_progress_sentence( $policy, $title, $done, $total ),
 		};
 	}
 
 	/**
-	 * A trashed root's sentence while its job runs.
+	 * Returns the sentence for a running trash job.
 	 *
-	 * @param string $policy The root's trash policy.
-	 * @param string $title  The root's title, as HTML.
-	 * @param int    $done   Subpages done.
-	 * @param int    $total  Subpages in all, 0 when not known.
-	 * @return string Escaped for HTML.
+	 * @param string $policy Trash policy of the page.
+	 * @param string $title  The page's title as HTML.
+	 * @param int    $done   Number of subpages processed.
+	 * @param int    $total  Total number of subpages, or 0 when unknown.
+	 * @return string Escaped HTML.
 	 */
 	private static function trash_progress_sentence( string $policy, string $title, int $done, int $total ): string {
 		if ( Settings::POLICY_TRASH_CHILDREN === $policy ) {
 			return $total > 0
-				/* translators: 1: page title, 2: subpages done, 3: subpages in all. */
-				? sprintf( esc_html__( 'Still moving the subpages of “%1$s” to the Trash in the background: %2$s of %3$s done.', 'kiln-hierarchy-guard' ), $title, number_format_i18n( $done ), number_format_i18n( $total ) )
-				/* translators: 1: page title, 2: subpages done. */
-				: sprintf( esc_html__( 'Still moving the subpages of “%1$s” to the Trash in the background: %2$s done so far.', 'kiln-hierarchy-guard' ), $title, number_format_i18n( $done ) );
+				? /* translators: 1: page title, 2: subpages done, 3: subpages in all. */
+				sprintf( esc_html__( 'Still moving the subpages of “%1$s” to the Trash in the background: %2$s of %3$s done.', 'kiln-hierarchy-guard' ), $title, esc_html( number_format_i18n( $done ) ), esc_html( number_format_i18n( $total ) ) )
+				: /* translators: 1: page title, 2: subpages done. */
+				sprintf( esc_html__( 'Still moving the subpages of “%1$s” to the Trash in the background: %2$s done so far.', 'kiln-hierarchy-guard' ), $title, esc_html( number_format_i18n( $done ) ) );
 		}
 		return $total > 0
-			/* translators: 1: page title, 2: subpages done, 3: subpages in all. */
-			? sprintf( esc_html__( 'Still moving the subpages of “%1$s” in the background: %2$s of %3$s done.', 'kiln-hierarchy-guard' ), $title, number_format_i18n( $done ), number_format_i18n( $total ) )
-			/* translators: 1: page title, 2: subpages done. */
-			: sprintf( esc_html__( 'Still moving the subpages of “%1$s” in the background: %2$s done so far.', 'kiln-hierarchy-guard' ), $title, number_format_i18n( $done ) );
+			? /* translators: 1: page title, 2: subpages done, 3: subpages in all. */
+			sprintf( esc_html__( 'Still moving the subpages of “%1$s” in the background: %2$s of %3$s done.', 'kiln-hierarchy-guard' ), $title, esc_html( number_format_i18n( $done ) ), esc_html( number_format_i18n( $total ) ) )
+			: /* translators: 1: page title, 2: subpages done. */
+			sprintf( esc_html__( 'Still moving the subpages of “%1$s” in the background: %2$s done so far.', 'kiln-hierarchy-guard' ), $title, esc_html( number_format_i18n( $done ) ) );
 	}
 
 	/**
-	 * Whether to nudge this user to set up redirects: old URLs were
-	 * recorded, setting redirects up is offered (setup_url()), and the user
-	 * has not dismissed the nudge.
+	 * Checks whether to display the setup notice to the current user.
 	 *
 	 * @return bool
 	 */
@@ -707,75 +842,74 @@ final class Notices {
 		if ( '' === self::setup_url( $this->providers->detect() ) ) {
 			return false;
 		}
-		$dismissed = explode( ',', (string) get_user_meta( get_current_user_id(), 'dismissed_wp_pointers', true ) );
-		return ! in_array( self::NUDGE_POINTER, $dismissed, true ) && Ledger::has_any_record();
+		return false === get_user_option( self::NUDGE_META ) && Ledger::has_any_record();
 	}
 
 	/**
-	 * What core's message adds for a change: what happened to the subpages,
-	 * then, while a job of the change still runs, that the rest are on
-	 * their way.
+	 * Returns the sentences to add to core's message for a change.
 	 *
 	 * @param array<string,mixed> $change A change from Change_Log.
-	 * @return string[] Each escaped for HTML.
+	 * @param int                 $pages  Number of pages in core's message.
+	 * @return string[] Escaped HTML.
 	 */
-	public function told( array $change ): array {
-		return array_merge( self::sentences( $change ), $this->rest_sentences( $change ) );
+	public function told( array $change, int $pages = 1 ): array {
+		return array_merge( self::sentences( $change, $pages ), $this->rest_sentences( $change ) );
 	}
 
 	/**
-	 * What happened to the subpages, one translatable sentence each, escaped
-	 * for HTML where it is built: a page's title is Overview::title_html().
+	 * Returns sentences describing what happened to the subpages.
 	 *
 	 * @param array<string,mixed> $change A change from Change_Log.
-	 * @return string[]
+	 * @param int                 $pages  Number of pages in core's message, which may include pages without subpages.
+	 * @return string[] Escaped HTML.
 	 */
-	public static function sentences( array $change ): array {
+	public static function sentences( array $change, int $pages = 1 ): array {
 		$roots  = array_values( (array) $change['roots'] );
 		$single = 1 === count( $roots ) ? $roots[0] : null;
+		$alone  = null !== $single && 1 === $pages;
 		$counts = array_map( 'intval', (array) $change['counts'] );
 
-		// Only a trash or a restore is told in core's messages; a save here fails loudly.
+		// Core has no message for a save, so it never reaches this method.
 		return match ( $change['action'] ) {
-			Change_Log::ACTION_TRASH   => self::trash_sentences( $counts, $single, $roots ),
-			Change_Log::ACTION_RESTORE => self::restore_sentences( $counts, $single ),
+			Change_Log::ACTION_TRASH   => self::trash_sentences( $counts, $single, $roots, $alone ),
+			Change_Log::ACTION_RESTORE => self::restore_sentences( $counts, $single, $alone ),
 		};
 	}
 
 	/**
-	 * That the rest of the subpages are on their way, for the first root
-	 * whose job for this change still runs; nothing once every job finished
-	 * or a newer one replaced it.
+	 * Returns a sentence saying that the remaining subpages are processed in the
+	 * background, if a job is still running.
 	 *
 	 * @param array<string,mixed> $change A change from Change_Log.
-	 * @return string[]
+	 * @return string[] Escaped HTML.
 	 */
 	private function rest_sentences( array $change ): array {
 		foreach ( (array) $change['roots'] as $root ) {
-			// A root whose step keeps failing isn't on its way; the progress notice says it stopped.
+			// Failed jobs are reported in the progress notice.
 			if ( ! empty( $root['failed'] ) || null === $this->telling_job( $change, $root ) ) {
 				continue;
 			}
 			return [
 				Settings::POLICY_TRASH_CHILDREN === $root['policy']
-					/* translators: "The rest" are the subpages not yet moved to the Trash. */
-					? esc_html__( 'The rest are still going to the Trash in the background.', 'kiln-hierarchy-guard' )
-					/* translators: "The rest" are the subpages not yet moved. */
-					: esc_html__( 'The rest are still moving in the background.', 'kiln-hierarchy-guard' ),
+					? /* translators: "The rest" are the subpages not yet moved to the Trash. */
+					esc_html__( 'The rest are still going to the Trash in the background.', 'kiln-hierarchy-guard' )
+					: /* translators: "The rest" are the subpages not yet moved. */
+					esc_html__( 'The rest are still moving in the background.', 'kiln-hierarchy-guard' ),
 			];
 		}
 		return [];
 	}
 
 	/**
-	 * Sentences for a trash.
+	 * Returns the sentences for a trash.
 	 *
-	 * @param array<string,int>                    $counts Summed counts.
-	 * @param array<string,mixed>|null             $single The only root, or null for several.
-	 * @param array<int,array<string,mixed>>       $roots  Every root.
-	 * @return string[]
+	 * @param array<string,int>                    $counts Total counts.
+	 * @param array<string,mixed>|null             $single The only root page, or null for several.
+	 * @param array<int,array<string,mixed>>       $roots  All root pages.
+	 * @param bool                                 $alone  Whether core's message is about the single root page only.
+	 * @return string[] Escaped HTML.
 	 */
-	private static function trash_sentences( array $counts, ?array $single, array $roots ): array {
+	private static function trash_sentences( array $counts, ?array $single, array $roots, bool $alone ): array {
 		$out = $counts['moved'] > 0 ? [ self::moved_sentence( $counts['moved'], $single ) ] : [];
 
 		if ( $counts['trashed'] > 0 ) {
@@ -785,7 +919,10 @@ final class Notices {
 
 		$stayed = $counts['kept'] - $counts['denied'];
 		if ( $stayed > 0 ) {
-			if ( null !== $single && Settings::POLICY_KEEP === $single['policy'] ) {
+			if ( $alone && $single['new_urls'] ) {
+				/* translators: %s: number of subpages; "Its" is the trashed page's. */
+				$out[] = esc_html( sprintf( _n( 'Its %s subpage stayed where it is, but its URL changed.', 'Its %s subpages stayed where they are, but their URLs changed.', $stayed, 'kiln-hierarchy-guard' ), number_format_i18n( $stayed ) ) );
+			} elseif ( $alone && Settings::POLICY_KEEP === $single['policy'] ) {
 				/* translators: %s: number of subpages; "Its" is the trashed page's. */
 				$out[] = esc_html( sprintf( _n( 'Its %s subpage stayed where it is.', 'Its %s subpages stayed where they are.', $stayed, 'kiln-hierarchy-guard' ), number_format_i18n( $stayed ) ) );
 			} else {
@@ -809,13 +946,11 @@ final class Notices {
 	}
 
 	/**
-	 * Where a trash moved the subpages: under the page's parent or to the top
-	 * level for one page, up one level for several, and for one page whose
-	 * parent the user may not read.
+	 * Returns the sentence saying where the subpages were moved.
 	 *
-	 * @param int                      $moved  Subpages moved.
-	 * @param array<string,mixed>|null $single The only root, or null for several.
-	 * @return string Escaped for HTML.
+	 * @param int                      $moved  Number of subpages moved.
+	 * @param array<string,mixed>|null $single The only root page, or null for several.
+	 * @return string Escaped HTML.
 	 */
 	private static function moved_sentence( int $moved, ?array $single ): string {
 		$to = null !== $single ? (int) $single['to'] : -1;
@@ -825,26 +960,27 @@ final class Notices {
 		}
 		if ( $to > 0 && Overview::readable( $to ) ) {
 			/* translators: 1: number of subpages, 2: title of the page they now sit under. */
-			return sprintf( esc_html( _n( '%1$s subpage moved up under “%2$s”.', '%1$s subpages moved up under “%2$s”.', $moved, 'kiln-hierarchy-guard' ) ), number_format_i18n( $moved ), Overview::title_html( $to ) );
+			return sprintf( esc_html( _n( '%1$s subpage moved up under “%2$s”.', '%1$s subpages moved up under “%2$s”.', $moved, 'kiln-hierarchy-guard' ) ), esc_html( number_format_i18n( $moved ) ), Overview::title_html( $to ) );
 		}
 		/* translators: %s: number of subpages. */
 		return esc_html( sprintf( _n( '%s subpage moved up one level.', '%s subpages moved up one level.', $moved, 'kiln-hierarchy-guard' ), number_format_i18n( $moved ) ) );
 	}
 
 	/**
-	 * Sentences for a restore.
+	 * Returns the sentences for a restore.
 	 *
-	 * @param array<string,int>        $counts Summed counts.
-	 * @param array<string,mixed>|null $single The only root, or null for several.
-	 * @return string[]
+	 * @param array<string,int>        $counts Total counts.
+	 * @param array<string,mixed>|null $single The only root page, or null for several.
+	 * @param bool                     $alone  Whether core's message is about the single root page only.
+	 * @return string[] Escaped HTML.
 	 */
-	private static function restore_sentences( array $counts, ?array $single ): array {
+	private static function restore_sentences( array $counts, ?array $single, bool $alone ): array {
 		$out = [];
 
 		if ( $counts['moved'] > 0 ) {
 			if ( null !== $single ) {
 				/* translators: 1: number of subpages, 2: title of the restored page. */
-				$out[] = sprintf( esc_html( _n( '%1$s subpage moved back under “%2$s”.', '%1$s subpages moved back under “%2$s”.', $counts['moved'], 'kiln-hierarchy-guard' ) ), number_format_i18n( $counts['moved'] ), Overview::title_html( (int) $single['root'] ) );
+				$out[] = sprintf( esc_html( _n( '%1$s subpage moved back under “%2$s”.', '%1$s subpages moved back under “%2$s”.', $counts['moved'], 'kiln-hierarchy-guard' ) ), esc_html( number_format_i18n( $counts['moved'] ) ), Overview::title_html( (int) $single['root'] ) );
 			} else {
 				/* translators: %s: number of subpages. */
 				$out[] = esc_html( sprintf( _n( '%s subpage moved back under its parent.', '%s subpages moved back under their parents.', $counts['moved'], 'kiln-hierarchy-guard' ), number_format_i18n( $counts['moved'] ) ) );
@@ -852,11 +988,11 @@ final class Notices {
 		}
 
 		if ( $counts['restored'] > 0 ) {
-			$out[] = null !== $single
-				/* translators: %s: number of subpages; "it" is the restored page. */
-				? esc_html( sprintf( _n( '%s subpage was restored with it.', '%s subpages were restored with it.', $counts['restored'], 'kiln-hierarchy-guard' ), number_format_i18n( $counts['restored'] ) ) )
-				/* translators: %s: number of subpages. */
-				: esc_html( sprintf( _n( '%s subpage was restored too.', '%s subpages were restored too.', $counts['restored'], 'kiln-hierarchy-guard' ), number_format_i18n( $counts['restored'] ) ) );
+			$out[] = $alone
+				? /* translators: %s: number of subpages; "it" is the restored page. */
+				esc_html( sprintf( _n( '%s subpage was restored with it.', '%s subpages were restored with it.', $counts['restored'], 'kiln-hierarchy-guard' ), number_format_i18n( $counts['restored'] ) ) )
+				: /* translators: %s: number of subpages. */
+				esc_html( sprintf( _n( '%s subpage was restored too.', '%s subpages were restored too.', $counts['restored'], 'kiln-hierarchy-guard' ), number_format_i18n( $counts['restored'] ) ) );
 		}
 
 		if ( $counts['left'] > 0 ) {
@@ -869,24 +1005,25 @@ final class Notices {
 			$out[] = esc_html( sprintf( _n( '%s subpage couldn’t get its old URL back.', '%s subpages couldn’t get their old URLs back.', $counts['renamed'], 'kiln-hierarchy-guard' ), number_format_i18n( $counts['renamed'] ) ) );
 		}
 
-		// Core's Restore, unlike Undo, brings a page back as a draft: its subpages' URLs work, its own doesn't until it is published.
-		if ( null !== $single && $counts['moved'] + $counts['restored'] > 0 && 'draft' === get_post_status( (int) $single['root'] ) ) {
-			/* translators: "It" is the page just restored from the Trash. */
-			$out[] = esc_html__( 'It’s a draft now, so visitors can’t see it until you publish it.', 'kiln-hierarchy-guard' );
+		// Core's Restore link sets the page to draft; Undo restores its previous status.
+		if ( $alone && $counts['moved'] + $counts['restored'] > 0 && 'draft' === get_post_status( (int) $single['root'] ) ) {
+			$out[] = self::draft_sentence( 1 );
 		}
 
 		return $out;
 	}
 
 	/**
-	 * Whether the notice on screen belongs to this change.
+	 * Returns the sentence saying that the restored pages are drafts.
 	 *
-	 * @param array<string,mixed> $change Change.
-	 * @return bool
+	 * @param int $count Number of restored pages.
+	 * @return string Escaped HTML.
 	 */
-	private function matches( array $change ): bool {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read only, to pick the notice text.
-		$ids = isset( $_REQUEST['ids'] ) && is_string( $_REQUEST['ids'] ) ? wp_parse_id_list( wp_unslash( $_REQUEST['ids'] ) ) : [];
-		return [] !== array_intersect( $ids, array_map( 'intval', array_keys( (array) $change['roots'] ) ) );
+	private static function draft_sentence( int $count ): string {
+		return 1 === $count
+			? /* translators: "It" is the page just restored from the Trash. */
+			esc_html__( 'It’s a draft now, so visitors can’t see it until you publish it.', 'kiln-hierarchy-guard' )
+			: /* translators: "They" are the pages just restored from the Trash. */
+			esc_html__( 'They’re drafts now, so visitors can’t see them until you publish them.', 'kiln-hierarchy-guard' );
 	}
 }
