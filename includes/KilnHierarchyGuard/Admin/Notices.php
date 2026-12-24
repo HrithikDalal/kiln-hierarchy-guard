@@ -884,20 +884,33 @@ final class Notices {
 	 * @return string[] Escaped HTML.
 	 */
 	private function rest_sentences( array $change ): array {
-		foreach ( (array) $change['roots'] as $root ) {
-			// Failed jobs are reported in the progress notice.
-			if ( ! empty( $root['failed'] ) || null === $this->telling_job( $change, $root ) ) {
-				continue;
-			}
-			return [
-				Settings::POLICY_TRASH_CHILDREN === $root['policy']
-					? /* translators: "The rest" are the subpages not yet moved to the Trash. */
-					esc_html__( 'The rest are still going to the Trash in the background.', 'kiln-hierarchy-guard' )
-					: /* translators: "The rest" are the subpages not yet moved. */
-					esc_html__( 'The rest are still moving in the background.', 'kiln-hierarchy-guard' ),
-			];
+		$root = $this->running_root( $change );
+		if ( null === $root ) {
+			return [];
 		}
-		return [];
+		return [
+			Settings::POLICY_TRASH_CHILDREN === $root['policy']
+				? /* translators: "The rest" are the subpages not yet moved to the Trash. */
+				esc_html__( 'The rest are still going to the Trash in the background.', 'kiln-hierarchy-guard' )
+				: /* translators: "The rest" are the subpages not yet moved. */
+				esc_html__( 'The rest are still moving in the background.', 'kiln-hierarchy-guard' ),
+		];
+	}
+
+	/**
+	 * Returns the first root page of a change whose job is still running. Failed
+	 * jobs are left out; the progress notice reports them.
+	 *
+	 * @param array<string,mixed> $change A change from Change_Log.
+	 * @return array<string,mixed>|null
+	 */
+	public function running_root( array $change ): ?array {
+		foreach ( (array) $change['roots'] as $root ) {
+			if ( empty( $root['failed'] ) && null !== $this->telling_job( $change, $root ) ) {
+				return $root;
+			}
+		}
+		return null;
 	}
 
 	/**

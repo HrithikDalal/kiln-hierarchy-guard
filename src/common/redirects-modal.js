@@ -82,6 +82,20 @@ function emptyText() {
 }
 
 /**
+ * Returns the text that is displayed while a background job moves subpages.
+ *
+ * @return {string} Text.
+ */
+function movingText() {
+	return (
+		__( 'Subpages are still being moved.', 'kiln-hierarchy-guard' ) +
+		' ' +
+		/* translators: "that" is moving the subpages. */
+		__( 'Open this list again when that is done.', 'kiln-hierarchy-guard' )
+	);
+}
+
+/**
  * Loads a page of redirects, and announces the displayed range to screen
  * readers.
  *
@@ -105,8 +119,10 @@ function usePairsPage( source, page ) {
 				}
 				setData( result );
 				setLoading( false );
+				const range =
+					result.total > 0 ? rangeLabel( result ) : emptyText();
 				speak(
-					result.total > 0 ? rangeLabel( result ) : emptyText(),
+					result.moving ? movingText() + ' ' + range : range,
 					'polite'
 				);
 			} )
@@ -401,6 +417,7 @@ function ModalBody( {
 	const { copy, copyAll, fallback } = copying;
 	return (
 		<>
+			{ data.moving && <p>{ movingText() }</p> }
 			{ data.total > 0 && <p>{ introSentence( served, provider ) }</p> }
 			<PairsTable data={ data } loading={ loading } />
 			{ data.unresolved.map( ( row ) => (
