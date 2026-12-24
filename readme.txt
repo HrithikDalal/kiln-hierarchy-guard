@@ -62,7 +62,7 @@ The Redirects tab in Settings › Hierarchy Guard lists the newest 1,000 redirec
 
 = WordPress VIP and large sites =
 
-* Data is stored in post meta and options. There are no custom tables.
+* Data is stored in post meta and options, plus one user setting for a dismissed notice. There are no custom tables.
 * Large subtrees are handled in batches, so no single request has to process a whole subtree. Counts stop at 1,000 and show "1,000+".
 * One request moves up to 200 subpages, or trashes or restores up to 25. The rest runs in background batches through WP-Cron, or Action Scheduler when it is installed, with a progress notice on the Pages list. Until it is done, the list of redirects is incomplete.
 * On WordPress VIP, when a recorded redirect changes, its exact old URL is purged from VIP's edge cache, up to 50 URLs per request. URLs under it keep a cached redirect until it expires.
