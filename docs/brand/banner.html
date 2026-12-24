@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kiln Hierarchy Guard banner (source)</title>
+<!-- Source for banner.png (1280 x 640): the README header and the GitHub social preview.
+     Render at 1280 x 640 with any browser screenshot of #banner. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lato:wght@700;900&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#333}
+#banner{position:relative;width:1280px;height:640px;overflow:hidden;background:#12305A;font-family:Lato,sans-serif}
+#banner svg.tree{position:absolute;left:0;top:0}
+.text{position:absolute;left:96px;top:72px}
+.badge{display:block;height:84px;margin-left:-14px}
+h1{margin:64px 0 0;font-weight:900;font-size:116px;line-height:1.02;letter-spacing:-2px;color:#fff}
+p{margin:28px 0 0;font-weight:700;font-size:38px;line-height:1.25;color:#FFB703}
+.shield{position:absolute;right:88px;top:104px;width:339px;height:432px}
+</style>
+</head>
+<body>
+<div id="banner">
+  <svg class="tree" width="1280" height="640" viewBox="0 0 1280 640" aria-hidden="true">
+    <path fill="none" stroke="#1C3F71" stroke-width="12" stroke-linejoin="round" d="M724 78V150H664V214M724 150H786V340M786 278H728V340"/>
+    <g fill="#1C3F71"><circle cx="724" cy="78" r="28"/><circle cx="664" cy="214" r="20"/><circle cx="786" cy="214" r="20"/><circle cx="728" cy="346" r="18"/><circle cx="786" cy="346" r="18"/></g>
+  </svg>
+  <div class="text">
+    <img class="badge" src="kiln-mark-white.svg" alt="Kiln">
+    <h1>Hierarchy<br>Guard</h1>
+    <p>Protects subpage URLs when pages move</p>
+  </div>
+  <svg class="shield" viewBox="44 22 168 214" role="img" aria-label="Hierarchy Guard's shield">
+    <path fill="#FFB703" d="M128 22L212 49.82V122.58C212 184.64 164.96 218.88 128 236C91.04 218.88 44 184.64 44 122.58V49.82Z"/>
+    <path fill="none" stroke="#12305A" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" d="M128 78V110H96V182M128 110H160V142"/>
+    <g fill="#12305A"><circle cx="128" cy="76" r="18"/><circle cx="96" cy="142" r="14"/><circle cx="160" cy="142" r="14"/><circle cx="96" cy="187" r="13"/></g>
+  </svg>
+</div>
+</body>
+</html>
