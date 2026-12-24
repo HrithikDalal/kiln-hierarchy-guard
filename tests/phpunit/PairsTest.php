@@ -39,6 +39,15 @@ final class PairsTest extends WP_UnitTestCase {
 	use Trash_Fixtures;
 
 	/**
+	 * Redirects of the subpages of About after it was renamed to about-us.
+	 */
+	private const SUBPAGES_OF_ABOUT = [
+		'/company/about/history/ -> /company/about-us/history/',
+		'/company/about/team/ -> /company/about-us/team/',
+		'/company/about/team/leadership/ -> /company/about-us/team/leadership/',
+	];
+
+	/**
 	 * Page IDs, keyed by slug.
 	 *
 	 * @var array<string,int>
@@ -516,18 +525,20 @@ final class PairsTest extends WP_UnitTestCase {
 		$this->assertSame(
 			[
 				'/company/about/ -> /company/about-y/',
+				'/company/about/history/ -> /company/about-us/history/',
 				'/company/about/team/ -> https://example.org/x/',
+				'/company/about/team/leadership/ -> /company/about-us/team/leadership/',
 			],
 			$this->lines( $collected ),
-			'The block\'s own old URL leads to the page that took it, and the server sends the subpage\'s old URL to the URL the other record holds.'
+			'The block\'s own old URL leads to the page that took it, the server sends one subpage\'s old URL to the URL the other record holds, and the other subpages keep their own.'
 		);
 		$this->assertSame( [], $this->pairs->page( $collected, 1, 20 )['unresolved'] );
 		$this->assertSame(
 			[
 				'company/about'                 => home_url( '/company/about-y/' ),
-				'company/about/history'         => '',
+				'company/about/history'         => home_url( '/company/about-us/history/' ),
 				'company/about/team'            => 'https://example.org/x/',
-				'company/about/team/leadership' => '',
+				'company/about/team/leadership' => home_url( '/company/about-us/team/leadership/' ),
 			],
 			$served,
 			'What the server sends for each old URL of the block.'
@@ -544,7 +555,7 @@ final class PairsTest extends WP_UnitTestCase {
 
 		$collected = $this->pairs->collect_change( $change );
 
-		$this->assertSame( [ '/company/about/ -> https://example.org/y/' ], $this->lines( $collected ), 'The server sends the old URL to the URL the other record holds.' );
+		$this->assertSame( [ '/company/about/ -> https://example.org/y/', ...self::SUBPAGES_OF_ABOUT ], $this->lines( $collected ), 'The server sends the old URL to the URL the other record holds.' );
 		$this->assertSame( [], $this->pairs->page( $collected, 1, 20 )['unresolved'] );
 		$this->assertSame( 'https://example.org/y/', $this->target_on_request( 'company/about' )['url'] ?? '' );
 	}
@@ -637,19 +648,19 @@ final class PairsTest extends WP_UnitTestCase {
 
 		$this->assertSame(
 			[
-				'lines'      => [ '/company/about/ -> /company/about-q/' ],
+				'lines'      => [ '/company/about/ -> /company/about-q/', ...self::SUBPAGES_OF_ABOUT ],
 				'unresolved' => [],
 				'served'     => home_url( '/company/about-q/' ),
 			],
 			$this->listed_and_served( $change, 'company/about' )
 		);
-		$this->assertSame( [ '/company/about/ -> /company/about-q/' => [ 301, 301 ] ], $this->statuses( $this->pairs->collect_change( $change ) ) );
+		$this->assertSame( array_fill_keys( [ '/company/about/ -> /company/about-q/', ...self::SUBPAGES_OF_ABOUT ], [ 301, 301 ] ), $this->statuses( $this->pairs->collect_change( $change ) ) );
 
 		$this->send_to_url( 'company/about', 'https://elsewhere.test/q/' );
 
 		$this->assertSame(
 			[
-				'lines'      => [ '/company/about/ -> https://elsewhere.test/q/' ],
+				'lines'      => [ '/company/about/ -> https://elsewhere.test/q/', ...self::SUBPAGES_OF_ABOUT ],
 				'unresolved' => [],
 				'served'     => 'https://elsewhere.test/q/',
 			],
@@ -1699,9 +1710,9 @@ final class PairsTest extends WP_UnitTestCase {
 		$collected = $this->pairs->collect_change( $change );
 
 		$this->assertSame(
-			[],
+			[ self::SUBPAGES_OF_ABOUT[0], self::SUBPAGES_OF_ABOUT[2] ],
 			$this->lines( $collected ),
-			'The new page took /company/about/: the URL is its now, so the old page\'s subpages are not reached through it.'
+			'The new pages use /company/about/ and /company/about/team/. The old URLs of the other subpages still redirect.'
 		);
 		$this->assertSame(
 			[
@@ -2098,7 +2109,7 @@ final class PairsTest extends WP_UnitTestCase {
 
 		$collected = $this->pairs->collect_change( $change );
 
-		$this->assertSame( [], $this->lines( $collected ) );
+		$this->assertSame( self::SUBPAGES_OF_ABOUT, $this->lines( $collected ) );
 		$this->assertSame(
 			[
 				[

@@ -697,6 +697,110 @@ final class ResolverTest extends WP_UnitTestCase {
 		$this->assertSame( [], $this->ledger->paths_for( $this->team ), 'The old team gave up the path the new team took.' );
 	}
 
+	/**
+	 * Creates a published page.
+	 *
+	 * @param string $slug  Slug.
+	 * @param int    $under Parent ID.
+	 * @return int
+	 */
+	private function page( string $slug, int $under = 0 ): int {
+		return self::factory()->post->create(
+			[
+				'post_type'   => 'page',
+				'post_name'   => $slug,
+				'post_parent' => $under,
+			]
+		);
+	}
+
+	/**
+	 * Changes the slug or the parent of a page.
+	 *
+	 * @param int                      $id      Page ID.
+	 * @param array<string,int|string> $changes Fields to change.
+	 */
+	private function change( int $id, array $changes ): void {
+		wp_update_post( [ 'ID' => $id ] + $changes );
+	}
+
+	/**
+	 * Returns the ID of the page that a path resolves to, or 0.
+	 *
+	 * @param string $path Normalized path.
+	 * @return int
+	 */
+	private function led_to( string $path ): int {
+		return (int) ( $this->resolver->resolve( 'page', $path )->ID ?? 0 );
+	}
+
+	public function test_old_subpage_urls_still_redirect_after_another_page_takes_the_parent_s_old_path(): void {
+		$lead = $this->page( 'lead', $this->team );
+		$this->change( $this->about, [ 'post_name' => 'about-us' ] );
+		$this->assertSame( [ $this->team, $lead ], [ $this->led_to( 'company/about/team' ), $this->led_to( 'company/about/team/lead' ) ], 'Precondition.' );
+
+		$taker = $this->page( 'about', $this->company );
+
+		$this->assertSame( [], $this->ledger->paths_for( $this->about ), 'The new page takes the path itself.' );
+		$this->assertSame( [ $this->team, $lead ], [ $this->led_to( 'company/about/team' ), $this->led_to( 'company/about/team/lead' ) ] );
+
+		$this->change( $taker, [ 'post_name' => 'about-new' ] );
+
+		$this->assertSame( [ $taker, $this->team, $lead ], [ $this->led_to( 'company/about' ), $this->led_to( 'company/about/team' ), $this->led_to( 'company/about/team/lead' ) ], 'Each old URL leads to the page it showed last.' );
+	}
+
+	public function test_a_subpage_of_the_page_that_took_the_path_keeps_its_url(): void {
+		$history = $this->page( 'history', $this->about );
+		$this->change( $this->about, [ 'post_name' => 'about-us' ] );
+		$taker = $this->page( 'other', $this->company );
+		$team  = $this->page( 'team', $taker );
+
+		$this->change( $taker, [ 'post_name' => 'about' ] );
+
+		$this->assertSame( [], $this->ledger->paths_for( $this->team ), 'A live page is at that URL.' );
+		$this->assertSame( $history, $this->led_to( 'company/about/history' ) );
+
+		$this->change( $taker, [ 'post_name' => 'about-new' ] );
+
+		$this->assertSame( [ $team, $history ], [ $this->led_to( 'company/about/team' ), $this->led_to( 'company/about/history' ) ] );
+	}
+
+	public function test_a_subpage_that_left_the_renamed_parent_still_redirects_after_the_path_is_taken(): void {
+		$this->change( $this->about, [ 'post_name' => 'about-us' ] );
+		$this->change( $this->team, [ 'post_parent' => 0 ] );
+		$this->assertSame( $this->team, $this->led_to( 'company/about/team' ), 'Precondition.' );
+
+		$this->page( 'about', $this->company );
+
+		$this->assertSame( $this->team, $this->led_to( 'company/about/team' ) );
+	}
+
+	public function test_a_subpage_that_left_the_renamed_parent_still_redirects_after_the_parent_gets_its_old_path_back(): void {
+		$lead = $this->page( 'lead', $this->team );
+		$this->change( $this->about, [ 'post_name' => 'about-us' ] );
+		$this->change( $this->team, [ 'post_parent' => 0 ] );
+		$this->assertSame( [ $this->team, $lead ], [ $this->led_to( 'company/about/team' ), $this->led_to( 'company/about/team/lead' ) ], 'Precondition.' );
+
+		$this->change( $this->about, [ 'post_name' => 'about' ] );
+
+		$this->assertSame( [ $this->team, $lead ], [ $this->led_to( 'company/about/team' ), $this->led_to( 'company/about/team/lead' ) ] );
+		$this->assertSame( [ 'company/about-us' ], $this->ledger->paths_for( $this->about ) );
+	}
+
+	public function test_a_path_that_never_led_to_the_subpages_leaves_no_records_on_them(): void {
+		$jobs = $this->page( 'jobs', $this->company );
+		$this->change( $this->about, [ 'post_name' => 'about-us' ] );
+		// Subpages of a trashed page were moved up under Company.
+		$this->ledger->record( $this->company, 'company/press' );
+		$this->ledger->set_target( 'page', 'company/about', $this->about, 'https://example.org/', 0 );
+
+		$this->page( 'press', $this->company );
+		$this->page( 'about', $this->company );
+
+		$this->assertSame( [], $this->ledger->paths_for( $jobs ), 'Not every subpage of Company was below the trashed page.' );
+		$this->assertSame( [], $this->ledger->paths_for( $this->team ), 'A custom URL applies only to the exact path.' );
+	}
+
 	public function test_a_draft_at_a_recorded_path_does_not_take_it(): void {
 		[ $new_team ] = $this->team_replaced( 'draft' );
 
