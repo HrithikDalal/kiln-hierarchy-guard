@@ -219,7 +219,7 @@ describe( 'a loaded subpage’s row', () => {
 			row
 				.querySelector( '.kiln-hierarchy-guard-cell a' )
 				.getAttribute( 'aria-label' )
-		).toBe( 'View all pages under “About & Co”' );
+		).toBe( '2 subpages: view all pages under “About & Co”' );
 		expect(
 			row.querySelector( '.edit a' ).getAttribute( 'aria-label' )
 		).toBe( 'Edit “<em>About</em> & Co”' );
@@ -275,7 +275,7 @@ describe( 'a loaded subpage’s row', () => {
 		const cell = row.querySelector( '.kiln-hierarchy-guard-cell' );
 		expect( cell.textContent ).toBe( '1,000+ subpages' );
 		expect( cell.querySelector( 'a' ).getAttribute( 'aria-label' ) ).toBe(
-			'View all pages under “About”'
+			'1,000+ subpages: view all pages under “About”'
 		);
 		expect( { ...cell.dataset } ).toEqual( {
 			children: '1000',

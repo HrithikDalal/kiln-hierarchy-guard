@@ -491,7 +491,7 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 			count.textContent = subpagesLabel( total, capped );
 			count.setAttribute(
 				'aria-label',
-				viewSubpagesLabel( titleOf( row ) )
+				viewSubpagesLabel( total, capped, titleOf( row ) )
 			);
 		}
 	};

@@ -346,7 +346,11 @@ function hierarchyContent( doc, child, context, labels ) {
 				doc,
 				subtreeUrl( context.place, context.type, child.id ),
 				subpagesLabel( count, child.children_capped ),
-				viewSubpagesLabel( child.plain_title )
+				viewSubpagesLabel(
+					count,
+					child.children_capped,
+					child.plain_title
+				)
 			)
 		);
 	} else {

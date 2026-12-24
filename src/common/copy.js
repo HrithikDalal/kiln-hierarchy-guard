@@ -1179,15 +1179,22 @@ export function commentLabels( approved, pending ) {
 }
 
 /**
- * Returns the label of a count link, such as "View all pages under “About”".
+ * Returns the label of a count link, such as "3 subpages: view all pages under
+ * “About”". It starts with the link's text.
  *
  * @param {string} title Page title.
  * @return {string} Label.
  */
-export function viewSubpagesLabel( title ) {
+export function viewSubpagesLabel( count, capped, title ) {
 	return sprintf(
-		/* translators: %s: page title. */
-		__( 'View all pages under “%s”', 'kiln-hierarchy-guard' ),
+		/* translators: 1: number of subpages, such as 3 or 1,000+, 2: page title. */
+		_n(
+			'%1$s subpage: view all pages under “%2$s”',
+			'%1$s subpages: view all pages under “%2$s”',
+			count,
+			'kiln-hierarchy-guard'
+		),
+		formatCount( count, capped ),
 		title
 	);
 }
