@@ -48,7 +48,7 @@ If built-in redirects are off, "View redirects" in that notice lists each old UR
 Hierarchy Guard is not a redirect plugin. Redirects are a small add-on for sites that need them:
 
 * If a redirect plugin is active, the notice asks you to add the redirects there and offers a CSV to import. Redirection, Safe Redirect Manager, Yoast SEO Premium, Rank Math and Simple 301 Redirects get their own import layout. Safe Redirect Manager imports a CSV only with WP-CLI, and Rank Math only in its PRO version. All in One SEO, SEOPress PRO and others get a plain source, target and code file.
-* If there is none, turn on Built-in redirects in Settings › Hierarchy Guard. Old URLs then redirect to their pages' current URLs. A redirect runs only where WordPress would show "Page not found", so a live page at an old URL always wins.
+* If there is none, turn on Built-in redirects in Settings › Hierarchy Guard. Old URLs then redirect to their pages' current URLs. A redirect runs only where WordPress would show "Page not found", so a live page at an old URL always wins. If another page later takes a renamed page's old URL, the old URLs of that page's subpages may stop redirecting.
 
 Redirects use 301, or 302 while restoring a page from the Trash could still undo the move. Built-in redirects are off by default.
 
