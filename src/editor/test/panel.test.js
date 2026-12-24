@@ -6,8 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock( '@wordpress/a11y', () => ( { speak: vi.fn() } ) );
 vi.mock( '../../common/api', () => ( {
-	// Never resolves, so the spinner stays.
-	fetchHierarchy: () => new Promise( () => {} ),
+	// Never resolves by default, so the spinner stays.
+	fetchHierarchy: vi.fn( () => new Promise( () => {} ) ),
 	fetchPairs: () => new Promise( () => {} ),
 } ) );
 vi.mock( '@wordpress/data', () => ( {
@@ -35,6 +35,7 @@ vi.mock( '@wordpress/editor', () => ( {
 const { speak } = await import( '@wordpress/a11y' );
 const { createElement, createRoot, flushSync } =
 	await import( '@wordpress/element' );
+const { fetchHierarchy } = await import( '../../common/api' );
 const { default: config } = await import( '../../common/config' );
 const { default: HierarchyPlugin } = await import( '../panel' );
 
@@ -53,26 +54,43 @@ describe( 'the Hierarchy panel while it loads', () => {
 	} );
 
 	/**
-	 * Renders the plugin and counts the "Loading…" announcements.
+	 * Renders the plugin and returns what is announced.
 	 *
 	 * @param {boolean} shown Whether core displays the panel.
-	 * @return {Promise<number>} Number of announcements.
+	 * @return {Promise<string[]>} Announced texts.
 	 */
-	const loadingSaid = async ( shown ) => {
+	const said = async ( shown ) => {
+		speak.mockClear();
 		globalThis.panelShown = shown;
 		const root = createRoot( window.document.createElement( 'div' ) );
 		flushSync( () => root.render( createElement( HierarchyPlugin ) ) );
 		await settle();
-		const said = speak.mock.calls.filter(
-			( [ text ] ) => 'Loading…' === text
-		).length;
 		root.unmount();
-		return said;
+		return speak.mock.calls.map( ( [ text ] ) => text );
 	};
 
 	it( 'says “Loading…” only while the panel is on screen, though stored as open', async () => {
-		expect( await loadingSaid( false ) ).toBe( 0 );
-		expect( await loadingSaid( true ) ).toBe( 1 );
+		expect( await said( false ) ).toEqual( [] );
+		expect( await said( true ) ).toEqual( [ 'Loading…' ] );
 		expect( speak ).toHaveBeenCalledWith( 'Loading…', 'polite' );
+	} );
+
+	it( 'says “Hierarchy loaded.” when the spinner is replaced by the hierarchy, but not by an error', async () => {
+		fetchHierarchy.mockResolvedValueOnce( {
+			ancestors: [],
+			children: [],
+			children_total: 0,
+			children_capped: false,
+			descendants: { count: 0, capped: false },
+			redirects: { served: false, provider: null },
+			latest_change: null,
+		} );
+		expect( await said( true ) ).toEqual( [
+			'Loading…',
+			'Hierarchy loaded.',
+		] );
+
+		fetchHierarchy.mockRejectedValueOnce( new Error( 'No.' ) );
+		expect( await said( true ) ).not.toContain( 'Hierarchy loaded.' );
 	} );
 } );

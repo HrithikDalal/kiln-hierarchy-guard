@@ -379,7 +379,10 @@ function SaveWarning( { data, urlEdited } ) {
  */
 function PanelBody( { data, error } ) {
 	const spinning = waiting( true, data, error );
-	useSpokenLoading( spinning );
+	useSpokenLoading(
+		spinning,
+		data ? __( 'Hierarchy loaded.', 'kiln-hierarchy-guard' ) : ''
+	);
 	let body = null;
 	if ( data ) {
 		body = <Overview data={ data } />;
