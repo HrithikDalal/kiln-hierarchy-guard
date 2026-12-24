@@ -1,6 +1,6 @@
 <?php
 /**
- * Shared fixtures for the trash-flow tests.
+ * Shared fixtures for tests that trash and restore pages.
  *
  * @package KilnHierarchyGuard
  */
@@ -15,13 +15,12 @@ use KilnHierarchyGuard\Trash\Markers;
 use KilnHierarchyGuard\Trash\Request;
 
 /**
- * Builds a small page tree and moves posts in and out of the trash without
- * running hooks, so a test can exercise one unit at a time.
+ * Creates pages and simulates core's trash, restore and save requests.
  */
 trait Trash_Fixtures {
 
 	/**
-	 * Company / about / { team / leadership, history }.
+	 * Creates a tree of pages: company / about / { team / leadership, history }.
 	 *
 	 * @return array<string,int> Page IDs keyed by slug.
 	 */
@@ -56,7 +55,8 @@ trait Trash_Fixtures {
 	}
 
 	/**
-	 * Puts a post in the trash with core's trash meta and suffixed slug, without running hooks.
+	 * Moves a post to the Trash without hooks, with core's trash meta and slug
+	 * suffix.
 	 *
 	 * @param int $post_id Post ID.
 	 */
@@ -77,8 +77,8 @@ trait Trash_Fixtures {
 	}
 
 	/**
-	 * Takes a post out of the trash with its previous status and slug, without
-	 * running hooks. Core's own untrash would restore it as a draft.
+	 * Restores a post from the Trash without hooks, with its previous status and
+	 * slug.
 	 *
 	 * @param int $post_id Post ID.
 	 */
@@ -100,15 +100,12 @@ trait Trash_Fixtures {
 	}
 
 	/**
-	 * A bulk trash of team, then about, as the Trash left them with the
-	 * Trash on: team moved Leadership up under About, then about moved
-	 * Leadership and History up under $moved_to, with the old paths the
-	 * moves left recorded on them. Written without hooks, so a process with
-	 * the Trash turned off can hold it, as after the Trash was turned off.
+	 * Creates the data of a bulk trash of team and about without hooks. Leadership
+	 * moved to about and then to the given parent, and history moved with it.
 	 *
-	 * @param array<string,int> $ids      From make_tree().
-	 * @param int               $moved_to Where about's trash moved its subpages: Company, or 0 when Company was in the Trash.
-	 * @return array<string,mixed> The change, as Change_Log records it.
+	 * @param array<string,int> $ids      Page IDs from make_tree().
+	 * @param int               $moved_to ID of the page that the subpages moved to, or 0 for the top level.
+	 * @return array<string,mixed> Change in the format of Change_Log.
 	 */
 	protected function team_then_about_trashed( array $ids, int $moved_to ): array {
 		global $wpdb;
@@ -145,11 +142,10 @@ trait Trash_Fixtures {
 	}
 
 	/**
-	 * Makes every moved marker of a root look older, so a restore treats the
-	 * move as one visitors may have bookmarked.
+	 * Makes the markers of a trashed page's subpages older.
 	 *
-	 * @param int $root_id Root page.
-	 * @param int $seconds How much older.
+	 * @param int $root_id ID of the trashed page.
+	 * @param int $seconds Seconds to subtract from the time of the markers.
 	 */
 	protected function age_moved_markers( int $root_id, int $seconds ): void {
 		foreach ( Markers::rows( Markers::moved_key( $root_id ), 1000 ) as $row ) {
@@ -161,9 +157,9 @@ trait Trash_Fixtures {
 	}
 
 	/**
-	 * Post IDs carrying a marker key.
+	 * Returns the IDs of the posts with a marker.
 	 *
-	 * @param string $key Marker key.
+	 * @param string $key Meta key of the marker.
 	 * @return int[]
 	 */
 	protected function marked_ids( string $key ): array {
@@ -171,37 +167,36 @@ trait Trash_Fixtures {
 	}
 
 	/**
-	 * Makes the request look like core's bulk action on the Pages list, made
-	 * by a user who may trash and restore the pages: an administrator, unless
-	 * the test logged a user in. The selection is read at once, as the plugin
-	 * reads it when the list loads, before core's loop trashes or restores
-	 * anything.
+	 * Sets up the request of a bulk action on the Pages list and reads the
+	 * selection. Logs in an administrator when no user is logged in.
 	 *
-	 * @param string $action  trash or untrash.
-	 * @param int[]  $ids     Selected IDs.
-	 * @param bool   $as_list Pass them the way Undo does, as a comma-separated ids parameter.
+	 * @param string $action  Bulk action, such as trash, untrash or edit.
+	 * @param int[]  $ids     IDs of the selected pages.
+	 * @param bool   $as_list Whether to send the IDs as a comma-separated list, like the Undo link.
 	 */
 	protected function start_core_bulk( string $action, array $ids, bool $as_list = false ): void {
 		if ( 0 === get_current_user_id() ) {
 			wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
 		}
-		$GLOBALS['pagenow'] = 'edit.php';
-		$_REQUEST['action'] = $action;
+		$GLOBALS['pagenow']   = 'edit.php';
+		$_REQUEST['action']   = $action;
+		$_REQUEST['_wpnonce'] = wp_create_nonce( 'bulk-posts' );
+		if ( 'edit' === $action ) {
+			$_REQUEST['bulk_edit'] = 'Update';
+		}
 		if ( $as_list ) {
 			$_REQUEST['ids'] = implode( ',', $ids );
 		} else {
 			$_REQUEST['post'] = array_map( 'strval', $ids );
 		}
-		Request::prime();
+		Request::read();
 	}
 
 	/**
-	 * Starts core's bulk trash of a selection whose first page the test has
-	 * already put in the trash, as core's loop has by the time the page's
-	 * subpages are handled: the selection is read with that page still out
-	 * of the trash, as the plugin reads it when the list loads.
+	 * Sets up a bulk trash whose first page is already in the Trash. The selection
+	 * is read while that page is still published.
 	 *
-	 * @param int[] $ids Selected IDs, the trashed page first.
+	 * @param int[] $ids IDs of the selected pages, starting with the trashed one.
 	 */
 	protected function start_core_bulk_trash_of_trashed( array $ids ): void {
 		$this->untrash_raw( $ids[0] );
@@ -210,53 +205,58 @@ trait Trash_Fixtures {
 	}
 
 	/**
-	 * Undoes start_core_bulk().
+	 * Removes the request that start_core_bulk() set up.
 	 */
 	protected function end_core_bulk(): void {
 		$GLOBALS['pagenow'] = 'index.php';
-		unset( $_REQUEST['action'], $_REQUEST['ids'], $_REQUEST['post'], $_REQUEST['filter_action'], $_REQUEST['bulk_edit'] );
+		unset( $_REQUEST['action'], $_REQUEST['_wpnonce'], $_REQUEST['ids'], $_REQUEST['post'], $_REQUEST['filter_action'], $_REQUEST['bulk_edit'] );
+		Request::read();
 	}
 
 	/**
-	 * Runs a save as the classic editor's form sends it: to post.php, as editpost.
+	 * Runs a save inside the action of the classic editor.
 	 *
-	 * @param callable $save The save.
-	 * @return mixed What the save returns.
+	 * @param callable $save Saves the page.
+	 * @return mixed Return value of the callback.
 	 */
 	protected function as_classic_save( callable $save ) {
-		$GLOBALS['pagenow'] = 'post.php';
-		$_REQUEST['action'] = 'editpost';
+		global $wp_actions;
+		do_action( 'admin_action_editpost' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook.
 		try {
 			return $save();
 		} finally {
-			$GLOBALS['pagenow'] = 'index.php';
-			unset( $_REQUEST['action'] );
+			unset( $wp_actions['admin_action_editpost'] );
 		}
 	}
 
 	/**
-	 * Runs a save as the Pages list's Quick Edit sends it: admin-ajax.php's inline-save.
+	 * Runs a save inside the Ajax action of Quick Edit.
 	 *
-	 * @param callable $save The save.
-	 * @return mixed What the save returns.
+	 * @param callable $save Saves the page.
+	 * @return mixed Return value of the callback.
 	 */
 	protected function as_quick_edit( callable $save ) {
+		$result = null;
+		$run    = static function () use ( $save, &$result ): void {
+			$result = $save();
+		};
 		add_filter( 'wp_doing_ajax', '__return_true' );
-		$_REQUEST['action'] = 'inline-save';
+		add_action( 'wp_ajax_inline-save', $run );
 		try {
-			return $save();
+			do_action( 'wp_ajax_inline-save' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound,WordPress.NamingConventions.ValidHookName.UseUnderscores -- Core's hook.
+			return $result;
 		} finally {
+			remove_action( 'wp_ajax_inline-save', $run );
 			remove_filter( 'wp_doing_ajax', '__return_true' );
-			unset( $_REQUEST['action'] );
 		}
 	}
 
 	/**
-	 * Saves a page's slug as the block editor does, over the REST API.
+	 * Changes a page's slug with the REST API, like the block editor.
 	 *
-	 * @param int    $post_id Page.
+	 * @param int    $post_id Page ID.
 	 * @param string $slug    New slug.
-	 * @return int The response status.
+	 * @return int Response status.
 	 */
 	protected function rest_save( int $post_id, string $slug ): int {
 		$request = new \WP_REST_Request( 'POST', '/wp/v2/pages/' . $post_id );
@@ -265,24 +265,20 @@ trait Trash_Fixtures {
 	}
 
 	/**
-	 * Runs code as another process, such as a cron run, would while this
-	 * request is still going: with an object cache and a change log of its
-	 * own, so it sees only what is stored.
+	 * Runs a function with a new object cache and change log, like another process.
 	 *
-	 * @param callable $run The code.
-	 * @return mixed What it returns.
+	 * @param callable $run Function to run.
+	 * @return mixed Return value of the function.
 	 */
 	protected function in_another_process( callable $run ) {
 		return ( $this->another_process() )( $run );
 	}
 
 	/**
-	 * A process other than this request, such as one cron process that runs
-	 * several jobs. It shares only the database: it has its own object cache
-	 * and its own change log in memory, and keeps both across its calls.
-	 * Each call restores this request's cache and change log afterwards.
+	 * Returns a function that runs code like one other process. The process has its
+	 * own object cache and change log, and keeps them between calls.
 	 *
-	 * @return \Closure Takes the code to run in that process and returns what it returns.
+	 * @return \Closure Function that receives a callable and returns its result.
 	 */
 	protected function another_process(): \Closure {
 		$cache   = null;
@@ -303,8 +299,7 @@ trait Trash_Fixtures {
 	}
 
 	/**
-	 * The user's change as a process that starts now reads it: from storage,
-	 * through a fresh object cache, with each job's record laid over it.
+	 * Returns the latest change of a user, as read in another process.
 	 *
 	 * @param int $user_id User ID.
 	 * @return array<string,mixed>|null
@@ -314,31 +309,31 @@ trait Trash_Fixtures {
 	}
 
 	/**
-	 * An empty object cache set up as WordPress sets up a process's own.
+	 * Creates an empty object cache with the same global groups.
 	 *
-	 * @param object $like The cache whose global groups it takes.
+	 * @param object $like Object cache to copy the groups from.
 	 * @return \WP_Object_Cache
 	 */
 	private static function fresh_object_cache( $like ): \WP_Object_Cache {
 		$cache = new \WP_Object_Cache();
 		if ( $like instanceof \WP_Object_Cache ) {
 			$groups = new \ReflectionProperty( \WP_Object_Cache::class, 'global_groups' );
-			$groups->setAccessible( true );
+			Harness::open( $groups );
 			$cache->add_global_groups( array_keys( (array) $groups->getValue( $like ) ) );
 		}
 		return $cache;
 	}
 
 	/**
-	 * Puts values in Change_Log's static properties.
+	 * Replaces the values of Change_Log's static properties.
 	 *
-	 * @param array<string,array<mixed>> $values Values by property name; a property not given is emptied.
-	 * @return array<string,array<mixed>> The values they had.
+	 * @param array<string,array<mixed>> $values Values, keyed by property name. Other properties are set to an empty array.
+	 * @return array<string,array<mixed>> Previous values.
 	 */
 	private static function swap_change_log_statics( array $values ): array {
 		$old = [];
 		foreach ( ( new \ReflectionClass( Change_Log::class ) )->getProperties( \ReflectionProperty::IS_STATIC ) as $property ) {
-			$property->setAccessible( true );
+			Harness::open( $property );
 			$old[ $property->getName() ] = $property->getValue();
 			$property->setValue( null, $values[ $property->getName() ] ?? [] );
 		}
@@ -346,18 +341,15 @@ trait Trash_Fixtures {
 	}
 
 	/**
-	 * Saves pages the way the Pages list's Bulk Edit does: core's
-	 * bulk_edit_posts() in edit.php, on the selection in the list's order,
-	 * giving them a new parent.
+	 * Moves pages to a new parent with core's bulk_edit_posts().
 	 *
-	 * @param int[] $ids       Selected pages, in the list's order.
-	 * @param int   $parent_id New parent, 0 for the top level.
-	 * @return array<string,int[]> What core reports, by updated, skipped and locked.
+	 * @param int[] $ids       IDs of the selected pages, in the order of the list.
+	 * @param int   $parent_id ID of the new parent, or 0 for the top level.
+	 * @return array<string,int[]> Result of bulk_edit_posts(): the updated, skipped and locked IDs.
 	 */
 	protected function bulk_edit( array $ids, int $parent_id ): array {
 		require_once ABSPATH . 'wp-admin/includes/post.php';
 		$this->start_core_bulk( 'edit', $ids );
-		$_REQUEST['bulk_edit'] = 'Update';
 		try {
 			return bulk_edit_posts(
 				[

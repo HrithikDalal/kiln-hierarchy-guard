@@ -1,6 +1,6 @@
 <?php
 /**
- * Hierarchy column, subtree filter and "View subpages".
+ * Tests for the Hierarchy column and the subtree filter.
  *
  * @package KilnHierarchyGuard
  */
@@ -26,13 +26,15 @@ final class ListTableTest extends WP_UnitTestCase {
 	use Trash_Fixtures;
 
 	/**
-	 * Page IDs.
+	 * Page IDs, keyed by slug.
 	 *
 	 * @var array<string,int>
 	 */
 	private array $ids;
 
 	private List_Table $table;
+
+	private Tree_View $tree;
 
 	public function set_up(): void {
 		parent::set_up();
@@ -44,7 +46,7 @@ final class ListTableTest extends WP_UnitTestCase {
 		$this->table = new List_Table();
 		set_current_screen( 'edit-page' );
 		$GLOBALS['pagenow'] = 'edit.php';
-		// The list screen reads the settings before its rows, when Assets prints them for the scripts; the query counts below are the rows'.
+		// Load the settings, so that the query counts below include only the rows.
 		Settings::trash_policy();
 	}
 
@@ -60,7 +62,7 @@ final class ListTableTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The cell the column prints for a post.
+	 * Returns the content of the Hierarchy cell.
 	 *
 	 * @param int $post_id Post ID.
 	 * @return string
@@ -72,10 +74,31 @@ final class ListTableTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Puts posts in the main query, the way the list screen holds them.
+	 * Runs the plugin's request filter with $_GET, like core.
+	 *
+	 * @param string $type Post type of the list.
+	 */
+	private function read_list( string $type = 'page' ): void {
+		$this->table->filter_request( [ 'post_type' => $type ] + Harness::list_vars() );
+	}
+
+	/**
+	 * Returns the query vars after the plugin's request filter, without the
+	 * filter's own variable.
+	 *
+	 * @param array<string,mixed> $vars Query vars.
+	 * @return array<string,mixed> Query vars.
+	 */
+	private function filtered( array $vars ): array {
+		$vars += array_intersect_key( Harness::list_vars(), [ List_Table::QUERY_VAR => 0 ] );
+		return array_diff_key( $this->table->filter_request( $vars ), [ List_Table::QUERY_VAR => 0 ] );
+	}
+
+	/**
+	 * Adds posts to the main query.
 	 *
 	 * @param int[]  $ids    Post IDs.
-	 * @param string $fields Query fields, '' or 'id=>parent'.
+	 * @param string $fields Query fields, either empty or 'id=>parent'.
 	 */
 	private function screen_rows( array $ids, string $fields = '' ): void {
 		$query               = new WP_Query();
@@ -116,7 +139,7 @@ final class ListTableTest extends WP_UnitTestCase {
 		$GLOBALS['wp_query']->set( 'post_status', 'trash' );
 		$reads = 0;
 		$count = static function ( string $query ) use ( &$reads ): string {
-			if ( str_contains( $query, '_kiln_hierarchy_guard_moved_' ) && str_starts_with( ltrim( $query ), '(' ) ) {
+			if ( str_contains( $query, '_kiln_hierarchy_guard_moved_' ) && str_contains( $query, 'COUNT(*) AS markers' ) ) {
 				++$reads;
 			}
 			return $query;
@@ -161,6 +184,7 @@ final class ListTableTest extends WP_UnitTestCase {
 		$_GET[ List_Table::QUERY_VAR ] = (string) $shelf;
 
 		$cell = $this->cell( $chapter );
+		$this->read_list( 'hg_book' );
 		ob_start();
 		$this->table->filter_controls( 'hg_book' );
 		$controls = (string) ob_get_clean();
@@ -201,6 +225,7 @@ final class ListTableTest extends WP_UnitTestCase {
 		$_GET[ List_Table::QUERY_VAR ] = (string) $guide;
 
 		$cell = $this->cell( $step );
+		$this->read_list( 'hg_doc' );
 		ob_start();
 		$this->table->filter_controls( 'hg_doc' );
 		$controls = (string) ob_get_clean();
@@ -237,7 +262,7 @@ final class ListTableTest extends WP_UnitTestCase {
 
 		$this->table->hook_types();
 
-		// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's own column filters.
+		// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filters.
 		$this->assertArrayHasKey( List_Table::COLUMN, apply_filters( 'manage_page_posts_columns', [ 'title' => 'Title' ] ) );
 		$this->assertArrayNotHasKey( List_Table::COLUMN, apply_filters( 'manage_post_posts_columns', [ 'title' => 'Title' ] ) );
 		// phpcs:enable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
@@ -269,7 +294,7 @@ final class ListTableTest extends WP_UnitTestCase {
 			'markup'     => [ '<b>Bold</b> &amp; Co', 'data-title="Bold &amp; Co"' ],
 			'zero'       => [ '0', 'data-title="(no title)"' ],
 			'empty'      => [ '', 'data-title="(no title)"' ],
-			// Its text spells an entity: the attribute keeps the spelling, not the character it names.
+			// The title contains the text of an entity.
 			'reference'  => [ 'Price &amp;times; 2', 'data-title="Price &amp;times; 2"' ],
 		];
 		foreach ( $titles as $name => [ $raw, $attribute ] ) {
@@ -323,7 +348,7 @@ final class ListTableTest extends WP_UnitTestCase {
 			10,
 			4
 		);
-		// Sorted by date, where core prints no parent of its own.
+		// Core doesn't print the parent when the list is sorted by date.
 		$_GET['orderby'] = 'date';
 		$this->screen_rows( [ $this->ids['team'] ] );
 
@@ -347,6 +372,7 @@ final class ListTableTest extends WP_UnitTestCase {
 		);
 		$_GET[ List_Table::QUERY_VAR ] = (string) $this->ids['team'];
 
+		$this->read_list();
 		ob_start();
 		$this->table->filter_controls( 'page', 'top' );
 		$html = (string) ob_get_clean();
@@ -377,21 +403,21 @@ final class ListTableTest extends WP_UnitTestCase {
 
 	public function test_core_s_tree_mode_counts_the_shown_rows_in_one_query(): void {
 		$this->screen_rows( array_values( $this->ids ), 'id=>parent' );
-		// Forces the parent priming to query: Company and Team are not in the cache.
+		// Remove the parents from the cache.
 		clean_post_cache( $this->ids['company'] );
 		clean_post_cache( $this->ids['team'] );
 
 		$queries = get_num_queries();
 		$cells   = array_map( [ $this, 'cell' ], [ $this->ids['about'], $this->ids['team'] ] );
 
-		// Two statements: the parents of the shown rows (one SELECT), then the live child counts of the shown rows (one UNION ALL).
+		// One query for the parents and one for the subpage counts.
 		$this->assertSame( 2, get_num_queries() - $queries );
 		$this->assertStringContainsString( 'data-children="2"', $cells[0] );
 		$this->assertStringContainsString( 'data-children="1"', $cells[1] );
 	}
 
 	public function test_a_narrowed_tree_view_counts_the_children_outside_it(): void {
-		// A published page whose only subpage is a draft: the published view holds no draft row.
+		// The page's only subpage is a draft, which this view doesn't list.
 		self::factory()->post->create(
 			[
 				'post_type'   => 'page',
@@ -417,7 +443,7 @@ final class ListTableTest extends WP_UnitTestCase {
 
 	public function test_page_two_of_a_tree_counts_only_the_shown_rows_and_their_ancestors(): void {
 		update_user_option( get_current_user_id(), 'edit_page_per_page', 2 );
-		// Page 2 of the tree shows About (printed as the ancestor of History), then History and Team.
+		// Page 2 displays About as an ancestor, and then History and Team.
 		$this->screen_rows( [ $this->ids['company'], $this->ids['about'], $this->ids['history'], $this->ids['team'], $this->ids['leadership'] ], 'id=>parent' );
 		$query = $GLOBALS['wp_query'];
 		$query->set( 'paged', 2 );
@@ -443,7 +469,7 @@ final class ListTableTest extends WP_UnitTestCase {
 
 	public function test_a_tree_page_counts_a_page_whose_parent_the_view_leaves_out_after_the_tree(): void {
 		update_user_option( get_current_user_id(), 'edit_page_per_page', 6 );
-		// Its parent is a draft the view doesn't list: core prints it after the tree, the sixth row of six.
+		// The parent is a draft that isn't in the list, so core prints the page after the tree.
 		$orphan = $this->page( 'orphan', $this->page( 'hidden-parent', 0, 'draft' ) );
 		$this->page( 'orphan-child', $orphan );
 		$this->screen_rows( [ $this->ids['company'], $this->ids['about'], $this->ids['history'], $this->ids['team'], $this->ids['leadership'], $orphan ], 'id=>parent' );
@@ -484,7 +510,7 @@ final class ListTableTest extends WP_UnitTestCase {
 	public function test_the_filter_lists_the_subtree_in_paginated_rows(): void {
 		$_GET[ List_Table::QUERY_VAR ] = (string) $this->ids['about'];
 
-		$vars = $this->table->filter_request(
+		$vars = $this->filtered(
 			[
 				'post_type'              => 'page',
 				'orderby'                => 'menu_order title',
@@ -505,7 +531,7 @@ final class ListTableTest extends WP_UnitTestCase {
 		$early                         = $this->page( 'aa-early', $this->ids['history'] );
 		$_GET[ List_Table::QUERY_VAR ] = (string) $this->ids['about'];
 
-		$vars = $this->table->filter_request(
+		$vars = $this->filtered(
 			[
 				'post_type' => 'page',
 				'orderby'   => 'menu_order title',
@@ -516,9 +542,9 @@ final class ListTableTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Sort orders the list's own links never send.
+	 * Custom sort orders and the expected orderby of the list query.
 	 *
-	 * @return array<string,array{0:mixed,1:mixed}> The orderby query var, the orderby the list query gets.
+	 * @return array<string,array{0:mixed,1:mixed}> Value of the orderby query var and the expected value.
 	 */
 	public static function crafted_orderby(): array {
 		return [
@@ -534,8 +560,8 @@ final class ListTableTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider crafted_orderby
 	 *
-	 * @param mixed $orderby  The orderby query var, null for none.
-	 * @param mixed $expected The orderby the list query gets, null for none.
+	 * @param mixed $orderby  Value of the orderby query var, or null.
+	 * @param mixed $expected Expected value, or null.
 	 */
 	public function test_a_crafted_orderby_is_left_as_sent_and_the_subtree_still_filters( $orderby, $expected ): void {
 		$_GET[ List_Table::QUERY_VAR ] = (string) $this->ids['about'];
@@ -544,7 +570,7 @@ final class ListTableTest extends WP_UnitTestCase {
 			$vars['orderby'] = $orderby;
 		}
 
-		$vars = $this->table->filter_request( $vars );
+		$vars = $this->filtered( $vars );
 
 		$this->assertSame( $expected, $vars['orderby'] ?? null );
 		$this->assertSame( [ $this->ids['history'], $this->ids['team'], $this->ids['leadership'] ], $vars['post__in'] );
@@ -553,7 +579,7 @@ final class ListTableTest extends WP_UnitTestCase {
 	public function test_a_sorted_list_keeps_its_sort(): void {
 		$_GET[ List_Table::QUERY_VAR ] = (string) $this->ids['about'];
 
-		$vars = $this->table->filter_request(
+		$vars = $this->filtered(
 			[
 				'post_type'      => 'page',
 				'orderby'        => 'date',
@@ -568,7 +594,7 @@ final class ListTableTest extends WP_UnitTestCase {
 	public function test_a_page_without_subpages_filters_to_nothing(): void {
 		$_GET[ List_Table::QUERY_VAR ] = (string) $this->ids['leadership'];
 
-		$this->assertSame( [ 0 ], $this->table->filter_request( [ 'post_type' => 'page' ] )['post__in'] );
+		$this->assertSame( [ 0 ], $this->filtered( [ 'post_type' => 'page' ] )['post__in'] );
 	}
 
 	public function test_the_filter_ignores_other_screens_and_types(): void {
@@ -576,28 +602,29 @@ final class ListTableTest extends WP_UnitTestCase {
 		$vars                          = [ 'post_type' => 'page' ];
 
 		$GLOBALS['pagenow'] = 'upload.php';
-		$this->assertSame( $vars, $this->table->filter_request( $vars ) );
+		$this->assertSame( $vars, $this->filtered( $vars ) );
 
 		$GLOBALS['pagenow'] = 'edit.php';
-		$this->assertSame( [ 'post_type' => 'post' ], $this->table->filter_request( [ 'post_type' => 'post' ] ) );
+		$this->assertSame( [ 'post_type' => 'post' ], $this->filtered( [ 'post_type' => 'post' ] ) );
 
 		$_GET[ List_Table::QUERY_VAR ] = (string) self::factory()->post->create();
-		$this->assertSame( $vars, $this->table->filter_request( $vars ), 'The filtered ID is not a page.' );
+		$this->assertSame( $vars, $this->filtered( $vars ), 'The filtered ID is not a page.' );
 	}
 
 	public function test_an_array_post_type_is_left_alone_without_a_warning(): void {
 		$_GET[ List_Table::QUERY_VAR ] = (string) $this->ids['about'];
 		$vars                          = [ 'post_type' => [ 'post', 'page' ] ];
 
-		$this->assertSame( $vars, $this->table->filter_request( $vars ) );
+		$this->assertSame( $vars, $this->filtered( $vars ) );
 	}
 
 	public function test_the_filter_stops_at_the_cap_and_says_so(): void {
 		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 2 );
 		$_GET[ List_Table::QUERY_VAR ] = (string) $this->ids['about'];
 
-		$this->assertCount( 2, $this->table->filter_request( [ 'post_type' => 'page' ] )['post__in'] );
+		$this->assertCount( 2, $this->filtered( [ 'post_type' => 'page' ] )['post__in'] );
 
+		$this->read_list();
 		ob_start();
 		$this->table->filter_controls( 'page', 'top' );
 		$this->assertStringContainsString( '(2 of them, the levels nearest the top first)', (string) ob_get_clean() );
@@ -609,24 +636,27 @@ final class ListTableTest extends WP_UnitTestCase {
 		$translate                     = static fn( $translation, $text ) => 'Subpages of %1$s (%2$s of them, the levels nearest the top first)' === $text ? '%2$s & 100%% <b> of %1$s' : $translation;
 		add_filter( 'gettext_kiln-hierarchy-guard', $translate, 10, 2 );
 
+		$this->read_list();
 		ob_start();
 		$this->table->filter_controls( 'page', 'top' );
 		$html = (string) ob_get_clean();
 		remove_filter( 'gettext_kiln-hierarchy-guard', $translate, 10 );
 
 		$trail = '<a href="' . esc_url( List_Table::filter_url( 'page', $this->ids['company'] ) ) . '">Company</a><span aria-hidden="true"> › </span><strong>About</strong>';
-		$this->assertStringContainsString( '">2 &amp; 100% &lt;b&gt; of ' . $trail . '<span aria-hidden="true"> · </span>', $html, 'The count goes first, as the translation puts it; the translation is escaped, the trail is markup.' );
+		$this->assertStringContainsString( '">2 &amp; 100% &lt;b&gt; of ' . wp_kses_post( $trail ) . '<span aria-hidden="true"> · </span>', $html, 'The count goes first, as the translation puts it; the translation is escaped, the trail is markup.' );
 	}
 
 	public function test_the_filter_controls_keep_the_filter_and_show_the_ancestors(): void {
 		$_GET[ List_Table::QUERY_VAR ] = (string) $this->ids['team'];
 
+		$this->read_list();
 		ob_start();
 		$this->table->filter_controls( 'page', 'top' );
 		$html = (string) ob_get_clean();
 
 		$this->assertStringContainsString( '<input type="hidden" name="kiln_hierarchy_guard_under" value="' . $this->ids['team'] . '">', $html );
-		$this->assertStringContainsString( 'Subpages of <a href="' . esc_url( List_Table::filter_url( 'page', $this->ids['company'] ) ) . '">Company</a><span aria-hidden="true"> › </span><a href="' . esc_url( List_Table::filter_url( 'page', $this->ids['about'] ) ) . '">About</a><span aria-hidden="true"> › </span><strong>Team</strong>', $html );
+		$trail = '<a href="' . esc_url( List_Table::filter_url( 'page', $this->ids['company'] ) ) . '">Company</a><span aria-hidden="true"> › </span><a href="' . esc_url( List_Table::filter_url( 'page', $this->ids['about'] ) ) . '">About</a><span aria-hidden="true"> › </span><strong>Team</strong>';
+		$this->assertStringContainsString( 'Subpages of ' . wp_kses_post( $trail ), $html );
 		$this->assertStringContainsString( '>All Pages</a>', $html );
 
 		ob_start();
@@ -641,7 +671,7 @@ final class ListTableTest extends WP_UnitTestCase {
 			List_Table::QUERY_VAR => (string) $this->ids['about'],
 		];
 
-		wp_edit_posts_query( $_GET ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- The list screen's own request, built above.
+		wp_edit_posts_query();
 
 		$this->assertEqualSets( [ $this->ids['history'], $this->ids['team'], $this->ids['leadership'] ], wp_list_pluck( $GLOBALS['wp_query']->posts, 'ID' ) );
 		$this->assertNotSame( 'menu_order title', $GLOBALS['wp_query']->query['orderby'] );
@@ -650,7 +680,7 @@ final class ListTableTest extends WP_UnitTestCase {
 
 	public function test_a_flat_screen_loads_the_rows_parents_in_one_query(): void {
 		$this->screen_rows( [ $this->ids['history'], $this->ids['leadership'] ] );
-		// Their parents, About and Team, are not rows on this screen.
+		// Remove the parents, which aren't rows on this screen, from the cache.
 		clean_post_cache( $this->ids['about'] );
 		clean_post_cache( $this->ids['team'] );
 
@@ -698,7 +728,8 @@ final class ListTableTest extends WP_UnitTestCase {
 		);
 		$_GET[ List_Table::QUERY_VAR ] = (string) $private;
 
-		$this->assertSame( [ 'post_type' => 'page' ], $this->table->filter_request( [ 'post_type' => 'page' ] ) );
+		$this->assertSame( [ 'post_type' => 'page' ], $this->filtered( [ 'post_type' => 'page' ] ) );
+		$this->read_list();
 		ob_start();
 		$this->table->filter_controls( 'page', 'top' );
 		$this->assertSame( '', (string) ob_get_clean() );
@@ -740,11 +771,10 @@ final class ListTableTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A list table on the Tree view, its rows placed as core's main query
-	 * holds them: the top-level pages given, and the opened levels.
+	 * Returns a list table in the Tree view.
 	 *
-	 * @param int[] $top  Top-level post IDs on the screen.
-	 * @param int   $open Page opened without JavaScript, or 0.
+	 * @param int[] $top  IDs of the top-level pages.
+	 * @param int   $open ID of the opened page, or 0.
 	 * @return List_Table
 	 */
 	private function tree_table( array $top, int $open = 0 ): List_Table {
@@ -752,15 +782,25 @@ final class ListTableTest extends WP_UnitTestCase {
 		if ( $open > 0 ) {
 			$_GET[ Tree_View::OPEN_VAR ] = (string) $open;
 		}
-		$tree  = new Tree_View();
+		$this->tree = new Tree_View();
+		$this->tree->filter_request( Harness::list_vars() );
 		$query = new WP_Query();
 		$query->set( 'post_type', 'page' );
 		$query->found_posts      = count( $top );
 		$GLOBALS['wp_the_query'] = $query;
-		$query->posts            = (array) $tree->open_levels( array_map( 'get_post', $top ), $query );
+		$query->posts            = (array) $this->tree->open_levels( array_map( 'get_post', $top ), $query );
 		$GLOBALS['wp_query']     = $query;
-		$this->table             = new List_Table( $tree );
+		$this->table             = new List_Table( $this->tree );
 		return $this->table;
+	}
+
+	/**
+	 * Creates a list table for a search in the Tree view.
+	 */
+	private function tree_search(): void {
+		$this->tree = new Tree_View();
+		$this->tree->filter_request( Harness::list_vars() );
+		$this->table = new List_Table( $this->tree );
 	}
 
 	public function test_a_tree_cell_holds_the_toggle_and_the_count_but_not_the_parent(): void {
@@ -769,7 +809,7 @@ final class ListTableTest extends WP_UnitTestCase {
 		$cell = $this->cell( $this->ids['team'] );
 
 		$this->assertStringNotContainsString( 'Parent:', $cell, 'The indent shows the parent.' );
-		$this->assertStringContainsString( '<a class="kiln-hierarchy-guard-toggle" href="' . esc_url( Tree_View::place_url( 'page', $this->ids['team'] ) ) . '"><span class="dashicons dashicons-arrow-right-alt2" aria-hidden="true"></span><span class="screen-reader-text">Show the subpages of “Team”</span></a>', $cell, 'Without JavaScript the toggle reloads the view opened at the page.' );
+		$this->assertStringContainsString( '<a class="kiln-hierarchy-guard-toggle" href="' . esc_url( $this->tree->place_url( 'page', $this->ids['team'] ) ) . '"><span class="dashicons dashicons-arrow-right-alt2" aria-hidden="true"></span><span class="screen-reader-text">Show the subpages of “Team”</span></a><a', $cell, 'Without JavaScript the toggle reloads the view opened at the page.' );
 		$this->assertStringContainsString( 'aria-label="View the 1 subpage of “Team”">1 subpage</a>', $cell );
 		$this->assertStringContainsString( 'class="kiln-hierarchy-guard-cell" data-children="1" data-capped="0" data-urls-change="0" data-policy="reparent" data-title="Team" data-level="2" data-parent="' . $this->ids['about'] . '" data-page="1" data-position="2" data-setsize="2"', $cell );
 	}
@@ -779,7 +819,7 @@ final class ListTableTest extends WP_UnitTestCase {
 
 		$cell = $this->cell( $this->ids['about'] );
 
-		$this->assertStringContainsString( 'href="' . esc_url( Tree_View::place_url( 'page', $this->ids['company'] ) ) . '"><span class="dashicons dashicons-arrow-down-alt2" aria-hidden="true"></span><span class="screen-reader-text">Hide the subpages of “About”</span>', $cell );
+		$this->assertStringContainsString( 'href="' . esc_url( $this->tree->place_url( 'page', $this->ids['company'] ) ) . '"><span class="dashicons dashicons-arrow-down-alt2" aria-hidden="true"></span><span class="screen-reader-text">Hide the subpages of “About”</span>', $cell );
 		$this->assertStringContainsString( 'data-open="1"', $cell );
 		$this->assertStringContainsString( '<span aria-hidden="true">—</span><span class="screen-reader-text">No subpages</span>', $this->cell( $this->ids['history'] ) );
 	}
@@ -790,7 +830,7 @@ final class ListTableTest extends WP_UnitTestCase {
 		}
 		$this->tree_table( [ $this->ids['company'] ], $this->ids['about'] );
 
-		$this->assertStringContainsString( '<a class="kiln-hierarchy-guard-more" href="' . esc_url( Tree_View::place_url( 'page', $this->ids['about'], 2 ) ) . '" data-page="2" aria-label="Show more subpages of “About”">Show more</a>', $this->cell( $this->ids['about'] ), 'Named for its page, as the script’s button is.' );
+		$this->assertStringContainsString( '<a class="kiln-hierarchy-guard-more" href="' . esc_url( $this->tree->place_url( 'page', $this->ids['about'], 2 ) ) . '" data-page="2" aria-label="Show more subpages of “About”">Show more</a>', $this->cell( $this->ids['about'] ), 'Named for its page, as the script’s button is.' );
 	}
 
 	public function test_the_tree_s_own_labels_name_a_page_as_the_server_names_it(): void {
@@ -811,7 +851,7 @@ final class ListTableTest extends WP_UnitTestCase {
 		$about = $this->cell( $this->ids['about'] );
 		$team  = $this->cell( $this->ids['team'] );
 
-		// Overview::title(), as the script's labels read it from data-title: markup stripped, the ampersand escaped once.
+		// Overview::title() removes the markup, and the ampersand is escaped once.
 		$this->assertStringContainsString( '<span class="screen-reader-text">Hide the subpages of “About &amp; Co”</span>', $about );
 		$this->assertStringContainsString( 'aria-label="Show more subpages of “About &amp; Co”">Show more</a>', $about );
 		$this->assertStringContainsString( 'data-title="About &amp; Co"', $about );
@@ -893,7 +933,7 @@ final class ListTableTest extends WP_UnitTestCase {
 	public function test_a_tree_search_shows_each_parent_path_with_ancestor_links(): void {
 		$_GET[ Tree_View::QUERY_VAR ] = Tree_View::VIEW;
 		$_GET['s']                    = 'lead';
-		$this->table                  = new List_Table( new Tree_View() );
+		$this->tree_search();
 		$this->screen_rows( [ $this->ids['leadership'], $this->ids['company'] ] );
 
 		$cell = $this->cell( $this->ids['leadership'] );
@@ -906,7 +946,7 @@ final class ListTableTest extends WP_UnitTestCase {
 	public function test_a_tree_search_names_one_parent_page_in_the_singular(): void {
 		$_GET[ Tree_View::QUERY_VAR ] = Tree_View::VIEW;
 		$_GET['s']                    = 'about';
-		$this->table                  = new List_Table( new Tree_View() );
+		$this->tree_search();
 		$this->screen_rows( [ $this->ids['about'] ] );
 
 		$this->assertStringContainsString( '<span class="screen-reader-text">Parent Page: </span><a href="', $this->cell( $this->ids['about'] ) );
@@ -922,14 +962,14 @@ final class ListTableTest extends WP_UnitTestCase {
 	public function test_an_opened_top_level_row_closes_to_the_tree_with_nothing_opened(): void {
 		$this->tree_table( [ $this->ids['company'] ], $this->ids['company'] );
 
-		$this->assertStringContainsString( '<a class="kiln-hierarchy-guard-toggle" href="' . esc_url( Tree_View::place_url( 'page' ) ) . '"><span class="dashicons dashicons-arrow-down-alt2" aria-hidden="true"></span>', $this->cell( $this->ids['company'] ), 'No kiln_hierarchy_guard_open and no children page.' );
+		$this->assertStringContainsString( '<a class="kiln-hierarchy-guard-toggle" href="' . esc_url( $this->tree->place_url( 'page' ) ) . '"><span class="dashicons dashicons-arrow-down-alt2" aria-hidden="true"></span>', $this->cell( $this->ids['company'] ), 'No kiln_hierarchy_guard_open and no children page.' );
 	}
 
 	public function test_a_tree_search_names_a_parent_in_the_trash_without_a_link(): void {
 		$this->trash_raw( $this->ids['about'] );
 		$_GET[ Tree_View::QUERY_VAR ] = Tree_View::VIEW;
 		$_GET['s']                    = 'team';
-		$this->table                  = new List_Table( new Tree_View() );
+		$this->tree_search();
 		$this->screen_rows( [ $this->ids['team'] ] );
 
 		$cell = $this->cell( $this->ids['team'] );
@@ -950,7 +990,7 @@ final class ListTableTest extends WP_UnitTestCase {
 		);
 		$_GET[ Tree_View::QUERY_VAR ] = Tree_View::VIEW;
 		$_GET['s']                    = 'team';
-		$this->table                  = new List_Table( new Tree_View() );
+		$this->tree_search();
 		$this->screen_rows( [ $this->ids['team'] ] );
 
 		$cell = $this->cell( $this->ids['team'] );
@@ -962,8 +1002,8 @@ final class ListTableTest extends WP_UnitTestCase {
 	public function test_a_tree_search_loads_the_screen_s_ancestors_one_level_at_a_time(): void {
 		$_GET[ Tree_View::QUERY_VAR ] = Tree_View::VIEW;
 		$_GET['s']                    = 'e';
-		$this->table                  = new List_Table( new Tree_View() );
-		$deep                         = $this->page( 'deep', $this->ids['leadership'] );
+		$this->tree_search();
+		$deep = $this->page( 'deep', $this->ids['leadership'] );
 		$this->screen_rows( [ $deep, $this->ids['history'] ] );
 		foreach ( [ 'company', 'about', 'team', 'leadership' ] as $slug ) {
 			clean_post_cache( $this->ids[ $slug ] );
@@ -973,7 +1013,7 @@ final class ListTableTest extends WP_UnitTestCase {
 		$this->cell( $deep );
 		$this->cell( $this->ids['history'] );
 
-		// The counts; the rows' parents, Leadership and About; then theirs, Team and Company: one query per level, whatever the rows.
+		// One query for the counts and one for each level of ancestors.
 		$this->assertSame( 3, get_num_queries() - $queries );
 		$this->assertStringContainsString( '>Leadership</a>', $this->cell( $deep ) );
 	}

@@ -1,6 +1,6 @@
 <?php
 /**
- * Bounded queries over a post's subtree.
+ * Queries for a post's subpages.
  *
  * @package KilnHierarchyGuard
  */
@@ -16,31 +16,25 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Every query here is bounded by a limit or a cap, never by the size of the
- * subtree. "Live" means any status except trash and core's internal
- * auto-draft and inherit. Statuses are read straight from the database
- * where a long-running batch must not trust a cached post.
+ * Reads and counts a post's subpages with bounded queries. "Live" means any
+ * status not in NOT_LIVE.
  */
 final class Subtree {
 
 	public const COUNT_CAP = 1000;
 
 	/**
-	 * The statuses that are not live: the trash, and core's internal
-	 * auto-draft and inherit. Every query here, and the pairs' rows, leaves
-	 * them out with post_status NOT IN one %s per status, passing these as
-	 * the values.
+	 * Statuses that are not live.
 	 */
 	public const NOT_LIVE = [ 'trash', 'auto-draft', 'inherit' ];
 
 	/**
-	 * The most levels a level-by-level walk reads, one query each, so a loop
-	 * in the parent data or a very deep tree can't make it run on.
+	 * Maximum number of levels read, which also stops loops in the parent data.
 	 */
 	public const WALK_DEPTH = 50;
 
 	/**
-	 * The most a subtree count reports exactly.
+	 * Returns the highest number a subpage count reports exactly.
 	 *
 	 * @return int
 	 */
@@ -56,37 +50,95 @@ final class Subtree {
 	}
 
 	/**
-	 * A post's status read from the database, bypassing the object cache.
+	 * Returns a post's status from the database, bypassing the object cache.
 	 *
 	 * @param int $post_id Post ID.
 	 * @return string The status, or an empty string when the post does not exist.
+	 * @throws Read_Failed When the query failed.
 	 */
 	public static function status( int $post_id ): string {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A batch must see a restore that happened in another request.
-		return (string) $wpdb->get_var( $wpdb->prepare( "SELECT post_status FROM {$wpdb->posts} WHERE ID = %d", $post_id ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_post_status() can return a stale cached status when another request changed the post.
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT post_status FROM {$wpdb->posts} WHERE ID = %d", $post_id ) );
+
+		return Ledger::looked_up( $answered, static fn( array $rows ): string => (string) ( $rows[0]['post_status'] ?? '' ) );
 	}
 
 	/**
-	 * Whether a post has at least one live child of its type.
+	 * Returns a post, or null when it doesn't exist. get_post() returns null for a
+	 * failed read too.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return WP_Post|null
+	 * @throws Read_Failed When the post exists but could not be read.
+	 */
+	public static function post( int $post_id ): ?WP_Post {
+		if ( $post_id <= 0 ) {
+			return null;
+		}
+		$post = get_post( $post_id );
+		if ( null === $post && '' !== self::status( $post_id ) ) {
+			throw new Read_Failed( 'A post could not be read.' );
+		}
+		return $post;
+	}
+
+	/**
+	 * Loads posts from the database into the cache, replacing copies that may be out
+	 * of date.
+	 *
+	 * @param int[] $ids Post IDs.
+	 */
+	public static function reload( array $ids ): void {
+		wp_cache_delete_multiple( $ids, 'posts' );
+		_prime_post_caches( $ids, false, false );
+	}
+
+	/**
+	 * Checks whether a post has a live child of the same type.
 	 *
 	 * @param int    $parent_id Parent post ID.
 	 * @param string $post_type Post type name.
 	 * @return bool
+	 * @throws Read_Failed When the query failed.
 	 */
 	public static function has_live_children( int $parent_id, string $post_type ): bool {
 		return [] !== self::live_children( $parent_id, $post_type, 1 );
 	}
 
 	/**
-	 * Live direct children, lowest ID first, after a cursor.
+	 * Checks whether a post has a live child of the same type that isn't published.
+	 *
+	 * @param int    $parent_id Parent post ID.
+	 * @param string $post_type Post type name.
+	 * @return bool
+	 * @throws Read_Failed When the query failed.
+	 */
+	public static function has_unpublished_children( int $parent_id, string $post_type ): bool {
+		global $wpdb;
+
+		$not = array_merge( self::NOT_LIVE, [ 'publish' ] );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query can't exclude a list of statuses.
+		$answered = $wpdb->query(
+			$wpdb->prepare(
+				"SELECT ID FROM {$wpdb->posts} WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( " . implode( ', ', array_fill( 0, count( $not ), '%s' ) ) . ' ) LIMIT 1',
+				array_merge( [ $parent_id, $post_type ], $not )
+			)
+		);
+
+		return Ledger::looked_up( $answered, static fn( array $rows ): bool => [] !== $rows );
+	}
+
+	/**
+	 * Returns the IDs of live direct children, lowest first.
 	 *
 	 * @param int    $parent_id Parent post ID.
 	 * @param string $post_type Post type name.
 	 * @param int    $limit     Maximum IDs to return.
-	 * @param int    $after_id  Only IDs above this one.
+	 * @param int    $after_id  Return only IDs above this one.
 	 * @return int[]
+	 * @throws Read_Failed When the query failed.
 	 */
 	public static function live_children( int $parent_id, string $post_type, int $limit, int $after_id = 0 ): array {
 		global $wpdb;
@@ -95,29 +147,29 @@ final class Subtree {
 			return [];
 		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Cursor over the post_parent index; every batch writes, so a cache would serve stale pages.
-		$ids = $wpdb->get_col(
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query can't page by ID; batches change these rows, so the result can't be cached.
+		$answered = $wpdb->query(
 			$wpdb->prepare(
 				"SELECT ID FROM {$wpdb->posts} WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( " . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' ) AND ID > %d ORDER BY ID ASC LIMIT %d',
 				array_merge( [ $parent_id, $post_type ], self::NOT_LIVE, [ $after_id, $limit ] )
 			)
 		);
 
-		return array_map( 'intval', $ids );
+		return Ledger::looked_up( $answered, static fn( array $rows ): array => array_map( 'intval', array_column( $rows, 'ID' ) ) );
 	}
 
 	/**
-	 * The direct children a trash of the subtree walks, lowest ID first,
-	 * after a cursor: the live ones, and those in the Trash that carry the
-	 * trash's marker, under which a step that died may have left live
+	 * Returns the direct children to process when trashing a subtree: live ones,
+	 * and ones already trashed by the same operation, which may still have live
 	 * subpages.
 	 *
 	 * @param int    $parent_id Parent post ID.
 	 * @param string $post_type Post type name.
 	 * @param int    $limit     Maximum IDs to return.
-	 * @param int    $after_id  Only IDs above this one.
-	 * @param string $marker    The trash's marker key.
+	 * @param int    $after_id  Return only IDs above this one.
+	 * @param string $marker    Meta key of the operation's marker.
 	 * @return array{live:int[],marked:int[]}
+	 * @throws Read_Failed When the query failed.
 	 */
 	public static function children_to_trash( int $parent_id, string $post_type, int $limit, int $after_id, string $marker ): array {
 		global $wpdb;
@@ -130,25 +182,21 @@ final class Subtree {
 			return $kids;
 		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Cursor over the post_parent index; every batch writes, so a cache would serve stale pages.
-		$rows = $wpdb->get_results(
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query can't page by ID or match a status or a meta key; batches change these rows, so the result can't be cached.
+		$answered = $wpdb->query(
 			$wpdb->prepare(
 				"SELECT ID, post_status FROM {$wpdb->posts} WHERE post_parent = %d AND post_type = %s AND ID > %d AND ( post_status NOT IN ( " . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . " ) OR ( post_status = 'trash' AND EXISTS ( SELECT 1 FROM {$wpdb->postmeta} WHERE post_id = {$wpdb->posts}.ID AND meta_key = %s ) ) ) ORDER BY ID ASC LIMIT %d",
 				array_merge( [ $parent_id, $post_type, $after_id ], self::NOT_LIVE, [ $marker, $limit ] )
-			),
-			ARRAY_A
+			)
 		);
-		foreach ( (array) $rows as $row ) {
+		foreach ( Ledger::looked_up( $answered, static fn( array $rows ): array => $rows ) as $row ) {
 			$kids[ self::is_live( (string) $row['post_status'] ) ? 'live' : 'marked' ][] = (int) $row['ID'];
 		}
 		return $kids;
 	}
 
 	/**
-	 * Direct children in any status, lowest ID first, as core's own
-	 * re-parent on a delete finds them: one read of the post_parent index
-	 * that stops at the limit, never sorting every child, and no query
-	 * filter of another plugin narrows it.
+	 * Returns the IDs of direct children in any status, lowest first.
 	 *
 	 * @param int    $parent_id Parent post ID.
 	 * @param string $post_type Post type name.
@@ -161,14 +209,14 @@ final class Subtree {
 		if ( $limit < 1 ) {
 			return [];
 		}
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Index range on post_parent, bounded by LIMIT; once per post deleted for good.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_children() leaves out statuses excluded from search, such as trash and auto-draft.
 		$ids = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_parent = %d AND post_type = %s ORDER BY ID ASC LIMIT %d", $parent_id, $post_type, $limit ) );
 
 		return array_map( 'intval', $ids );
 	}
 
 	/**
-	 * Number of live direct children, stopping at a cap.
+	 * Counts live direct children, up to a cap.
 	 *
 	 * @param int    $parent_id Parent post ID.
 	 * @param string $post_type Post type name.
@@ -178,7 +226,7 @@ final class Subtree {
 	public static function count_live_children( int $parent_id, string $post_type, int $cap ): int {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Index range on post_parent, bounded by LIMIT.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query can't stop counting at a cap without loading the IDs.
 		return (int) $wpdb->get_var(
 			$wpdb->prepare(
 				"SELECT COUNT(*) FROM ( SELECT ID FROM {$wpdb->posts} WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( " . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' ) LIMIT %d ) AS children',
@@ -188,38 +236,65 @@ final class Subtree {
 	}
 
 	/**
-	 * Counts live descendants level by level, stopping once the count passes the cap.
+	 * Counts live descendants level by level, stopping above the cap.
 	 *
 	 * @param int    $root_id   Root post ID.
 	 * @param string $post_type Post type name.
 	 * @param int    $cap       Stop counting past this number.
 	 * @return int The count, or $cap + 1 when there are more.
+	 * @throws Read_Failed When a query failed.
 	 */
 	public static function count_live_descendants( int $root_id, string $post_type, int $cap ): int {
+		return self::count_live_below( [ $root_id ], [], $post_type, $cap );
+	}
+
+	/**
+	 * Counts the live descendants of several posts level by level, stopping above
+	 * the cap. Each post is counted once.
+	 *
+	 * @param int[]  $root_ids  Root post IDs.
+	 * @param int[]  $excluded  IDs of posts that aren't counted. Their descendants are.
+	 * @param string $post_type Post type name.
+	 * @param int    $cap       Stop counting past this number.
+	 * @param int[]  $left_out  IDs of posts that aren't counted, and neither are their descendants.
+	 * @return int The count, or $cap + 1 when there are more.
+	 * @throws Read_Failed When a query failed.
+	 */
+	public static function count_live_below( array $root_ids, array $excluded, string $post_type, int $cap, array $left_out = [] ): int {
 		global $wpdb;
 
 		$cap   = max( 1, $cap );
 		$count = 0;
-		$level = [ $root_id ];
+		$level = $root_ids;
+		$skip  = array_fill_keys( $excluded, true );
+		$seen  = array_fill_keys( array_merge( $root_ids, $left_out ), true );
 		$depth = 0;
 
 		while ( [] !== $level && $count <= $cap && $depth < self::WALK_DEPTH ) {
 			++$depth;
-			$in = implode( ',', array_fill( 0, count( $level ), '%d' ) );
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $in holds only %d, one per post of the level; LIMIT bounds each level by the remaining cap.
-			$level  = array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_parent IN ( {$in} ) AND post_type = %s AND post_status NOT IN ( " . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' ) LIMIT %d', array_merge( array_map( 'intval', $level ), [ $post_type ], self::NOT_LIVE, [ $cap + 1 - $count ] ) ) ) );
-			$count += count( $level );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query can't exclude a list of statuses.
+			$answered = $wpdb->query(
+				$wpdb->prepare(
+					"SELECT ID FROM {$wpdb->posts} WHERE post_parent IN ( " . implode( ', ', array_fill( 0, count( $level ), '%d' ) ) . ' ) AND post_type = %s AND post_status NOT IN ( ' . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' ) LIMIT %d',
+					array_merge( $level, [ $post_type ], self::NOT_LIVE, [ $cap + 1 - $count + count( $seen ) + count( $skip ) ] )
+				)
+			);
+			$ids      = Ledger::looked_up( $answered, static fn( array $rows ): array => array_map( 'intval', array_column( $rows, 'ID' ) ) );
+			$level    = array_filter( $ids, static fn( int $id ): bool => ! isset( $seen[ $id ] ) );
+			$seen    += array_fill_keys( $level, true );
+			$count   += count( array_diff_key( array_flip( $level ), $skip ) );
 		}
 
 		return min( $count, $cap + 1 );
 	}
 
 	/**
-	 * Which of the given posts have at least one live child.
+	 * Returns the posts that have at least one live child.
 	 *
-	 * @param int[]  $ids       Post IDs, at most a batch.
+	 * @param int[]  $ids       Post IDs.
 	 * @param string $post_type Post type name.
 	 * @return int[]
+	 * @throws Read_Failed When the query failed.
 	 */
 	public static function with_live_children( array $ids, string $post_type ): array {
 		global $wpdb;
@@ -229,36 +304,82 @@ final class Subtree {
 			return [];
 		}
 
-		$in = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $in holds only %d, one per post, at most one batch of them.
-		$parents = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT post_parent FROM {$wpdb->posts} WHERE post_parent IN ( {$in} ) AND post_type = %s AND post_status NOT IN ( " . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' )', ...array_merge( $ids, [ $post_type ], self::NOT_LIVE ) ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WordPress has no function that finds which of several posts have children.
+		$answered = $wpdb->query(
+			$wpdb->prepare(
+				"SELECT DISTINCT post_parent FROM {$wpdb->posts} WHERE post_parent IN ( " . implode( ', ', array_fill( 0, count( $ids ), '%d' ) ) . ' ) AND post_type = %s AND post_status NOT IN ( ' . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' )',
+				array_merge( $ids, [ $post_type ], self::NOT_LIVE )
+			)
+		);
 
-		$parents = array_map( 'intval', $parents );
+		$parents = Ledger::looked_up( $answered, static fn( array $rows ): array => array_map( 'intval', array_column( $rows, 'post_parent' ) ) );
 		return array_values( array_filter( $ids, static fn( int $id ): bool => in_array( $id, $parents, true ) ) );
 	}
 
 	/**
-	 * The closest live ancestor, or 0 for top level. Its one caller is
-	 * Trash_Handler::trash_moved_under(), which owns where a trash moves a
-	 * page's subpages: read that, or moves_under() for where a trash or
-	 * delete done now would move them.
+	 * Returns the closest live ancestor of a post, or 0 for the top level.
 	 *
 	 * @param WP_Post $post Post object.
 	 * @return int
+	 * @throws Read_Failed When a read failed.
 	 */
 	public static function nearest_live_ancestor( WP_Post $post ): int {
-		foreach ( get_post_ancestors( $post ) as $ancestor_id ) {
-			if ( self::is_live( self::status( (int) $ancestor_id ) ) ) {
-				return (int) $ancestor_id;
+		foreach ( self::ancestor_statuses( $post ) as $ancestor_id => $status ) {
+			if ( self::is_live( $status ) ) {
+				return $ancestor_id;
 			}
 		}
 		return 0;
 	}
 
 	/**
-	 * Whether a status is live: a post exists with it, and it is none of NOT_LIVE.
+	 * Returns a post's ancestors in the Trash, closest first.
 	 *
-	 * @param string $status Post status, '' for no post.
+	 * @param WP_Post $post Post object.
+	 * @param int     $root ID of an ancestor to stop at, or 0 for none.
+	 * @return int[]
+	 * @throws Read_Failed When a read failed.
+	 */
+	public static function trashed_above( WP_Post $post, int $root = 0 ): array {
+		$statuses = self::ancestor_statuses( $post );
+		$place    = array_search( $root, array_keys( $statuses ), true );
+		return array_keys( false === $place ? $statuses : array_slice( $statuses, 0, $place, true ), 'trash', true );
+	}
+
+	/**
+	 * Returns the statuses of a post's ancestors, closest first. Stops at a missing
+	 * post and at a loop in the parent data.
+	 *
+	 * @param WP_Post $post Post object.
+	 * @return array<int,string> Statuses from the database, or '' for a missing post, keyed by post ID.
+	 * @throws Read_Failed When a read failed.
+	 */
+	private static function ancestor_statuses( WP_Post $post ): array {
+		global $wpdb;
+
+		$statuses = [];
+		$id       = (int) $post->post_parent;
+		while ( $id > 0 && (int) $post->ID !== $id && ! isset( $statuses[ $id ] ) ) {
+			$statuses[ $id ] = '';
+			$above           = self::post( $id );
+			$id              = null !== $above ? (int) $above->post_parent : 0;
+		}
+		if ( [] === $statuses ) {
+			return [];
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_post_status() can return a stale cached status when another request changed the post.
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT post_status, ID FROM {$wpdb->posts} WHERE ID IN ( " . implode( ', ', array_fill( 0, count( $statuses ), '%d' ) ) . ' )', array_keys( $statuses ) ) );
+		foreach ( Ledger::looked_up( $answered, static fn( array $rows ): array => $rows ) as $row ) {
+			$statuses[ (int) $row['ID'] ] = (string) $row['post_status'];
+		}
+		return $statuses;
+	}
+
+	/**
+	 * Checks whether a status is live.
+	 *
+	 * @param string $status Post status, or '' when the post doesn't exist.
 	 * @return bool
 	 */
 	public static function is_live( string $status ): bool {
@@ -266,13 +387,12 @@ final class Subtree {
 	}
 
 	/**
-	 * Live direct-child counts for a screenful of posts, each stopping at the cap.
-	 * One statement: a capped subquery per post, joined with UNION ALL.
+	 * Counts the live direct children of several posts in one query.
 	 *
-	 * @param int[]  $ids       Post IDs, at most one list-table page of them.
+	 * @param int[]  $ids       Post IDs.
 	 * @param string $post_type Post type name.
-	 * @param int    $cap       Stop counting each post's children at this number.
-	 * @return array<int,int> Count by post ID; posts without live children are 0.
+	 * @param int    $cap       Maximum count per post.
+	 * @return array<int,int> Counts keyed by post ID.
 	 */
 	public static function child_counts( array $ids, string $post_type, int $cap ): array {
 		global $wpdb;
@@ -289,7 +409,7 @@ final class Subtree {
 			$args = array_merge( $args, [ $id, $id, $post_type ], self::NOT_LIVE, [ $cap, $id ] );
 		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- One part per post, each an index range on post_parent bounded by LIMIT; their values come as one array, in order.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WordPress has no function that counts the children of several posts.
 		$rows = $wpdb->get_results( $wpdb->prepare( implode( ' UNION ALL ', array_fill( 0, count( $ids ), "( SELECT %d AS parent_id, COUNT(*) AS children FROM ( SELECT ID FROM {$wpdb->posts} WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( " . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' ) LIMIT %d ) AS c%d )' ) ), $args ), ARRAY_A );
 		foreach ( (array) $rows as $row ) {
 			$counts[ (int) $row['parent_id'] ] = (int) $row['children'];
@@ -299,16 +419,12 @@ final class Subtree {
 	}
 
 	/**
-	 * Live children of the given parents, at most $limit, in menu order then
-	 * title then ID. The first query follows the post_parent index in its own
-	 * order and stops at the limit, so past it the set holds the children of
-	 * the lowest parent IDs, each parent's oldest first; the second sorts
-	 * only that bounded set. No query reads every child of a large parent.
-	 * A read that failed reads as none.
+	 * Returns the live children of several parents, in menu order, then by title
+	 * and ID. A failed read returns an empty array.
 	 *
-	 * @param int[]  $parent_ids Parent post IDs; 0 stands for top level.
+	 * @param int[]  $parent_ids Parent post IDs; 0 for the top level.
 	 * @param string $post_type  Post type name.
-	 * @param int    $limit      Most children to read.
+	 * @param int    $limit      Maximum number of children to read.
 	 * @return array<int,array{ID:string,post_parent:string,post_name:string,post_status:string}>
 	 */
 	public static function ordered_children( array $parent_ids, string $post_type, int $limit ): array {
@@ -316,12 +432,11 @@ final class Subtree {
 	}
 
 	/**
-	 * ordered_children() for a change's redirect list: a read that failed is
-	 * thrown, so no list is built, or kept, without the pages it missed.
+	 * Works like ordered_children(), but throws when a read fails.
 	 *
-	 * @param int[]  $parent_ids Parent post IDs; 0 stands for top level.
+	 * @param int[]  $parent_ids Parent post IDs; 0 for the top level.
 	 * @param string $post_type  Post type name.
-	 * @param int    $limit      Most children to read.
+	 * @param int    $limit      Maximum number of children to read.
 	 * @return array<int,array{ID:string,post_parent:string,post_name:string,post_status:string}>
 	 * @throws Read_Failed When a read failed.
 	 */
@@ -330,12 +445,13 @@ final class Subtree {
 	}
 
 	/**
-	 * The two reads of ordered_children(), each through $read.
+	 * Runs the queries of ordered_children() and lookup_children(). The first query
+	 * limits the set by ID, so that the second sorts only those rows.
 	 *
-	 * @param int[]    $parent_ids Parent post IDs; 0 stands for top level.
+	 * @param int[]    $parent_ids Parent post IDs; 0 for the top level.
 	 * @param string   $post_type  Post type name.
-	 * @param int      $limit      Most children to read.
-	 * @param callable $read       Takes what $wpdb->query() answered for each SELECT and gives its rows (Database_Read::rows()).
+	 * @param int      $limit      Maximum number of children to read.
+	 * @param callable $read       Converts the return value of $wpdb->query() to rows.
 	 * @return array<int,array{ID:string,post_parent:string,post_name:string,post_status:string}>
 	 */
 	private static function children_read( array $parent_ids, string $post_type, int $limit, callable $read ): array {
@@ -346,28 +462,35 @@ final class Subtree {
 			return [];
 		}
 
-		$in = implode( ',', array_fill( 0, count( $parent_ids ), '%d' ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $in holds only %d, one per parent; the index's own order lets LIMIT stop the read.
-		$ids = array_column( $read( $wpdb->query( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_parent IN ( {$in} ) AND post_type = %s AND post_status NOT IN ( " . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' ) ORDER BY post_parent ASC, ID ASC LIMIT %d', array_merge( $parent_ids, [ $post_type ], self::NOT_LIVE, [ $limit ] ) ) ) ), 'ID' );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_posts() can't tell a failed read from an empty result.
+		$answered = $wpdb->query(
+			$wpdb->prepare(
+				"SELECT ID FROM {$wpdb->posts} WHERE post_parent IN ( " . implode( ', ', array_fill( 0, count( $parent_ids ), '%d' ) ) . ' ) AND post_type = %s AND post_status NOT IN ( ' . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' ) ORDER BY post_parent ASC, ID ASC LIMIT %d',
+				array_merge( $parent_ids, [ $post_type ], self::NOT_LIVE, [ $limit ] )
+			)
+		);
+		$ids      = array_map( 'intval', array_column( $read( $answered ), 'ID' ) );
 		if ( [] === $ids ) {
 			return [];
 		}
 
-		$ids          = array_map( 'intval', $ids );
-		$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $placeholders holds only %d, one per ID read above, at most $limit of them.
-		return $read( $wpdb->query( $wpdb->prepare( "SELECT ID, post_parent, post_name, post_status FROM {$wpdb->posts} WHERE ID IN ( {$placeholders} ) ORDER BY menu_order ASC, post_title ASC, ID ASC", $ids ) ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_posts() can't tell a failed read from an empty result.
+		$answered = $wpdb->query(
+			$wpdb->prepare(
+				"SELECT ID, post_parent, post_name, post_status FROM {$wpdb->posts} WHERE ID IN ( " . implode( ', ', array_fill( 0, count( $ids ), '%d' ) ) . ' ) ORDER BY menu_order ASC, post_title ASC, ID ASC',
+				$ids
+			)
+		);
+		return $read( $answered );
 	}
 
 	/**
-	 * Live descendants in the order a tree lists them, stopping at the cap:
-	 * each page followed by its own subpages, siblings in menu order then
-	 * title. The levels are read one query each, nearest the root first, so
-	 * past the cap the levels nearest the root are the ones kept.
+	 * Returns live descendants in tree order: each page is followed by its own
+	 * subpages. Above the cap, the levels closest to the root are kept.
 	 *
 	 * @param int    $root_id   Root post ID.
 	 * @param string $post_type Post type name.
-	 * @param int    $cap       Most IDs to return.
+	 * @param int    $cap       Maximum number of IDs to return.
 	 * @return array{ids:int[],capped:bool} IDs in tree order; capped when more exist.
 	 */
 	public static function descendant_ids( int $root_id, string $post_type, int $cap ): array {
@@ -385,7 +508,7 @@ final class Subtree {
 			$level  = array_map( 'intval', array_column( $read, 'ID' ) );
 		}
 
-		// A page read again, as a parent loop in the data brings the root back, is listed once.
+		// A parent loop can return the same page twice; list it once.
 		$kids = [];
 		$seen = [ $root_id => true ];
 		foreach ( array_slice( $rows, 0, $cap ) as $row ) {
@@ -410,12 +533,10 @@ final class Subtree {
 	}
 
 	/**
-	 * A count for display: "1,000", or "1,000+" when more exist, as plain
-	 * text, as the scripts get every name and count: core gives a locale
-	 * that spaces thousands the entity &nbsp;, which is read here as the
-	 * no-break space it names. HTML takes it escaped, as plain text.
+	 * Formats a count as plain text, such as "1,000", or "1,000+" when more exist.
+	 * Entities that number_format_i18n() returns in some locales are decoded.
 	 *
-	 * @param int  $count  Count, already at most the cap.
+	 * @param int  $count  The count, not above the cap.
 	 * @param bool $capped Whether more exist.
 	 * @return string Plain text.
 	 */

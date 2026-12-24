@@ -1,6 +1,6 @@
 <?php
 /**
- * Markers on subpages the plugin moved or trashed.
+ * Post meta that marks subpages moved or trashed with their parent.
  *
  * @package KilnHierarchyGuard
  */
@@ -11,22 +11,20 @@ namespace KilnHierarchyGuard\Trash;
 
 use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Meta_Guard;
+use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Read_Failed;
+use KilnHierarchyGuard\Write_Failed;
+use WP_Post;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
 /**
- * Post meta that lets a restore undo exactly what the trash flow did.
- *
- * Each marker key carries the ID of the page whose trash caused it, so a
- * restore reads only its own rows with a seek on the meta_key index, and each
- * row is deleted once it has been handled. Rows are written and deleted with
- * direct queries: they are internal, and going through add_post_meta() would
- * bump the site-wide posts cache key once more per subpage. The values are
- * post IDs, which mean nothing on another site, so they never leave in a WXR
- * export.
+ * Stores what a trash changed, so that a restore can reverse it. The meta key
+ * contains the root page's ID, so that a restore finds its rows through the
+ * meta_key index. The rows are left out of WXR exports, because post IDs differ
+ * between sites.
  */
 final class Markers {
 
@@ -35,9 +33,9 @@ final class Markers {
 	public const ALIASES        = Meta_Guard::PREFIX . 'aliases';
 
 	/**
-	 * Key of the marker set on a subpage moved when $root_id was trashed.
+	 * Returns the meta key for subpages moved when a page was trashed.
 	 *
-	 * @param int $root_id The trashed page.
+	 * @param int $root_id ID of the trashed page.
 	 * @return string
 	 */
 	public static function moved_key( int $root_id ): string {
@@ -45,9 +43,11 @@ final class Markers {
 	}
 
 	/**
-	 * Key of the marker set on a subpage trashed together with $root_id.
+	 * Returns the meta key for subpages that are restored together with a page. A
+	 * trashed subpage has one for every page above it that was trashed with it, and
+	 * gets more when a restore leaves it in the Trash.
 	 *
-	 * @param int $root_id The trashed page.
+	 * @param int $root_id ID of the trashed page.
 	 * @return string
 	 */
 	public static function trashed_key( int $root_id ): string {
@@ -60,30 +60,47 @@ final class Markers {
 	public function register(): void {
 		add_filter( 'wxr_export_skip_postmeta', [ $this, 'skip_on_export' ], 10, 2 );
 		add_filter( 'wp_untrash_post_status', [ $this, 'previous_status' ], 20, 3 );
+		add_action( 'untrash_post', [ $this, 'keep_slug' ] );
 	}
 
 	/**
-	 * Gives a subpage trashed together with its parent back the status it had,
-	 * however it leaves the trash. Core alone would make it a draft. Core's own
-	 * wp_untrash_post_set_previous_status() callback is never added or removed.
+	 * Restores the previous status of a subpage that was trashed with its parent,
+	 * instead of core's default of draft. Core has already deleted its own record of
+	 * the status when an earlier restore failed.
 	 *
-	 * @param mixed $new_status      Status core is about to assign.
-	 * @param mixed $post_id         Post being untrashed.
-	 * @param mixed $previous_status Status it had before the trash.
+	 * @param mixed $new_status      Status that core is about to assign.
+	 * @param mixed $post_id         Post ID.
+	 * @param mixed $previous_status Status before the post was trashed.
 	 * @return string
 	 */
 	public function previous_status( $new_status, $post_id, $previous_status ): string {
-		if ( '' !== (string) $previous_status && self::has_trashed_row( (int) $post_id ) ) {
-			return (string) $previous_status;
+		$keys = self::trashed_keys( (int) $post_id );
+		if ( [] === $keys ) {
+			return (string) $new_status;
 		}
-		return (string) $new_status;
+		return '' !== (string) $previous_status ? (string) $previous_status : self::decode_trashed( (string) get_post_meta( (int) $post_id, $keys[0], true ) )['status'];
 	}
 
 	/**
-	 * Leaves the markers out of WXR exports. Old-path ledger entries stay in.
+	 * Adds the slug that core gives a restored subpage if it is missing. Core has
+	 * already deleted it when an earlier restore failed.
 	 *
-	 * @param mixed $skip     Whether an earlier callback skips the row.
-	 * @param mixed $meta_key Meta key of the row.
+	 * @param mixed $post_id Post ID.
+	 */
+	public function keep_slug( $post_id ): void {
+		$id   = (int) $post_id;
+		$keys = self::trashed_keys( $id );
+		$slug = [] === $keys ? '' : self::decode_trashed( (string) get_post_meta( $id, $keys[0], true ) )['slug'];
+		if ( '' !== $slug && '' === get_post_meta( $id, '_wp_desired_post_slug', true ) ) {
+			add_post_meta( $id, '_wp_desired_post_slug', $slug, true );
+		}
+	}
+
+	/**
+	 * Excludes the markers from WXR exports. Recorded old URLs are still exported.
+	 *
+	 * @param mixed $skip     Whether to skip the meta row.
+	 * @param mixed $meta_key Meta key.
 	 * @return bool
 	 */
 	public function skip_on_export( $skip, $meta_key ): bool {
@@ -95,12 +112,12 @@ final class Markers {
 	}
 
 	/**
-	 * The value of a moved marker.
+	 * Returns the value of a marker for a moved subpage.
 	 *
-	 * @param int    $to       New parent, 0 for top level.
+	 * @param int    $to       ID of the new parent, 0 for the top level.
 	 * @param string $original Slug before the move.
-	 * @param string $assigned Slug the move gave it.
-	 * @param int    $time     Unix time of the move.
+	 * @param string $assigned Slug after the move.
+	 * @param int    $time     Timestamp of the move.
 	 * @return string
 	 */
 	public static function encode_moved( int $to, string $original, string $assigned, int $time ): string {
@@ -108,7 +125,7 @@ final class Markers {
 	}
 
 	/**
-	 * Reads a moved marker's value. Slugs never contain a pipe.
+	 * Parses the value of a marker for a moved subpage.
 	 *
 	 * @param string $value Stored value.
 	 * @return array{to:int,original:string,assigned:string,time:int}
@@ -124,37 +141,150 @@ final class Markers {
 	}
 
 	/**
-	 * Adds a marker row.
+	 * Returns the value of the markers of a subpage that is about to be trashed. A
+	 * trash that failed can leave core's suffix in the slug.
 	 *
-	 * @param int    $post_id Subpage.
+	 * @param WP_Post $post The subpage.
+	 * @return string
+	 */
+	public static function encode_trashed( WP_Post $post ): string {
+		return $post->post_status . '|' . Paths::strip_trashed_suffix( (string) $post->post_name );
+	}
+
+	/**
+	 * Parses the value of a marker for a trashed subpage.
+	 *
+	 * @param string $value Stored value.
+	 * @return array{status:string,slug:string}
+	 */
+	public static function decode_trashed( string $value ): array {
+		return array_combine( [ 'status', 'slug' ], array_pad( explode( '|', $value, 2 ), 2, '' ) );
+	}
+
+	/**
+	 * Adds a marker.
+	 *
+	 * @param int    $post_id Subpage ID.
 	 * @param string $key     Marker key.
 	 * @param string $value   Marker value.
+	 * @return bool Whether the marker was saved.
 	 */
-	public static function add( int $post_id, string $key, string $value ): void {
+	public static function add( int $post_id, string $key, string $value ): bool {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Internal marker row; the post's meta cache is cleared next.
-		$wpdb->insert(
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- add_post_meta() would clear the site's cached post queries once per subpage.
+		$inserted = $wpdb->insert(
 			$wpdb->postmeta,
 			[
 				'post_id'    => $post_id,
-				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- An insert, not a query on the key.
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- An insert, not a query by key.
 				'meta_key'   => $key,
-				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- An insert, not a query on the value.
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- An insert, not a query by value.
 				'meta_value' => $value,
 			],
 			[ '%d', '%s', '%s' ]
 		);
 		wp_cache_delete( $post_id, 'post_meta' );
+		return false !== $inserted;
 	}
 
 	/**
-	 * Marker rows with a key, oldest first, after a meta_id cursor.
+	 * Adds the markers of a subpage for each page that it was trashed with. One query
+	 * adds them, so that either all or none of them are saved.
+	 *
+	 * @param int    $post_id  Subpage ID.
+	 * @param int[]  $root_ids IDs of the pages.
+	 * @param string $value    Value from encode_trashed().
+	 * @return bool Whether the markers were saved.
+	 */
+	public static function add_trashed( int $post_id, array $root_ids, string $value ): bool {
+		global $wpdb;
+
+		if ( [] === $root_ids ) {
+			return true;
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- add_post_meta() would clear the site's cached post queries once per marker.
+		$added = $wpdb->query(
+			$wpdb->prepare(
+				"INSERT INTO {$wpdb->postmeta} (post_id, meta_key, meta_value) SELECT %d, CONCAT( %s, ID ), %s FROM {$wpdb->posts} WHERE ID IN ( " . implode( ', ', array_fill( 0, count( $root_ids ), '%d' ) ) . ' )',
+				array_merge( [ $post_id, self::TRASHED_PREFIX, $value ], $root_ids )
+			)
+		);
+		wp_cache_delete( $post_id, 'post_meta' );
+		return false !== $added;
+	}
+
+	/**
+	 * Marks the subpages in the Trash that were trashed with other pages as trashed
+	 * with a page, unless they are already. Used when a restore brings those other
+	 * pages back, so that it brings their subpages back too.
+	 *
+	 * @param int[] $from    IDs of the other pages.
+	 * @param int   $root_id ID of the page.
+	 * @return int Number of subpages marked.
+	 * @throws Read_Failed When the query failed.
+	 * @throws Write_Failed When the markers could not be saved.
+	 */
+	public static function adopt( array $from, int $root_id ): int {
+		global $wpdb;
+
+		if ( [] === $from ) {
+			return 0;
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The metadata API can't search by key.
+		$answered = $wpdb->query(
+			$wpdb->prepare(
+				"SELECT DISTINCT m.post_id FROM {$wpdb->postmeta} m INNER JOIN {$wpdb->posts} p ON p.ID = m.post_id WHERE m.meta_key IN ( " . implode( ', ', array_fill( 0, count( $from ), '%s' ) ) . " ) AND p.post_status = 'trash' AND NOT EXISTS ( SELECT 1 FROM {$wpdb->postmeta} r WHERE r.post_id = m.post_id AND r.meta_key = %s )",
+				array_merge( array_map( [ self::class, 'trashed_key' ], $from ), [ self::trashed_key( $root_id ) ] )
+			)
+		);
+		$ids      = Ledger::looked_up( $answered, static fn( array $rows ): array => array_map( 'intval', array_column( $rows, 'post_id' ) ) );
+		if ( [] === $ids ) {
+			return 0;
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- The metadata API adds one row at a time.
+		$added = $wpdb->query(
+			$wpdb->prepare(
+				"INSERT INTO {$wpdb->postmeta} (post_id, meta_key, meta_value) SELECT post_id, %s, MIN( meta_value ) FROM {$wpdb->postmeta} WHERE post_id IN ( " . implode( ', ', array_fill( 0, count( $ids ), '%d' ) ) . ' ) AND meta_key LIKE %s GROUP BY post_id',
+				array_merge( [ self::trashed_key( $root_id ) ], $ids, [ $wpdb->esc_like( self::TRASHED_PREFIX ) . '%' ] )
+			)
+		);
+		if ( false === $added ) {
+			throw new Write_Failed( 'The markers could not be saved.' );
+		}
+		wp_cache_delete_multiple( $ids, 'post_meta' );
+		return count( $ids );
+	}
+
+	/**
+	 * Returns the meta IDs of a subpage's markers for the pages it was trashed with.
+	 *
+	 * @param int $post_id Subpage ID.
+	 * @return array<int,int> Keyed by the ID of the page.
+	 * @throws Read_Failed When the query failed.
+	 */
+	public static function trashed_with( int $post_id ): array {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_post_meta() can't tell a failed read from an empty result.
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT meta_id, meta_key FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key LIKE %s", $post_id, $wpdb->esc_like( self::TRASHED_PREFIX ) . '%' ) );
+
+		$rows = [];
+		foreach ( Ledger::looked_up( $answered, static fn( array $rows ): array => $rows ) as $row ) {
+			$rows[ (int) substr( (string) $row['meta_key'], strlen( self::TRASHED_PREFIX ) ) ] = (int) $row['meta_id'];
+		}
+		return $rows;
+	}
+
+	/**
+	 * Returns the markers with a key, oldest first.
 	 *
 	 * @param string $key           Marker key.
-	 * @param int    $limit         Maximum rows.
-	 * @param int    $after_meta_id Only rows above this meta_id.
+	 * @param int    $limit         Maximum number of rows.
+	 * @param int    $after_meta_id Meta ID to start after.
 	 * @return array<int,array{meta_id:int,post_id:int,value:string}>
+	 * @throws Read_Failed When the query failed.
 	 */
 	public static function rows( string $key, int $limit, int $after_meta_id = 0 ): array {
 		global $wpdb;
@@ -163,19 +293,18 @@ final class Markers {
 			return [];
 		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Seek on the meta_key index, bounded by LIMIT; every step deletes what it read.
-		$results = $wpdb->get_results(
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The metadata API can't search by key or page by meta ID.
+		$answered = $wpdb->query(
 			$wpdb->prepare(
 				"SELECT meta_id, post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_id > %d ORDER BY meta_id ASC LIMIT %d",
 				$key,
 				$after_meta_id,
 				$limit
-			),
-			ARRAY_A
+			)
 		);
 
 		$rows = [];
-		foreach ( (array) $results as $row ) {
+		foreach ( Ledger::looked_up( $answered, static fn( array $rows ): array => $rows ) as $row ) {
 			$rows[] = [
 				'meta_id' => (int) $row['meta_id'],
 				'post_id' => (int) $row['post_id'],
@@ -186,7 +315,7 @@ final class Markers {
 	}
 
 	/**
-	 * Deletes handled rows.
+	 * Deletes markers.
 	 *
 	 * @param array<int,array{meta_id:int,post_id:int,value:string}> $rows Rows from rows().
 	 */
@@ -197,30 +326,34 @@ final class Markers {
 			return;
 		}
 
-		$meta_ids     = array_map( static fn( array $row ): int => (int) $row['meta_id'], $rows );
-		$placeholders = implode( ',', array_fill( 0, count( $meta_ids ), '%d' ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $placeholders holds only %d, one per row handled; the meta caches are cleared next.
-		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->postmeta} WHERE meta_id IN ( {$placeholders} )", $meta_ids ) );
+		$meta_ids = array_map( static fn( array $row ): int => (int) $row['meta_id'], $rows );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- The metadata API deletes one row at a time.
+		$wpdb->query(
+			$wpdb->prepare(
+				"DELETE FROM {$wpdb->postmeta} WHERE meta_id IN ( " . implode( ', ', array_fill( 0, count( $meta_ids ), '%d' ) ) . ' )',
+				$meta_ids
+			)
+		);
 
 		$post_ids = array_values( array_unique( array_map( static fn( array $row ): int => (int) $row['post_id'], $rows ) ) );
 		wp_cache_delete_multiple( $post_ids, 'post_meta' );
 	}
 
 	/**
-	 * Deletes one post's rows with a key.
+	 * Deletes a post's markers with a key.
 	 *
-	 * @param int    $post_id Subpage.
+	 * @param int    $post_id Subpage ID.
 	 * @param string $key     Marker key.
 	 */
 	public static function remove_key( int $post_id, string $key ): void {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Internal marker row; the post's meta cache is cleared next.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- delete_post_meta() would clear the site's cached post queries once per subpage.
 		$wpdb->delete(
 			$wpdb->postmeta,
 			[
 				'post_id'  => $post_id,
-				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- One post's rows, found by post_id first.
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Limited to one post by post_id.
 				'meta_key' => $key,
 			],
 			[ '%d', '%s' ]
@@ -229,53 +362,59 @@ final class Markers {
 	}
 
 	/**
-	 * How many marker rows hold a key, past a meta ID: one count on the
-	 * meta_key index.
+	 * Counts the markers with a key.
 	 *
 	 * @param string $key           Marker key.
-	 * @param int    $after_meta_id Only rows above this meta_id.
+	 * @param int    $after_meta_id Meta ID to start after.
 	 * @return int
+	 * @throws Read_Failed When the query failed.
 	 */
 	public static function tally( string $key, int $after_meta_id = 0 ): int {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A count on the meta_key index; the rows change with every step.
-		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_id > %d", $key, $after_meta_id ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The metadata API can't count rows by key.
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT COUNT(*) AS markers FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_id > %d", $key, $after_meta_id ) );
+
+		return Ledger::looked_up( $answered, static fn( array $rows ): int => (int) ( $rows[0]['markers'] ?? 0 ) );
 	}
 
 	/**
-	 * The highest meta ID of the rows holding a key, 0 for none: rows
-	 * written later have higher ones.
+	 * Returns the highest meta ID of the markers with a key, or 0 when there are
+	 * none.
 	 *
 	 * @param string $key Marker key.
 	 * @return int
+	 * @throws Read_Failed When the query failed.
 	 */
 	public static function last_id( string $key ): int {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A seek on the meta_key index, read under the root's lock.
-		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT MAX(meta_id) FROM {$wpdb->postmeta} WHERE meta_key = %s", $key ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The metadata API can't find the newest row with a key.
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT MAX(meta_id) AS newest FROM {$wpdb->postmeta} WHERE meta_key = %s", $key ) );
+
+		return Ledger::looked_up( $answered, static fn( array $rows ): int => (int) ( $rows[0]['newest'] ?? 0 ) );
 	}
 
 	/**
-	 * How many marker rows point at a root, stopping at a cap.
+	 * Counts the markers of a root page, up to a cap.
 	 *
-	 * @param int $root_id Root page.
-	 * @param int $cap     Stop counting at this number.
+	 * @param int $root_id Root page ID.
+	 * @param int $cap     Maximum count.
 	 * @return int
+	 * @throws Read_Failed When the query failed.
 	 */
 	public static function count( int $root_id, int $cap ): int {
 		return self::counts( [ $root_id ], $cap )[ $root_id ] ?? 0;
 	}
 
 	/**
-	 * How many marker rows point at each of several roots, each count
-	 * stopping at a cap: one statement of capped seeks on the meta_key index,
-	 * for a screen of pages in the Trash.
+	 * Counts the markers of several root pages with one query, up to a cap for
+	 * each.
 	 *
-	 * @param int[] $root_ids Root pages.
-	 * @param int   $cap      Stop counting each at this number.
-	 * @return array<int,int> Count by root; a root with no rows is 0.
+	 * @param int[] $root_ids Root page IDs.
+	 * @param int   $cap      Maximum count per page.
+	 * @return array<int,int> Counts keyed by root page ID.
+	 * @throws Read_Failed When the query failed.
 	 */
 	public static function counts( array $root_ids, int $cap ): array {
 		global $wpdb;
@@ -285,42 +424,43 @@ final class Markers {
 		if ( [] === $root_ids ) {
 			return $counts;
 		}
-		$args = [];
+		$keys = [];
 		foreach ( $root_ids as $root_id ) {
-			array_push( $args, $root_id, self::moved_key( $root_id ), self::trashed_key( $root_id ), max( 1, $cap ), $root_id );
+			$keys[ self::moved_key( $root_id ) ]   = $root_id;
+			$keys[ self::trashed_key( $root_id ) ] = $root_id;
 		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- One part per root, each a seek on the meta_key index bounded by LIMIT; their values come as one array, in order.
-		$rows = $wpdb->get_results( $wpdb->prepare( implode( ' UNION ALL ', array_fill( 0, count( $root_ids ), "( SELECT %d AS root_id, COUNT(*) AS markers FROM ( SELECT meta_id FROM {$wpdb->postmeta} WHERE meta_key IN ( %s, %s ) LIMIT %d ) AS m%d )" ) ), $args ), ARRAY_A );
-		foreach ( (array) $rows as $row ) {
-			$counts[ (int) $row['root_id'] ] = (int) $row['markers'];
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The metadata API can't count rows by key.
+		$answered = $wpdb->query(
+			$wpdb->prepare(
+				"SELECT meta_key, COUNT(*) AS markers FROM {$wpdb->postmeta} WHERE meta_key IN ( " . implode( ', ', array_fill( 0, count( $keys ), '%s' ) ) . ' ) GROUP BY meta_key',
+				array_keys( $keys )
+			)
+		);
+		foreach ( Ledger::looked_up( $answered, static fn( array $rows ): array => $rows ) as $row ) {
+			$root_id            = $keys[ (string) $row['meta_key'] ];
+			$counts[ $root_id ] = min( max( 1, $cap ), $counts[ $root_id ] + (int) $row['markers'] );
 		}
 		return $counts;
 	}
 
 	/**
-	 * Whether a post was trashed together with some root page. Reads the meta
-	 * cache, which core has already loaded whenever a post is being untrashed.
+	 * Checks whether a post was trashed together with a parent.
 	 *
 	 * @param int $post_id Post ID.
 	 * @return bool
 	 */
 	public static function has_trashed_row( int $post_id ): bool {
-		return [] !== self::keys_with_prefix( $post_id, self::TRASHED_PREFIX );
+		return [] !== self::trashed_keys( $post_id );
 	}
 
 	/**
-	 * Which of these posts sit where the trash flow moved them, so a restore
-	 * may still move them back: each has a moved row whose root still
-	 * exists. A root deleted for good while the plugin was inactive leaves
-	 * its rows behind, and nothing can move the post back any more. One
-	 * query for the rows, past the meta cache, and one for their roots. The
-	 * rows' read goes through Ledger::checked(): one that failed is thrown,
-	 * so it is neither read as "none moved" nor kept.
+	 * Returns the posts that a restore could still move back: those with a moved
+	 * marker whose root page exists.
 	 *
 	 * @param int[] $post_ids Post IDs.
-	 * @return array<int,true> By post ID.
-	 * @throws Read_Failed When the rows' read failed.
+	 * @return array<int,true> Keyed by post ID.
+	 * @throws Read_Failed When the query failed.
 	 */
 	public static function moved_among( array $post_ids ): array {
 		global $wpdb;
@@ -329,9 +469,14 @@ final class Markers {
 		if ( [] === $ids ) {
 			return [];
 		}
-		$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $placeholders holds only %d, one per post, at most a few per pair listed; seeks on the post_id index.
-		$rows = Ledger::looked_up( $wpdb->query( $wpdb->prepare( "SELECT post_id, meta_key FROM {$wpdb->postmeta} WHERE post_id IN ( {$placeholders} ) AND meta_key LIKE %s", ...array_merge( $ids, [ $wpdb->esc_like( self::MOVED_PREFIX ) . '%' ] ) ) ), static fn( array $rows ): array => $rows );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_post_meta() can't tell a failed read from an empty result.
+		$answered = $wpdb->query(
+			$wpdb->prepare(
+				"SELECT post_id, meta_key FROM {$wpdb->postmeta} WHERE post_id IN ( " . implode( ', ', array_fill( 0, count( $ids ), '%d' ) ) . ' ) AND meta_key LIKE %s',
+				array_merge( $ids, [ $wpdb->esc_like( self::MOVED_PREFIX ) . '%' ] )
+			)
+		);
+		$rows     = Ledger::looked_up( $answered, static fn( array $rows ): array => $rows );
 
 		$roots = [];
 		foreach ( $rows as $row ) {
@@ -348,33 +493,36 @@ final class Markers {
 	}
 
 	/**
-	 * Deletes a post's own trashed-with rows, for when it leaves the trash on its own.
+	 * Deletes the markers of subpages that were trashed with their parent and have
+	 * left the Trash.
 	 *
-	 * @param int $post_id Post ID.
-	 * @return int Rows deleted.
+	 * @param int ...$post_ids Post IDs.
+	 * @return int Number of markers deleted.
 	 */
-	public static function clear_trashed_rows( int $post_id ): int {
-		$keys = self::keys_with_prefix( $post_id, self::TRASHED_PREFIX );
-		foreach ( $keys as $key ) {
-			self::remove_key( $post_id, $key );
+	public static function clear_trashed_rows( int ...$post_ids ): int {
+		global $wpdb;
+
+		if ( [] === $post_ids ) {
+			return 0;
 		}
-		return count( $keys );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- The metadata API can't delete by key prefix.
+		$deleted = $wpdb->query(
+			$wpdb->prepare(
+				"DELETE FROM {$wpdb->postmeta} WHERE post_id IN ( " . implode( ', ', array_fill( 0, count( $post_ids ), '%d' ) ) . ' ) AND meta_key LIKE %s',
+				array_merge( $post_ids, [ $wpdb->esc_like( self::TRASHED_PREFIX ) . '%' ] )
+			)
+		);
+		wp_cache_delete_multiple( $post_ids, 'post_meta' );
+		return (int) $deleted;
 	}
 
 	/**
-	 * A post's marker keys with a prefix.
+	 * Returns the meta keys of a post's markers for the pages it was trashed with.
 	 *
-	 * @param int    $post_id Post ID.
-	 * @param string $prefix  Key prefix.
+	 * @param int $post_id Post ID.
 	 * @return string[]
 	 */
-	private static function keys_with_prefix( int $post_id, string $prefix ): array {
-		$keys = [];
-		foreach ( array_keys( (array) get_post_meta( $post_id ) ) as $key ) {
-			if ( str_starts_with( (string) $key, $prefix ) ) {
-				$keys[] = (string) $key;
-			}
-		}
-		return $keys;
+	private static function trashed_keys( int $post_id ): array {
+		return array_values( array_filter( array_map( 'strval', array_keys( (array) get_post_meta( $post_id ) ) ), static fn( string $key ): bool => str_starts_with( $key, self::TRASHED_PREFIX ) ) );
 	}
 }

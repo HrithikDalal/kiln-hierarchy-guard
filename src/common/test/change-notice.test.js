@@ -1,5 +1,5 @@
 /**
- * Which change a save made, and which load answers it.
+ * Tests for the notices about changed URLs.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import config from '../config';

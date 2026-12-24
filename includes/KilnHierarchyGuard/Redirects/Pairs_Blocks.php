@@ -1,6 +1,6 @@
 <?php
 /**
- * Where the blocks of a list of pairs start.
+ * Finds the moved pages of a change.
  *
  * @package KilnHierarchyGuard
  */
@@ -24,18 +24,15 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The block sources: one per page a save moved or renamed, one per root of a
- * trash change that is still in the trash. A block names its old path, its
- * head, the path its new URLs start under, the first-level pages its walk
- * starts from, and whether reading those stopped at the count cap. Once the
- * page a save moved, or a trashed parent whose subpages moved up, is deleted
- * for good, the change has no blocks: its list is gone.
+ * Returns one block for each page that was moved or trashed in a change. A
+ * block contains the old path, the page it redirects to, the new base path, and
+ * the subpages below it.
  */
 final class Pairs_Blocks {
 
 	/**
-	 * Whether a change of this action has pairs to list: a save's and a
-	 * trash's do; a restore's URLs work again.
+	 * Checks whether a change of this type creates redirects. After a restore, the
+	 * original URLs work again.
 	 *
 	 * @param string $action One of the Change_Log::ACTION_ constants.
 	 * @return bool
@@ -48,10 +45,10 @@ final class Pairs_Blocks {
 	}
 
 	/**
-	 * The blocks for a change: a save's, a trash's, or none for a restore.
+	 * Returns the blocks of a change. A restore has none.
 	 *
-	 * @param array<string,mixed> $change A change from Change_Log.
-	 * @param bool                $gone   Set to whether a page the change lists redirects for was deleted for good; then there are no blocks.
+	 * @param array<string,mixed> $change Change from Change_Log.
+	 * @param bool                $gone   Set to true when one of its pages was permanently deleted; no blocks are returned then.
 	 * @return array<int,array<string,mixed>> Blocks.
 	 */
 	public static function change_blocks( array $change, bool &$gone = false ): array {
@@ -64,14 +61,11 @@ final class Pairs_Blocks {
 	}
 
 	/**
-	 * The blocks for a save: each page it saved, at the path it had right
-	 * before the save, leads to the page, and its subtree is walked as it is
-	 * now, at current slugs. That is exact while the change is fresh; the
-	 * check against the server drops whatever it no longer serves. Once a
-	 * page it saved is deleted for good, the list is gone.
+	 * Returns the blocks of a save: one for each saved page, with its current
+	 * subpages.
 	 *
-	 * @param array<string,mixed> $change A save change from Change_Log.
-	 * @param bool                $gone   Set when a page it saved was deleted for good.
+	 * @param array<string,mixed> $change Save change from Change_Log.
+	 * @param bool                $gone   Set to true when a saved page was permanently deleted.
 	 * @return array<int,array<string,mixed>> Blocks.
 	 */
 	private static function save_blocks( array $change, bool &$gone ): array {
@@ -92,7 +86,7 @@ final class Pairs_Blocks {
 			$blocks[] = [
 				'old'      => Paths::normalize( (string) $root['path'] ),
 				'head'     => $id,
-				// Unresolved only when the saved page isn't published now.
+				// Displayed only when the page isn't published.
 				'reason'   => Pairs::REASON_UNPUBLISHED,
 				'base'     => Paths::uri( $post ),
 				'from'     => $id,
@@ -104,24 +98,11 @@ final class Pairs_Blocks {
 	}
 
 	/**
-	 * The blocks for a trash change, one per root still in the trash. A root
-	 * restored since has no block: neither its own old URL nor the old URLs
-	 * under it are listed or shown unresolved, though the server may still
-	 * redirect them, as when the restored root came back somewhere else, a
-	 * limit the spec states. Once a root
-	 * whose subpages moved up is deleted for good, the list is gone: its
-	 * moved markers, which kept its subpages' slugs from before the move,
-	 * went with it. A root deleted for good that moved nothing had nothing to
-	 * list. While a root is in the trash its old path leads nowhere and its
-	 * first-level pages are the subpages its moved markers name, at their
-	 * original slugs, each with its subpages below it at their current slugs.
-	 * When a later root of the same bulk action took the page they moved
-	 * under to the trash, or it was deleted since, and the subpages moved up
-	 * again, they sit under the nearest page above it that is neither: that
-	 * is where their new URLs start.
+	 * Returns the blocks of a trash: one for each root page that is still in the
+	 * Trash and whose subpages were moved up.
 	 *
-	 * @param array<string,mixed> $change A trash change from Change_Log.
-	 * @param bool                $gone   Set when a root whose subpages moved up was deleted for good.
+	 * @param array<string,mixed> $change Trash change from Change_Log.
+	 * @param bool                $gone   Set to true when such a page was permanently deleted.
 	 * @return array<int,array<string,mixed>> Blocks.
 	 */
 	private static function trash_blocks( array $change, bool &$gone ): array {
@@ -130,7 +111,7 @@ final class Pairs_Blocks {
 			return [];
 		}
 
-		// Every root's status, in one query: a root missing here was deleted for good.
+		// Permanently deleted pages are missing from the result.
 		$statuses = self::statuses( array_keys( $all ) );
 		if ( self::a_mover_is_deleted( $roots, $statuses ) ) {
 			$gone = true;
@@ -143,7 +124,7 @@ final class Pairs_Blocks {
 		$blocks  = [];
 		$targets = [];
 		foreach ( $roots as $root_id => $root ) {
-			// A root trashed later in the same bulk action may have moved these subpages up again, and either may be deleted since.
+			// The new parent may have been trashed or deleted later.
 			$to       = self::live_target( (int) $root['to'], $all, $statuses, $targets );
 			$blocks[] = self::trash_block( $root, $to, $moved[ $root_id ] ?? [], $overflowed );
 		}
@@ -151,10 +132,10 @@ final class Pairs_Blocks {
 	}
 
 	/**
-	 * Every root entry of a trash change, and those whose subpages moved up
-	 * from a path, by root ID.
+	 * Returns all root pages of a change, and those whose subpages were moved up,
+	 * both keyed by ID.
 	 *
-	 * @param array<int,array<string,mixed>> $entries The change's root entries.
+	 * @param array<int,array<string,mixed>> $entries Root page entries of the change.
 	 * @return array{0:array<int,array<string,mixed>>,1:array<int,array<string,mixed>>} All, then the ones that moved their subpages up.
 	 */
 	private static function reparent_roots( array $entries ): array {
@@ -170,11 +151,11 @@ final class Pairs_Blocks {
 	}
 
 	/**
-	 * Whether a root whose subpages moved up was deleted for good: its moved
-	 * markers, which kept their slugs from before the move, went with it.
+	 * Checks whether a root page whose subpages were moved up was permanently
+	 * deleted. The original slugs of its subpages are deleted with it.
 	 *
-	 * @param array<int,array<string,mixed>> $roots    Roots that moved their subpages up, by ID.
-	 * @param array<int,string>              $statuses Status of every root still in the posts table, by ID.
+	 * @param array<int,array<string,mixed>> $roots    Root pages whose subpages were moved up, keyed by ID.
+	 * @param array<int,string>              $statuses Post statuses keyed by root page ID. Deleted pages are missing.
 	 * @return bool
 	 */
 	private static function a_mover_is_deleted( array $roots, array $statuses ): bool {
@@ -187,13 +168,12 @@ final class Pairs_Blocks {
 	}
 
 	/**
-	 * A trash root's block: its old path leads nowhere, and its first-level
-	 * pages are the subpages it moved up, under the page they live under now.
+	 * Returns the block of a trashed root page.
 	 *
-	 * @param array<string,mixed>                $root     The root's entry.
-	 * @param int                                $to       The page its subpages live under now, 0 for top level.
-	 * @param array<int,array<string,mixed>>     $children The subpages it moved up, at their slugs from before the move.
-	 * @param bool                               $capped   Whether reading the moved subpages stopped at the count cap.
+	 * @param array<string,mixed>                $root     The root page's entry.
+	 * @param int                                $to       ID of the page that the subpages are under now, or 0 for the top level.
+	 * @param array<int,array<string,mixed>>     $children The moved subpages with their original slugs.
+	 * @param bool                               $capped   Whether the number of moved subpages is above the cap.
 	 * @return array<string,mixed> Block.
 	 */
 	private static function trash_block( array $root, int $to, array $children, bool $capped ): array {
@@ -204,27 +184,30 @@ final class Pairs_Blocks {
 			'reason'   => Pairs::REASON_TRASH,
 			'base'     => $parent instanceof WP_Post ? Paths::uri( $parent ) : '',
 			'from'     => 0,
-			// The markers keep each subpage's slug from before the move.
 			'children' => $children,
-			// The moved markers are read one past the cap, before the subpages in the trash since are left out.
 			'capped'   => $capped,
 		];
 	}
 
 	/**
-	 * Statuses of the given posts, read past the object cache. A missing ID was deleted.
+	 * Returns the current statuses of posts from the database.
 	 *
 	 * @param int[] $ids Post IDs.
-	 * @return array<int,string> Status by ID.
-	 * @throws Read_Failed When the read failed, so no list is built, or kept, on it.
+	 * @return array<int,string> Statuses keyed by post ID. Deleted posts are missing.
+	 * @throws Read_Failed When the query failed.
 	 */
 	private static function statuses( array $ids ): array {
 		global $wpdb;
 
-		$ids          = array_map( 'intval', $ids );
-		$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $placeholders holds only %d, one per root of the change; a batch may have moved them since.
-		$rows = Ledger::looked_up( $wpdb->query( $wpdb->prepare( "SELECT ID, post_status FROM {$wpdb->posts} WHERE ID IN ( {$placeholders} )", $ids ) ), static fn( array $rows ): array => $rows );
+		$ids = array_map( 'intval', $ids );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_post_status() can return a stale cached status and can't report a failed read.
+		$answered = $wpdb->query(
+			$wpdb->prepare(
+				"SELECT ID, post_status FROM {$wpdb->posts} WHERE ID IN ( " . implode( ', ', array_fill( 0, count( $ids ), '%d' ) ) . ' )',
+				$ids
+			)
+		);
+		$rows     = Ledger::looked_up( $answered, static fn( array $rows ): array => $rows );
 
 		$out = [];
 		foreach ( $rows as $row ) {
@@ -234,14 +217,12 @@ final class Pairs_Blocks {
 	}
 
 	/**
-	 * Subpages the trash moved up, by root, with the slug each had under it.
-	 * A subpage in the trash since is left out. The moved markers are read
-	 * one past the count cap; when that many are found, more may have moved
-	 * than were read.
+	 * Returns the subpages that were moved up from each root page and aren't in the
+	 * Trash, with their original slugs.
 	 *
-	 * @param int[]  $root_ids   Roots in the trash.
+	 * @param int[]  $root_ids   IDs of the trashed root pages.
 	 * @param string $type       Post type name.
-	 * @param bool   $overflowed Set to whether the markers read reached one past the count cap.
+	 * @param bool   $overflowed Set to true when there are more moved subpages than the count cap.
 	 * @return array<int,array<int,array{id:int,parent:int,segment:string,slug:string,status:string}>>
 	 */
 	private static function moved_children( array $root_ids, string $type, bool &$overflowed ): array {
@@ -269,12 +250,12 @@ final class Pairs_Blocks {
 	}
 
 	/**
-	 * The moved markers of the roots, by subpage and root, read one past the count cap.
+	 * Returns the decoded moved markers of the root pages.
 	 *
-	 * @param int[] $root_ids   Roots in the trash.
-	 * @param bool  $overflowed Set to whether the markers read reached one past the count cap.
-	 * @return array<int,array<int,array{to:int,original:string,assigned:string,time:int}>> Moves by subpage ID, then by root ID.
-	 * @throws Read_Failed When the read failed, so no list is built, or kept, on it.
+	 * @param int[] $root_ids   IDs of the trashed root pages.
+	 * @param bool  $overflowed Set to true when there are more markers than the count cap.
+	 * @return array<int,array<int,array{to:int,original:string,assigned:string,time:int}>> Markers keyed by subpage ID, then by root page ID.
+	 * @throws Read_Failed When the query failed.
 	 */
 	private static function moved_markers( array $root_ids, bool &$overflowed ): array {
 		global $wpdb;
@@ -287,9 +268,14 @@ final class Pairs_Blocks {
 		foreach ( $root_ids as $root_id ) {
 			$keys[ Markers::moved_key( (int) $root_id ) ] = (int) $root_id;
 		}
-		$placeholders = implode( ',', array_fill( 0, count( $keys ), '%s' ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Range on the meta_key index, one placeholder per key, bounded by LIMIT.
-		$markers    = Ledger::looked_up( $wpdb->query( $wpdb->prepare( "SELECT meta_key, post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key IN ( {$placeholders} ) LIMIT %d", ...array_merge( array_keys( $keys ), [ Subtree::count_cap() + 1 ] ) ) ), static fn( array $rows ): array => $rows );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The metadata API can't search by key across posts.
+		$answered   = $wpdb->query(
+			$wpdb->prepare(
+				"SELECT meta_key, post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key IN ( " . implode( ', ', array_fill( 0, count( $keys ), '%s' ) ) . ' ) LIMIT %d',
+				array_merge( array_keys( $keys ), [ Subtree::count_cap() + 1 ] )
+			)
+		);
+		$markers    = Ledger::looked_up( $answered, static fn( array $rows ): array => $rows );
 		$overflowed = count( $markers ) > Subtree::count_cap();
 
 		$found = [];
@@ -300,13 +286,12 @@ final class Pairs_Blocks {
 	}
 
 	/**
-	 * The root a subpage left, of those whose moves name it. When two roots
-	 * of one bulk trash moved it, it left the first: the one whose move took
-	 * it up to another root and which no other move led to.
+	 * Returns the root page that a subpage was moved from. If several root pages of
+	 * a bulk trash moved it, this is the first one.
 	 *
-	 * @param array<int,array{to:int,original:string,assigned:string,time:int}> $moves    The subpage's moves, by root ID.
-	 * @param int[]                                                            $root_ids Roots in the trash.
-	 * @return int Root ID.
+	 * @param array<int,array{to:int,original:string,assigned:string,time:int}> $moves    Markers of the subpage, keyed by root page ID.
+	 * @param int[]                                                            $root_ids IDs of the trashed root pages.
+	 * @return int Root page ID.
 	 */
 	private static function left_root( array $moves, array $root_ids ): int {
 		if ( count( $moves ) > 1 ) {
@@ -321,19 +306,15 @@ final class Pairs_Blocks {
 	}
 
 	/**
-	 * The page a root's subpages live under now: the one they moved up to or,
-	 * when that page went to the trash since, where they would sit had that
-	 * trash moved them up (Trash_Handler::trash_moved_under()), whatever the
-	 * Trash is set to now. When it was deleted and was itself a root of
-	 * the change, its own target is followed, since core moves a deleted page's children up to
-	 * its parent. A root of the change missing from the statuses was deleted,
-	 * so it is followed without a read, and each target is worked out once.
+	 * Returns the page that a root page's subpages are under now. If the page they
+	 * were moved to has since been trashed or deleted, this is the page that they
+	 * were moved to next.
 	 *
-	 * @param int                            $to       The root's recorded target, 0 for top level.
-	 * @param array<int,array<string,mixed>> $all      Every root entry of the change as recorded, by root ID.
-	 * @param array<int,string>              $statuses Status of every root of the change still in the posts table, by root ID.
-	 * @param array<int,int>                 $memo     Targets worked out so far in this change, by recorded target.
-	 * @return int Page ID, 0 for top level; a deleted page the change knows nothing more of stays as it is.
+	 * @param int                            $to       ID of the page they were first moved to, or 0 for the top level.
+	 * @param array<int,array<string,mixed>> $all      All root pages of the change, keyed by ID.
+	 * @param array<int,string>              $statuses Post statuses keyed by root page ID. Deleted pages are missing.
+	 * @param array<int,int>                 $memo     Results found so far, keyed by $to; updated.
+	 * @return int Page ID, or 0 for the top level.
 	 */
 	private static function live_target( int $to, array $all, array $statuses, array &$memo ): int {
 		$start = $to;
@@ -366,12 +347,13 @@ final class Pairs_Blocks {
 	}
 
 	/**
-	 * Live posts of a type among the given IDs, in menu order then title.
+	 * Returns the posts with the given IDs that aren't in the Trash, by menu order
+	 * and title.
 	 *
-	 * @param int[]  $ids  Post IDs, at most the count cap plus one.
+	 * @param int[]  $ids  Post IDs.
 	 * @param string $type Post type name.
 	 * @return array<int,array<string,string>>
-	 * @throws Read_Failed When the read failed, so no list is built, or kept, on it.
+	 * @throws Read_Failed When the query failed.
 	 */
 	private static function rows( array $ids, string $type ): array {
 		global $wpdb;
@@ -380,8 +362,13 @@ final class Pairs_Blocks {
 		if ( [] === $ids ) {
 			return [];
 		}
-		$in = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $in holds only %d, one per post, bounded by the cap; a primary-key range.
-		return Ledger::looked_up( $wpdb->query( $wpdb->prepare( "SELECT ID, post_parent, post_name, post_status FROM {$wpdb->posts} WHERE ID IN ( {$in} ) AND post_type = %s AND post_status NOT IN ( " . implode( ', ', array_fill( 0, count( Subtree::NOT_LIVE ), '%s' ) ) . ' ) ORDER BY menu_order ASC, post_title ASC, ID ASC', ...array_merge( $ids, [ $type ], Subtree::NOT_LIVE ) ) ), static fn( array $rows ): array => $rows );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_posts() can't tell a failed read from an empty result.
+		$answered = $wpdb->query(
+			$wpdb->prepare(
+				"SELECT ID, post_parent, post_name, post_status FROM {$wpdb->posts} WHERE ID IN ( " . implode( ', ', array_fill( 0, count( $ids ), '%d' ) ) . ' ) AND post_type = %s AND post_status NOT IN ( ' . implode( ', ', array_fill( 0, count( Subtree::NOT_LIVE ), '%s' ) ) . ' ) ORDER BY menu_order ASC, post_title ASC, ID ASC',
+				array_merge( $ids, [ $type ], Subtree::NOT_LIVE )
+			)
+		);
+		return Ledger::looked_up( $answered, static fn( array $rows ): array => $rows );
 	}
 }

@@ -1,6 +1,6 @@
 <?php
 /**
- * Purging old URLs from WordPress VIP's edge cache.
+ * Tests for purging old URLs from the edge cache of WordPress VIP.
  *
  * @package KilnHierarchyGuard
  */
@@ -10,11 +10,12 @@ declare( strict_types=1 );
 namespace KilnHierarchyGuard\Tests;
 
 use KilnHierarchyGuard\Edge_Purge;
+use KilnHierarchyGuard\Ledger;
 use WP_UnitTestCase;
 
 /**
- * Each test runs in a process of its own, so VIP's functions exist for it
- * alone.
+ * Each test runs in a separate process, because it loads stubs of VIP's
+ * functions.
  *
  * @covers \KilnHierarchyGuard\Edge_Purge
  */
@@ -36,7 +37,7 @@ final class EdgePurgeTest extends WP_UnitTestCase {
 	 */
 	public function test_a_request_purges_an_old_url_once(): void {
 		require_once __DIR__ . '/stubs/vip.php';
-		$this->forget_purges();
+		self::forget_purges();
 
 		Edge_Purge::old_url( 'page', 'old-about' );
 		Edge_Purge::old_url( 'page', 'old-about' );
@@ -51,7 +52,7 @@ final class EdgePurgeTest extends WP_UnitTestCase {
 	 */
 	public function test_a_vip_site_with_only_the_deprecated_purge_function_still_purges(): void {
 		require_once __DIR__ . '/stubs/vip-deprecated.php';
-		$this->forget_purges();
+		self::forget_purges();
 
 		Edge_Purge::old_url( 'page', 'old-about' );
 
@@ -65,7 +66,7 @@ final class EdgePurgeTest extends WP_UnitTestCase {
 	 */
 	public function test_a_request_purges_at_most_fifty_old_urls_so_vip_keeps_its_own(): void {
 		require_once __DIR__ . '/stubs/vip.php';
-		$this->forget_purges();
+		self::forget_purges();
 
 		for ( $i = 1; $i <= 60; $i++ ) {
 			Edge_Purge::old_url( 'page', "old-{$i}" );
@@ -81,7 +82,7 @@ final class EdgePurgeTest extends WP_UnitTestCase {
 	 */
 	public function test_the_root_path_is_never_purged(): void {
 		require_once __DIR__ . '/stubs/vip.php';
-		$this->forget_purges();
+		self::forget_purges();
 
 		Edge_Purge::old_url( 'page', '' );
 
@@ -89,10 +90,9 @@ final class EdgePurgeTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Each old URL is purged where visitors reach it, as the post type's
-	 * permalinks build it.
+	 * Permalink structures and post types, with the URLs that are purged.
 	 *
-	 * @return array<string,array{0:string,1:array<string,mixed>|null,2:string[]}> The permalink structure, the type registered (null for pages), the URLs purged.
+	 * @return array<string,array{0:string,1:array<string,mixed>|null,2:string[]}> Permalink structure, post type arguments (null for pages) and purged URLs.
 	 */
 	public static function purge_urls(): array {
 		return [
@@ -109,8 +109,8 @@ final class EdgePurgeTest extends WP_UnitTestCase {
 	 * @preserveGlobalState disabled
 	 *
 	 * @param string                    $structure Permalink structure.
-	 * @param array<string,mixed>|null  $type      The hierarchical type's registration, null for pages.
-	 * @param string[]                  $urls      What is purged, from the home URL.
+	 * @param array<string,mixed>|null  $type      Post type arguments, or null for pages.
+	 * @param string[]                  $urls      Purged URLs, relative to the home URL.
 	 */
 	public function test_an_old_url_is_purged_where_its_type_s_permalinks_put_it( string $structure, ?array $type, array $urls ): void {
 		require_once __DIR__ . '/stubs/vip.php';
@@ -124,7 +124,7 @@ final class EdgePurgeTest extends WP_UnitTestCase {
 				]
 			);
 		}
-		$this->forget_purges();
+		self::forget_purges();
 
 		Edge_Purge::old_url( null !== $type ? 'hg_docs' : 'page', 'old-about' );
 
@@ -132,13 +132,47 @@ final class EdgePurgeTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Clears what the VIP stubs recorded and what this request purged.
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
 	 */
-	private function forget_purges(): void {
+	public function test_an_old_url_is_purged_with_the_language_in_front_of_it(): void {
+		require_once __DIR__ . '/stubs/vip.php';
+		$page = self::factory()->post->create(
+			[
+				'post_type' => 'page',
+				'post_name' => 'firma',
+			]
+		);
+		add_filter( 'page_link', static fn( string $url ): string => str_replace( home_url( '/' ), home_url( '/de/' ), $url ) );
+		$ledger = new Ledger();
+
+		foreach (
+			[
+				'record'     => static fn() => $ledger->record( $page, 'company' ),
+				'set_target' => static fn() => $ledger->set_target( 'page', 'company', $page, '', 302 ),
+				'forget'     => static fn() => $ledger->forget( $page, 'company' ),
+				'claim'      => static function () use ( $ledger, $page ): void {
+					$other = self::factory()->post->create( [ 'post_type' => 'page' ] );
+					$ledger->record( $other, 'firma' );
+					self::forget_purges();
+					$ledger->claim( get_post( $page ) );
+				},
+			] as $name => $change
+		) {
+			self::forget_purges();
+			$change();
+			$this->assertSame( [ home_url( 'claim' === $name ? '/de/firma/' : '/de/company/' ) ], $GLOBALS['kiln_hierarchy_guard_purged'], $name );
+		}
+	}
+
+	/**
+	 * Clears the purged URLs and the calls recorded by the stubs.
+	 */
+	private static function forget_purges(): void {
 		$GLOBALS['kiln_hierarchy_guard_purged']            = [];
 		$GLOBALS['kiln_hierarchy_guard_purged_deprecated'] = [];
 		$purged = new \ReflectionProperty( Edge_Purge::class, 'purged' );
-		$purged->setAccessible( true );
+		Harness::open( $purged );
 		$purged->setValue( null, [] );
 	}
 }

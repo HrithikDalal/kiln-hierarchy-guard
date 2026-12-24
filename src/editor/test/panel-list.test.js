@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * The Hierarchy panel's list of subpages once the hierarchy is loaded.
+ * Tests for the list of subpages in the Hierarchy panel.
  */
 import { describe, expect, it, vi } from 'vitest';
 
@@ -44,7 +44,7 @@ vi.mock( '../../common/api', () => ( {
 	fetchPairs: () => new Promise( () => {} ),
 } ) );
 vi.mock( '@wordpress/data', () => ( {
-	// A published page with its panel open and nothing edited.
+	// Published page with the panel open and no edits.
 	useSelect: () => ( {
 		postId: 5,
 		postType: 'page',

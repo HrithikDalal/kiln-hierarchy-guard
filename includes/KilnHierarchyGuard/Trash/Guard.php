@@ -1,6 +1,6 @@
 <?php
 /**
- * Re-entrancy guard for the plugin's own trash and restore calls.
+ * Tracks the posts that the plugin is trashing or restoring.
  *
  * @package KilnHierarchyGuard
  */
@@ -14,25 +14,24 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * While the plugin trashes or restores a subpage itself, its own hooks must
- * not treat that call as a new editor action. The guard covers only the post
- * IDs the plugin is acting on, so a trash another plugin starts from inside
- * the same request still gets its policy.
+ * Keeps the plugin's hooks from handling its own trash and restore calls. Only
+ * the given post IDs are covered, so calls by other plugins in the same request
+ * are still handled.
  */
 final class Guard {
 
 	/**
-	 * Covered post IDs and how many nested runs cover each.
+	 * Number of nested runs covering each post, keyed by post ID.
 	 *
 	 * @var array<int,int>
 	 */
 	private static array $covered = [];
 
 	/**
-	 * Runs a callback with the given post IDs covered.
+	 * Runs a callback while the given posts are covered.
 	 *
-	 * @param int[]    $ids      Post IDs the callback acts on.
-	 * @param callable $callback Work to run.
+	 * @param int[]    $ids      IDs of the posts that the callback changes.
+	 * @param callable $callback Callback to run.
 	 * @return mixed The callback's return value.
 	 */
 	public static function run( array $ids, callable $callback ) {
@@ -52,7 +51,7 @@ final class Guard {
 	}
 
 	/**
-	 * Whether the plugin is acting on this post right now.
+	 * Checks whether the plugin is trashing or restoring a post.
 	 *
 	 * @param int $post_id Post ID.
 	 * @return bool

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * What the trash dialog sends and shows.
+ * Tests for the data and texts of the trash dialog.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import config from '../../common/config';
@@ -16,7 +16,7 @@ import {
 	showsDenied,
 } from '../trash-choice';
 
-// Each policy's label and description, as the server prints them with pretty permalinks.
+// Policy labels and descriptions with pretty permalinks.
 const printed = {
 	reparent: {
 		label: 'Move subpages up one level',
@@ -34,9 +34,9 @@ const printed = {
 };
 
 beforeAll( () => {
-	// The count cap, as the server prints it by default.
+	// Default count cap.
 	config.cap = 1000;
-	// A site with pretty permalinks, as the server prints it.
+	// Pretty permalinks.
 	config.urlsChange = true;
 	config.policyCopy = printed;
 } );
@@ -65,9 +65,9 @@ describe( 'the policy the dialog sends', () => {
 
 describe( 'what the dialog reads from a row', () => {
 	/**
-	 * The list with one row's Hierarchy cell as the server prints it.
+	 * Renders a list with one row.
 	 *
-	 * @param {string} attributes The cell's data attributes.
+	 * @param {string} attributes Data attributes of the Hierarchy cell.
 	 * @return {Document} Document.
 	 */
 	const list = ( attributes ) => {
@@ -355,10 +355,9 @@ describe( 'the note about subpages the user can’t edit', () => {
 
 describe( 'a row title', () => {
 	/**
-	 * Row 7 of the list as the server prints it: its title link, and its
-	 * Hierarchy cell with the title the server names the page by.
+	 * Renders row 7 with a title link and a Hierarchy cell.
 	 *
-	 * @param {string} title The cell's data-title, as the server escapes it.
+	 * @param {string} title Value of the data-title attribute.
 	 * @return {Document} The document.
 	 */
 	const screen = ( title ) => {
@@ -395,7 +394,7 @@ describe( 'a row title', () => {
 			pages: [
 				{
 					id: 7,
-					// The preview's title, Overview::title(), as the cell's.
+					// Same title as in the cell.
 					title: 'Mom’s Page',
 					children: 2,
 					descendants: { count: 2, capped: false },

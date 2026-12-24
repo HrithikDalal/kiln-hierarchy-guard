@@ -1,5 +1,5 @@
 /**
- * The sentences the scripts show.
+ * Tests for the texts.
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import config from '../config';
@@ -52,11 +52,11 @@ const team = {
 };
 
 /**
- * Each policy's label and description as the server prints them,
- * Settings::policy_copy(), with pretty permalinks or plain ones.
+ * Returns the policy labels and descriptions in the format of
+ * Settings::policy_copy().
  *
- * @param {boolean} urls Whether URLs change: pretty permalinks.
- * @return {Object} Copy, by policy.
+ * @param {boolean} urls Whether the site uses pretty permalinks.
+ * @return {Object} Labels and descriptions, keyed by policy.
  */
 const printedCopy = ( urls ) => ( {
 	reparent: {
@@ -77,9 +77,9 @@ const printedCopy = ( urls ) => ( {
 } );
 
 beforeAll( () => {
-	// Numbers print the same under any machine locale.
+	// Use the same number format on every machine.
 	config.locale = 'en-US';
-	// The count cap, as the server prints it by default.
+	// Default count cap.
 	config.cap = 1000;
 	config.policyCopy = printedCopy( true );
 } );
@@ -105,9 +105,14 @@ describe( 'counts', () => {
 		try {
 			config.locale = 'es-ES';
 			expect( formatCount( 1000 ) ).toBe( '1.000' );
-			// Not a valid BCP 47 tag: the language and region still apply.
+			// Not a valid language tag, so the language and region are used.
 			config.locale = 'es-ES-ao90';
 			expect( formatCount( 1000 ) ).toBe( '1.000' );
+			// PHP writes Western digits in every locale.
+			for ( const locale of [ 'fa-IR', 'bn-BD', 'mr-IN' ] ) {
+				config.locale = locale;
+				expect( formatCount( 1234 ), `${ locale }` ).toBe( '1,234' );
+			}
 		} finally {
 			config.locale = 'en-US';
 		}
@@ -188,6 +193,30 @@ describe( 'the trash dialog', () => {
 		);
 	} );
 
+	it( 'leaves the front page and posts page out of what goes to the Trash', () => {
+		expect( optionLabel( 'trash_children', { ...team, staying: 1 } ) ).toBe(
+			'Trash all 2 subpages too'
+		);
+		const none = { ...team, staying: 3 };
+		expect( optionLabel( 'trash_children', none ) ).toBe(
+			'Trash subpages too'
+		);
+		expect( trashSentence( none, 'trash_children', 1000, true ) ).toBe(
+			'“Team” has 2 subpages directly under it, 3 in all.'
+		);
+		expect( optionDescription( 'trash_children', none, 1000 ) ).toBe( '' );
+	} );
+
+	it( 'never says that the page itself goes to the Trash with one of its subpages', () => {
+		const one = { ...team, staying: 2 };
+		expect( trashSentence( one, 'trash_children', 1000, true ) ).toBe(
+			'“Team” has 2 subpages directly under it, 3 in all. They go to the Trash too. Restoring “Team” restores them with their original status.'
+		);
+		expect( optionDescription( 'trash_children', one, 1000 ) ).toBe(
+			'Restoring “Team” restores it with its original status.'
+		);
+	} );
+
 	it( 'shows a capped direct count with a plus', () => {
 		expect(
 			initialSentence(
@@ -250,7 +279,7 @@ describe( 'the trash dialog', () => {
 		).toBe(
 			'2 of the selected pages have subpages, 1,000+ in all. The subpages go to the Trash too. Restoring their parent restores them with their original status. A page with more than 1,000 subpages has them moved up instead.'
 		);
-		// The cap is filterable, so its noun follows the number.
+		// The noun agrees with the cap, which can be filtered.
 		expect(
 			bulkSentence(
 				{
@@ -467,7 +496,7 @@ describe( 'the trash dialog', () => {
 		);
 		try {
 			config.policyCopy = printedCopy( false );
-			// The server sends no example under plain permalinks.
+			// With plain permalinks the preview has no example.
 			const plain = { ...team, example: null };
 			expect( optionDescription( 'reparent', plain, 1000 ) ).toBe( '' );
 			expect( optionDescription( 'keep', plain, 1000 ) ).toBe( '' );
@@ -566,6 +595,18 @@ describe( 'warnings and outcomes', () => {
 		expect( unresolvedSentence( { old: '/about/', reason: 'none' } ) ).toBe(
 			'/about/ has no new URL.'
 		);
+	} );
+
+	it( 'shows an encoded old URL decoded, as in the table', () => {
+		for ( const reason of [ 'trash', 'in_use', 'unpublished', 'none' ] ) {
+			expect(
+				unresolvedSentence( { old: '/caf%C3%A9/%d9%85/', reason } ),
+				`${ reason }`
+			).toMatch( /^\/café\/م\/ / );
+		}
+		expect(
+			unresolvedSentence( { old: '/100%/a%2Fb/', reason: 'none' } )
+		).toBe( '/100%/a%2Fb/ has no new URL.' );
 	} );
 
 	it( 'warns in development of a reason it has no words for', () => {

@@ -1,6 +1,6 @@
 <?php
 /**
- * The Tree view of a supported list screen.
+ * Tests for the Tree view of the list screen.
  *
  * @package KilnHierarchyGuard
  */
@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace KilnHierarchyGuard\Tests;
 
 use KilnHierarchyGuard\Admin\List_Table;
+use KilnHierarchyGuard\Admin\Notices;
 use KilnHierarchyGuard\Admin\Tree_View;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Settings;
@@ -24,7 +25,7 @@ final class TreeViewTest extends WP_UnitTestCase {
 	use Trash_Fixtures;
 
 	/**
-	 * Page IDs.
+	 * Page IDs, keyed by slug.
 	 *
 	 * @var array<string,int>
 	 */
@@ -59,45 +60,81 @@ final class TreeViewTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The query vars core's list screen asks for on a hierarchical type.
+	 * Runs the view's request filter with the query vars from $_GET.
 	 *
-	 * @return array<string,mixed>
+	 * @return array<string,mixed> Filtered query vars.
 	 */
-	private static function core_vars(): array {
-		return [
-			'post_type'              => 'page',
-			'orderby'                => 'menu_order title',
-			'order'                  => 'asc',
-			'posts_per_page'         => -1,
-			'posts_per_archive_page' => -1,
-			'fields'                 => 'id=>parent',
-		];
+	private function read_list(): array {
+		return $this->tree->filter_request( Harness::list_vars() );
 	}
 
 	/**
-	 * Runs core's own list query for the request in $_GET.
+	 * Returns the mode for the request in $_GET.
+	 *
+	 * @return string One of the Tree_View::MODE_* constants.
+	 */
+	private function mode(): string {
+		$this->read_list();
+		return $this->tree->mode();
+	}
+
+	/**
+	 * Loads the view for the request in $_GET.
+	 */
+	private function load(): void {
+		$this->tree->load();
+		$this->read_list();
+	}
+
+	/**
+	 * Returns the URL of a place in the tree for the request in $_GET.
+	 *
+	 * @param string $post_type     Post type name.
+	 * @param int    $open          ID of the opened page.
+	 * @param int    $children_page Page number of its subpages.
+	 * @return string
+	 */
+	private function place_url( string $post_type, int $open = 0, int $children_page = 1 ): string {
+		$this->read_list();
+		return $this->tree->place_url( $post_type, $open, $children_page );
+	}
+
+	/**
+	 * Sets up the request of core's Undo link.
+	 *
+	 * @param string $referer URL of the page with the link.
+	 */
+	private function undo_from( string $referer ): void {
+		$_GET['doaction']        = 'undo';
+		$_GET['_wpnonce']        = wp_create_nonce( 'bulk-posts' );
+		$_SERVER['HTTP_REFERER'] = $referer;
+	}
+
+	/**
+	 * Runs core's list query for the request in $_GET.
 	 *
 	 * @return WP_Query
 	 */
 	private function list_query(): WP_Query {
-		// As on edit.php, where core matches no rewrite rule, whatever permalinks an earlier test left.
+		// Use the URL of edit.php, so that no rewrite rule matches.
 		$server                 = $_SERVER;
 		$_SERVER['REQUEST_URI'] = '/wp-admin/edit.php';
 		$_SERVER['PHP_SELF']    = '/wp-admin/edit.php';
-		wp_edit_posts_query( $_GET ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- The list screen's own request, built in the test.
+		wp_edit_posts_query();
 		$_SERVER = $server;
 		return $GLOBALS['wp_query'];
 	}
 
 	/**
-	 * Hands this test's view a page of top-level rows, as core's main query holds them.
+	 * Runs the view's posts filter on a page of top-level posts.
 	 *
-	 * @param int[] $ids   Top-level post IDs on the page.
-	 * @param int   $total Core's item count.
+	 * @param int[] $ids   IDs of the top-level posts.
+	 * @param int   $total Total number of top-level posts.
 	 * @param int   $paged Page number.
-	 * @return array<int,mixed> The rows core prints.
+	 * @return array<int,mixed> Posts to print.
 	 */
 	private function open_levels( array $ids, int $total, int $paged = 1 ): array {
+		$this->read_list();
 		$query = new WP_Query();
 		$query->set( 'post_type', 'page' );
 		$query->set( 'paged', $paged );
@@ -107,12 +144,12 @@ final class TreeViewTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Gives a page many subpages, named so they sort in creation order.
+	 * Adds subpages with titles in alphabetical order.
 	 *
-	 * @param int    $parent_id Parent page.
-	 * @param int    $count     How many.
-	 * @param string $prefix    Slug and title prefix.
-	 * @return int[] Their IDs, in menu order then title.
+	 * @param int    $parent_id Parent page ID.
+	 * @param int    $count     Number of subpages.
+	 * @param string $prefix    Prefix of the slugs and titles.
+	 * @return int[] IDs in the order of the list.
 	 */
 	private function subpages( int $parent_id, int $count, string $prefix = 'sub' ): array {
 		$ids = [];
@@ -124,47 +161,46 @@ final class TreeViewTest extends WP_UnitTestCase {
 
 	public function test_the_view_is_the_tree_only_when_asked_on_a_supported_list(): void {
 		$this->assertSame( [ 'tree', 'search', 'none' ], [ Tree_View::MODE_TREE, Tree_View::MODE_SEARCH, Tree_View::MODE_NONE ], 'The modes, as mode() returns them.' );
-		$this->assertSame( 'tree', $this->tree->mode( 'page' ) );
+		$this->assertSame( 'tree', $this->mode() );
 
 		$_GET['s'] = 'team';
-		$this->assertSame( 'search', $this->tree->mode( 'page' ) );
+		$this->assertSame( 'search', $this->mode() );
 		$_GET['s'] = '   ';
-		$this->assertSame( 'tree', $this->tree->mode( 'page' ), 'A search of spaces searches nothing.' );
+		$this->assertSame( 'tree', $this->mode(), 'A search of spaces searches nothing.' );
 		unset( $_GET['s'] );
 
 		$_GET['post_status'] = 'all';
-		$this->assertSame( 'tree', $this->tree->mode( 'page' ), 'Core’s search form sends post_status=all.' );
+		$this->assertSame( 'tree', $this->mode(), 'Core’s search form sends post_status=all.' );
 		$_GET['post_status'] = 'trash';
-		$this->assertSame( 'none', $this->tree->mode( 'page' ), 'The Trash is a view of its own.' );
+		$this->assertSame( 'none', $this->mode(), 'The Trash is a view of its own.' );
 		unset( $_GET['post_status'] );
 
 		$_GET[ List_Table::QUERY_VAR ] = (string) $this->ids['about'];
-		$this->assertSame( 'none', $this->tree->mode( 'page' ), 'The subtree filter is a view of its own.' );
+		$this->assertSame( 'none', $this->mode(), 'The subtree filter is a view of its own.' );
 		unset( $_GET[ List_Table::QUERY_VAR ] );
 
-		$this->assertSame( 'none', $this->tree->mode( 'post' ), 'Posts are not hierarchical.' );
-		$GLOBALS['pagenow'] = 'upload.php';
-		$this->assertSame( 'none', $this->tree->mode( 'page' ) );
+		$this->tree->filter_request( [ 'post_type' => 'post' ] + Harness::list_vars() );
+		$this->assertSame( 'none', $this->tree->mode(), 'Posts are not hierarchical.' );
 		$GLOBALS['pagenow']           = 'edit.php';
 		$_GET[ Tree_View::QUERY_VAR ] = 'list';
-		$this->assertSame( 'none', $this->tree->mode( 'page' ) );
+		$this->assertSame( 'none', $this->mode() );
 	}
 
 	public function test_crafted_view_arguments_turn_the_view_off_without_a_warning(): void {
 		$_GET[ Tree_View::QUERY_VAR ] = [ Tree_View::VIEW ];
-		$this->assertSame( 'none', $this->tree->mode( 'page' ) );
+		$this->assertSame( 'none', $this->mode() );
 
 		$_GET[ Tree_View::QUERY_VAR ] = Tree_View::VIEW;
 		$_GET['s']                    = [ 'team' ];
 		$_GET['post_status']          = [ 'trash' ];
-		$this->assertSame( 'tree', $this->tree->mode( 'page' ), 'A search or status that is not text is no search and no status.' );
+		$this->assertSame( 'tree', $this->mode(), 'A search or status that is not text is no search and no status.' );
 	}
 
 	public function test_a_crafted_subtree_filter_is_no_filter_and_warns_nothing(): void {
 		$_GET[ List_Table::QUERY_VAR ] = [ (string) $this->ids['about'] ];
 
-		$this->assertSame( 0, List_Table::under() );
-		$this->assertSame( 'tree', $this->tree->mode( 'page' ), 'A subtree filter that is not text is no filter.' );
+		$this->assertSame( 0, List_Table::under( Harness::list_vars() ) );
+		$this->assertSame( 'tree', $this->mode(), 'A subtree filter that is not text is no filter.' );
 	}
 
 	public function test_the_request_filter_leaves_the_front_end_and_an_array_post_type_alone(): void {
@@ -174,11 +210,11 @@ final class TreeViewTest extends WP_UnitTestCase {
 		set_current_screen( 'front' );
 		$GLOBALS['pagenow'] = 'index.php';
 		$this->assertSame( $vars, $this->tree->filter_request( $vars ), 'A visitor’s ?post_type[]=post is never read.' );
-		$this->assertSame( self::core_vars(), $this->tree->filter_request( self::core_vars() ), 'The view acts only on edit.php.' );
+		$this->assertSame( Harness::list_vars(), $this->read_list(), 'The view acts only on edit.php.' );
 	}
 
 	public function test_the_top_level_is_core_s_query_with_post_parent_0_twenty_to_a_page(): void {
-		$vars = $this->tree->filter_request( self::core_vars() );
+		$vars = $this->read_list();
 
 		$this->assertSame( 0, $vars['post_parent'] );
 		$this->assertSame(
@@ -195,14 +231,10 @@ final class TreeViewTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_column_s_sort_is_left_to_core(): void {
-		$vars = $this->tree->filter_request(
-			[
-				'post_type'      => 'page',
-				'orderby'        => 'date',
-				'order'          => 'desc',
-				'posts_per_page' => 20,
-			]
-		);
+		$_GET['orderby'] = 'date';
+		$_GET['order']   = 'desc';
+
+		$vars = $this->read_list();
 
 		$this->assertSame( 'date', $vars['orderby'] );
 		$this->assertSame( 0, $vars['post_parent'] );
@@ -211,7 +243,7 @@ final class TreeViewTest extends WP_UnitTestCase {
 	public function test_a_search_lists_the_matches_at_any_level_in_the_list_s_order(): void {
 		$_GET['s'] = 'team';
 
-		$vars = $this->tree->filter_request( self::core_vars() + [ 's' => 'team' ] );
+		$vars = $this->read_list();
 
 		$this->assertArrayNotHasKey( 'post_parent', $vars );
 		$this->assertSame(
@@ -239,60 +271,30 @@ final class TreeViewTest extends WP_UnitTestCase {
 		}
 	}
 
-	public function test_a_search_of_markup_alone_is_a_search_that_finds_nothing(): void {
-		$bold      = self::factory()->post->create(
+	public function test_a_search_finds_what_core_s_list_finds(): void {
+		self::factory()->post->create(
 			[
 				'post_type'    => 'page',
 				'post_title'   => 'Styled',
 				'post_content' => '<b>Bold</b> words',
 			]
 		);
-		$_GET['s'] = '<b>';
-
-		$this->assertSame( 'search', $this->tree->mode( 'page' ), 'Typed text, even if sanitizing empties it.' );
-		$query = $this->list_query();
-
-		$this->assertSame( [], $query->posts, 'Nothing is left to search for once sanitized, as on the Redirects tab.' );
-		$this->assertNotContains( $bold, wp_list_pluck( $query->posts, 'ID' ) );
-	}
-
-	/**
-	 * Searches, and whether each is markup alone, which finds nothing.
-	 *
-	 * @return array<string,array{string,bool}>
-	 */
-	public static function searches(): array {
-		return [
-			'text'                          => [ 'team', false ],
-			'a tag'                         => [ '<b>', true ],
-			'tags around nothing'           => [ ' <b></b> ', true ],
-			'a script'                      => [ '<script>alert(1)</script>', true ],
-			'a tag around text'             => [ '<b>team</b>', false ],
-			'a less-than sign'              => [ '<5', false ],
-			'percent-encoded text'          => [ '%20', false ],
-			'percent-encoded text in a tag' => [ '<b>%ab</b>', false ],
-		];
-	}
-
-	/**
-	 * @dataProvider searches
-	 *
-	 * @param string $search  The search.
-	 * @param bool   $nothing Whether it is markup alone.
-	 */
-	public function test_only_a_search_of_markup_alone_finds_nothing( string $search, bool $nothing ): void {
-		$_GET['s'] = $search;
-
-		$vars = $this->tree->filter_request( self::core_vars() + [ 's' => $search ] );
-
-		$this->assertSame( Tree_View::MODE_SEARCH, $this->tree->mode( 'page' ) );
-		$this->assertSame( $nothing ? [ 0 ] : null, $vars['post__in'] ?? null );
+		foreach ( [ '<b>', '<i>', ' team ', '<5' ] as $search ) {
+			$_GET                              = [
+				'post_type' => 'page',
+				's'         => $search,
+			];
+			$list                              = wp_list_pluck( $this->list_query()->posts, 'ID' );
+			$_GET['kiln_hierarchy_guard_view'] = 'tree';
+			$this->assertSame( 'search', $this->mode(), $search );
+			$this->assertEqualSets( $list, wp_list_pluck( $this->list_query()->posts, 'ID' ), $search );
+		}
 	}
 
 	public function test_other_lists_are_left_alone(): void {
 		$_GET = [ 'post_type' => 'page' ];
 
-		$this->assertSame( self::core_vars(), $this->tree->filter_request( self::core_vars() ) );
+		$this->assertSame( Harness::list_vars(), $this->read_list() );
 	}
 
 	public function test_core_s_list_query_pages_the_top_level_and_never_reads_every_child_of_0(): void {
@@ -325,20 +327,22 @@ final class TreeViewTest extends WP_UnitTestCase {
 	}
 
 	public function test_tree_joins_the_views_row(): void {
+		$this->read_list();
 		$views = $this->tree->views( [ 'all' => '<a href="edit.php?post_type=page">All</a>' ] );
 
 		$this->assertSame( [ 'all', 'kiln_hierarchy_guard_tree' ], array_keys( $views ) );
 		$this->assertSame( '<a href="' . esc_url( Tree_View::url( 'page' ) ) . '" class="current" aria-current="page">Tree</a>', $views['kiln_hierarchy_guard_tree'] );
 
 		$_GET = [ 'post_type' => 'page' ];
+		$this->read_list();
 		$this->assertSame( '<a href="' . esc_url( Tree_View::url( 'page' ) ) . '">Tree</a>', $this->tree->views( [] )['kiln_hierarchy_guard_tree'] );
 		$this->assertSame( admin_url( 'edit.php?post_type=page&kiln_hierarchy_guard_view=tree' ), Tree_View::url( 'page' ) );
 	}
 
 	public function test_loading_the_tree_hooks_its_pieces_into_core_s_list(): void {
-		$this->tree->load();
+		$this->load();
 
-		// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound,WordPress.NamingConventions.ValidHookName.UseUnderscores -- Core's own list filters.
+		// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound,WordPress.NamingConventions.ValidHookName.UseUnderscores -- Core's filters.
 		$this->assertSame(
 			[ 'title' => 'Title' ],
 			apply_filters(
@@ -360,9 +364,9 @@ final class TreeViewTest extends WP_UnitTestCase {
 	public function test_a_search_in_the_tree_keeps_the_tree_s_list_but_not_its_indents(): void {
 		$_GET['s'] = 'team';
 
-		$this->tree->load();
+		$this->load();
 
-		// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound,WordPress.NamingConventions.ValidHookName.UseUnderscores -- Core's own list filters.
+		// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound,WordPress.NamingConventions.ValidHookName.UseUnderscores -- Core's filters.
 		$this->assertArrayNotHasKey( 'cb', apply_filters( 'manage_page_posts_columns', [ 'cb' => '' ] ) );
 		$this->assertSame( [], apply_filters( 'bulk_actions-edit-page', [ 'trash' => 'Move to Trash' ] ) );
 		$this->assertFalse( apply_filters( 'quick_edit_enabled_for_post_type', true, 'page' ) );
@@ -373,9 +377,9 @@ final class TreeViewTest extends WP_UnitTestCase {
 	public function test_the_list_keeps_its_checkboxes_and_quick_edit_outside_the_tree(): void {
 		$_GET = [ 'post_type' => 'page' ];
 
-		$this->tree->load();
+		$this->load();
 
-		// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound,WordPress.NamingConventions.ValidHookName.UseUnderscores -- Core's own list filters.
+		// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound,WordPress.NamingConventions.ValidHookName.UseUnderscores -- Core's filters.
 		$this->assertTrue( apply_filters( 'quick_edit_enabled_for_post_type', true, 'page' ) );
 		$this->assertArrayHasKey( 'cb', apply_filters( 'manage_page_posts_columns', [ 'cb' => '' ] ) );
 		$this->assertArrayHasKey( 'kiln_hierarchy_guard_tree', apply_filters( 'views_edit-page', [] ), 'Tree is in the views row of every list.' );
@@ -383,14 +387,14 @@ final class TreeViewTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Core's hidden Quick Edit and Bulk Edit forms, as edit.php prints them under the table.
+	 * Returns core's hidden Quick Edit and Bulk Edit forms.
 	 *
 	 * @return string
 	 */
 	private static function inline_edit_forms(): string {
 		$table = _get_list_table( 'WP_Posts_List_Table', [ 'screen' => 'edit-page' ] );
-		// Core prints the forms after its rows, with the last row's post still global.
-		$GLOBALS['post'] = get_post( (int) get_page_by_path( 'company' )->ID ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Core's list leaves it set.
+		// Core prints the forms with the last post of the list as the global post.
+		$GLOBALS['post'] = get_post( (int) get_page_by_path( 'company' )->ID );
 		ob_start();
 		$table->inline_edit();
 		$html = (string) ob_get_clean();
@@ -400,9 +404,9 @@ final class TreeViewTest extends WP_UnitTestCase {
 
 	public function test_core_s_hidden_edit_forms_list_no_pages_in_the_tree_or_its_search(): void {
 		$_GET = [ 'post_type' => 'page' ];
-		$this->tree->load();
+		$this->load();
 		$list = self::inline_edit_forms();
-		// Quick Edit's and Bulk Edit's; WordPress 7.1 gives the second its own ID, 6.6 doesn't.
+		// One dropdown for Quick Edit and one for Bulk Edit. Their IDs depend on the WordPress version.
 		$this->assertSame( 2, substr_count( $list, "<select name='post_parent'" ), 'The list keeps core’s Parent dropdowns.' );
 		$this->assertStringContainsString( '>Company</option>', $list );
 
@@ -410,21 +414,21 @@ final class TreeViewTest extends WP_UnitTestCase {
 			'post_type'          => 'page',
 			Tree_View::QUERY_VAR => Tree_View::VIEW,
 		];
-		$this->tree->load();
+		$this->load();
 		$tree = self::inline_edit_forms();
 		$this->assertStringNotContainsString( "name='post_parent'", $tree, 'The forms can’t be reached from the tree, so they read no pages.' );
 		$this->assertStringNotContainsString( '>Company</option>', $tree );
 
 		remove_all_filters( 'quick_edit_dropdown_pages_args' );
 		$_GET['s'] = 'team';
-		$this->tree->load();
+		$this->load();
 		$this->assertStringNotContainsString( "name='post_parent'", self::inline_edit_forms(), 'Nor from a search in the tree.' );
 	}
 
 	public function test_the_plugin_hooks_the_view_into_core(): void {
 		global $wp_filter;
 		$found = [];
-		foreach ( [ 'request', 'the_posts', 'load-edit.php' ] as $hook ) {
+		foreach ( [ 'query_vars', 'request', 'the_posts', 'load-edit.php' ] as $hook ) {
 			foreach ( $wp_filter[ $hook ]->callbacks[10] ?? [] as $callback ) {
 				if ( is_array( $callback['function'] ) && $callback['function'][0] instanceof Tree_View ) {
 					$found[] = $hook;
@@ -432,7 +436,7 @@ final class TreeViewTest extends WP_UnitTestCase {
 			}
 		}
 
-		$this->assertSame( [ 'request', 'the_posts', 'load-edit.php' ], $found );
+		$this->assertSame( [ 'query_vars', 'request', 'the_posts', 'load-edit.php' ], $found );
 	}
 
 	public function test_without_an_opened_page_the_rows_are_core_s_with_their_places(): void {
@@ -494,7 +498,7 @@ final class TreeViewTest extends WP_UnitTestCase {
 
 	public function test_each_level_above_shows_only_the_page_that_leads_down_however_far_in_it_is(): void {
 		$many = $this->subpages( $this->ids['about'], 58 );
-		// About's subpages sort as history, sub-001 … sub-058, team: team is the 60th, on page 2.
+		// Order of the subpages: history, sub-001 to sub-058, team. Team is the 60th, so it is on page 2.
 		$_GET[ Tree_View::OPEN_VAR ] = (string) $this->ids['team'];
 
 		$rows = $this->open_levels( [ $this->ids['company'] ], 1 );
@@ -521,7 +525,7 @@ final class TreeViewTest extends WP_UnitTestCase {
 
 		$rows = $this->open_levels( [ $this->ids['company'] ], 1 );
 
-		// Company, About, Team, Leadership, the eight deep pages, then 50 of the 60 leaves.
+		// Company, about, team, leadership, eight nested pages, and 50 of the 60 pages on the last level.
 		$this->assertCount( 4 + 8 + 50, $rows );
 		$this->assertSame( array_slice( $chain, 0, 7 ), array_slice( wp_list_pluck( $rows, 'ID' ), 4, 7 ) );
 		$this->assertSame( 12, $this->tree->row( (int) $rows[ count( $rows ) - 1 ]->ID )['level'] );
@@ -564,9 +568,9 @@ final class TreeViewTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * One page of a page's subpages, as the hierarchy route sends them to the script, by ID.
+	 * Returns the first page of subpages from the REST route, keyed by ID.
 	 *
-	 * @param int $parent_id Page.
+	 * @param int $parent_id Parent page ID.
 	 * @return array<int,array<string,mixed>>
 	 */
 	private static function loaded( int $parent_id ): array {
@@ -612,11 +616,10 @@ final class TreeViewTest extends WP_UnitTestCase {
 			[ 'ID' => $this->ids['team'] ]
 		);
 		clean_post_cache( $this->ids['team'] );
-		// A public taxonomy on pages: core's row names each term.
+		// Core adds a CSS class for each term to the row.
 		register_taxonomy_for_object_type( 'category', 'page' );
 		wp_set_post_categories( $this->ids['team'], [ self::factory()->category->create( [ 'slug' => 'press' ] ) ] );
-		// Core's own list, opened at About without JavaScript: prepare_items() runs the Tree view's query
-		// and decides from it whether to print core's indented tree, then display_rows() prints the rows.
+		// Print core's list table with About opened.
 		$_GET[ Tree_View::OPEN_VAR ] = (string) $this->ids['about'];
 		$server                      = $_SERVER;
 		$_SERVER['REQUEST_URI']      = '/wp-admin/edit.php';
@@ -661,7 +664,7 @@ final class TreeViewTest extends WP_UnitTestCase {
 
 	public function test_a_level_whose_next_page_lies_past_the_cap_shows_its_first_page_whatever_the_request_asks(): void {
 		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 60 );
-		// Team's 71 subpages: Leadership, then these; the 65th of these is past the 60 read in order.
+		// Team has 71 subpages, and this one is after the first 60.
 		$deep                                 = $this->subpages( $this->ids['team'], 70 )[64];
 		$_GET[ Tree_View::OPEN_VAR ]          = (string) $deep;
 		$_GET[ Tree_View::CHILDREN_PAGE_VAR ] = '2';
@@ -685,9 +688,9 @@ final class TreeViewTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Keeps pages from the user, as a role without read rights on them would.
+	 * Denies the user access to posts.
 	 *
-	 * @param int[] $hidden Post IDs the user may not read.
+	 * @param int[] $hidden IDs of the posts.
 	 */
 	private static function unreadable( array $hidden ): void {
 		add_filter(
@@ -714,7 +717,7 @@ final class TreeViewTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_first_page_the_user_may_not_read_leads_on_to_the_readable_ones(): void {
-		// Team's subpages sort as Leadership, sub-001 … sub-051: the first 50 are kept from the user.
+		// Order of the subpages: leadership, sub-001 to sub-051. The user can't read the first 50.
 		$subpages = $this->subpages( $this->ids['team'], 51 );
 		self::unreadable( array_merge( [ $this->ids['leadership'] ], array_slice( $subpages, 0, 49 ) ) );
 		$_GET[ Tree_View::OPEN_VAR ] = (string) $this->ids['team'];
@@ -733,7 +736,7 @@ final class TreeViewTest extends WP_UnitTestCase {
 
 	public function test_a_later_page_whose_subpages_have_gone_shows_the_last_page_left_without_a_notice(): void {
 		$subpages = $this->subpages( $this->ids['team'], 55 );
-		// A link to Team's second page, followed after ten of its subpages were deleted.
+		// Delete subpages, so that page 2 is empty.
 		foreach ( array_slice( $subpages, 45 ) as $gone ) {
 			wp_delete_post( $gone, true );
 		}
@@ -748,7 +751,7 @@ final class TreeViewTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_later_page_the_user_may_not_read_says_so_in_place(): void {
-		// Team's subpages sort as Leadership, sub-001 … sub-099: page 2 is sub-050 to sub-099.
+		// Order of the subpages: leadership, sub-001 to sub-099. Page 2 has sub-050 to sub-099.
 		$subpages = $this->subpages( $this->ids['team'], 99 );
 		self::unreadable( array_slice( $subpages, 49 ) );
 		$_GET[ Tree_View::OPEN_VAR ]          = (string) $this->ids['team'];
@@ -790,7 +793,7 @@ final class TreeViewTest extends WP_UnitTestCase {
 
 	public function test_a_crafted_open_or_children_page_opens_nothing_and_warns_nothing(): void {
 		$this->subpages( $this->ids['about'], 58 );
-		// About's subpages sort as history, sub-001 … sub-058, team: 60, so it has a page 2.
+		// About has 60 subpages, so it has a page 2.
 		foreach ( [ 'abc', '-5', '-' . $this->ids['about'], '0', '', [ (string) $this->ids['about'] ] ] as $value ) {
 			$_GET[ Tree_View::OPEN_VAR ]          = $value;
 			$_GET[ Tree_View::CHILDREN_PAGE_VAR ] = [ '2' ];
@@ -848,7 +851,7 @@ final class TreeViewTest extends WP_UnitTestCase {
 			return get_num_queries() - $before;
 		};
 
-		$cost( $small ); // The first run also reads the plugin's settings.
+		$cost( $small ); // The first call also loads the settings.
 
 		$this->assertSame( $cost( $small ), $cost( $big ), 'One page of 50 per opened level, read the same way.' );
 	}
@@ -871,7 +874,7 @@ final class TreeViewTest extends WP_UnitTestCase {
 
 		$this->assertSame( [], $counted(), 'Fewer subpages than the cap: the ordered read already counts them.' );
 
-		// About has two subpages, as many as the cap: only a count says whether more follow.
+		// The number of subpages is the same as the cap, so a count query is needed.
 		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 2 );
 		$this->assertSame( [ $this->ids['about'] ], $counted() );
 		$this->assertSame( 2, $this->tree->row( $this->ids['team'] )['setsize'] );
@@ -912,20 +915,20 @@ final class TreeViewTest extends WP_UnitTestCase {
 			'order' => [ 'desc' ],
 		];
 
-		$this->assertSame( admin_url( 'edit.php?post_type=page&kiln_hierarchy_guard_view=tree' ), Tree_View::place_url( 'page' ) );
+		$this->assertSame( admin_url( 'edit.php?post_type=page&kiln_hierarchy_guard_view=tree' ), $this->place_url( 'page' ) );
 	}
 
 	public function test_a_sort_s_markup_is_left_out_of_the_place(): void {
 		$_GET['orderby'] = '<b>title</b>';
 		$_GET['order']   = 'DESC';
 
-		$this->assertSame( admin_url( 'edit.php?post_type=page&kiln_hierarchy_guard_view=tree&orderby=title&order=desc' ), Tree_View::place_url( 'page' ) );
+		$this->assertSame( admin_url( 'edit.php?post_type=page&kiln_hierarchy_guard_view=tree&orderby=title&order=desc' ), $this->place_url( 'page' ) );
 	}
 
 	public function test_a_crafted_sort_stays_one_argument_of_the_place(): void {
 		$_GET['orderby'] = 'title&kiln_hierarchy_guard_open=5#x';
 
-		$place = Tree_View::place_url( 'page', 7, 2 );
+		$place = $this->place_url( 'page', 7, 2 );
 
 		$this->assertStringNotContainsString( '#', $place, 'No fragment.' );
 		parse_str( (string) wp_parse_url( $place, PHP_URL_QUERY ), $args );
@@ -954,17 +957,17 @@ final class TreeViewTest extends WP_UnitTestCase {
 		parse_str( (string) wp_parse_url( html_entity_decode( $href[1] ), PHP_URL_QUERY ), $args );
 		$this->assertSame( 'trash', $args['action'] );
 		$this->assertSame( 1, wp_verify_nonce( $args['_wpnonce'], 'trash-post_' . $this->ids['team'] ) );
-		$this->assertSame( Tree_View::place_url( 'page', $this->ids['about'] ), $args['_wp_http_referer'], 'The same page of top-level pages, opened at the trashed page’s parent.' );
+		$this->assertSame( $this->place_url( 'page', $this->ids['about'] ), $args['_wp_http_referer'], 'The same page of top-level pages, opened at the trashed page’s parent.' );
 		$this->assertStringContainsString( 'paged=3', $args['_wp_http_referer'] );
 		$this->assertStringContainsString( 'orderby=title', $args['_wp_http_referer'] );
 	}
 
 	public function test_a_trash_from_a_search_in_the_tree_returns_to_the_search(): void {
 		$_GET['s'] = 'team';
-		$this->tree->load();
+		$this->load();
 		$link = '<a href="' . esc_url( (string) get_delete_post_link( $this->ids['team'] ) ) . '" class="submitdelete">Trash</a>';
 
-		$actions = apply_filters( 'page_row_actions', [ 'trash' => $link ], get_post( $this->ids['team'] ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's own row actions filter.
+		$actions = apply_filters( 'page_row_actions', [ 'trash' => $link ], get_post( $this->ids['team'] ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filter.
 
 		$this->assertSame( $link, $actions['trash'], 'Core’s link: the browser’s referrer returns to the results.' );
 	}
@@ -980,74 +983,75 @@ final class TreeViewTest extends WP_UnitTestCase {
 			Tree_View::CHILDREN_PAGE_VAR => '4',
 		];
 
-		$this->assertSame( admin_url( 'edit.php?post_type=page&kiln_hierarchy_guard_view=tree&orderby=title&m=202610&paged=2' ), Tree_View::place_url( 'page' ) );
-		$this->assertSame( admin_url( 'edit.php?post_type=page&kiln_hierarchy_guard_view=tree&orderby=title&m=202610&paged=2&kiln_hierarchy_guard_open=5&kiln_hierarchy_guard_children_page=2' ), Tree_View::place_url( 'page', 5, 2 ) );
+		$this->assertSame( admin_url( 'edit.php?post_type=page&kiln_hierarchy_guard_view=tree&orderby=title&m=202610&paged=2' ), $this->place_url( 'page' ) );
+		$this->assertSame( admin_url( 'edit.php?post_type=page&kiln_hierarchy_guard_view=tree&orderby=title&m=202610&paged=2&kiln_hierarchy_guard_open=5&kiln_hierarchy_guard_children_page=2' ), $this->place_url( 'page', 5, 2 ) );
 	}
 
 	public function test_undo_lands_on_the_tree_s_page(): void {
-		$_GET['doaction']        = 'undo';
-		$_SERVER['HTTP_REFERER'] = Tree_View::place_url( 'page', $this->ids['about'] ) . '&paged=3&trashed=1&ids=9';
-		$core                    = admin_url( 'edit.php?post_type=page&kiln_hierarchy_guard_view=tree&kiln_hierarchy_guard_open=' . $this->ids['about'] . '&paged=1&untrashed=1' );
+		$this->undo_from( $this->place_url( 'page', $this->ids['about'] ) . '&paged=3&trashed=1&ids=9' );
+		$core = admin_url( 'edit.php?post_type=page&kiln_hierarchy_guard_view=tree&kiln_hierarchy_guard_open=' . $this->ids['about'] . '&paged=1&untrashed=1' );
 
 		$this->tree->keep_page_on_undo();
-		$location = apply_filters( 'wp_redirect', $core, 302 ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's own redirect filter.
+		$location = self::redirected( $core );
 
 		$this->assertSame( str_replace( 'paged=1', 'paged=3', $core ), $location, 'Core sets the page from the Undo link, which has none.' );
 	}
 
 	/**
-	 * Undo as core's edit.php compares it, exactly, and whether the tree
-	 * keeps its page for it.
+	 * Returns the URL that core redirects to, without the arguments that Notices
+	 * adds.
 	 *
-	 * @return array<string,array{string,bool}>
+	 * @param string $url Core's URL.
+	 * @return string
 	 */
-	public static function undo_values(): array {
+	private static function redirected( string $url ): string {
+		return remove_query_arg( [ Notices::ARG_CHANGE, Notices::ARG_DRAFTS, Notices::ARG_NONCE ], apply_filters( 'wp_redirect', $url, 302 ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filter.
+	}
+
+	/**
+	 * Changes to the request of the Undo link. Null removes a field.
+	 *
+	 * @return array<string,array{array<string,mixed>}>
+	 */
+	public static function no_undo(): array {
 		return [
-			'undo'          => [ 'undo', true ],
-			'in capitals'   => [ 'UNDO', false ],
-			'with a space'  => [ 'undo ', false ],
-			'with a suffix' => [ 'undo2', false ],
+			'the nonce left out'            => [ [ '_wpnonce' => null ] ],
+			'a wrong nonce'                 => [ [ '_wpnonce' => 'abcdef1234' ] ],
+			'a nonce sent as a list'        => [ [ '_wpnonce' => [ 'abcdef1234' ] ] ],
+			'the list form, with its nonce' => [ [ 'doaction' => null ] ],
+			'another action'                => [ [ 'doaction' => 'undo2' ] ],
+			'the action sent as a list'     => [ [ 'doaction' => [ 'undo' ] ] ],
 		];
 	}
 
 	/**
-	 * @dataProvider undo_values
+	 * @dataProvider no_undo
 	 *
-	 * @param string $sent  The doaction field.
-	 * @param bool   $kept  Whether the tree keeps its page.
+	 * @param array<string,mixed> $changes Changed fields.
 	 */
-	public function test_undo_is_undo_only_as_core_reads_it( string $sent, bool $kept ): void {
-		$_GET['doaction']        = $sent;
-		$_SERVER['HTTP_REFERER'] = Tree_View::place_url( 'page', $this->ids['about'] ) . '&paged=3&trashed=1&ids=9';
-		$core                    = admin_url( 'edit.php?post_type=page&kiln_hierarchy_guard_view=tree&kiln_hierarchy_guard_open=' . $this->ids['about'] . '&paged=1&untrashed=1' );
+	public function test_a_request_that_is_no_undo_is_left_to_core( array $changes ): void {
+		$this->undo_from( $this->place_url( 'page', $this->ids['about'] ) . '&paged=3&trashed=1&ids=9' );
+		foreach ( $changes as $field => $value ) {
+			$_GET[ $field ] = $value;
+		}
+		$core = admin_url( 'edit.php?post_type=page&kiln_hierarchy_guard_view=tree&paged=1&untrashed=1' );
 
 		$this->tree->keep_page_on_undo();
 
-		$this->assertSame( $kept ? str_replace( 'paged=1', 'paged=3', $core ) : $core, apply_filters( 'wp_redirect', $core, 302 ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's own redirect filter.
-	}
-
-	public function test_an_undo_sent_as_a_list_is_left_to_core(): void {
-		$_GET['doaction']        = [ 'undo' ];
-		$_SERVER['HTTP_REFERER'] = Tree_View::place_url( 'page', $this->ids['about'] ) . '&paged=3&trashed=1&ids=9';
-		$core                    = admin_url( 'edit.php?post_type=page&kiln_hierarchy_guard_view=tree&paged=1&untrashed=1' );
-
-		$this->tree->keep_page_on_undo();
-
-		$this->assertSame( $core, apply_filters( 'wp_redirect', $core, 302 ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's own redirect filter.
+		$this->assertSame( $core, self::redirected( $core ) );
 	}
 
 	public function test_undo_elsewhere_is_left_to_core(): void {
-		$_GET['doaction']        = 'undo';
-		$_SERVER['HTTP_REFERER'] = admin_url( 'edit.php?post_type=page&paged=3' );
-		$core                    = admin_url( 'edit.php?post_type=page&paged=1' );
+		$this->undo_from( admin_url( 'edit.php?post_type=page&paged=3' ) );
+		$core = admin_url( 'edit.php?post_type=page&paged=1' );
 
 		$this->tree->keep_page_on_undo();
 
-		$this->assertSame( $core, apply_filters( 'wp_redirect', $core, 302 ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's own redirect filter.
+		$this->assertSame( $core, self::redirected( $core ) );
 	}
 
 	/**
-	 * The _wp_http_referer a row's Trash link carries, or null.
+	 * Returns the _wp_http_referer argument of a row's Trash link, or null.
 	 *
 	 * @param mixed $actions Row actions.
 	 * @return string|null
@@ -1059,7 +1063,7 @@ final class TreeViewTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Core's Trash link for a page, as its row prints it.
+	 * Returns core's Trash link of a page.
 	 *
 	 * @param int $post_id Post ID.
 	 * @return array<string,string>
@@ -1072,7 +1076,7 @@ final class TreeViewTest extends WP_UnitTestCase {
 		global $wp_filter;
 		$_GET[ Tree_View::OPEN_VAR ] = (string) $this->ids['about'];
 
-		$this->tree->load();
+		$this->load();
 
 		$found = false;
 		foreach ( $wp_filter['page_row_actions']->callbacks[20] ?? [] as $callback ) {
@@ -1083,35 +1087,33 @@ final class TreeViewTest extends WP_UnitTestCase {
 		$this->assertTrue( $found, 'The plugin’s own object, at 20 with 2 arguments.' );
 
 		$this->open_levels( [ $this->ids['company'] ], 1 );
-		$actions = apply_filters( 'page_row_actions', self::core_trash( $this->ids['team'] ), get_post( $this->ids['team'] ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's own row actions filter.
+		$actions = apply_filters( 'page_row_actions', self::core_trash( $this->ids['team'] ), get_post( $this->ids['team'] ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filter.
 
-		$this->assertSame( Tree_View::place_url( 'page', $this->ids['about'] ), self::trash_referer( $actions ), 'Core’s row prints the link with the tree’s place.' );
+		$this->assertSame( $this->place_url( 'page', $this->ids['about'] ), self::trash_referer( $actions ), 'Core’s row prints the link with the tree’s place.' );
 	}
 
 	public function test_the_tree_s_load_keeps_undo_s_page(): void {
-		$_GET['doaction']        = 'undo';
-		$_SERVER['HTTP_REFERER'] = Tree_View::place_url( 'page' ) . '&paged=2&trashed=1&ids=9';
-		$core                    = admin_url( 'edit.php?post_type=page&kiln_hierarchy_guard_view=tree&paged=1&untrashed=1' );
+		$this->undo_from( $this->place_url( 'page' ) . '&paged=2&trashed=1&ids=9' );
+		$core = admin_url( 'edit.php?post_type=page&kiln_hierarchy_guard_view=tree&paged=1&untrashed=1' );
 
-		$this->tree->load();
+		$this->load();
 
-		$this->assertSame( str_replace( 'paged=1', 'paged=2', $core ), apply_filters( 'wp_redirect', $core, 302 ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's own redirect filter.
+		$this->assertSame( str_replace( 'paged=1', 'paged=2', $core ), self::redirected( $core ) );
 	}
 
 	public function test_undo_from_the_tree_s_first_page_drops_core_s_page_one(): void {
-		$_GET['doaction']        = 'undo';
-		$_SERVER['HTTP_REFERER'] = Tree_View::place_url( 'page', $this->ids['about'] ) . '&trashed=1&ids=9';
-		$core                    = admin_url( 'edit.php?post_type=page&kiln_hierarchy_guard_view=tree&kiln_hierarchy_guard_open=' . $this->ids['about'] . '&paged=1&untrashed=1' );
+		$this->undo_from( $this->place_url( 'page', $this->ids['about'] ) . '&trashed=1&ids=9' );
+		$core = admin_url( 'edit.php?post_type=page&kiln_hierarchy_guard_view=tree&kiln_hierarchy_guard_open=' . $this->ids['about'] . '&paged=1&untrashed=1' );
 
 		$this->tree->keep_page_on_undo();
-		$location = apply_filters( 'wp_redirect', $core, 302 ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's own redirect filter.
+		$location = self::redirected( $core );
 
 		$this->assertSame( admin_url( 'edit.php?post_type=page&kiln_hierarchy_guard_view=tree&kiln_hierarchy_guard_open=' . $this->ids['about'] . '&untrashed=1' ), $location, 'The first page has no paged, as place_url() builds it.' );
 	}
 
 	public function test_a_trash_from_a_later_page_of_subpages_returns_to_that_page(): void {
 		$this->subpages( $this->ids['about'], 58 );
-		// About's subpages sort as History, Sub-001 … Sub-058, Team: Team is the 60th, on page 2.
+		// Order of the subpages: History, Sub-001 to Sub-058, Team. Team is the 60th, so it is on page 2.
 		$_GET[ Tree_View::OPEN_VAR ]          = (string) $this->ids['about'];
 		$_GET[ Tree_View::CHILDREN_PAGE_VAR ] = '2';
 		$this->open_levels( [ $this->ids['company'] ], 1 );
@@ -1119,13 +1121,13 @@ final class TreeViewTest extends WP_UnitTestCase {
 		$referer = self::trash_referer( $this->tree->row_actions( self::core_trash( $this->ids['team'] ), get_post( $this->ids['team'] ) ) );
 
 		$this->assertSame( 2, $this->tree->row( $this->ids['team'] )['page'] );
-		$this->assertSame( Tree_View::place_url( 'page', $this->ids['about'], 2 ), $referer );
+		$this->assertSame( $this->place_url( 'page', $this->ids['about'], 2 ), $referer );
 		$this->assertStringContainsString( Tree_View::CHILDREN_PAGE_VAR . '=2', (string) $referer );
 	}
 
 	public function test_a_trash_that_empties_a_later_page_of_subpages_returns_to_the_last_page_left(): void {
 		$this->subpages( $this->ids['about'], 49 );
-		// About's 51 subpages sort as History, Sub-001 … Sub-049, Team: Team is alone on page 2.
+		// Order of the subpages: History, Sub-001 to Sub-049, Team. Team is the only page on page 2.
 		$_GET[ Tree_View::OPEN_VAR ]          = (string) $this->ids['about'];
 		$_GET[ Tree_View::CHILDREN_PAGE_VAR ] = '2';
 		$this->assertCount( 2 + 1, $this->open_levels( [ $this->ids['company'] ], 1 ) );
@@ -1133,7 +1135,7 @@ final class TreeViewTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( Tree_View::CHILDREN_PAGE_VAR . '=2', $referer );
 
 		$this->trash_raw( $this->ids['team'] );
-		// Core's redirect after the trash goes to the referer; the next request reads its arguments.
+		// Core redirects to the referer after the trash.
 		parse_str( (string) wp_parse_url( $referer, PHP_URL_QUERY ), $back );
 		$_GET = $back;
 		$rows = $this->open_levels( [ $this->ids['company'] ], 1 );
@@ -1153,7 +1155,7 @@ final class TreeViewTest extends WP_UnitTestCase {
 				++$asked;
 			}
 		);
-		$GLOBALS['wp_query'] = $this->list_query();
+		$this->read_list();
 
 		ob_start();
 		$this->tree->controls( 'page', 'top' );
@@ -1162,8 +1164,8 @@ final class TreeViewTest extends WP_UnitTestCase {
 
 		$this->assertSame( 1, $asked, 'The Tree view always loads the list-table script.' );
 		$this->assertStringContainsString( '<input type="hidden" name="kiln_hierarchy_guard_view" value="tree">', $html, 'Search and the date filter stay in the tree.' );
-		$this->assertStringContainsString( '<span class="kiln-hierarchy-guard-tree" hidden data-type="page" data-place="' . esc_url( Tree_View::place_url( 'page' ) ) . '"></span>', $html, 'The type and the place: all the script reads.' );
-		$this->assertStringContainsString( '<a class="kiln-hierarchy-guard-collapse" href="' . esc_url( Tree_View::place_url( 'page' ) ) . '">Collapse all</a>', $html );
+		$this->assertStringContainsString( '<span class="kiln-hierarchy-guard-tree" hidden data-type="page" data-place="' . esc_url( $this->place_url( 'page' ) ) . '"></span>', $html, 'The type and the place: all the script reads.' );
+		$this->assertStringContainsString( '<a class="kiln-hierarchy-guard-collapse" href="' . esc_url( $this->place_url( 'page' ) ) . '">Collapse all</a>', $html );
 
 		ob_start();
 		$this->tree->controls( 'page', 'bottom' );
@@ -1173,6 +1175,7 @@ final class TreeViewTest extends WP_UnitTestCase {
 
 	public function test_a_search_offers_back_to_the_tree_and_no_collapse_all(): void {
 		$_GET['s'] = 'team';
+		$this->read_list();
 
 		ob_start();
 		$this->tree->controls( 'page', 'top' );

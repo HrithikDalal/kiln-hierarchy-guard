@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * When the list asks before a trash, and what Confirm and the page's return
- * from the back/forward cache do.
+ * Tests for opening the trash dialog and continuing the trash.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import config from '../../common/config';
@@ -10,14 +9,13 @@ import bindTrashGuard, { bulkTrash, rowTrash } from '../trash-guard';
 const LIST = '/wp-admin/edit.php?post_type=page';
 
 /**
- * Core's Pages list as edit.php prints it: the search box first, then the
- * bulk selectors and their Apply buttons, Filter, the rows with their Trash
- * links and Hierarchy cells, and the bottom selector.
+ * Renders the Pages list with its search box, bulk actions, Filter button and
+ * rows.
  *
- * @param {Object}   options         The screen's state.
- * @param {string}   options.action  The top selector's value.
- * @param {string}   options.action2 The bottom selector's value.
- * @param {number[]} options.ticked  The rows ticked.
+ * @param {Object}   options         State of the screen.
+ * @param {string}   options.action  Value of the top bulk action selector.
+ * @param {string}   options.action2 Value of the bottom bulk action selector.
+ * @param {number[]} options.ticked  IDs of the selected rows.
  */
 function render( {
 	action = 'trash',
@@ -27,7 +25,7 @@ function render( {
 	const rows = [
 		{ id: 5, title: 'About', children: 4 },
 		{ id: 6, title: 'Contact', children: 0 },
-		// More than 1,000 subpages: the cell says 1,000 and that more exist, as the list prints a row past the cap.
+		// Page with more subpages than the cap.
 		{ id: 7, title: 'Archive', children: 1000, capped: true },
 	];
 	const options = ( value ) =>
@@ -64,14 +62,16 @@ function render( {
 				<input type="submit" id="doaction2" class="button action" value="Apply">
 			</div>
 		</form>`;
-	// In a browser, form.action is the form's field named action, the top selector: happy-dom doesn't do that.
+	// In browsers, form.action returns the field named "action". happy-dom
+	// doesn't support this.
 	const top = window.document.getElementById( 'bulk-action-selector-top' );
 	Object.defineProperty(
 		window.document.getElementById( 'posts-filter' ),
 		'action',
 		{ get: () => top }
 	);
-	// Set as the browser keeps them: happy-dom misreads a selected option among several selects.
+	// happy-dom ignores the selected attribute when there are several
+	// selectors.
 	window.document.getElementById( 'bulk-action-selector-top' ).value = action;
 	window.document.getElementById( 'bulk-action-selector-bottom' ).value =
 		action2;
@@ -81,11 +81,10 @@ const form = () => window.document.getElementById( 'posts-filter' );
 const byId = ( id ) => window.document.getElementById( id );
 
 /**
- * Submits the list's form as the browser does, through a button or with
- * none, and says whether the submit was stopped.
+ * Submits the list's form.
  *
- * @param {Element|null} submitter The button, or null.
- * @return {boolean} Whether it was stopped.
+ * @param {Element|null} submitter Button that submits the form, or null.
+ * @return {boolean} Whether the submit was canceled.
  */
 function submit( submitter ) {
 	const event = new window.SubmitEvent( 'submit', {
@@ -98,12 +97,11 @@ function submit( submitter ) {
 }
 
 /**
- * Clicks the row's Trash link with a mouse button, as the browser fires it:
- * the main button's click, or another button's auxclick.
+ * Clicks a row's Trash link.
  *
- * @param {number} id     The row.
- * @param {number} button The button: 0 main, 1 middle, 2 secondary.
- * @return {boolean} Whether the click was stopped.
+ * @param {number} id     Post ID of the row.
+ * @param {number} button Mouse button: 0 for main, 1 for middle, 2 for secondary.
+ * @return {boolean} Whether the click was canceled.
  */
 function clickTrash( id, button = 0 ) {
 	const link = window.document.querySelector( `#post-${ id } .trash a` );
@@ -117,9 +115,9 @@ function clickTrash( id, button = 0 ) {
 }
 
 /**
- * The page coming back: from the back/forward cache when persisted.
+ * Dispatches a pageshow event.
  *
- * @param {boolean} persisted Whether it came from the cache.
+ * @param {boolean} persisted Whether the page comes from the back/forward cache.
  */
 function pageshow( persisted ) {
 	const event = new window.Event( 'pageshow' );
@@ -137,6 +135,7 @@ describe( 'the bulk Trash', () => {
 		const dialog = bulkTrash( window.document, form(), byId( 'doaction' ) );
 		expect( dialog ).toEqual( {
 			ids: [ 5 ],
+			selectedIds: [ 5 ],
 			selected: 1,
 			withChildren: 1,
 			title: 'About',
@@ -155,6 +154,7 @@ describe( 'the bulk Trash', () => {
 			bulkTrash( window.document, form(), byId( 'doaction' ) )
 		).toEqual( {
 			ids: [ 7 ],
+			selectedIds: [ 7 ],
 			selected: 1,
 			withChildren: 1,
 			title: 'Archive',
@@ -162,6 +162,13 @@ describe( 'the bulk Trash', () => {
 			capped: true,
 			policy: 'keep',
 		} );
+	} );
+
+	it( 'names every selected page, also one without subpages', () => {
+		render( { ticked: [ 5, 6 ] } );
+		const dialog = bulkTrash( window.document, form(), byId( 'doaction' ) );
+		expect( dialog.ids ).toEqual( [ 5 ] );
+		expect( dialog.selectedIds ).toEqual( [ 5, 6 ] );
 	} );
 
 	it( 'asks whatever submits the form: Enter in the search box or the page number, or no button', () => {
@@ -204,6 +211,7 @@ describe( 'the row’s Trash link', () => {
 		);
 		expect( trash.dialog ).toEqual( {
 			ids: [ 5 ],
+			selectedIds: [ 5 ],
 			selected: 1,
 			withChildren: 1,
 			title: 'About',
@@ -218,6 +226,7 @@ describe( 'the row’s Trash link', () => {
 			).dialog
 		).toEqual( {
 			ids: [ 7 ],
+			selectedIds: [ 7 ],
 			selected: 1,
 			withChildren: 1,
 			title: 'Archive',
@@ -256,7 +265,7 @@ describe( 'the guard on the screen', () => {
 			location: { assign: vi.fn() },
 			addEventListener: ( ...args ) => window.addEventListener( ...args ),
 		};
-		// Each test binds once, as the screen does: the listeners it adds go after it.
+		// Record the listeners, so that they can be removed after each test.
 		bound = [];
 		for ( const target of [ window, window.document ] ) {
 			const add = target.addEventListener.bind( target );
@@ -299,7 +308,7 @@ describe( 'the guard on the screen', () => {
 	} );
 
 	it( 'asks nothing for a submit another handler already stopped', () => {
-		// A capturing listener on the document runs before the form's own.
+		// A capturing listener runs before the form's own listener.
 		const stop = ( event ) => event.preventDefault();
 		window.document.addEventListener( 'submit', stop, true );
 

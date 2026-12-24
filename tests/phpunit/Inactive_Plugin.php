@@ -1,6 +1,6 @@
 <?php
 /**
- * Deletes a post as WordPress does while the plugin is inactive.
+ * Deletes posts while the plugin's hooks are removed.
  *
  * @package KilnHierarchyGuard
  */
@@ -10,13 +10,14 @@ declare( strict_types=1 );
 namespace KilnHierarchyGuard\Tests;
 
 /**
- * For test cases about what a deletion the plugin never saw leaves behind.
+ * For tests of data that remains when a post is deleted while the plugin is
+ * inactive.
  */
 trait Inactive_Plugin {
 
 	/**
-	 * Deletes a post for good with none of the plugin's callbacks hooked,
-	 * then hooks them back exactly as they were.
+	 * Permanently deletes a post without the plugin's callbacks, and restores them
+	 * afterwards.
 	 *
 	 * @param int $post_id Post ID.
 	 */
@@ -40,16 +41,17 @@ trait Inactive_Plugin {
 			wp_delete_post( $post_id, true );
 		} finally {
 			foreach ( $saved as $name => $hook ) {
-				$wp_filter[ $name ] = $hook; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Puts back the hooks taken off above.
+				$wp_filter[ $name ] = $hook;
 			}
 		}
 	}
 
 	/**
-	 * The class a hooked callback belongs to, or the function's name; '' for
-	 * a closure.
+	 * Returns the class or function name of a callback, or an empty string for a
+	 * closure.
 	 *
-	 * @param mixed $callback A hooked callback.
+	 * @param mixed $callback Callback.
+	 * @return string
 	 */
 	private static function callback_class( $callback ): string {
 		if ( is_array( $callback ) ) {

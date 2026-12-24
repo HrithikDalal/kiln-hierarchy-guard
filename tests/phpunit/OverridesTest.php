@@ -1,6 +1,6 @@
 <?php
 /**
- * Which override values are valid: the codes, and the URL targets the server can send.
+ * Tests for validating redirect overrides.
  *
  * @package KilnHierarchyGuard
  */
@@ -24,7 +24,7 @@ final class OverridesTest extends WP_UnitTestCase {
 		delete_option( Settings::OPTION );
 		Post_Types::reset();
 		$this->set_permalink_structure( '/%postname%/' );
-		// The site at a home URL of its own, so every expected URL is written out.
+		// Use a fixed home URL.
 		add_filter( 'pre_option_home', static fn(): string => 'http://example.org' );
 	}
 
@@ -38,7 +38,7 @@ final class OverridesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Values a form, a stored row or an import can carry for a code.
+	 * Values and the redirect code that they are read as, or null.
 	 *
 	 * @return array<string,array{0:mixed,1:int|null}>
 	 */
@@ -68,34 +68,37 @@ final class OverridesTest extends WP_UnitTestCase {
 	 * @dataProvider codes
 	 *
 	 * @param mixed    $value Value.
-	 * @param int|null $code  The code it names, or null for none.
+	 * @param int|null $code  Expected code, or null.
 	 */
 	public function test_a_code_is_one_of_the_three_written_exactly_or_none( $value, ?int $code ): void {
 		$this->assertSame( $code, Overrides::code( $value ) );
 	}
 
 	/**
-	 * URLs the server may be asked to send, after its filter.
+	 * URLs and the URL that is sent, or an empty string.
 	 *
 	 * @return array<string,array{0:string,1:string}>
 	 */
 	public static function sendable_urls(): array {
 		return [
-			'https'                    => [ 'https://example.org/x', 'https://example.org/x' ],
-			'spaces around it'         => [ ' https://jobs.example.org/open?team=web ', 'https://jobs.example.org/open?team=web' ],
-			'upper-case scheme'        => [ 'HTTPS://EXAMPLE.ORG/x', 'https://EXAMPLE.ORG/x' ],
-			'a space inside it'        => [ 'https://example.org/a b', 'https://example.org/a%20b' ],
-			'characters a URL drops'   => [ 'https://example.org/<x>"y', 'https://example.org/xy' ],
-			'percent-encoding kept'    => [ 'https://jobs.example.org/open?team=web%20design', 'https://jobs.example.org/open?team=web%20design' ],
-			'no scheme typed'          => [ 'example.org/x', '' ],
-			'a path'                   => [ '/careers/', '' ],
-			'protocol-relative'        => [ '//evil.example/x', '' ],
-			'http with no host'        => [ 'http:/path', '' ],
-			'https with an empty host' => [ 'https:///x', '' ],
-			'http: and a name'         => [ 'http:example.org', '' ],
-			'javascript'               => [ 'javascript:alert(1)', '' ],
-			'ftp'                      => [ 'ftp://example.org/', '' ],
-			'empty'                    => [ '', '' ],
+			'an IPv6 address'            => [ 'https://[::1]/x/', '' ],
+			'a password with a colon'    => [ 'https://me:a:b@example.org/x/', '' ],
+			'a user name and a password' => [ 'https://me:a@example.org/x/', 'https://me:a@example.org/x/' ],
+			'https'                      => [ 'https://example.org/x', 'https://example.org/x' ],
+			'spaces around it'           => [ ' https://jobs.example.org/open?team=web ', 'https://jobs.example.org/open?team=web' ],
+			'upper-case scheme'          => [ 'HTTPS://EXAMPLE.ORG/x', 'https://EXAMPLE.ORG/x' ],
+			'a space inside it'          => [ 'https://example.org/a b', 'https://example.org/a%20b' ],
+			'characters a URL drops'     => [ 'https://example.org/<x>"y', 'https://example.org/xy' ],
+			'percent-encoding kept'      => [ 'https://jobs.example.org/open?team=web%20design', 'https://jobs.example.org/open?team=web%20design' ],
+			'no scheme typed'            => [ 'example.org/x', '' ],
+			'a path'                     => [ '/careers/', '' ],
+			'protocol-relative'          => [ '//evil.example/x', '' ],
+			'http with no host'          => [ 'http:/path', '' ],
+			'https with an empty host'   => [ 'https:///x', '' ],
+			'http: and a name'           => [ 'http:example.org', '' ],
+			'javascript'                 => [ 'javascript:alert(1)', '' ],
+			'ftp'                        => [ 'ftp://example.org/', '' ],
+			'empty'                      => [ '', '' ],
 		];
 	}
 
@@ -103,10 +106,16 @@ final class OverridesTest extends WP_UnitTestCase {
 	 * @dataProvider sendable_urls
 	 *
 	 * @param string $url  URL.
-	 * @param string $sent What the server sends, or '' for nothing.
+	 * @param string $sent Expected URL, or an empty string.
 	 */
 	public function test_only_an_http_url_typed_so_and_naming_a_host_can_be_sent( string $url, string $sent ): void {
 		$this->assertSame( $sent, Overrides::sendable( $url ) );
+		if ( '' !== $sent ) {
+			$allow = static fn(): array => [ (string) wp_parse_url( wp_sanitize_redirect( $sent ), PHP_URL_HOST ) ];
+			add_filter( 'allowed_redirect_hosts', $allow );
+			$this->assertNotSame( '', wp_validate_redirect( $sent, '' ), 'Core sends it too, once its host is allowed.' );
+			remove_filter( 'allowed_redirect_hosts', $allow );
+		}
 	}
 
 	public function test_what_was_entered_is_read_without_the_spaces_around_it(): void {
@@ -115,7 +124,7 @@ final class OverridesTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_path_typed_or_stored_is_read_against_the_home_url_in_its_own_scheme(): void {
-		$https = $_SERVER['HTTPS'] ?? null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Saved as it was, to put back.
+		$https = $_SERVER['HTTPS'] ?? null;
 		try {
 			$_SERVER['HTTPS'] = 'on';
 			$this->assertTrue( is_ssl(), 'Precondition: a request over HTTPS, as an admin forced to SSL.' );
@@ -133,7 +142,7 @@ final class OverridesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Stored overrides, as a row, the root list's option or an import holds them.
+	 * Stored values and the override that they are read as, or null.
 	 *
 	 * @return array<string,array{0:mixed,1:array{url:string,code:int}|null}>
 	 */
@@ -201,7 +210,7 @@ final class OverridesTest extends WP_UnitTestCase {
 	 * @dataProvider stored
 	 *
 	 * @param mixed                            $value Stored value.
-	 * @param array{url:string,code:int}|null $read  How it reads.
+	 * @param array{url:string,code:int}|null $read  Expected override, or null.
 	 */
 	public function test_a_stored_override_reads_as_the_server_sends_it( $value, ?array $read ): void {
 		$this->assertSame( $read, Overrides::from_store( $value ) );

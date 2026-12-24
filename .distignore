@@ -1,9 +1,7 @@
-# Left out of the release zip and the WordPress.org SVN trunk.
-# src/, webpack.config.js, package.json and composer.json ship: they are the
-# source of build/ and the Composer manifest WordPress.org asks for.
+# Files that are not part of the release zip. The zip includes src/ and
+# webpack.config.js, which are the source of build/.
 
-# Dot-files and dot-folders: .git, .github, .wordpress-org, .wp-env*,
-# .distignore, .gitignore, .superpowers, .claude and the like.
+# Hidden files and folders.
 .*
 
 /node_modules/
@@ -19,7 +17,7 @@
 CLAUDE.md
 AGENTS.md
 
-# JavaScript tests and their fixtures.
+# JavaScript tests.
 /src/*/test/
 *.test.js
 *.map

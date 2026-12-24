@@ -1,6 +1,6 @@
 <?php
 /**
- * Smoke test: the plugin loads inside the test suite.
+ * Tests for the plugin's setup and for rules that apply to all of its code.
  *
  * @package KilnHierarchyGuard
  */
@@ -14,6 +14,7 @@ use KilnHierarchyGuard\Admin\Redirect_Edit;
 use KilnHierarchyGuard\Admin\Settings_Page;
 use KilnHierarchyGuard\Admin\Tree_View;
 use KilnHierarchyGuard\Batch\Queue;
+use KilnHierarchyGuard\Compat\Yoast;
 use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Meta_Guard;
 use KilnHierarchyGuard\Plugin;
@@ -62,7 +63,7 @@ final class PluginTest extends WP_UnitTestCase {
 		delete_option( Plugin::VERSION_OPTION );
 		wp_clear_scheduled_hook( Queue::WATCHDOG );
 
-		do_action( 'activate_' . plugin_basename( KILN_HIERARCHY_GUARD_FILE ), false ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's activation hook for this plugin.
+		do_action( 'activate_' . plugin_basename( KILN_HIERARCHY_GUARD_FILE ), false ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook.
 
 		$this->assertNotFalse( wp_next_scheduled( Queue::WATCHDOG ), 'The job waiting from before is resumed.' );
 		$this->assertSame( KILN_HIERARCHY_GUARD_VERSION, get_option( Plugin::VERSION_OPTION ) );
@@ -106,6 +107,51 @@ final class PluginTest extends WP_UnitTestCase {
 		wp_clear_scheduled_hook( Queue::WATCHDOG );
 	}
 
+	/**
+	 * Deactivation on one site and on the whole network.
+	 *
+	 * @return array<string,array{0:bool}>
+	 */
+	public static function deactivations(): array {
+		return [
+			'on one site'           => [ false ],
+			'for the whole network' => [ true ],
+		];
+	}
+
+	/**
+	 * @dataProvider deactivations
+	 *
+	 * @param bool $network_wide Whether the plugin is deactivated for the network.
+	 */
+	public function test_deactivation_clears_the_events_of_the_sites_it_covers( bool $network_wide ): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only: run with npm run test:php:multisite.' );
+		}
+		$hooks = [ Queue::HOOK, Queue::WATCHDOG, Recent_Records::REBUILD_HOOK, Yoast::HOOK ];
+		$here  = get_current_blog_id();
+		$sites = [ $here, self::factory()->blog->create(), self::factory()->blog->create() ];
+		foreach ( $sites as $site ) {
+			switch_to_blog( $site );
+			foreach ( $hooks as $hook ) {
+				wp_schedule_single_event( time() + HOUR_IN_SECONDS, $hook );
+			}
+			wp_schedule_single_event( time() + HOUR_IN_SECONDS, 'hg_test_other_event' );
+			restore_current_blog();
+		}
+
+		do_action( 'deactivate_' . plugin_basename( KILN_HIERARCHY_GUARD_FILE ), $network_wide ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook.
+
+		$this->assertSame( $here, get_current_blog_id() );
+		foreach ( $sites as $site ) {
+			switch_to_blog( $site );
+			$left = array_values( array_filter( $hooks, 'wp_next_scheduled' ) );
+			$this->assertSame( $network_wide || $here === $site ? [] : $hooks, $left, "Site {$site}." );
+			$this->assertNotFalse( wp_next_scheduled( 'hg_test_other_event' ), 'Another plugin’s event stays.' );
+			restore_current_blog();
+		}
+	}
+
 	public function test_an_integration_can_reach_and_unhook_the_plugin_s_own_objects(): void {
 		$server = Plugin::instance()->get( Server::class );
 
@@ -127,26 +173,30 @@ final class PluginTest extends WP_UnitTestCase {
 		$public    = [];
 		$seen      = [];
 		$elsewhere = 0;
-		$root      = dirname( __DIR__, 2 ) . '/includes';
-		$files     = [ dirname( __DIR__, 2 ) . '/kiln-hierarchy-guard.php' ];
+		// The plugin's internal actions, keyed to the class that documents them.
+		$internal = [
+			"'kiln_hierarchy_guard_list_script'" => 'List_Table',
+			"'kiln_hierarchy_guard_tree_script'" => 'Tree_View',
+		];
+		$root     = dirname( __DIR__, 2 ) . '/includes';
+		$files    = [ dirname( __DIR__, 2 ) . '/kiln-hierarchy-guard.php' ];
 		foreach ( new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $root, \FilesystemIterator::SKIP_DOTS ) ) as $file ) {
 			$files[] = $file->getPathname();
 		}
 		foreach ( $files as $path ) {
-			$code  = (string) file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local source file.
+			$code  = (string) file_get_contents( $path );
 			$class = basename( $path, '.php' );
 			preg_match_all( '#\b(?:apply_filters|do_action)(?:_ref_array|_deprecated)?\(\s*([^,)]+?)\s*[,)]#', $code, $calls, PREG_OFFSET_CAPTURE );
 			foreach ( $calls[1] as [ $hook, $offset ] ) {
-				$declared = str_starts_with( $hook, 'self::' );
-				$hook     = str_replace( 'self::', $class . '::', $hook );
-				$seen[]   = $hook;
-				// The docblock right above the call's own line.
+				$seen[] = $hook;
+				// Find the docblock directly above the call.
 				$before = substr( $code, 0, $offset );
 				$end    = (int) strrpos( $before, '*/' );
 				$doc    = substr( $before, (int) strrpos( substr( $before, 0, $end ), '/**' ), $end );
 				$above  = 1 === preg_match( '#\A[ \t]*\n[^\n;{}]*\z#', substr( $before, $end + 2 ) );
-				if ( ! $declared && in_array( $hook, [ 'List_Table::SCRIPT', 'Tree_View::SCRIPT' ], true ) ) {
-					$this->assertTrue( $above && str_contains( $doc, 'This action is documented in includes/KilnHierarchyGuard/Admin/' . strstr( $hook, '::', true ) . '.php' ), $class . ' points ' . $hook . ' at the docblock that declares it.' );
+				if ( isset( $internal[ $hook ] ) ) {
+					$this->assertTrue( $above && str_contains( $doc, $internal[ $hook ] === $class ? '@internal' : 'This action is documented in includes/KilnHierarchyGuard/Admin/' . $internal[ $hook ] . '.php' ), $class . ' marks ' . $hook . ' internal, or points at the docblock that does.' );
+					continue;
 				}
 				if ( 1 !== preg_match( "#^'(kiln_hierarchy_guard_[a-z_]+)'$#", $hook, $name ) ) {
 					continue;
@@ -184,31 +234,27 @@ final class PluginTest extends WP_UnitTestCase {
 		);
 		$this->assertSame( 1, $elsewhere );
 
-		// Every other call is a core hook or one of the two internal signals, each counted.
+		// Hooks of core and the plugin's internal actions, with the number of calls.
 		$others = array_count_values( array_diff( $seen, array_map( static fn( string $hook ): string => "'{$hook}'", $public ), [ "'kiln_hierarchy_guard_children_reparented'" ] ) );
 		ksort( $others );
 		$this->assertSame(
 			[
-				'"edit_{$post_type}_per_page"' => 1,
-				"'edit_posts_per_page'"        => 1,
-				"'editable_slug'"              => 1,
-				"'the_title'"                  => 1,
-				"'wp_check_post_lock_window'"  => 1,
-				'List_Table::SCRIPT'           => 5,
-				'Tree_View::SCRIPT'            => 1,
+				'"edit_{$post_type}_per_page"'       => 1,
+				"'edit_posts_per_page'"              => 1,
+				"'editable_slug'"                    => 1,
+				"'kiln_hierarchy_guard_list_script'" => 5,
+				"'kiln_hierarchy_guard_tree_script'" => 1,
+				"'the_title'"                        => 1,
+				"'wp_check_post_lock_window'"        => 1,
 			],
 			$others
 		);
-		foreach ( [ 'Admin/List_Table.php', 'Admin/Tree_View.php' ] as $declares ) {
-			$code = (string) file_get_contents( $root . '/KilnHierarchyGuard/' . $declares ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local source file.
-			$this->assertSame( 1, preg_match( '#@internal\s*\*/\s*do_action\( self::SCRIPT \)#', $code ), $declares . ' marks its signal internal.' );
-		}
 	}
 
 	public function test_every_level_by_level_walk_stops_at_the_one_named_depth_limit(): void {
 		$named = 0;
 		foreach ( new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( dirname( __DIR__, 2 ) . '/includes', \FilesystemIterator::SKIP_DOTS ) ) as $file ) {
-			$code = (string) file_get_contents( $file->getPathname() ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local source file.
+			$code = (string) file_get_contents( $file->getPathname() );
 			$this->assertSame( 0, preg_match( '/\$depth\s*<=?\s*\d/', $code ), $file->getFilename() . ' bounds a walk with a bare number.' );
 			$named += preg_match_all( '/\$depth < (?:Subtree|self)::WALK_DEPTH\b/', $code );
 		}
@@ -252,7 +298,7 @@ final class PluginTest extends WP_UnitTestCase {
 			[
 				'Overrides::CODE_301 301' => 1,
 				'Overrides::CODE_302 302' => 1,
-				// The statuses the server takes from its status filter, and the one it falls back to.
+				// Status codes in the check of the kiln_hierarchy_guard_redirect_status filter.
 				'Server::status_for 301'  => 2,
 				'Server::status_for 302'  => 1,
 			],
@@ -299,17 +345,18 @@ final class PluginTest extends WP_UnitTestCase {
 		$this->assertSame(
 			[
 				"Yoast::with_children  c WHERE c.post_parent = p.ID AND c.post_type <> 'revision' AND c.post_status <> 'auto-draft' )",
-				'Pairs_Blocks::rows  ) AND post_type = %s AND post_status NOT IN ( ',
+				"Pairs_Blocks::rows ' ) AND post_type = %s AND post_status NOT IN ( '",
 				"Subtree::NOT_LIVE 'auto-draft'",
 				"Subtree::NOT_LIVE 'inherit'",
-				// Each query that keeps to live posts (Pairs_Blocks::rows above, then Subtree's, in file order): one %s per status, the statuses passed as its values.
+				// Queries for posts that are neither in the Trash nor in an internal status, in file order.
+				'Subtree::has_unpublished_children  WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( ',
 				'Subtree::live_children  WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( ',
 				'Subtree::children_to_trash  WHERE post_parent = %d AND post_type = %s AND ID > %d AND ( post_status NOT IN ( ',
 				'Subtree::count_live_children  WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( ',
-				'Subtree::count_live_descendants  ) AND post_type = %s AND post_status NOT IN ( ',
-				'Subtree::with_live_children  ) AND post_type = %s AND post_status NOT IN ( ',
+				"Subtree::count_live_below ' ) AND post_type = %s AND post_status NOT IN ( '",
+				"Subtree::with_live_children ' ) AND post_type = %s AND post_status NOT IN ( '",
 				'Subtree::child_counts  WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( ',
-				'Subtree::children_read  ) AND post_type = %s AND post_status NOT IN ( ',
+				"Subtree::children_read ' ) AND post_type = %s AND post_status NOT IN ( '",
 			],
 			$found,
 			'Subtree::NOT_LIVE is the one place the statuses are named; the queries and the pairs\' rows pass them as prepared values, one %s each, and is_live() reads them. The one exception is Yoast\'s own rule, not liveness: which children it keeps indexables for.'
@@ -368,6 +415,7 @@ final class PluginTest extends WP_UnitTestCase {
 				'Root_List::add Option_Writer::apply Root_List::OPTION'              => 1,
 				'Root_List::any Option_Writer::stored Root_List::OPTION'             => 1,
 				'Root_List::drop_targets Option_Writer::apply Root_List::TARGETS'    => 1,
+				'Root_List::holds_now Option_Writer::apply Root_List::OPTION'    => 1,
 				'Root_List::lookup_paths self::looked_up Root_List::OPTION'          => 1,
 				'Root_List::lookup_target self::looked_up Root_List::TARGETS'        => 1,
 				'Root_List::paths Option_Writer::stored Root_List::OPTION'           => 1,
@@ -381,10 +429,8 @@ final class PluginTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Every use in includes/ of the options Option_Writer writes, by the
-	 * method it sits in and the call it is the first argument of, or
-	 * "uses" for any other place: a constant that names one, read through
-	 * its class, self or static, or a string that spells one.
+	 * Counts the uses of the options that Option_Writer writes, by method and
+	 * called function.
 	 *
 	 * @return array<string,int> "Class::method call name" => uses.
 	 */
@@ -401,7 +447,7 @@ final class PluginTest extends WP_UnitTestCase {
 				if ( null === $name ) {
 					return;
 				}
-				// A constant's use starts at its class, two tokens back.
+				// The class name is two tokens before the constant.
 				$at           = $method . ' ' . self::called_with( $tokens, str_starts_with( $name, "'" ) ? $i : $i - 2 ) . ' ' . $name;
 				$found[ $at ] = ( $found[ $at ] ?? 0 ) + 1;
 			}
@@ -411,13 +457,13 @@ final class PluginTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The option a token names: "Class::CONSTANT" for a constant, the
-	 * option's name in quotes for a string that spells it; null for none.
+	 * Returns the constant of the option that a token refers to, or null.
 	 *
-	 * @param array<int,mixed>     $tokens  The file's code tokens.
-	 * @param int                  $i       Index.
-	 * @param string               $owner   The class it sits in.
-	 * @param array<string,string> $options Option name => the constant that names it.
+	 * @param array<int,mixed>     $tokens  Tokens of the file.
+	 * @param int                  $i       Index of the token.
+	 * @param string               $owner   Class name.
+	 * @param array<string,string> $options Constants, keyed by option name.
+	 * @return string|null
 	 */
 	private static function option_named_at( array $tokens, int $i, string $owner, array $options ): ?string {
 		$token = $tokens[ $i ];
@@ -439,11 +485,12 @@ final class PluginTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The call an expression is the first argument of, as written, such as
-	 * get_option or Option_Writer::apply; "uses" when it is not one.
+	 * Returns the function whose first argument starts at the given token, or
+	 * "uses".
 	 *
-	 * @param array<int,mixed> $tokens The file's code tokens.
-	 * @param int              $start  Where the expression starts.
+	 * @param array<int,mixed> $tokens Tokens of the file.
+	 * @param int              $start  Index of the first token of the argument.
+	 * @return string
 	 */
 	private static function called_with( array $tokens, int $start ): string {
 		if ( '(' !== self::text_at( $tokens, $start - 1 ) ) {
@@ -456,81 +503,85 @@ final class PluginTest extends WP_UnitTestCase {
 	public function test_each_closed_set_s_values_are_written_only_where_its_constants_are_declared(): void {
 		$this->assertSame(
 			[
-				// The script bundles named classic, redirects, editor and tree.
+				// Names of script bundles.
 				"Assets::enqueue_admin 'classic'"          => 1,
-				"Assets::enqueue_admin 'redirects'"        => 1,
 				"Assets::enqueue_editor 'editor'"          => 1,
-				// Core's screen base edit, the Pages list.
+				// Core's screen base of the Pages list.
 				"Assets::enqueue_list_table 'edit'"        => 1,
-				// The script bundle named tree.
+				// Name of a script bundle.
 				"Assets::enqueue_list_table 'tree'"        => 1,
-				// Core's own trash: a post status, or core's trash request.
+				// Core's post status or trash action.
 				"Batch_Resolver::fold_rows 'trash'"        => 2,
-				// A ledger fact's trashed holders, an array key.
+				// Array key.
 				"Batch_Resolver::holders 'trashed'"        => 1,
-				// A ledger fact's trashed holders, an array key.
+				// Array key.
 				"Batch_Resolver::ledger_facts 'trashed'"   => 1,
-				// Core's own trash again, here and below unless stated.
+				// Core's post status or action, here and below unless another comment follows.
 				"Change_Listener::on_post_updated 'trash'" => 2,
 				"Change_Listener::on_status_changed 'trash'" => 2,
 				"Change_Listener::record_on_children 'trash'" => 1,
-				// The count keys moved and trashed.
+				// Array keys of the counts.
 				"Change_Log::COUNT_KEYS 'moved'"           => 1,
 				"Change_Log::COUNT_KEYS 'trashed'"         => 1,
-				// Core's own Trash bulk action and row action, and its Quick Edit's edit(), which the scripts read.
+				// Core's names for its Trash action and Quick Edit.
 				"Contract::CORE_BULK_TRASH 'trash'"        => 1,
 				"Contract::CORE_QUICK_EDIT 'edit'"         => 1,
 				"Contract::CORE_TRASH_ACTION 'trash'"      => 1,
-				// Yoast's import format named plain.
+				// Name of an export format.
 				"Csv::row 'plain'"                         => 1,
-				// The hierarchy route's tree argument.
+				// Argument of the REST route.
+				"Hierarchy_Controller::preview 'trash'"    => 1,
 				"Hierarchy_Controller::routes 'tree'"      => 1,
-				"Hierarchy_Controller::trash_preview 'trash'" => 1,
 				"Ledger::answer 'trash'"                   => 1,
 				"Ledger::newest_in_trash 'trash'"          => 1,
 				"List_Table::count_parts 'trash'"          => 1,
 				"List_Table::parent_name 'trash'"          => 1,
 				"List_Table::screen_counts 'trash'"        => 1,
 				"List_Table::trail 'trash'"                => 1,
-				// A move's result, an array key.
+				// Array key.
 				"Mover::move 'moved'"                      => 2,
-				// Core's trashed message.
+				// Core's request argument for its trash message.
+				"Notices::core_message 'trashed'"          => 1,
 				"Notices::core_slot 'trashed'"             => 1,
 				"Notices::first_sentence 'trashed'"        => 1,
-				// Core's screen base edit, the Pages list.
+				// Core's screen base of the Pages list.
 				"Notices::render 'edit'"                   => 1,
+				"Operations::bring_back 'trash'"           => 1,
 				"Operations::restore_row 'trash'"          => 1,
-				"Operations::restore_trashed 'trash'"      => 2,
 				"Operations::step_reparent 'trash'"        => 1,
 				"Operations::step_restore 'trash'"         => 1,
 				"Operations::step_trash_children 'trash'"  => 1,
 				"Operations::trash_child 'trash'"          => 1,
-				// The editor model's redirects field.
-				"Overview::describe 'redirects'"           => 1,
+				"Operations::trash_level 'trash'"          => 1,
+				"Operations::untrash_child 'trash'"        => 1,
+				// Core's post status.
 				"Overview::lock_holder 'trash'"            => 1,
 				"Overview::ref 'trash'"                    => 1,
-				// Core's author-other row class.
+				// Core's CSS class for posts of other authors.
 				"Overview::row_classes 'other'"            => 1,
 				"Overview::trash_link 'trash'"             => 1,
 				"Pairs_Blocks::live_target 'trash'"        => 1,
 				"Pairs_Blocks::trash_blocks 'trash'"       => 1,
-				// Core's trash status, for the slug core gives a page it trashes.
+				// Core's post status, which is part of the slug in the Trash.
 				"Paths::trashed_slug 'trash'"              => 1,
-				// Each redirect plugin's active field.
+				// Field of each redirect plugin.
 				"Providers::all 'active'"                  => 7,
 				"Records::page_reason 'trash'"             => 1,
 				"Records::reachable 'trash'"               => 1,
 				"Request::loop 'trash'"                    => 1,
-				// The route kinds none and other, a closed set of their own, which share their values with the unresolved reason and the origin.
+				// Core's bulk actions.
+				"Request::read 'edit'"                     => 1,
+				"Request::read 'trash'"                    => 1,
+				// Kinds of rewrite rules, which are a separate set of values.
 				"Rules::KIND_NONE 'none'"                  => 1,
 				"Rules::KIND_OTHER 'other'"                => 1,
 				"Rules::holder_base 'trash'"               => 1,
-				// Core's key for a plugin's Settings link.
-				"Settings_Page::action_links 'settings'"   => 1,
+				// Core's post status.
 				"Subtree::NOT_LIVE 'trash'"                => 1,
-				"Trash_Choice::trashes 'trash'"            => 1,
+				"Subtree::trashed_above 'trash'"           => 1,
+				"Trash_Handler::leaves_changed_urls 'trash'" => 1,
 				"Trash_Handler::on_transition 'trash'"     => 2,
-				// The Tree view's query value, Tree_View::VIEW.
+				// Query argument of the Tree view.
 				"Tree_View::VIEW 'tree'"                   => 1,
 				"Tree_View::chain 'trash'"                 => 1,
 			],
@@ -546,14 +597,16 @@ final class PluginTest extends WP_UnitTestCase {
 		$this->assertNotContains( 'inline-edit-save', self::contract_names(), 'Core’s own names are core’s.' );
 		$this->assertSame(
 			[
-				// Other names that share a value with the Hierarchy column's key: the object cache group, and the settings group, which is the settings-error slug too, and section.
+				// Names with the same value as the key of the Hierarchy column.
 				"Ledger::CACHE_GROUP 'kiln_hierarchy_guard'" => 1,
-				// The job type that trashes subpages, a closed set of its own, which shares its value with the policy.
+				// Job type with the same value as the trash policy.
 				"Operations::TYPE_TRASH 'trash_children'" => 1,
-				// The redirect status in use, a closed set of its own, which shares its value with the unresolved reason.
+				// Redirect status with the same value as the reason for an unresolved row.
 				"Records::STATUS_IN_USE 'in_use'"         => 1,
 				"Settings::GROUP 'kiln_hierarchy_guard'"  => 1,
 				"Settings_Page::SECTION 'kiln_hierarchy_guard'" => 1,
+				// Request field that is read where its nonce is checked.
+				"Trash_Choice::chosen 'kiln_hierarchy_guard_policy'" => 2,
 			],
 			self::contract_names_outside_the_contract(),
 			'Each class, data attribute, argument and key the server prints for the scripts is written once, where it is declared, and printed through its constant; the other literals that spell one are counted here, by method.'
@@ -561,11 +614,8 @@ final class PluginTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Every string in includes/ that spells a name of the Contract, by the
-	 * method it sits in: a whole literal, or a name inside a longer string
-	 * such as markup, with no letter, digit, - or _ on either side. The one
-	 * literal allowed is each name's own declaration: in Contract, or in the
-	 * class Contract takes it from. Core's own names are core's.
+	 * Counts the strings that contain a name of the Contract class, except in the
+	 * declaration of that name.
 	 *
 	 * @return array<string,int> "Class::method 'name'" => uses.
 	 */
@@ -595,9 +645,8 @@ final class PluginTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The Contract's names that hold a - or an _, and so can be found inside a
-	 * longer string, whether Contract declares them or takes them from
-	 * another class; not core's CORE_ names.
+	 * Returns the names in the Contract class that contain a hyphen or an
+	 * underscore, except core's names.
 	 *
 	 * @return string[]
 	 */
@@ -612,9 +661,7 @@ final class PluginTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Where each Contract name is declared, as "Class::CONSTANT": Contract's
-	 * own constant for a name it declares, the other class's for a name it
-	 * takes from there.
+	 * Returns the constants that declare the names in the Contract class.
 	 *
 	 * @return array<string,true>
 	 */
@@ -633,9 +680,8 @@ final class PluginTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The closed sets: each is the constants of a class that start with a
-	 * prefix, and whether its values are array keys, so a key or index
-	 * spelling one counts as a use.
+	 * Returns the sets of constants to check. Each entry has the class, the prefix
+	 * of the constants, and whether the values are array keys.
 	 *
 	 * @return array<int,array{0:class-string,1:string,2:bool}>
 	 */
@@ -651,7 +697,6 @@ final class PluginTest extends WP_UnitTestCase {
 			[ Server::class, 'REFUSAL_', false ],
 			[ Pairs::class, 'REASON_', false ],
 			[ Tree_View::class, 'MODE_', false ],
-			[ Settings_Page::class, 'TAB_', false ],
 			[ Recent_Records::class, 'STATE_', false ],
 			[ Records::class, 'ERROR_', false ],
 			[ Redirect_Edit::class, 'ACTION_', false ],
@@ -659,13 +704,8 @@ final class PluginTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Every string literal in includes/ that spells a value of a closed set,
-	 * outside the declaration of that set's constant, by the method it sits
-	 * in. A value inside a longer string, such as SQL, and comments are not
-	 * such a literal, except a key written as a form field's name spells it,
-	 * [key]. For a set whose values are not keys, an index into an array
-	 * that is read or written is another set's key, and is not counted; a
-	 * literal in an array literal, a key before =>, and a match arm are.
+	 * Counts the strings that repeat a value of a set of constants outside its
+	 * declaration. Array indexes count only for sets of array keys.
 	 *
 	 * @return array<string,int> "Class::method 'value'" => uses.
 	 */
@@ -685,8 +725,8 @@ final class PluginTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The closed sets' values, each with whether it is some set's key, and
-	 * the constants that declare them, as "Class::CONSTANT".
+	 * Returns the values of all sets, with whether each is an array key, and the
+	 * constants that declare them.
 	 *
 	 * @return array{0:array<string,bool>,1:array<string,true>}
 	 */
@@ -706,14 +746,15 @@ final class PluginTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Whether a token is a string literal that spells a closed set's value
-	 * outside the declaration of its constant, and counts as a use of it.
+	 * Checks whether a token is a string that repeats a value of a set of
+	 * constants.
 	 *
-	 * @param array<int,mixed>   $tokens   The file's code tokens.
-	 * @param int                $i        Index.
-	 * @param string             $owner    The class it sits in.
-	 * @param array<string,bool> $values   The values, each with whether it is some set's key.
-	 * @param array<string,true> $declared The constants that declare them.
+	 * @param array<int,mixed>   $tokens   Tokens of the file.
+	 * @param int                $i        Index of the token.
+	 * @param string             $owner    Class name.
+	 * @param array<string,bool> $values   Values, with whether each is an array key.
+	 * @param array<string,true> $declared Constants that declare the values.
+	 * @return bool
 	 */
 	private static function spells_set_value( array $tokens, int $i, string $owner, array $values, array $declared ): bool {
 		$token = $tokens[ $i ];
@@ -727,18 +768,19 @@ final class PluginTest extends WP_UnitTestCase {
 		if ( '=' === self::text_at( $tokens, $i - 1 ) && 'const' === strtolower( self::text_at( $tokens, $i - 3 ) ) && isset( $declared[ $owner . '::' . self::text_at( $tokens, $i - 2 ) ] ) ) {
 			return false;
 		}
-		// An index into an array that is read or written, such as $counts['moved'], is another set's key.
+		// Skip array indexes, such as $counts['moved'], unless the value is an array key.
 		$into  = $tokens[ $i - 2 ] ?? '';
 		$index = '[' === self::text_at( $tokens, $i - 1 ) && ']' === self::text_at( $tokens, $i + 1 ) && ( in_array( $into, [ ']', ')' ], true ) || ( is_array( $into ) && in_array( $into[0], [ T_VARIABLE, T_STRING ], true ) ) );
 		return ! $index || $values[ $value ];
 	}
 
 	/**
-	 * The key a form field's name spells inside a longer string, option[key],
-	 * or the string as it is.
+	 * Returns the array key in a form field name such as option[key], or the string
+	 * itself.
 	 *
-	 * @param string             $value  The string.
-	 * @param array<string,bool> $values The values, each with whether it is some set's key.
+	 * @param string             $value  String to check.
+	 * @param array<string,bool> $values Values, with whether each is an array key.
+	 * @return string
 	 */
 	private static function key_in_field_name( string $value, array $values ): string {
 		foreach ( array_keys( array_filter( $values ) ) as $name ) {
@@ -750,10 +792,9 @@ final class PluginTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Every call in includes/ of the named functions, or of methods of the
-	 * same names, by the method it sits in.
+	 * Counts the calls of functions and of methods with the same names.
 	 *
-	 * @param string[] $functions Function names, lower case.
+	 * @param string[] $functions Function names in lowercase.
 	 * @return array<string,int> "Class::method calls function" => calls.
 	 */
 	private static function calls( array $functions ): array {
@@ -761,7 +802,7 @@ final class PluginTest extends WP_UnitTestCase {
 		self::each_token(
 			static function ( array $tokens, int $i, string $owner, string $method ) use ( $functions, &$calls ): void {
 				$token = $tokens[ $i ];
-				// A name as written, or written from the global namespace, such as \md5.
+				// Function name, with or without a leading backslash.
 				if ( ! is_array( $token ) || ! in_array( $token[0], [ T_STRING, T_NAME_FULLY_QUALIFIED ], true ) || '(' !== $tokens[ $i + 1 ] ) {
 					return;
 				}
@@ -777,12 +818,10 @@ final class PluginTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Visits every code token of every PHP file in includes/, comments and
-	 * whitespace left out, with the class and the member it sits in:
-	 * Class::method inside a method, Class::CONSTANT inside a constant's
-	 * declaration, and the class's name elsewhere.
+	 * Calls a function for each token in the PHP files of includes/, except
+	 * comments and whitespace.
 	 *
-	 * @param callable(array<int,mixed>,int,string,string):void $visit Gets the file's tokens, the index, the class and the method.
+	 * @param callable(array<int,mixed>,int,string,string):void $visit Receives the tokens of the file, the index, the class name, and the method or constant that contains the token.
 	 */
 	private static function each_token( callable $visit ): void {
 		foreach ( self::source_files() as $path ) {
@@ -799,7 +838,7 @@ final class PluginTest extends WP_UnitTestCase {
 				$scope = self::scope_at( $tokens, $i, $scope );
 				$visit( $tokens, $i, $class, $scope['method'] );
 				if ( ';' === $token && $scope['depth'] === $scope['body'] ) {
-					// The end of a constant or a property: what follows belongs to the class.
+					// End of a constant or property.
 					$scope['method'] = $class;
 				}
 			}
@@ -807,12 +846,11 @@ final class PluginTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Where a token sits: the member it opens or belongs to, and how deep
-	 * in braces it is, from where the token before it sat.
+	 * Returns the class, method and brace depth of a token.
 	 *
-	 * @param array<int,mixed>                                                       $tokens The file's code tokens.
-	 * @param int                                                                    $i      Index.
-	 * @param array{class:string,method:string,depth:int,body:int|null,opens:bool} $scope  Where the token before sat; body is the depth of the class's body.
+	 * @param array<int,mixed>                                                       $tokens Tokens of the file.
+	 * @param int                                                                    $i      Index of the token.
+	 * @param array{class:string,method:string,depth:int,body:int|null,opens:bool} $scope  Scope of the previous token.
 	 * @return array{class:string,method:string,depth:int,body:int|null,opens:bool}
 	 */
 	private static function scope_at( array $tokens, int $i, array $scope ): array {
@@ -832,13 +870,10 @@ final class PluginTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Where a brace leaves the scope: an opening one goes a level deeper,
-	 * into the class's body if it opens one; a closing one comes back out,
-	 * and past a method's closing brace or the class's, what follows
-	 * belongs to the class.
+	 * Returns the scope after an opening or closing brace.
 	 *
-	 * @param int|string                                                             $kind  The brace's token.
-	 * @param array{class:string,method:string,depth:int,body:int|null,opens:bool} $scope Where the token before sat.
+	 * @param int|string                                                             $kind  Brace token.
+	 * @param array{class:string,method:string,depth:int,body:int|null,opens:bool} $scope Scope of the previous token.
 	 * @return array{class:string,method:string,depth:int,body:int|null,opens:bool}
 	 */
 	private static function brace( $kind, array $scope ): array {
@@ -856,11 +891,11 @@ final class PluginTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A token's text: an array token's, or the character itself; '' past
-	 * either end.
+	 * Returns the text of a token, or an empty string when there is none.
 	 *
 	 * @param array<int,mixed> $tokens Tokens.
-	 * @param int              $at     Index.
+	 * @param int              $at     Index of the token.
+	 * @return string
 	 */
 	private static function text_at( array $tokens, int $at ): string {
 		if ( ! isset( $tokens[ $at ] ) ) {
@@ -870,10 +905,9 @@ final class PluginTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Every PHP file in includes/, sorted by its path there, so what the
-	 * guards list reads the same on every filesystem.
+	 * Returns the PHP files in includes/, sorted by path.
 	 *
-	 * @return array<string,string> Path from includes/ => full path.
+	 * @return array<string,string> Full paths, keyed by the path inside includes/.
 	 */
 	private static function source_files(): array {
 		$root  = dirname( __DIR__, 2 ) . '/includes/';
@@ -888,7 +922,7 @@ final class PluginTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A file's code tokens: comments and whitespace left out.
+	 * Returns the tokens of a file without comments and whitespace.
 	 *
 	 * @param string $path Full path.
 	 * @return array<int,mixed>
@@ -896,7 +930,7 @@ final class PluginTest extends WP_UnitTestCase {
 	private static function code_tokens( string $path ): array {
 		return array_values(
 			array_filter(
-				token_get_all( (string) file_get_contents( $path ) ), // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local source file.
+				token_get_all( (string) file_get_contents( $path ) ),
 				static fn( $token ): bool => ! is_array( $token ) || ! in_array( $token[0], [ T_WHITESPACE, T_COMMENT, T_DOC_COMMENT ], true )
 			)
 		);
@@ -923,13 +957,23 @@ final class PluginTest extends WP_UnitTestCase {
 		$this->assertSame(
 			[
 				'KilnHierarchyGuard/Compat/Yoast.php'     => 2,
-				'KilnHierarchyGuard/Ledger.php'           => 5,
+				'KilnHierarchyGuard/Ledger.php'           => 4,
 				'KilnHierarchyGuard/Trash/Operations.php' => 2,
 			],
 			$wrapped,
 			'Each of the plugin\'s meta writes, found inside Meta_Guard::writing().'
 		);
-		$this->assertSame( [ "KilnHierarchyGuard/Trash/Operations.php:update_post_meta('_wp_desired_post_slug')" ], $unwrapped, 'Only core\'s own key is written outside writing(), exactly once.' );
+		$this->assertSame(
+			[
+				"KilnHierarchyGuard/Trash/Markers.php:add_post_meta('_wp_desired_post_slug')",
+				"KilnHierarchyGuard/Trash/Mover.php:delete_post_meta('_wp_desired_post_slug')",
+				"KilnHierarchyGuard/Trash/Mover.php:delete_post_meta('_wp_trash_meta_status')",
+				"KilnHierarchyGuard/Trash/Mover.php:delete_post_meta('_wp_trash_meta_time')",
+				"KilnHierarchyGuard/Trash/Operations.php:update_post_meta('_wp_desired_post_slug')",
+			],
+			$unwrapped,
+			'Only core\'s own keys are written outside writing().'
+		);
 		$this->assertSame( [ "KilnHierarchyGuard/Meta_Guard.php:'_kiln_hierarchy_guard_'" ], $literals, 'The prefix is written out once; every key is built from it.' );
 		$this->assertSame(
 			[
@@ -946,11 +990,11 @@ final class PluginTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A file's meta writes: how many run inside Meta_Guard::writing(), and
-	 * each one outside it, named by the key it writes, its second argument.
+	 * Returns the number of post meta writes inside Meta_Guard::writing(), and a
+	 * list of the writes outside it.
 	 *
-	 * @param string           $name   The file's path from includes/.
-	 * @param array<int,mixed> $tokens Its code tokens.
+	 * @param string           $name   Path inside includes/.
+	 * @param array<int,mixed> $tokens Tokens of the file.
 	 * @return array{0:int,1:string[]}
 	 */
 	private static function meta_writes( string $name, array $tokens ): array {
@@ -960,7 +1004,7 @@ final class PluginTest extends WP_UnitTestCase {
 		$parens  = [];
 		foreach ( $tokens as $i => $token ) {
 			if ( '(' === $token ) {
-				// Open inside a Meta_Guard::writing( call, or not.
+				// Whether the parenthesis opens a Meta_Guard::writing() call.
 				$parens[] = 'writing' === self::text_at( $tokens, $i - 1 ) && '::' === self::text_at( $tokens, $i - 2 ) && str_ends_with( self::text_at( $tokens, $i - 3 ), 'Meta_Guard' );
 				continue;
 			}
@@ -982,11 +1026,11 @@ final class PluginTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A file's meta keys and key prefixes built from Meta_Guard::PREFIX, and
-	 * the literals that spell the prefix.
+	 * Returns the constants built from Meta_Guard::PREFIX, and the strings that
+	 * contain the prefix.
 	 *
-	 * @param string           $name   The file's path from includes/.
-	 * @param array<int,mixed> $tokens Its code tokens.
+	 * @param string           $name   Path inside includes/.
+	 * @param array<int,mixed> $tokens Tokens of the file.
 	 * @return array{0:string[],1:string[]}
 	 */
 	private static function meta_keys( string $name, array $tokens ): array {
@@ -1009,7 +1053,7 @@ final class PluginTest extends WP_UnitTestCase {
 		$this->assertGreaterThan( 40, count( $files ) );
 
 		foreach ( $files as $file ) {
-			$code  = (string) file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local source file.
+			$code  = (string) file_get_contents( $file );
 			$guard = preg_match( "/if \\( ! defined\\( 'ABSPATH' \\) \\) \\{\\s*exit;\\s*\\}/", $code, $match, PREG_OFFSET_CAPTURE ) ? $match[0][1] : false;
 			$this->assertNotFalse( $guard, $file );
 			$this->assertLessThan( 50, substr_count( substr( $code, 0, (int) $guard ), "\n" ), $file . ': within the first 50 lines, where Plugin Check looks.' );

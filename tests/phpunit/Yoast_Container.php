@@ -1,6 +1,6 @@
 <?php
 /**
- * The container YoastSEO() hands out in tests.
+ * Stub of Yoast SEO's service container.
  *
  * @package KilnHierarchyGuard
  */
@@ -13,19 +13,19 @@ use RuntimeException;
 use Yoast\WP\SEO\Integrations\Watchers\Indexable_Post_Watcher;
 
 /**
- * Hands out one stub watcher, the only service the compat class asks for.
+ * Returns the stub of the post watcher.
  */
 final class Yoast_Container {
 
 	/**
-	 * The watcher.
+	 * Watcher stub.
 	 *
 	 * @var Indexable_Post_Watcher
 	 */
 	private Indexable_Post_Watcher $watcher;
 
 	/**
-	 * Whether get() throws, as a container Yoast hasn't built might.
+	 * Whether get() throws an exception.
 	 *
 	 * @var bool
 	 */
@@ -39,11 +39,11 @@ final class Yoast_Container {
 	}
 
 	/**
-	 * The service of a class.
+	 * Returns the watcher stub.
 	 *
 	 * @param string $name Class name.
 	 * @return Indexable_Post_Watcher
-	 * @throws RuntimeException For any other class, or for any class while unreachable.
+	 * @throws RuntimeException When the class is unknown or $unreachable is true.
 	 */
 	public function get( string $name ): Indexable_Post_Watcher {
 		if ( $this->unreachable ) {

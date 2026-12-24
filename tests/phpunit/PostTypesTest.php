@@ -1,6 +1,6 @@
 <?php
 /**
- * Supported post types.
+ * Tests for the supported post types.
  *
  * @package KilnHierarchyGuard
  */
@@ -148,7 +148,7 @@ final class PostTypesTest extends WP_UnitTestCase {
 		add_filter( 'kiln_hierarchy_guard_post_types', $filter );
 		$this->assertContains( 'page', Post_Types::supported(), 'Precondition: the memo still holds the earlier list.' );
 
-		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Fires core's own hook to simulate switch_to_blog().
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook.
 		do_action( 'switch_blog', get_current_blog_id(), get_current_blog_id(), 'switch' );
 		$this->assertSame( [ 'hg_switched' ], Post_Types::supported() );
 		remove_filter( 'kiln_hierarchy_guard_post_types', $filter );

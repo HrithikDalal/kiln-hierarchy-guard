@@ -1,6 +1,6 @@
 <?php
 /**
- * Background job storage, locks and scheduling.
+ * Stores, locks and schedules background jobs.
  *
  * @package KilnHierarchyGuard
  */
@@ -9,21 +9,20 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard\Batch;
 
+use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Read_Failed;
+use KilnHierarchyGuard\Write_Failed;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
 /**
- * One job slot per root page, so a trash job and a restore job for the same
- * page can never both be pending. Only the holder of the root's lock writes
- * the slot; a request that finds the lock taken leaves its job as an offer,
- * which the holder adopts after its current step.
- *
- * Slots, offers and locks are option rows read and written with direct
- * queries. They are not autoloaded, and get_option() would cache values that
- * another process changes underneath, or fill the notoptions cache with one
- * entry per page. However many roots wait, a site has one scheduled run,
- * which works through them, so a bulk trash writes the cron option once.
+ * Stores one job per page, so that a trash and a restore of the same page can't
+ * run together. Only the process that holds the page's lock may write its job.
+ * Other processes store their job as an offer, which the holder takes over. All
+ * rows are read and written with direct queries, because get_option() can return
+ * values that another process has changed.
  */
 final class Queue {
 
@@ -38,39 +37,38 @@ final class Queue {
 	public const PASSED_CAP   = 20;
 
 	/**
-	 * Whether this request has the run queued in Action Scheduler, so a bulk
-	 * trash asks Action Scheduler once rather than once per parent.
+	 * Whether this request has already queued a run in Action Scheduler.
 	 *
 	 * @var bool
 	 */
 	private bool $queued_in_as = false;
 
 	/**
-	 * The stepping note as this process last wrote or took it over, '' for none.
+	 * Last STEPPING value written or read by this process.
 	 *
 	 * @var string
 	 */
 	private string $note = '';
 
 	/**
-	 * The roots whose lock this process last took over from a holder whose
-	 * lock had expired, as one that died mid-step leaves it.
+	 * Whether the last lock of a page was taken over from an expired one, keyed by
+	 * page ID.
 	 *
 	 * @var array<int,bool>
 	 */
 	private array $taken_over = [];
 
 	/**
-	 * This run's mark in its notes, so two runs never write the same value.
+	 * Unique ID of this run, stored in the STEPPING option.
 	 *
 	 * @var string
 	 */
 	private string $run = '';
 
 	/**
-	 * Option name of a root's job slot.
+	 * Returns the option name of a page's job.
 	 *
-	 * @param int $root_id Root page.
+	 * @param int $root_id ID of the page.
 	 * @return string
 	 */
 	public static function job_option( int $root_id ): string {
@@ -78,9 +76,9 @@ final class Queue {
 	}
 
 	/**
-	 * Option name of a root's offer.
+	 * Returns the option name of a page's offer.
 	 *
-	 * @param int $root_id Root page.
+	 * @param int $root_id ID of the page.
 	 * @return string
 	 */
 	public static function offer_option( int $root_id ): string {
@@ -88,9 +86,9 @@ final class Queue {
 	}
 
 	/**
-	 * Option name of a root's lock.
+	 * Returns the option name of a page's lock.
 	 *
-	 * @param int $root_id Root page.
+	 * @param int $root_id ID of the page.
 	 * @return string
 	 */
 	public static function lock_option( int $root_id ): string {
@@ -98,32 +96,33 @@ final class Queue {
 	}
 
 	/**
-	 * Stores a job in its root's slot, replacing whatever was there. A
-	 * stored job always has the watchdog, so a request that dies right after
-	 * leaves it something to restart it.
+	 * Stores a page's job and schedules the watchdog.
 	 *
 	 * @param array<string,mixed> $job Job.
+	 * @return bool Whether the job was stored.
 	 */
-	public function save( array $job ): void {
+	public function save( array $job ): bool {
 		$job['touched'] = time();
-		$this->write( self::job_option( (int) $job['root'] ), $job );
+		$saved          = $this->write( self::job_option( (int) $job['root'] ), $job );
 		Processor::schedule_watchdog();
+		return $saved;
 	}
 
 	/**
-	 * The job in a root's slot.
+	 * Returns a page's job.
 	 *
-	 * @param int $root_id Root page.
+	 * @param int $root_id ID of the page.
 	 * @return array<string,mixed>|null
+	 * @throws Read_Failed When the read failed.
 	 */
 	public function load( int $root_id ): ?array {
-		return $this->decode( $this->read( self::job_option( $root_id ) ) );
+		return $this->job( $this->lookup( self::job_option( $root_id ) ) );
 	}
 
 	/**
-	 * Empties a root's slot.
+	 * Deletes a page's job.
 	 *
-	 * @param int $root_id Root page.
+	 * @param int $root_id ID of the page.
 	 */
 	public function delete( int $root_id ): void {
 		$this->erase( self::job_option( $root_id ) );
@@ -131,8 +130,7 @@ final class Queue {
 	}
 
 	/**
-	 * Leaves a job for whoever holds the root's lock, with the watchdog, as
-	 * save() does.
+	 * Stores a job for the process that holds the page's lock to take over.
 	 *
 	 * @param array<string,mixed> $job Job.
 	 */
@@ -143,21 +141,49 @@ final class Queue {
 	}
 
 	/**
-	 * The offer waiting for a root, left in place.
+	 * Returns a page's offer without removing it.
 	 *
-	 * @param int $root_id Root page.
+	 * @param int $root_id ID of the page.
 	 * @return array<string,mixed>|null
+	 * @throws Read_Failed When the read failed.
 	 */
 	public function offered( int $root_id ): ?array {
-		return $this->decode( $this->read( self::offer_option( $root_id ) ) );
+		return $this->job( $this->lookup( self::offer_option( $root_id ) ) );
 	}
 
 	/**
-	 * The job a change started for a root, in the root's slot or waiting as
-	 * its offer; null once it finished or a newer one replaced it. The one
-	 * answer to whether a change's work on a root still runs.
+	 * Checks whether a page has an offer. Returns true when the read failed.
 	 *
-	 * @param int    $root_id   Root page.
+	 * @param int $root_id ID of the page.
+	 * @return bool
+	 */
+	public function has_offer( int $root_id ): bool {
+		try {
+			return null !== $this->offered( $root_id );
+		} catch ( Read_Failed ) {
+			return true;
+		}
+	}
+
+	/**
+	 * Checks whether a page has a job or an offer. Returns true when a read failed.
+	 *
+	 * @param int $root_id ID of the page.
+	 * @return bool
+	 */
+	public function has( int $root_id ): bool {
+		try {
+			return null !== $this->load( $root_id ) || null !== $this->offered( $root_id );
+		} catch ( Read_Failed ) {
+			return true;
+		}
+	}
+
+	/**
+	 * Returns a page's job or offer if it belongs to the given change, or null when
+	 * there is none or a read failed.
+	 *
+	 * @param int    $root_id   ID of the page.
 	 * @param string $change_id Change ID.
 	 * @return array<string,mixed>|null
 	 */
@@ -165,41 +191,54 @@ final class Queue {
 		if ( '' === $change_id ) {
 			return null;
 		}
-		foreach ( [ 'load', 'offered' ] as $read ) {
-			$job = $this->$read( $root_id );
-			if ( null !== $job && (string) ( $job['change'] ?? '' ) === $change_id ) {
-				return $job;
+		try {
+			foreach ( [ 'load', 'offered' ] as $read ) {
+				$job = $this->$read( $root_id );
+				if ( null !== $job && (string) ( $job['change'] ?? '' ) === $change_id ) {
+					return $job;
+				}
 			}
+		} catch ( Read_Failed ) {
+			return null;
 		}
 		return null;
 	}
 
 	/**
-	 * Takes the offer waiting for a root. If a newer offer replaces it in
-	 * between, nothing is taken and the next look finds the newer one.
+	 * Removes and returns a page's offer. Returns null if the offer was replaced in
+	 * the meantime.
 	 *
-	 * @param int $root_id Root page.
+	 * @param int $root_id ID of the page.
 	 * @return array<string,mixed>|null
+	 * @throws Read_Failed When the read failed.
 	 */
 	public function take_offer( int $root_id ): ?array {
-		global $wpdb;
-
 		$name = self::offer_option( $root_id );
-		$raw  = $this->read( $name );
+		$raw  = $this->lookup( $name );
 		if ( null === $raw ) {
 			return null;
 		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Delete only the value read, so a newer offer survives.
-		$deleted = $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", $name, $raw ) );
-
-		return 1 === $deleted ? $this->decode( $raw ) : null;
+		return 1 === $this->erase_unchanged( $name, $raw ) ? $this->job( $raw ) : null;
 	}
 
 	/**
-	 * Drops the offer waiting for a root.
+	 * Deletes an offer that was saved as the page's job. An offer that replaced it
+	 * in the meantime is kept.
 	 *
-	 * @param int $root_id Root page.
+	 * @param array<string,mixed> $offer Offer from offered().
+	 * @throws Write_Failed When the query failed.
+	 */
+	public function drop_offer( array $offer ): void {
+		if ( false === $this->erase_unchanged( self::offer_option( (int) $offer['root'] ), maybe_serialize( $offer ) ) ) {
+			throw new Write_Failed( 'The offer could not be deleted.' );
+		}
+	}
+
+	/**
+	 * Deletes a page's offer.
+	 *
+	 * @param int $root_id ID of the page.
 	 */
 	public function discard_offer( int $root_id ): void {
 		$this->erase( self::offer_option( $root_id ) );
@@ -207,18 +246,19 @@ final class Queue {
 	}
 
 	/**
-	 * Roots with a stored job or offer, oldest first. A root has at most two
-	 * rows, so twice the limit in rows holds the limit in roots.
+	 * Returns the IDs of pages with a job or an offer, oldest first.
 	 *
-	 * @param int $limit Most roots to return.
+	 * @param int $limit Maximum number of pages.
 	 * @return int[]
+	 * @throws Read_Failed When the query failed.
 	 */
 	public function roots( int $limit = 100 ): array {
 		global $wpdb;
 
 		$limit = max( 1, $limit );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Prefix range on the option_name index, bounded by LIMIT.
-		$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id ASC LIMIT %d", $wpdb->esc_like( self::JOB_PREFIX ) . '%', 2 * $limit ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The options API can't search by name prefix.
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id ASC LIMIT %d", $wpdb->esc_like( self::JOB_PREFIX ) . '%', 2 * $limit ) );
+		$names    = Ledger::looked_up( $answered, static fn( array $rows ): array => array_column( $rows, 'option_name' ) );
 
 		$roots = [];
 		foreach ( $names as $name ) {
@@ -230,19 +270,31 @@ final class Queue {
 	}
 
 	/**
-	 * Drops a root's job or offer row that does not decode, so it keeps no
-	 * run or check scheduled. A row written meanwhile has another value, and
-	 * stays.
+	 * Checks whether any page has a job or an offer. Returns true when the read
+	 * failed.
 	 *
-	 * @param int $root_id Root page.
+	 * @return bool
+	 */
+	public function has_any(): bool {
+		try {
+			return [] !== $this->roots( 1 );
+		} catch ( Read_Failed ) {
+			return true;
+		}
+	}
+
+	/**
+	 * Deletes a page's job or offer if it can't be read as one.
+	 *
+	 * @param int $root_id ID of the page.
 	 */
 	public function drop_unreadable( int $root_id ): void {
 		global $wpdb;
 
 		foreach ( [ self::job_option( $root_id ), self::offer_option( $root_id ) ] as $name ) {
 			$raw = $this->read( $name );
-			if ( null !== $raw && null === $this->decode( $raw ) ) {
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Delete only the value read.
+			if ( null !== $raw && null === $this->job( $raw ) ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- delete_option() can't delete only an unchanged row, so a newer job could be lost.
 				$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", $name, $raw ) );
 			}
 		}
@@ -250,14 +302,10 @@ final class Queue {
 	}
 
 	/**
-	 * Starts a run's stepping note: the roots the note says runs before
-	 * passed over, and the root a run died on, which the run passes over
-	 * too. The run takes over whatever note it finds, so beside a live run
-	 * it also passes that run's root over, until a run ends or the watchdog
-	 * retries it. The watchdog retries only the roots it reads, the oldest
-	 * 100.
+	 * Starts a run and returns the pages to skip: those skipped by earlier runs,
+	 * and the page being processed when a run died.
 	 *
-	 * @return int[] At most PASSED_CAP roots, the newest last.
+	 * @return int[] At most PASSED_CAP page IDs, newest last.
 	 */
 	public function passed_over(): array {
 		$raw        = $this->read( self::STEPPING );
@@ -272,16 +320,12 @@ final class Queue {
 	}
 
 	/**
-	 * Writes the run's note: the root it is about to step, 0 between roots,
-	 * and the roots it passes over, so that if the run dies of an error
-	 * nothing can catch, the next run passes that root over too, and the run
-	 * after a time stop keeps passing the others over. Runs that overlap
-	 * share the one row: a run writes only over the note it wrote or took
-	 * over, as unlock() releases only its own lock, so a run beside it keeps
-	 * its note.
+	 * Stores the page about to be processed and the pages being skipped, so that
+	 * the next run can skip a page that ends the process. Only this run's own value
+	 * is overwritten.
 	 *
-	 * @param int   $root_id Root page, or 0.
-	 * @param int[] $passed  Roots the run passes over.
+	 * @param int   $root_id ID of the page, or 0 for none.
+	 * @param int[] $passed  IDs of the pages being skipped.
 	 */
 	public function mark_stepping( int $root_id, array $passed ): void {
 		global $wpdb;
@@ -297,39 +341,37 @@ final class Queue {
 			return;
 		}
 		if ( '' !== $this->note ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Replaces only this run's own note.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- update_option() can't update only this run's own value.
 			$updated = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", $value, self::STEPPING, $this->note ) );
 			if ( 1 === $updated ) {
 				$this->note = $value;
 				return;
 			}
 		}
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Writes the note only where no run has one.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- add_option() would overwrite another run's value.
 		$inserted   = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'off' )", self::STEPPING, $value ) );
 		$this->note = 1 === $inserted ? $value : '';
 	}
 
 	/**
-	 * Deletes the run's note when the run ends without a time stop, so the
-	 * next run, as the watchdog starts it, tries the roots it passed over
-	 * again. Only the note this run wrote is deleted.
+	 * Deletes this run's STEPPING value, so that the next run tries the skipped
+	 * pages again.
 	 */
 	public function end_stepping(): void {
 		global $wpdb;
 
 		if ( '' !== $this->note ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Deletes only this run's own note.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- delete_option() can't delete only this run's own value.
 			$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", self::STEPPING, $this->note ) );
 		}
 		$this->note = '';
 	}
 
 	/**
-	 * Takes roots out of the note's passed-over list, so the next run tries
-	 * them: the watchdog's retry of a root left waiting. A note a run
-	 * rewrites meanwhile is left as it is.
+	 * Removes pages from the list of skipped ones, so that the next run tries them
+	 * again.
 	 *
-	 * @param int[] $roots Roots to try again.
+	 * @param int[] $roots IDs of the pages.
 	 */
 	public function retry( array $roots ): void {
 		global $wpdb;
@@ -345,13 +387,13 @@ final class Queue {
 		if ( $note['passed'] === $was['passed'] && $note['root'] === $was['root'] ) {
 			return;
 		}
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Replaces only the value read.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- update_option() can't update only an unchanged row, so a newer value could be lost.
 		$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", maybe_serialize( $note ), self::STEPPING, $raw ) );
 	}
 
 	/**
-	 * What the stepping note holds: the root a run is stepping, or died on,
-	 * and the roots runs pass over.
+	 * Returns the stored STEPPING value: the page being processed and the skipped
+	 * pages.
 	 *
 	 * @return array{root:int,passed:int[]}
 	 */
@@ -360,9 +402,9 @@ final class Queue {
 	}
 
 	/**
-	 * A stepping note as read, with its root and passed-over roots typed.
+	 * Converts a STEPPING value to integers.
 	 *
-	 * @param array<string,mixed>|null $note The note, or null for none.
+	 * @param array<string,mixed>|null $note Stored value, or null.
 	 * @return array{root:int,passed:int[]}
 	 */
 	private static function normalize( ?array $note ): array {
@@ -373,12 +415,10 @@ final class Queue {
 	}
 
 	/**
-	 * Takes a root's lock. The insert fails while another process holds it;
-	 * a lock left by a process that died is taken over once it expires, and
-	 * took_over() then says so.
+	 * Locks a page. An expired lock is taken over.
 	 *
-	 * @param int $root_id Root page.
-	 * @return int A token for unlock(), or 0 when the lock is taken.
+	 * @param int $root_id ID of the page.
+	 * @return int Token for unlock() and extend(), or 0 when another process holds the lock.
 	 */
 	public function lock( int $root_id ): int {
 		global $wpdb;
@@ -387,14 +427,14 @@ final class Queue {
 		$now   = time();
 		$token = $now + self::LOCK_TTL;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- add_option() is an upsert, so it cannot serve as a mutex.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- add_option() can overwrite a row that another request has just added.
 		$inserted                     = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'off' )", $name, (string) $token ) );
 		$this->taken_over[ $root_id ] = false;
 		if ( 1 === $inserted ) {
 			return $token;
 		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Atomic takeover of an expired lock.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- update_option() can't update only an expired lock.
 		$taken                        = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND CAST( option_value AS UNSIGNED ) < %d", (string) $token, $name, $now ) );
 		$this->taken_over[ $root_id ] = 1 === $taken;
 
@@ -402,10 +442,9 @@ final class Queue {
 	}
 
 	/**
-	 * Whether the last lock() of a root took over an expired lock: the
-	 * process that held it died, or ran past LOCK_TTL, mid-step.
+	 * Checks whether the last lock() of a page took over an expired lock.
 	 *
-	 * @param int $root_id Root page.
+	 * @param int $root_id ID of the page.
 	 * @return bool
 	 */
 	public function took_over( int $root_id ): bool {
@@ -413,12 +452,10 @@ final class Queue {
 	}
 
 	/**
-	 * When a run can next step one of these roots: when the first of their
-	 * locks expires, a lock's value being its expiry, as lock() and
-	 * extend() set it; now when one of them is not locked. One query.
+	 * Returns the time at which the first of the pages can be locked.
 	 *
-	 * @param int[] $roots Root pages.
-	 * @return int A Unix time, or 0 when no root is given.
+	 * @param int[] $roots IDs of the pages.
+	 * @return int Timestamp: now when a page isn't locked, 0 when no page is given.
 	 */
 	public function lock_expiry( array $roots ): int {
 		global $wpdb;
@@ -427,62 +464,76 @@ final class Queue {
 		if ( [] === $names ) {
 			return 0;
 		}
-		$placeholders = implode( ',', array_fill( 0, count( $names ), '%s' ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $placeholders holds only %s, one per lock; a lock is read fresh, as lock() reads it.
-		$locks = $wpdb->get_row( $wpdb->prepare( "SELECT COUNT(*) AS held, MIN( CAST( option_value AS UNSIGNED ) ) AS expiry FROM {$wpdb->options} WHERE option_name IN ( {$placeholders} )", $names ), ARRAY_A );
-		// A root with no lock row is free: a run can step it now.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_option() can return a stale cached value when another process changed the lock.
+		$locks = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT COUNT(*) AS held, MIN( CAST( option_value AS UNSIGNED ) ) AS expiry FROM {$wpdb->options} WHERE option_name IN ( " . implode( ', ', array_fill( 0, count( $names ), '%s' ) ) . ' )',
+				$names
+			),
+			ARRAY_A
+		);
+		// Pages without a lock row are free.
 		return (int) ( $locks['held'] ?? 0 ) < count( $names ) ? time() : (int) $locks['expiry'];
 	}
 
 	/**
-	 * Releases a root's lock, unless another process has taken it over since.
+	 * Unlocks a page if this process still holds the lock.
 	 *
-	 * @param int $root_id Root page.
-	 * @param int $token   Token lock() returned.
+	 * @param int $root_id ID of the page.
+	 * @param int $token   Token from lock() or extend().
 	 */
 	public function unlock( int $root_id, int $token ): void {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Releases only this process's own lock.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- delete_option() can't delete only this process's own lock.
 		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", self::lock_option( $root_id ), (string) $token ) );
 	}
 
 	/**
-	 * Renews a root's lock for another LOCK_TTL, if this process still holds it.
+	 * Extends a lock by LOCK_TTL if this process still holds it.
 	 *
-	 * @param int $root_id Root page.
+	 * @param int $root_id ID of the page.
 	 * @param int $token   Token from lock() or the last extend().
-	 * @return int The new token, or 0 when another process has taken the lock over.
+	 * @return int The new token, the current one when the query failed, or 0 when another process holds the lock.
 	 */
 	public function extend( int $root_id, int $token ): int {
 		global $wpdb;
 
-		// Always a new value, so the update changes a row only while the lock is still ours.
+		// Must differ from the current token, because an UPDATE with the same value affects no rows.
 		$renewed = max( time() + self::LOCK_TTL, $token + 1 );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Renews only this process's own lock.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- update_option() can't update only this process's own lock.
 		$updated = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", (string) $renewed, self::lock_option( $root_id ), (string) $token ) );
 
+		if ( false === $updated ) {
+			return $token;
+		}
 		return 1 === $updated ? $renewed : 0;
 	}
 
 	/**
-	 * Schedules the site's run through Action Scheduler when a site has it,
-	 * else WP-Cron. One run due by then counts, and a run already in
-	 * progress does not: it may be the one about to finish. A run due later,
-	 * as for a lock's expiry, gives way to this one, so the earliest run
-	 * asked for wins. With a delay the run is due that many seconds ahead
-	 * rather than now.
+	 * Checks whether Action Scheduler is loaded and has its tables on this site. It
+	 * stores the option on each site where it created them.
 	 *
-	 * @param int $delay Seconds until the run is due, 0 for now.
+	 * @return bool
+	 */
+	public static function has_action_scheduler(): bool {
+		return function_exists( 'as_enqueue_async_action' ) && false !== get_option( 'schema-ActionScheduler_StoreSchema' );
+	}
+
+	/**
+	 * Schedules a run in Action Scheduler if available, or in WP-Cron. An existing
+	 * run is kept if it is due earlier, and replaced if it is due later.
+	 *
+	 * @param int $delay Seconds until the run is due.
 	 * @return bool Whether a run is scheduled.
 	 */
 	public function schedule( int $delay = 0 ): bool {
 		$due = time() + max( 0, $delay );
-		if ( function_exists( 'as_enqueue_async_action' ) && $this->schedule_in_as( $delay, $due ) ) {
+		if ( self::has_action_scheduler() && $this->schedule_in_as( $delay, $due ) ) {
 			return true;
 		}
-		// Action Scheduler returns 0 before it has initialized; WP-Cron takes over.
 
+		// Use WP-Cron without Action Scheduler, or before it is initialized.
 		$next = wp_next_scheduled( self::HOOK );
 		if ( false !== $next && $next <= $due ) {
 			return true;
@@ -494,12 +545,10 @@ final class Queue {
 	}
 
 	/**
-	 * Schedules the site's run in Action Scheduler, unless a pending one is
-	 * due by then; one due later gives way. A request asks Action Scheduler
-	 * once while a run due now is queued.
+	 * Schedules a run in Action Scheduler unless one is due earlier.
 	 *
-	 * @param int $delay Seconds until the run is due, 0 for now.
-	 * @param int $due   When it is due.
+	 * @param int $delay Seconds until the run is due.
+	 * @param int $due   Timestamp at which the run is due.
 	 * @return bool Whether a run is queued.
 	 */
 	private function schedule_in_as( int $delay, int $due ): bool {
@@ -531,9 +580,7 @@ final class Queue {
 	}
 
 	/**
-	 * Jobs wait: brings back the watchdog, and a run with it, when the cron
-	 * option lost the watchdog. The watchdog is read from the cron array in
-	 * memory, so Action Scheduler is asked only when it is missing.
+	 * Schedules the watchdog and a run if the watchdog's cron event is missing.
 	 */
 	public function keep_going(): void {
 		if ( false === wp_next_scheduled( self::WATCHDOG ) ) {
@@ -543,7 +590,7 @@ final class Queue {
 	}
 
 	/**
-	 * Whether the site's run is scheduled.
+	 * Checks whether a run is scheduled.
 	 *
 	 * @return bool
 	 */
@@ -551,67 +598,93 @@ final class Queue {
 		if ( false !== wp_next_scheduled( self::HOOK ) ) {
 			return true;
 		}
-		return function_exists( 'as_has_scheduled_action' ) && as_has_scheduled_action( self::HOOK, [], self::GROUP );
+		return self::has_action_scheduler() && function_exists( 'as_has_scheduled_action' ) && as_has_scheduled_action( self::HOOK, [], self::GROUP );
 	}
 
 	/**
-	 * Forgets that this request queued the run in Action Scheduler. A run
-	 * that starts is that action, no longer pending, so the next schedule()
-	 * asks Action Scheduler again, even in a process that runs action after
-	 * action.
+	 * Resets the flag that a run is queued, so that schedule() checks Action
+	 * Scheduler again.
 	 */
 	public function forget_queued(): void {
 		$this->queued_in_as = false;
 	}
 
 	/**
-	 * Clears the site's scheduled run.
+	 * Clears the scheduled runs.
 	 */
 	public function unschedule(): void {
 		$this->queued_in_as = false;
 		wp_clear_scheduled_hook( self::HOOK );
-		if ( function_exists( 'as_unschedule_all_actions' ) ) {
+		if ( self::has_action_scheduler() ) {
 			as_unschedule_all_actions( self::HOOK, [], self::GROUP );
 		}
 	}
 
 	/**
-	 * Clears the watchdog once no job or offer is left: it exists only while
-	 * jobs wait.
+	 * Clears the watchdog when no job or offer is left.
 	 */
 	private function settle(): void {
-		if ( [] === $this->roots( 1 ) ) {
+		if ( ! $this->has_any() ) {
 			wp_clear_scheduled_hook( self::WATCHDOG );
 		}
 	}
 
 	/**
-	 * Inserts or replaces an option row.
+	 * Stores a job in an option row, and reports a failed query.
 	 *
-	 * @param string              $name  Option name.
-	 * @param array<string,mixed> $value Value.
+	 * @param string              $name Option name.
+	 * @param array<string,mixed> $job  Job.
+	 * @return bool Whether the job was stored.
 	 */
-	private function write( string $name, array $value ): void {
+	private function write( string $name, array $job ): bool {
 		global $wpdb;
 
-		$data = maybe_serialize( $value );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- See the class docblock.
-		$wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'off' ) ON DUPLICATE KEY UPDATE option_value = %s", $name, $data, $data ) );
+		$data = maybe_serialize( $job );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- update_option() compares with the cached value, which can be stale when another process changed the row.
+		$written = $wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'off' ) ON DUPLICATE KEY UPDATE option_value = %s", $name, $data, $data ) );
+		if ( false === $written ) {
+			wp_trigger_error(
+				__METHOD__,
+				sprintf(
+					/* translators: 1: post ID, 2: the error's message. */
+					__( 'The background job for post %1$d failed: %2$s', 'kiln-hierarchy-guard' ),
+					(int) $job['root'],
+					$wpdb->last_error
+				)
+			);
+		}
+		return false !== $written;
 	}
 
 	/**
 	 * Reads an option row.
 	 *
 	 * @param string $name Option name.
-	 * @return string|null The raw value, or null when there is no row.
+	 * @return string|null Raw value, or null when there is no row or the read failed.
 	 */
 	private function read( string $name ): ?string {
+		try {
+			return $this->lookup( $name );
+		} catch ( Read_Failed ) {
+			return null;
+		}
+	}
+
+	/**
+	 * Works like read(), but throws when the read fails.
+	 *
+	 * @param string $name Option name.
+	 * @return string|null Raw value, or null when there is no row.
+	 * @throws Read_Failed When the query failed.
+	 */
+	private function lookup( string $name ): ?string {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- See the class docblock.
-		$raw = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_option() can return a stale cached value when another process changed the row.
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name ) );
+		$rows     = Ledger::looked_up( $answered, static fn( array $rows ): array => $rows );
 
-		return null === $raw ? null : (string) $raw;
+		return isset( $rows[0]['option_value'] ) ? (string) $rows[0]['option_value'] : null;
 	}
 
 	/**
@@ -622,12 +695,37 @@ final class Queue {
 	private function erase( string $name ): void {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- See the class docblock.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- delete_option() would add an entry per page to the notoptions cache.
 		$wpdb->delete( $wpdb->options, [ 'option_name' => $name ], [ '%s' ] );
 	}
 
 	/**
-	 * Unserializes a stored job.
+	 * Deletes an option row if it still has the given value.
+	 *
+	 * @param string $name Option name.
+	 * @param string $raw  Raw value.
+	 * @return int|false Number of deleted rows, or false when the query failed.
+	 */
+	private function erase_unchanged( string $name, string $raw ) {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- delete_option() can't delete only an unchanged row, so a newer value could be lost.
+		return $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", $name, $raw ) );
+	}
+
+	/**
+	 * Unserializes a job or an offer. Returns null for anything else.
+	 *
+	 * @param string|null $raw Raw value.
+	 * @return array<string,mixed>|null
+	 */
+	private function job( ?string $raw ): ?array {
+		$job = $this->decode( $raw );
+		return isset( $job['type'], $job['user'] ) ? $job : null;
+	}
+
+	/**
+	 * Unserializes a stored value.
 	 *
 	 * @param string|null $raw Raw value.
 	 * @return array<string,mixed>|null

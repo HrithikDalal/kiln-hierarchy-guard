@@ -14,19 +14,19 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Reads, defaults and sanitizes the single settings option.
+ * Reads and sanitizes the plugin's settings, which are stored in one option.
  */
 final class Settings {
 
 	public const OPTION = 'kiln_hierarchy_guard_settings';
 
 	/**
-	 * The Settings API group the Settings tab saves.
+	 * Settings API group.
 	 */
 	public const GROUP = 'kiln_hierarchy_guard';
 
 	/**
-	 * The option's keys. The Settings tab names its fields with them.
+	 * Keys of the option, also used as field names.
 	 */
 	public const KEY_POST_TYPES      = 'post_types';
 	public const KEY_TRASH_POLICY    = 'trash_policy';
@@ -43,7 +43,8 @@ final class Settings {
 	];
 
 	/**
-	 * Default values. post_types null means "every public hierarchical type".
+	 * Returns the default settings. A null post_types means all public hierarchical
+	 * types.
 	 *
 	 * @return array{post_types:string[]|null,trash_policy:string,serve_redirects:bool}
 	 */
@@ -56,9 +57,8 @@ final class Settings {
 	}
 
 	/**
-	 * The stored choice of post types: null for every public hierarchical
-	 * type, including ones registered later, else the names ticked. The
-	 * kiln_hierarchy_guard_post_types filter is applied by Post_Types::supported().
+	 * Returns the selected post types before filtering, or null for all public
+	 * hierarchical types.
 	 *
 	 * @return string[]|null
 	 */
@@ -67,7 +67,7 @@ final class Settings {
 	}
 
 	/**
-	 * Whether the built-in redirect server is on. A save stores a bool.
+	 * Checks whether built-in redirects are turned on.
 	 *
 	 * @return bool
 	 */
@@ -76,7 +76,7 @@ final class Settings {
 	}
 
 	/**
-	 * The trash policy as saved, before the kiln_hierarchy_guard_default_trash_policy filter.
+	 * Returns the saved trash policy, before filtering.
 	 *
 	 * @return string One of Settings::POLICIES.
 	 */
@@ -85,7 +85,7 @@ final class Settings {
 	}
 
 	/**
-	 * The policy used when no dialog could ask the editor.
+	 * Returns the default trash policy, used when the user hasn't chosen one.
 	 *
 	 * @return string One of Settings::POLICIES.
 	 */
@@ -105,12 +105,10 @@ final class Settings {
 	}
 
 	/**
-	 * Each trash policy's label and description, in the order of POLICIES:
-	 * the Settings tab shows them, and the trash dialog offers them when
-	 * several pages are selected. Under plain permalinks no URL changes, so
-	 * no description says one does.
+	 * Returns the label and description of each trash policy, in the order of
+	 * POLICIES.
 	 *
-	 * @return array<string,array{label:string,description:string}> By policy.
+	 * @return array<string,array{label:string,description:string}> Keyed by policy.
 	 */
 	public static function policy_copy(): array {
 		$urls = Paths::pretty();
@@ -122,10 +120,10 @@ final class Settings {
 	}
 
 	/**
-	 * One policy's label and description.
+	 * Returns the label and description of one policy.
 	 *
 	 * @param string $policy One of POLICIES.
-	 * @param bool   $urls   Whether a page's URL changes when it moves.
+	 * @param bool   $urls   Whether moving a page changes its URL.
 	 * @return array{label:string,description:string}
 	 */
 	private static function copy_of( string $policy, bool $urls ): array {
@@ -149,10 +147,7 @@ final class Settings {
 	}
 
 	/**
-	 * Whether code on the site makes a setting act otherwise than saved,
-	 * through its filter: kiln_hierarchy_guard_post_types for the post types,
-	 * kiln_hierarchy_guard_default_trash_policy for the policy. Built-in redirects
-	 * have no such filter.
+	 * Checks whether a filter changes the saved value of a setting.
 	 *
 	 * @param string $key One of the KEY_ constants.
 	 * @return bool
@@ -166,8 +161,7 @@ final class Settings {
 	}
 
 	/**
-	 * Registers the option with its sanitize callback and defaults. Hooked on
-	 * init, so the callback also covers WP-CLI and REST writes.
+	 * Registers the option with its default and sanitize callback.
 	 */
 	public static function register_option(): void {
 		register_setting(
@@ -182,12 +176,8 @@ final class Settings {
 	}
 
 	/**
-	 * Sanitize callback for register_setting(): the one place a saved value
-	 * is read. A value it can't read keeps the one stored, or the default
-	 * when none is, and so does a key it isn't sent; input that isn't an
-	 * array keeps every stored value. The Settings tab sends every key: an
-	 * unticked Built-in redirects box sends the 0 of the hidden input
-	 * before it.
+	 * Sanitizes the option for register_setting(). Missing or invalid keys keep
+	 * their stored value.
 	 *
 	 * @param mixed $input Raw option value.
 	 * @return array{post_types:string[]|null,trash_policy:string,serve_redirects:bool}
@@ -209,12 +199,11 @@ final class Settings {
 	}
 
 	/**
-	 * Post types as sent: null for every type, or a list of names, of which
-	 * those not on offer are dropped. The form always sends the key through
-	 * a hidden input, so "none ticked" arrives as [ '' ].
+	 * Reads the submitted post types. The form's hidden input makes an empty
+	 * selection arrive as [ '' ].
 	 *
-	 * @param mixed $types What arrives.
-	 * @return string[]|null|false False when it isn't null or a list of names.
+	 * @param mixed $types Submitted value.
+	 * @return string[]|null|false Null for all types; false when the value is invalid.
 	 */
 	private static function read_post_types( $types ) {
 		if ( null === $types ) {
@@ -227,14 +216,10 @@ final class Settings {
 	}
 
 	/**
-	 * The choice a save stores: the types ticked among those on offer, plus
-	 * the stored ones not on offer now, as while their plugin is inactive,
-	 * which the form can't show and so can't untick. Every type on offer
-	 * ticked is null, so types registered later are included, but only while
-	 * no stored type is missing: otherwise a type left out would come in
-	 * once its plugin is back.
+	 * Returns the post types to store. Null means all types, including ones
+	 * registered later. Stored types that aren't registered at the moment are kept.
 	 *
-	 * @param string[] $ticked Names sent.
+	 * @param string[] $ticked Submitted post type names.
 	 * @return string[]|null
 	 */
 	private static function chosen_types( array $ticked ): ?array {
@@ -248,10 +233,8 @@ final class Settings {
 	}
 
 	/**
-	 * The stored post types that aren't on offer now, as while their plugin
-	 * is inactive: a save keeps them, and while any is missing, every type
-	 * on offer ticked still stores a list (chosen_types()), so the Settings
-	 * tab says later types are included only while none is.
+	 * Returns the stored post types that aren't currently registered, for example
+	 * because their plugin is inactive.
 	 *
 	 * @return string[]
 	 */
@@ -260,11 +243,10 @@ final class Settings {
 	}
 
 	/**
-	 * A trash policy as sent, read as the key it spells: by the Settings tab's
-	 * save and by the trash dialog's choice.
+	 * Validates a submitted trash policy.
 	 *
-	 * @param mixed $policy What arrives, unslashed.
-	 * @return string|null One of Settings::POLICIES, or null when it is none.
+	 * @param mixed $policy Submitted value, unslashed.
+	 * @return string|null One of Settings::POLICIES, or null when invalid.
 	 */
 	public static function read_policy( $policy ): ?string {
 		$policy = is_string( $policy ) ? sanitize_key( $policy ) : '';
@@ -272,7 +254,7 @@ final class Settings {
 	}
 
 	/**
-	 * Names in one order, to compare as sets.
+	 * Sorts names so that two lists can be compared.
 	 *
 	 * @param string[] $names Names.
 	 * @return string[]
@@ -283,9 +265,8 @@ final class Settings {
 	}
 
 	/**
-	 * The stored values over the defaults. A save writes every key in its
-	 * own shape; a value in any other shape, as a write that bypassed the
-	 * save could leave, is read as the default.
+	 * Returns the stored settings merged over the defaults. Invalid values are
+	 * replaced by the default.
 	 *
 	 * @return array{post_types:string[]|null,trash_policy:string,serve_redirects:bool}
 	 */
@@ -302,7 +283,7 @@ final class Settings {
 	}
 
 	/**
-	 * Whether a stored value has the shape a save writes for its key.
+	 * Checks whether a stored value has the correct type for its key.
 	 *
 	 * @param string $key   One of the KEY_ constants.
 	 * @param mixed  $value Stored value.

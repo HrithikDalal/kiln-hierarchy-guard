@@ -1,6 +1,6 @@
 <?php
 /**
- * The reparent step.
+ * Tests for moving subpages up.
  *
  * @package KilnHierarchyGuard
  */
@@ -26,7 +26,7 @@ final class OperationsReparentTest extends WP_UnitTestCase {
 	use Trash_Fixtures;
 
 	/**
-	 * Page IDs.
+	 * Page IDs, keyed by slug.
 	 *
 	 * @var array<string,int>
 	 */
@@ -55,9 +55,9 @@ final class OperationsReparentTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A reparent job moving about's children to company.
+	 * Returns a job that moves the subpages of About to Company.
 	 *
-	 * @param int $user_id Triggering user.
+	 * @param int $user_id ID of the user who started the job.
 	 * @return array<string,mixed>
 	 */
 	private function job( int $user_id = 0 ): array {
@@ -302,6 +302,8 @@ final class OperationsReparentTest extends WP_UnitTestCase {
 		$break   = static function ( string $query ) use ( $wpdb, $history ): string {
 			return str_starts_with( $query, "UPDATE `{$wpdb->posts}`" ) && str_ends_with( $query, "`ID` = {$history}" ) ? "UPDATE `{$wpdb->posts}` SET no_such_column = 1 WHERE `ID` = {$history}" : $query;
 		};
+		// The failed update is reported with wp_trigger_error().
+		add_filter( 'wp_trigger_error_trigger_error', '__return_false' );
 		add_filter( 'query', $break );
 		$suppressed = $wpdb->suppress_errors();
 		$told       = [];
@@ -366,7 +368,7 @@ final class OperationsReparentTest extends WP_UnitTestCase {
 				$told = array_merge( $told, $ids );
 			}
 		);
-		// Cached as they are before the move, as an importer that suspends invalidation would find them.
+		// Add the posts to the cache before the move.
 		get_post( $this->ids['team'] );
 		get_post( $this->ids['history'] );
 		$was = wp_suspend_cache_invalidation( true );
@@ -403,5 +405,80 @@ final class OperationsReparentTest extends WP_UnitTestCase {
 		add_filter( 'kiln_hierarchy_guard_core_call_threshold', static fn(): int => -5 );
 		$this->assertSame( 1, Operations::threshold() );
 		$this->assertSame( 1, Operations::core_threshold() );
+	}
+
+	public function test_a_subpage_whose_marker_cannot_be_saved_is_not_moved(): void {
+		$team   = $this->ids['team'];
+		$key    = Markers::moved_key( $this->ids['about'] );
+		$marker = static fn( string $query ): bool => str_starts_with( $query, 'INSERT INTO' ) && str_contains( $query, $key ) && str_contains( $query, "({$team}, " );
+
+		$job = Harness::while_failing( $marker, fn(): array => Harness::run_job( $this->operations, $this->job() ) );
+
+		$this->assertSame( $this->ids['about'], (int) get_post( $team )->post_parent );
+		$this->assertSame( $this->ids['company'], (int) get_post( $this->ids['history'] )->post_parent );
+		$this->assertSame( 1, $job['counts']['kept'] );
+		$this->assertSame( [ $team ], $job['kept_ids'] );
+		$this->assertSame( 1, $job['counts']['moved'] );
+	}
+
+	/**
+	 * Column that another process changes during the step.
+	 *
+	 * @return array<string,array{0:string}>
+	 */
+	public static function columns(): array {
+		return [
+			'parent' => [ 'post_parent' ],
+			'slug'   => [ 'post_name' ],
+		];
+	}
+
+	/**
+	 * @dataProvider columns
+	 *
+	 * @param string $column Changed column.
+	 */
+	public function test_a_subpage_changed_after_the_step_read_it_is_not_overwritten( string $column ): void {
+		global $wpdb;
+		$team     = $this->ids['team'];
+		$expected = [
+			'post_parent' => $this->ids['about'],
+			'post_name'   => 'team',
+		];
+		$change   = [ $column => 'post_name' === $column ? 'people' : $this->page( 'elsewhere' ) ];
+		// The slug is chosen after the page was read and before it is moved.
+		add_filter(
+			'wp_unique_post_slug',
+			static function ( $slug, $post_id ) use ( $wpdb, $team, $change ) {
+				if ( $team === (int) $post_id ) {
+					$wpdb->update( $wpdb->posts, $change, [ 'ID' => $team ] );
+				}
+				return $slug;
+			},
+			10,
+			2
+		);
+
+		$job = Harness::run_job( $this->operations, $this->job() );
+
+		clean_post_cache( $team );
+		$expected = array_merge( $expected, $change );
+		$this->assertSame( $expected['post_parent'], (int) get_post( $team )->post_parent );
+		$this->assertSame( $expected['post_name'], get_post( $team )->post_name );
+		$this->assertSame( 1, $job['counts']['kept'] );
+		$this->assertSame( 1, $job['counts']['moved'] );
+		$this->assertSame( [ $this->ids['history'] ], $this->marked_ids( Markers::moved_key( $this->ids['about'] ) ), 'A restore does not move it.' );
+	}
+
+	public function test_a_step_moves_a_subpage_with_a_stale_cached_copy(): void {
+		global $wpdb;
+		get_post( $this->ids['team'] );
+		$wpdb->update( $wpdb->posts, [ 'post_name' => 'people' ], [ 'ID' => $this->ids['team'] ] );
+
+		$job = Harness::run_job( $this->operations, $this->job() );
+
+		$this->assertSame( $this->ids['company'], (int) get_post( $this->ids['team'] )->post_parent );
+		$this->assertSame( 'people', get_post( $this->ids['team'] )->post_name );
+		$this->assertSame( 2, $job['counts']['moved'] );
 	}
 }

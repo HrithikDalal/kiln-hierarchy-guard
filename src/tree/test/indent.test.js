@@ -1,17 +1,17 @@
 // @vitest-environment happy-dom
 /**
- * The Tree view's indents, from the list-table stylesheet.
+ * Tests for the indentation of the Tree view.
  */
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { compile } from 'sass';
 
 /**
- * The indent of a row's title cell, or of a status row's one cell, at a level.
+ * Returns the indent of a row at a level.
  *
  * @param {number}  level  Level, from 0.
- * @param {boolean} status Whether it is a status row.
- * @return {string} Its padding-inline-start.
+ * @param {boolean} status Whether to use a status row.
+ * @return {string} Value of padding-inline-start.
  */
 const indent = ( level, status = false ) => {
 	document.getElementById( 'the-list' ).innerHTML = status
@@ -23,13 +23,12 @@ const indent = ( level, status = false ) => {
 };
 
 /**
- * A CSS length of pixels, vw, percentages, calc() and min(), in pixels at a
- * screen width, worked out as the browser would: happy-dom keeps the
- * expression, but lays nothing out.
+ * Converts a CSS length to pixels, because happy-dom doesn't compute calc() and
+ * min().
  *
  * @param {string} value CSS length.
  * @param {number} width Screen width in pixels.
- * @param {number} base  What a percentage is of: on a phone core makes the cell a block, so its width.
+ * @param {number} base  Width that percentages refer to.
  * @return {number} Pixels.
  */
 const pixels = ( value, width, base = 0 ) => {
@@ -55,10 +54,10 @@ const pixels = ( value, width, base = 0 ) => {
 };
 
 /**
- * The indents of levels 0 to 21 at a screen width, in pixels.
+ * Returns the indents of levels 0 to 21 in pixels.
  *
  * @param {number} width Screen width in pixels.
- * @param {number} cell  The title cell's width, for a percentage.
+ * @param {number} cell  Width of the title cell in pixels.
  * @return {number[]} Pixels.
  */
 const indents = ( width, cell = 0 ) => {

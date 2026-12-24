@@ -1,6 +1,5 @@
 /**
- * Vitest, run by wp-scripts test-unit-js: the scripts under src/ are JSX in
- * .js files, as wp-scripts builds them, so tests can render the components.
+ * Vitest configuration. The .js files in src/ contain JSX.
  */
 export default {
 	oxc: {

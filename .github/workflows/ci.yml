@@ -21,6 +21,7 @@ jobs:
           tools: composer:v2
       - run: composer install --no-interaction --prefer-dist
       - run: composer lint
+      - run: composer lint:strict
 
   js:
     name: JavaScript
@@ -43,9 +44,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # PHP 8.0 can't run here: wordpress:php8.0 is Debian 11, whose security
-        # repository is gone, so the container never builds. The lint job's
-        # PHPCompatibilityWP (testVersion 8.0-) keeps 8.0 syntax covered.
+        # The wordpress:php8.0 image doesn't build. The lint job checks PHP 8.0 compatibility.
         php: [ '8.1', '8.3' ]
         wp: [ 'latest' ]
         multisite: [ false ]
@@ -59,21 +58,12 @@ jobs:
           - php: '8.2'
             wp: 'WordPress/WordPress#6.6-branch'
             multisite: true
-    # wp-env mounts the plugin under the checkout folder's name, and the
-    # test:php scripts run in wp-content/plugins/hierarchy-guard, so check out
-    # into a folder of that name rather than the repository's.
-    defaults:
-      run:
-        working-directory: hierarchy-guard
     steps:
       - uses: actions/checkout@v7
-        with:
-          path: hierarchy-guard
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: hierarchy-guard/package-lock.json
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.2'
@@ -81,8 +71,7 @@ jobs:
           tools: composer:v2
       - run: composer install --no-interaction --prefer-dist
       - run: npm ci
-      # With core null, wp-env uses whatever WordPress the wordpress:phpX.Y image
-      # ships, so name the core explicitly for every cell.
+      # Without WP_ENV_CORE, wp-env uses the WordPress version of the Docker image.
       - run: npm run env:start
         env:
           WP_ENV_PHP_VERSION: ${{ matrix.php }}

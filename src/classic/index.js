@@ -1,22 +1,18 @@
 /**
- * The classic editor: a plain confirmation when the form is submitted with
- * a slug or parent other than the saved ones, on a page with subpages whose
- * URLs that changes.
+ * Asks for confirmation in the classic editor before a save changes the URLs of
+ * subpages.
  */
 import domReady from '@wordpress/dom-ready';
 import contract from '../common/contract.json';
 import { classicConfirm } from '../common/copy';
 
 /**
- * Whether the fields differ from the saved slug and parent the box prints.
- * The fields are read at the submit, not when the page loads, as a browser
- * may restore edited values into them on a reload. A field core doesn't
- * print can't change; a top-level page's Parent reads empty.
+ * Checks whether the slug or parent differs from the saved one.
  *
- * @param {HTMLElement}            box    The box, with the saved slug and parent.
- * @param {HTMLInputElement|null}  slug   Core's Slug field.
- * @param {HTMLSelectElement|null} parent Core's Parent field.
- * @return {boolean} Whether a save changes the slug or parent.
+ * @param {HTMLElement}            box    Meta box with the saved slug and parent.
+ * @param {HTMLInputElement|null}  slug   Slug field.
+ * @param {HTMLSelectElement|null} parent Parent field.
+ * @return {boolean} Whether the slug or parent was changed.
  */
 export function edited( box, slug, parent ) {
 	return (
@@ -40,11 +36,8 @@ domReady( () => {
 	const slug = window.document.getElementById( contract.CORE_SLUG_ID );
 	const parent = window.document.getElementById( contract.CORE_PARENT_ID );
 
-	// A jQuery handler, bound from a jQuery ready callback: core binds its
-	// cancel of a save with an invalid date in its own, which jQuery runs
-	// after DOM ready and before one queued from here, so that cancel runs
-	// first and is seen. Core's save handler is re-bound on every click of a
-	// submit button, so it still runs after this one and sees its cancel.
+	// Bind inside a jQuery ready callback so this handler runs after core's
+	// date validation, which may cancel the submit.
 	$( () =>
 		$( `#${ contract.CORE_EDIT_FORM }` ).on(
 			'submit.kiln-hierarchy-guard',
@@ -52,7 +45,7 @@ domReady( () => {
 				if ( event.isDefaultPrevented() ) {
 					return;
 				}
-				// Preview Changes submits the form too, and saves nothing.
+				// Preview Changes also submits the form.
 				if (
 					contract.CORE_PREVIEW_VALUE ===
 					$( `#${ contract.CORE_PREVIEW_FIELD }` ).val()
@@ -62,7 +55,6 @@ domReady( () => {
 				if ( ! edited( box, slug, parent ) ) {
 					return;
 				}
-				// Whether the server serves the type's old URLs.
 				const message = classicConfirm(
 					count,
 					'1' === box.dataset.capped,

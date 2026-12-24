@@ -1,6 +1,6 @@
 <?php
 /**
- * Raw re-parenting.
+ * Tests for moving posts.
  *
  * @package KilnHierarchyGuard
  */
@@ -21,7 +21,7 @@ final class MoverTest extends WP_UnitTestCase {
 	use Trash_Fixtures;
 
 	/**
-	 * Page IDs.
+	 * Page IDs, keyed by slug.
 	 *
 	 * @var array<string,int>
 	 */
@@ -65,7 +65,7 @@ final class MoverTest extends WP_UnitTestCase {
 		if ( null !== $reports ) {
 			$this->assertCount( 2, $reports, 'Once for the move, once for the reparent.' );
 			foreach ( $reports as $report ) {
-				// The rest of the error names the clause, in the database server's own words.
+				// The end of the message depends on the database server.
 				$this->assertStringStartsWith( "KilnHierarchyGuard\\Trash\\Mover::report(): Post {$team} could not be moved: Unknown column 'no_such_column'", $report );
 			}
 		}
@@ -150,5 +150,41 @@ final class MoverTest extends WP_UnitTestCase {
 		$this->assertSame( 'team-2', $result['slug'] );
 		$this->assertTrue( $result['renamed'] );
 		$this->assertSame( 'history', $this->mover->move( $this->ids['history'], $this->ids['company'], '', 'team' )['slug'], 'Other slugs are unaffected.' );
+	}
+
+	public function test_a_move_or_reparent_of_a_page_changed_since_it_was_read_changes_nothing(): void {
+		global $wpdb;
+		$team = $this->ids['team'];
+		$plan = $this->mover->plan( $team, 0 );
+		$wpdb->update( $wpdb->posts, [ 'post_name' => 'people' ], [ 'ID' => $team ] );
+
+		$this->assertNull( $this->mover->apply( $team, 0, $plan ) );
+		$this->assertSame( [ 'people', $this->ids['about'] ], [ get_post( $team )->post_name, (int) get_post( $team )->post_parent ], 'The cached copy is refreshed too.' );
+
+		$wpdb->update( $wpdb->posts, [ 'post_parent' => $this->ids['history'] ], [ 'ID' => $team ] );
+		$this->assertNull( $this->mover->reparent( $team, 0 ) );
+		$this->assertSame( $this->ids['history'], (int) get_post( $team )->post_parent );
+	}
+
+	public function test_a_move_keeps_a_slug_changed_while_it_runs(): void {
+		global $wpdb;
+		$team = $this->ids['team'];
+		// The new slug is chosen after the page is read and before it is moved.
+		$change = static function ( string $slug, int $id ) use ( $wpdb, $team ): string {
+			if ( $id === $team ) {
+				$wpdb->update( $wpdb->posts, [ 'post_name' => 'people' ], [ 'ID' => $team ] );
+			}
+			return $slug;
+		};
+		add_filter( 'wp_unique_post_slug', $change, 10, 2 );
+
+		$this->mover->move( $team, 0 );
+
+		$this->assertSame( [ 'people', $this->ids['about'] ], [ get_post( $team )->post_name, (int) get_post( $team )->post_parent ] );
+	}
+
+	public function test_a_move_to_where_the_page_already_is_succeeds(): void {
+		$this->assertTrue( $this->mover->move( $this->ids['team'], $this->ids['about'] )['moved'], 'MySQL reports no changed rows.' );
+		$this->assertTrue( $this->mover->reparent( $this->ids['team'], $this->ids['about'] ) );
 	}
 }

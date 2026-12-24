@@ -1,6 +1,6 @@
 <?php
 /**
- * What trashing does on a site with the Trash turned off.
+ * Tests for sites where the Trash is turned off.
  *
  * @package KilnHierarchyGuard
  */
@@ -28,9 +28,8 @@ use KilnHierarchyGuard\Trash\Trash_Handler;
 use WP_UnitTestCase;
 
 /**
- * EMPTY_TRASH_DAYS is a constant WordPress defines as it loads, so each test
- * runs in a process of its own, which the bootstrap starts with the Trash
- * turned off.
+ * Runs each test in a separate process, because WordPress defines the
+ * EMPTY_TRASH_DAYS constant when it loads.
  *
  * @runTestsInSeparateProcesses
  * @preserveGlobalState disabled
@@ -40,13 +39,13 @@ final class TrashOffTest extends WP_UnitTestCase {
 	use Trash_Fixtures;
 
 	public static function set_up_before_class(): void {
-		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_putenv -- The environment of this class's own test processes.
+		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_putenv -- Environment of the test's child processes.
 		putenv( 'KILN_HIERARCHY_GUARD_TESTS_EMPTY_TRASH_DAYS=0' );
 		parent::set_up_before_class();
 	}
 
 	public static function tear_down_after_class(): void {
-		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_putenv -- The environment of this class's own test processes.
+		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_putenv -- Environment of the test's child processes.
 		putenv( 'KILN_HIERARCHY_GUARD_TESTS_EMPTY_TRASH_DAYS' );
 		parent::tear_down_after_class();
 	}
@@ -108,7 +107,7 @@ final class TrashOffTest extends WP_UnitTestCase {
 		$this->assertSame( 0, EMPTY_TRASH_DAYS, 'Precondition: this process runs with the Trash turned off.' );
 		$this->set_permalink_structure( '/%postname%/' );
 		$ids = $this->make_tree();
-		// Company went to the Trash first and kept its subpages, so About's trash moved them to the top level.
+		// Company was already in the Trash, so the subpages of About moved to the top level.
 		$this->trash_raw( $ids['company'] );
 		$change = $this->team_then_about_trashed( $ids, 0 );
 		$pairs  = new Pairs();
@@ -154,7 +153,7 @@ final class TrashOffTest extends WP_UnitTestCase {
 	public function test_with_the_trash_turned_off_while_a_move_is_queued_its_trashed_target_is_passed_for_where_the_trash_moves_them(): void {
 		$this->assertSame( 0, EMPTY_TRASH_DAYS, 'Precondition: this process runs with the Trash turned off.' );
 		$ids = $this->make_tree();
-		// Team went to the Trash with the Trash on, and its move to About was queued; About went to the Trash before the job ran.
+		// Team was trashed while the Trash was on. About was trashed before the job that moves Team's subpages to it.
 		$this->trash_raw( $ids['team'] );
 		$job = Operations::new_job(
 			Operations::TYPE_REPARENT,
@@ -244,5 +243,22 @@ final class TrashOffTest extends WP_UnitTestCase {
 
 			$this->assertStringContainsString( '<p class="description">Deleting this page permanently moves its 2 subpages under “Company”.</p>', $html, $policy );
 		}
+	}
+
+	public function test_with_the_trash_off_the_preview_of_a_page_whose_parent_does_not_exist_works(): void {
+		global $wpdb;
+		$this->assertSame( 0, EMPTY_TRASH_DAYS, 'Precondition: this process runs with the Trash turned off.' );
+		$this->set_permalink_structure( '/%postname%/' );
+		$ids = $this->make_tree();
+		$wpdb->update( $wpdb->posts, [ 'post_parent' => 999999 ], [ 'ID' => $ids['about'] ] );
+		clean_post_cache( $ids['about'] );
+		$request = new \WP_REST_Request( 'POST', '/kiln-hierarchy-guard/v1/trash-preview' );
+		$request->set_body_params( [ 'ids' => [ $ids['about'] ] ] );
+
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertNull( $response->get_data()['pages'][0]['to'], 'The subpages move to the top level.' );
+		$this->assertSame( '/team/', $response->get_data()['pages'][0]['example']['to'] );
 	}
 }

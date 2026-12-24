@@ -1,6 +1,5 @@
 /**
- * The Bulk Edit warning: a new parent for selected pages that have subpages
- * changes the URLs of those subpages too.
+ * Bulk Edit warning about changed subpage URLs.
  */
 import { speak } from '@wordpress/a11y';
 import config from '../common/config';
@@ -10,16 +9,13 @@ import { bulkEditWarning } from '../common/copy';
 const BOX = 'kiln-hierarchy-guard-bulk-edit';
 
 /**
- * How many selected rows are pages with subpages whose URLs a move changes
- * (their cell's data-urls-change) that the chosen
- * parent moves, from their Hierarchy cells, which hold each row's current
- * parent. Core skips a page chosen as its own
- * parent, so it isn't counted. A page chosen under one of its own subpages
- * is skipped by core too, but the screen doesn't hold the subtree to tell.
+ * Counts the selected pages with subpages whose URLs change under the chosen
+ * parent. A page chosen as its own parent isn't counted, because core doesn't
+ * move it.
  *
  * @param {Document} doc    The list screen.
- * @param {string}   chosen The parent chosen in the form.
- * @return {number} Count.
+ * @param {string}   chosen ID of the chosen parent.
+ * @return {number} Number of pages.
  */
 function parentsSelected( doc, chosen ) {
 	let count = 0;
@@ -43,12 +39,11 @@ function parentsSelected( doc, chosen ) {
 }
 
 /**
- * The Bulk Edit form's Parent field and save bar, and whether the form is
- * open: core's setBulk() marks the form it opens, and its revert() unmarks
- * it. Null without the fields.
+ * Returns the Parent field and save bar of the Bulk Edit form, and whether the
+ * form is open.
  *
  * @param {Document} doc The list screen.
- * @return {{parent: HTMLSelectElement, bar: Element, open: boolean}|null} Fields.
+ * @return {{parent: HTMLSelectElement, bar: Element, open: boolean}|null} Fields, or null when there are none.
  */
 function bulkForm( doc ) {
 	const form = doc.getElementById( contract.CORE_BULK_EDIT );
@@ -66,12 +61,11 @@ function bulkForm( doc ) {
 }
 
 /**
- * The warning's box above the save bar's buttons, made hidden the first
- * time it is needed.
+ * Returns the warning element, and adds it to the save bar if it doesn't exist.
  *
  * @param {Document} doc The list screen.
  * @param {Element}  bar The save bar.
- * @return {HTMLElement} Box.
+ * @return {HTMLElement} Warning element.
  */
 function warningBox( doc, bar ) {
 	let box = doc.getElementById( BOX );
@@ -87,8 +81,7 @@ function warningBox( doc, bar ) {
 }
 
 /**
- * Hides the warning, if it was ever shown, and unlinks the Parent field
- * from it.
+ * Hides the warning.
  *
  * @param {Document}          doc    The list screen.
  * @param {HTMLSelectElement} parent The Parent field.
@@ -102,27 +95,22 @@ function hideWarning( doc, parent ) {
 }
 
 /**
- * Whether a sync says the warning it shows. Only an open form's warning is
- * said: on a change, when its sentence is new; when Bulk Edit opens,
- * always; when the page loads or is shown again, never.
+ * Checks whether to announce the warning to screen readers.
  *
- * @param {string}  say     When: changed, opened or never.
- * @param {boolean} changed Whether the sentence is new on the screen.
+ * @param {string}  say     When to announce it: `changed` for a new text, `opened` always, or `never`.
+ * @param {boolean} changed Whether the text is new.
  * @param {boolean} open    Whether Bulk Edit is open.
- * @return {boolean} Whether to speak.
+ * @return {boolean} Whether to announce it.
  */
 export function speaks( say, changed, open ) {
 	return open && ( 'opened' === say || ( 'changed' === say && changed ) );
 }
 
 /**
- * Shows, updates or hides the warning above the Bulk Edit form's Update
- * button, as the Parent field and the selection stand: the form's one
- * sync, run on a change, when Bulk Edit opens, and when the page loads or
- * is shown again.
+ * Displays, updates or hides the warning for the current parent and selection.
  *
  * @param {Document} doc The list screen.
- * @param {string}   say When the warning is said: changed, opened or never (speaks()).
+ * @param {string}   say When to announce the warning; see speaks().
  */
 export function updateBulkWarning( doc = window.document, say = 'changed' ) {
 	const fields = bulkForm( doc );
@@ -130,7 +118,7 @@ export function updateBulkWarning( doc = window.document, say = 'changed' ) {
 		return;
 	}
 	const { parent, bar, open } = fields;
-	// "— No Change —" moves no page.
+	// -1 is "— No Change —".
 	const pages =
 		'-1' !== parent.value ? parentsSelected( doc, parent.value ) : 0;
 	if ( ! pages ) {
@@ -149,13 +137,10 @@ export function updateBulkWarning( doc = window.document, say = 'changed' ) {
 }
 
 /**
- * Keeps the warning in step with the Bulk Edit form: its Parent field and
- * the selection it edits change, core's × button takes a page out (core's
- * own handler on the button has already run when the click reaches the
- * document), core's setBulk() opens the form, which keeps its Parent and
- * the ticks the browser restored, and the page loads or is shown again.
+ * Updates the warning when the form or the selection changes, when Bulk Edit
+ * opens, and when the page is displayed.
  *
- * @param {Window} win The window.
+ * @param {Window} win Browser window.
  */
 export default function bindBulkEdit( win = window ) {
 	const doc = win.document;

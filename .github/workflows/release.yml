@@ -1,10 +1,7 @@
 name: Release
 
-# Builds kiln-hierarchy-guard.zip from .distignore and attaches it to the release.
-# A tag pushed without a release gets a draft release, so publishing that
-# draft later fires the release event and the deploy job. Publishing a release
-# for a new tag fires both events; the concurrency group runs them one after
-# the other, and the upload replaces the asset.
+# Builds the plugin zip and attaches it to the release of the tag. Creates a
+# draft release when the tag has none.
 on:
   release:
     types: [ published ]
@@ -14,6 +11,7 @@ on:
 permissions:
   contents: write
 
+# Publishing a release for a new tag triggers both events.
 concurrency:
   group: release-${{ github.event.release.tag_name || github.ref_name }}
   cancel-in-progress: false
@@ -55,11 +53,8 @@ jobs:
           gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes "" --verify-tag --draft
           gh release upload "$TAG" "$RUNNER_TEMP/dist/kiln-hierarchy-guard.zip" --clobber
 
-  # Enable after WordPress.org approval: add the SVN_USERNAME and SVN_PASSWORD
-  # repository secrets. Until both exist, every step after the check is skipped.
-  # Runs once per published release, never for a pre-release, and commits
-  # trunk, tags/<version> and .wordpress-org/ (as assets/) to
-  # plugins.svn.wordpress.org/kiln-hierarchy-guard.
+  # Deploys a published release to the WordPress.org SVN repository. Requires the
+  # SVN_USERNAME and SVN_PASSWORD repository secrets.
   deploy:
     name: WordPress.org deploy
     needs: zip

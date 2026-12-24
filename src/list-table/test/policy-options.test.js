@@ -1,5 +1,5 @@
 /**
- * The trash dialog's policy options: the contract's, as PHP declares them.
+ * Tests for the policies in the trash dialog.
  */
 import { describe, expect, it } from 'vitest';
 import { policyOptions } from '../trash-choice';

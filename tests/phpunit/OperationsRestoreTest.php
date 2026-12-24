@@ -1,6 +1,6 @@
 <?php
 /**
- * The restore and cleanup steps.
+ * Tests for restoring subpages and for the cleanup.
  *
  * @package KilnHierarchyGuard
  */
@@ -29,7 +29,7 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 	use Trash_Fixtures;
 
 	/**
-	 * Page IDs.
+	 * Page IDs, keyed by slug.
 	 *
 	 * @var array<string,int>
 	 */
@@ -58,7 +58,7 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Runs the reparent job for about.
+	 * Moves the subpages of About up.
 	 */
 	private function move_out(): void {
 		Harness::run_job(
@@ -77,19 +77,102 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Runs the trash-subtree job for about.
+	 * Trashes the subpages of About.
 	 */
 	private function trash_out(): void {
 		Harness::run_job( $this->operations, Operations::new_job( Operations::TYPE_TRASH, $this->ids['about'], 'page', 0 ) );
 	}
 
 	/**
-	 * Runs the restore job for about.
+	 * Restores the subpages of About.
 	 *
 	 * @return array<string,mixed>
 	 */
 	private function restore(): array {
 		return Harness::run_job( $this->operations, Operations::new_job( Operations::TYPE_RESTORE, $this->ids['about'], 'page', 0 ) );
+	}
+
+	/**
+	 * Restores the subpages of About as an editor without a capability for some of
+	 * them.
+	 *
+	 * @param string $capability Meta capability that is denied.
+	 * @param int[]  $refused    IDs of the subpages.
+	 * @return array<string,mixed>
+	 */
+	private function restore_without( string $capability, array $refused ): array {
+		$user = self::factory()->user->create( [ 'role' => 'editor' ] );
+		$deny = static fn( array $caps, string $cap, int $user_id, array $args ): array => $cap === $capability && $user_id === $user && in_array( (int) ( $args[0] ?? 0 ), $refused, true ) ? [ 'do_not_allow' ] : $caps;
+		add_filter( 'map_meta_cap', $deny, 10, 4 );
+		try {
+			return Harness::run_job( $this->operations, Operations::new_job( Operations::TYPE_RESTORE, $this->ids['about'], 'page', $user ) );
+		} finally {
+			remove_filter( 'map_meta_cap', $deny, 10 );
+		}
+	}
+
+	public function test_a_moved_subpage_the_user_cannot_edit_stays_where_it_is(): void {
+		$this->move_out();
+		$this->untrash_raw( $this->ids['about'] );
+
+		$job = $this->restore_without( 'edit_post', [ $this->ids['team'] ] );
+
+		$this->assertSame( $this->ids['company'], (int) get_post( $this->ids['team'] )->post_parent );
+		$this->assertSame( $this->ids['about'], (int) get_post( $this->ids['history'] )->post_parent, 'One the user can edit goes back.' );
+		$this->assertSame( 1, $job['counts']['left'] );
+		$this->assertSame( 1, $job['counts']['moved'] );
+		$this->assertSame( [], $this->marked_ids( Markers::moved_key( $this->ids['about'] ) ), 'No later restore moves it.' );
+		$this->assertSame( $this->ids['team'], ( new Resolver( $this->ledger ) )->resolve( 'page', 'company/about/team' )->ID, 'Its URL from before the trash keeps working.' );
+	}
+
+	public function test_a_moved_subpage_in_the_trash_the_user_cannot_edit_stays_where_it_is(): void {
+		$this->page( 'team', $this->ids['company'] );
+		$this->move_out();
+		$this->trash_raw( $this->ids['team'] );
+		$this->untrash_raw( $this->ids['about'] );
+
+		$job = $this->restore_without( 'edit_post', [ $this->ids['team'] ] );
+
+		$this->assertSame( $this->ids['company'], (int) get_post( $this->ids['team'] )->post_parent );
+		$this->assertSame( 'team-2', get_post_meta( $this->ids['team'], '_wp_desired_post_slug', true ) );
+		$this->assertSame( 1, $job['counts']['left'] );
+		$this->assertSame( [], $this->marked_ids( Markers::moved_key( $this->ids['about'] ) ) );
+	}
+
+	public function test_a_subpage_back_under_its_parent_the_user_cannot_edit_is_not_changed(): void {
+		$this->page( 'team', $this->ids['company'] );
+		$this->move_out();
+		$this->trash_raw( $this->ids['team'] );
+		$this->untrash_raw( $this->ids['about'] );
+		wp_update_post(
+			[
+				'ID'          => $this->ids['team'],
+				'post_parent' => $this->ids['about'],
+			]
+		);
+		$desired = get_post_meta( $this->ids['team'], '_wp_desired_post_slug', true );
+		$before  = get_post( $this->ids['team'] )->to_array();
+
+		$job = $this->restore_without( 'edit_post', [ $this->ids['team'] ] );
+
+		$this->assertSame( $before, get_post( $this->ids['team'] )->to_array() );
+		$this->assertSame( $desired, get_post_meta( $this->ids['team'], '_wp_desired_post_slug', true ) );
+		$this->assertSame( 1, $job['counts']['left'] );
+		$this->assertSame( [], $this->marked_ids( Markers::moved_key( $this->ids['about'] ) ) );
+	}
+
+	public function test_a_trashed_subpage_the_user_cannot_delete_stays_in_the_trash(): void {
+		$this->trash_out();
+		$this->untrash_raw( $this->ids['about'] );
+
+		$job = $this->restore_without( 'delete_post', [ $this->ids['team'] ] );
+
+		$this->assertSame( 'trash', get_post_status( $this->ids['team'] ) );
+		$this->assertSame( 'publish', get_post_status( $this->ids['history'] ), 'One the user can restore comes back.' );
+		$this->assertSame( 'trash', get_post_status( $this->ids['leadership'] ), 'The subpage below it stays too.' );
+		$this->assertSame( 2, $job['counts']['left'] );
+		$this->assertSame( 1, $job['counts']['restored'] );
+		$this->assertSame( [ $this->ids['team'], $this->ids['leadership'] ], $this->marked_ids( Markers::trashed_key( $this->ids['about'] ) ), 'Their rows stay, so they still get their previous status when they are restored.' );
 	}
 
 	public function test_moved_children_go_back_under_the_restored_parent(): void {
@@ -133,7 +216,7 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 
 		$this->move_out();
 		$this->untrash_raw( $this->ids['about'] );
-		// What core does when another page took "about" while this one was in the trash.
+		// Core adds a number when another page has the slug.
 		$wpdb->update( $wpdb->posts, [ 'post_name' => 'about-2' ], [ 'ID' => $this->ids['about'] ] );
 		clean_post_cache( $this->ids['about'] );
 
@@ -236,14 +319,14 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 
 	public function test_subpages_core_is_about_to_restore_are_left_to_core(): void {
 		$this->trash_out();
-		// Read when the list loads, before core's loop restores about.
+		// The selection is read when the list screen loads.
 		$this->start_core_bulk( 'untrash', [ $this->ids['about'], $this->ids['team'] ] );
 		$this->untrash_raw( $this->ids['about'] );
 
 		$this->restore();
 
 		$this->assertSame( 'trash', get_post_status( $this->ids['team'] ), 'Core restores it next in its bulk loop.' );
-		$this->assertSame( [ $this->ids['team'] ], $this->marked_ids( Markers::trashed_key( $this->ids['about'] ) ), 'Its row stays so core gives it its previous status.' );
+		$this->assertSame( [ $this->ids['team'], $this->ids['leadership'] ], $this->marked_ids( Markers::trashed_key( $this->ids['about'] ) ), 'Their rows stay so core gives them their previous status.' );
 		$this->assertSame( 'publish', get_post_status( $this->ids['history'] ) );
 	}
 
@@ -341,9 +424,10 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 
 		$this->assertSame( 'trash', get_post_status( $blocked ) );
 		$this->assertSame( 'publish', get_post_status( $this->ids['history'] ) );
-		$this->assertSame( 2, $job['counts']['restored'] );
-		$this->assertSame( 1, $job['counts']['left'] );
-		$this->assertSame( [ $blocked ], $this->marked_ids( Markers::trashed_key( $this->ids['about'] ) ), 'Its row stays for when it does leave the trash.' );
+		$this->assertSame( 'trash', get_post_status( $this->ids['leadership'] ), 'The subpage below it stays too.' );
+		$this->assertSame( 1, $job['counts']['restored'] );
+		$this->assertSame( 2, $job['counts']['left'] );
+		$this->assertSame( [ $blocked, $this->ids['leadership'] ], $this->marked_ids( Markers::trashed_key( $this->ids['about'] ) ), 'Their rows stay for when they do leave the trash.' );
 	}
 
 	public function test_reports_the_subpages_it_moves_back(): void {
@@ -453,6 +537,8 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 			}
 			return $query;
 		};
+		// The failed update is reported with wp_trigger_error().
+		add_filter( 'wp_trigger_error_trigger_error', '__return_false' );
 		add_filter( 'query', $break );
 		$suppressed = $wpdb->suppress_errors();
 
@@ -505,5 +591,68 @@ final class OperationsRestoreTest extends WP_UnitTestCase {
 		$this->restore();
 
 		$this->assertSame( $this->ids['team'], $this->ledger->find( 'page', 'company/about/team' ), 'Recorded as the URL visitors had, not under company__trashed.' );
+	}
+
+	public function test_a_subpage_moved_after_the_restore_read_it_is_not_overwritten(): void {
+		global $wpdb;
+		$this->move_out();
+		$this->untrash_raw( $this->ids['about'] );
+		$elsewhere = $this->page( 'elsewhere' );
+		$history   = $this->ids['history'];
+		// The slug is chosen after the page was read and before it is moved.
+		$change = static function ( $slug, $post_id ) use ( $wpdb, $history, $elsewhere ) {
+			if ( $history === (int) $post_id ) {
+				$wpdb->update( $wpdb->posts, [ 'post_parent' => $elsewhere ], [ 'ID' => $history ] );
+			}
+			return $slug;
+		};
+		add_filter( 'wp_unique_post_slug', $change, 10, 2 );
+
+		$job = $this->restore();
+
+		remove_filter( 'wp_unique_post_slug', $change, 10 );
+		clean_post_cache( $history );
+		$this->assertSame( $elsewhere, (int) get_post( $history )->post_parent );
+		$this->assertSame( 1, $job['counts']['left'] );
+		$this->assertSame( 1, $job['counts']['moved'] );
+		$this->assertSame( [], $this->marked_ids( Markers::moved_key( $this->ids['about'] ) ) );
+	}
+
+	public function test_a_page_below_one_left_in_the_trash_is_restored_together_with_it(): void {
+		$this->trash_out();
+		$this->untrash_raw( $this->ids['about'] );
+
+		$job = $this->restore_without( 'delete_post', [ $this->ids['team'] ] );
+
+		$this->assertSame( 'trash', get_post_status( $this->ids['leadership'] ) );
+		$this->assertSame( 2, $job['counts']['left'] );
+
+		$this->untrash_raw( $this->ids['team'] );
+		$job = Harness::run_job( $this->operations, Operations::new_job( Operations::TYPE_RESTORE, $this->ids['team'], 'page', 0 ) );
+
+		$this->assertSame( 1, $job['counts']['restored'] );
+		$this->assertSame( 'publish', get_post_status( $this->ids['leadership'] ) );
+		$this->assertStringEndsWith( '/company/about/team/leadership/', get_permalink( $this->ids['leadership'] ) );
+	}
+
+	public function test_a_subpage_the_user_cannot_edit_gets_a_permanent_redirect_and_no_later_undo_moves_it(): void {
+		$this->move_out();
+		( new Resolver( $this->ledger ) )->resolve( 'page', 'company/about/team', $temporary );
+		$this->assertTrue( $temporary, 'Precondition: a restore could still move it back.' );
+		$this->untrash_raw( $this->ids['about'] );
+
+		$this->restore_without( 'edit_post', [ $this->ids['team'] ] );
+
+		$target = ( new Resolver( $this->ledger ) )->resolve( 'page', 'company/about/team', $temporary );
+		$this->assertSame( $this->ids['team'], $target->ID );
+		$this->assertFalse( $temporary );
+
+		$this->trash_raw( $this->ids['about'] );
+		$this->move_out();
+		$this->untrash_raw( $this->ids['about'] );
+		$this->restore();
+
+		$this->assertSame( $this->ids['company'], (int) get_post( $this->ids['team'] )->post_parent );
+		$this->assertSame( $this->ids['about'], (int) get_post( $this->ids['history'] )->post_parent );
 	}
 }

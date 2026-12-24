@@ -1,6 +1,6 @@
 <?php
 /**
- * WP-CLI output lines.
+ * Tests for the WP-CLI command.
  *
  * @package KilnHierarchyGuard
  */
@@ -27,10 +27,10 @@ use WP_UnitTestCase;
 final class CLICommandTest extends WP_UnitTestCase {
 
 	/**
-	 * A job with counts.
+	 * Returns a job with counts.
 	 *
 	 * @param string            $type   Job type.
-	 * @param int               $to     New parent.
+	 * @param int               $to     ID of the new parent.
 	 * @param array<string,int> $counts Counts.
 	 * @return array<string,mixed>
 	 */
@@ -101,15 +101,14 @@ final class CLICommandTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * In a process of its own, so the stub WP-CLI and the constant it sets
-	 * never reach another test.
+	 * Runs in a separate process, because it defines WP_CLI.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 */
 	public function test_the_command_the_plugin_registers_answers_to_its_name(): void {
 		require_once __DIR__ . '/stubs/wp-cli.php';
-		define( 'WP_CLI', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- WP-CLI's own constant, which the plugin checks.
+		define( 'WP_CLI', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- WP-CLI's constant.
 
 		( new Plugin() )->register();
 
@@ -121,15 +120,14 @@ final class CLICommandTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * In a process of its own, so the stub WP-CLI and the constant it sets
-	 * never reach another test.
+	 * Runs in a separate process, because it defines WP_CLI.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 */
 	public function test_a_restore_under_wp_cli_says_which_subpages_another_plugin_kept_in_the_trash(): void {
 		require_once __DIR__ . '/stubs/wp-cli.php';
-		define( 'WP_CLI', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- WP-CLI's own constant, which the plugin checks.
+		define( 'WP_CLI', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- WP-CLI's constant.
 		add_filter( 'kiln_hierarchy_guard_trash_policy', static fn(): string => Settings::POLICY_TRASH_CHILDREN );
 		$about = self::factory()->post->create( [ 'post_type' => 'page' ] );
 		self::factory()->post->create(
@@ -162,14 +160,14 @@ final class CLICommandTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Values --sleep may be given, and the pause each gives, or null for an
-	 * error that stops the command.
+	 * Values of --sleep and the pause in milliseconds, or null for an error.
 	 *
 	 * @return array<string,array{mixed,int|null}>
 	 */
 	public static function sleep_values(): array {
 		return [
-			'the default'          => [ '250', 250 ],
+			'the default as text'  => [ '250', 250 ],
+			'the default'          => [ 250, 250 ],
 			'none'                 => [ '0', 0 ],
 			'the most'             => [ '60000', 60000 ],
 			'past the most'        => [ '60001', null ],
@@ -177,22 +175,21 @@ final class CLICommandTest extends WP_UnitTestCase {
 			'negative'             => [ '-5', null ],
 			'an exponent'          => [ '1e9', null ],
 			'empty'                => [ '', null ],
-			'a bare flag'          => [ true, null ],
+			'--no-sleep'           => [ false, null ],
 			'a fraction'           => [ '2.5', null ],
 			'a number and letters' => [ '250ms', null ],
 		];
 	}
 
 	/**
-	 * In a process of its own, so the stub WP-CLI it loads never reaches
-	 * another test.
+	 * Runs in a separate process, because it loads the WP-CLI stub.
 	 *
 	 * @dataProvider sleep_values
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 *
-	 * @param mixed    $sleep    The option as WP-CLI passes it.
-	 * @param int|null $expected The pause in milliseconds, or null for an error.
+	 * @param mixed    $sleep    Value of the option.
+	 * @param int|null $expected Pause in milliseconds, or null for an error.
 	 */
 	public function test_sleep_takes_a_whole_number_of_milliseconds_up_to_a_minute( $sleep, ?int $expected ): void {
 		require_once __DIR__ . '/stubs/wp-cli.php';
@@ -231,8 +228,7 @@ final class CLICommandTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * In a process of its own, so the stub WP-CLI it loads never reaches
-	 * another test.
+	 * Runs in a separate process, because it loads the WP-CLI stub.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
@@ -267,7 +263,7 @@ final class CLICommandTest extends WP_UnitTestCase {
 		$queue->lock( $roots[0] );
 		$queue->lock( $roots[2] );
 		$job = $queue->load( $roots[0] );
-		// The process holding the first root finishes its job while the command runs the second.
+		// Another process finishes the first root's job while the command runs the second.
 		$finish = static function ( array $ids, int $from ) use ( $queue, $roots ): void {
 			if ( $roots[1] === $from ) {
 				$queue->delete( $roots[0] );
@@ -292,7 +288,7 @@ final class CLICommandTest extends WP_UnitTestCase {
 
 		WP_CLI::$lines = [];
 		remove_action( 'kiln_hierarchy_guard_children_reparented', $finish, 10 );
-		// Queued again, it is now the newest.
+		// Queue the job again, so that it is the newest.
 		$queue->save( $job );
 		$command->process_jobs( [], [ 'sleep' => '0' ] );
 		$this->assertSame(
@@ -307,11 +303,10 @@ final class CLICommandTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A trashed page with so many subpages that, one move per run, the
-	 * command's runs end before its job does.
+	 * Creates a trashed page with many subpages.
 	 *
-	 * @param int $subpages Subpages, written in one insert.
-	 * @return int The trashed page.
+	 * @param int $subpages Number of subpages.
+	 * @return int ID of the trashed page.
 	 */
 	private function trashed_with_subpages( int $subpages ): int {
 		global $wpdb;
@@ -332,8 +327,8 @@ final class CLICommandTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * In a process of its own, so the stub WP-CLI it loads, and the memory
-	 * limit it sets, never reach another test.
+	 * Runs in a separate process, because it loads the WP-CLI stub and changes the
+	 * memory limit.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
@@ -346,8 +341,8 @@ final class CLICommandTest extends WP_UnitTestCase {
 		$queue->save( Operations::new_job( Operations::TYPE_REPARENT, $root, 'page', 0, [ 'to' => 0 ] ) );
 		$queue->save( Operations::new_job( Operations::TYPE_REPARENT, $small, 'page', 0, [ 'to' => 0 ] ) );
 		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 1 );
-		// Memory use stays past 80% of the limit, so each run stops after one step.
-		ini_set( 'memory_limit', (string) (int) ( memory_get_usage() / 0.8 * 0.9 ) ); // phpcs:ignore WordPress.PHP.IniSet.memory_limit_Disallowed -- The run's memory check, in a process of its own.
+		// Memory use is above 80% of the limit, so each run stops after one step.
+		ini_set( 'memory_limit', (string) (int) ( memory_get_usage() / 0.8 * 0.9 ) ); // phpcs:ignore WordPress.PHP.IniSet.memory_limit_Disallowed -- The test runs in a separate process.
 		$command = new CLI_Command( $queue, new Processor( $queue, new Operations( new Ledger(), new Mover() ), new Change_Log() ) );
 
 		$command->process_jobs( [], [ 'sleep' => '0' ] );
@@ -365,8 +360,7 @@ final class CLICommandTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * In a process of its own, so the stub WP-CLI it loads never reaches
-	 * another test.
+	 * Runs in a separate process, because it loads the WP-CLI stub.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
@@ -392,8 +386,7 @@ final class CLICommandTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * In a process of its own, so the stub WP-CLI it loads never reaches
-	 * another test.
+	 * Runs in a separate process, because it loads the WP-CLI stub.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
@@ -415,9 +408,9 @@ final class CLICommandTest extends WP_UnitTestCase {
 			]
 		);
 		$queue->save( Operations::new_job( Operations::TYPE_REPARENT, $root, 'page', 0, [ 'to' => 0 ] ) );
-		// An option write that fails throws its message escaped, as Option_Writer does.
+		// Throws an escaped message, like Option_Writer.
 		$fail = static function (): void {
-			throw new \RuntimeException( esc_html( "kiln_hierarchy_guard_root_paths could not be written: Table 'wp.x' doesn't exist" ) );
+			throw new \RuntimeException( esc_html( "kiln_hierarchy_guard_root_paths could not be updated: Table 'wp.x' doesn't exist" ) );
 		};
 		add_action( 'clean_post_cache', $fail );
 		$command = new CLI_Command( $queue, new Processor( $queue, new Operations( new Ledger(), new Mover() ), new Change_Log() ) );
@@ -426,12 +419,11 @@ final class CLICommandTest extends WP_UnitTestCase {
 		remove_action( 'clean_post_cache', $fail );
 		$this->assertTrue( $halted, implode( "\n", WP_CLI::$lines ) );
 
-		$this->assertSame( "Warning: Page {$root}: its job failed, so it is left for the next run: kiln_hierarchy_guard_root_paths could not be written: Table 'wp.x' doesn't exist", WP_CLI::$lines[0] );
+		$this->assertSame( "Warning: Page {$root}: its job failed, so it is left for the next run: kiln_hierarchy_guard_root_paths could not be updated: Table 'wp.x' doesn't exist", WP_CLI::$lines[0] );
 	}
 
 	/**
-	 * In a process of its own, so the stub WP-CLI it loads never reaches
-	 * another test.
+	 * Runs in a separate process, because it loads the WP-CLI stub.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
@@ -463,7 +455,7 @@ final class CLICommandTest extends WP_UnitTestCase {
 
 		$this->assertSame(
 			[
-				"Warning: Page {$bad}: its job failed, so it is left for the next run: Unhandled match case 'trash_childrn'",
+				"Warning: Page {$bad}: its job failed, so it is left for the next run: " . Harness::unhandled_match( 'trash_childrn' ),
 				"Moved 1 subpage of page {$good} to the top level.",
 				'Processed 1 job.',
 				'Error: 1 job failed.',
@@ -477,7 +469,7 @@ final class CLICommandTest extends WP_UnitTestCase {
 		$this->assertTrue( $this->halts( $command ) );
 		$this->assertSame(
 			[
-				"Warning: Page {$bad}: its job failed, so it is left for the next run: Unhandled match case 'trash_childrn'",
+				"Warning: Page {$bad}: its job failed, so it is left for the next run: " . Harness::unhandled_match( 'trash_childrn' ),
 				'Processed 0 jobs.',
 				'Error: 1 job failed.',
 			],
@@ -487,10 +479,10 @@ final class CLICommandTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Runs the command with no pause.
+	 * Runs the command without a pause.
 	 *
 	 * @param CLI_Command $command Command.
-	 * @return bool Whether it stopped with an error, as WP-CLI's exit 1 does.
+	 * @return bool Whether it stopped with an error.
 	 */
 	private function halts( CLI_Command $command ): bool {
 		try {
@@ -502,8 +494,7 @@ final class CLICommandTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * In a process of its own, so the stub WP-CLI it loads never reaches
-	 * another test.
+	 * Runs in a separate process, because it loads the WP-CLI stub.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
@@ -527,8 +518,8 @@ final class CLICommandTest extends WP_UnitTestCase {
 		$this->assertTrue( $this->halts( $command ) );
 		$this->assertSame(
 			[
-				"Warning: Page {$roots[0]}: its job failed, so it is left for the next run: Unhandled match case 'trash_childrn'",
-				"Warning: Page {$roots[1]}: its job failed, so it is left for the next run: Unhandled match case 'trash_childrn'",
+				"Warning: Page {$roots[0]}: its job failed, so it is left for the next run: " . Harness::unhandled_match( 'trash_childrn' ),
+				"Warning: Page {$roots[1]}: its job failed, so it is left for the next run: " . Harness::unhandled_match( 'trash_childrn' ),
 				"Page {$roots[2]}: skipped, another process is working on it.",
 				'Processed 0 jobs.',
 				'Warning: 1 job is still queued because another process is working on it; run this command again once it finishes.',

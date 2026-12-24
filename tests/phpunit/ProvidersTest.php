@@ -1,6 +1,6 @@
 <?php
 /**
- * Redirect plugin detection.
+ * Tests for detecting redirect plugins.
  *
  * @package KilnHierarchyGuard
  */
@@ -78,9 +78,9 @@ final class ProvidersTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A provider's fields as a filter may give them, and what detect() makes of each.
+	 * Filtered provider fields and the result of detect().
 	 *
-	 * @return array<string,array{0:array<string,mixed>,1:array<string,string>,2:bool}> The provider, the cleaned fields, whether it is told.
+	 * @return array<string,array{0:array<string,mixed>,1:array<string,string>,2:bool}> Provider, expected fields, and whether an error is reported.
 	 */
 	public static function filtered_providers(): array {
 		$good = [
@@ -128,9 +128,9 @@ final class ProvidersTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider filtered_providers
 	 *
-	 * @param array<string,mixed>  $provider What the filter gives.
-	 * @param array<string,string> $cleaned  What detect() returns.
-	 * @param bool                 $told     Whether a developer is told it is wrong.
+	 * @param array<string,mixed>  $provider Provider from the filter.
+	 * @param array<string,string> $cleaned  Expected fields.
+	 * @param bool                 $told     Whether an error is reported.
 	 */
 	public function test_a_detected_provider_is_read_once_and_a_field_it_cannot_use_is_told( array $provider, array $cleaned, bool $told ): void {
 		if ( $told ) {

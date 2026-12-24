@@ -1,6 +1,6 @@
 <?php
 /**
- * The root list and its overrides, written from the row as stored.
+ * Tests for writing the root list and its overrides.
  *
  * @package KilnHierarchyGuard
  */
@@ -15,6 +15,7 @@ use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Read_Failed;
 use KilnHierarchyGuard\Root_List;
 use KilnHierarchyGuard\Settings;
+use KilnHierarchyGuard\Write_Failed;
 use WP_UnitTestCase;
 
 /**
@@ -45,7 +46,7 @@ final class RootListTest extends WP_UnitTestCase {
 	public function test_adding_to_the_root_list_keeps_an_entry_another_request_added(): void {
 		$this->ledger->record_root( 'page', 'one' );
 		get_option( Root_List::OPTION );
-		// An editor trashes another top-level parent meanwhile, in another request.
+		// Another request adds an entry.
 		$this->store( Root_List::OPTION, [ 'page' => [ 'one', 'other' ] ] );
 
 		$this->assertTrue( $this->ledger->record_root( 'page', 'two' ) );
@@ -58,7 +59,7 @@ final class RootListTest extends WP_UnitTestCase {
 		$this->ledger->record_root( 'page', 'one' );
 		$this->ledger->record_root( 'page', 'deleted' );
 		get_option( Root_List::OPTION );
-		// An administrator deletes the record on the Redirects tab meanwhile.
+		// Another request deletes an entry.
 		$this->store( Root_List::OPTION, [ 'page' => [ 'one' ] ] );
 
 		$this->ledger->record_root( 'page', 'two' );
@@ -127,6 +128,46 @@ final class RootListTest extends WP_UnitTestCase {
 		);
 	}
 
+	public function test_a_root_override_saved_while_its_entry_is_deleted_is_not_kept(): void {
+		$this->ledger->record_root( 'page', 'one' );
+		$this->ledger->record_root( 'page', 'two' );
+		// Another request deletes the entry just before the override is stored.
+		$delete = function ( string $sql ): string {
+			if ( 1 === preg_match( '/^\s*INSERT\b/i', $sql ) && str_contains( $sql, Root_List::TARGETS ) ) {
+				$this->store( Root_List::OPTION, [ 'page' => [ 'two' ] ] );
+			}
+			return $sql;
+		};
+		add_filter( 'query', $delete );
+		$saved = $this->ledger->set_target( 'page', 'one', 0, 'https://example.org/', 0 );
+		remove_filter( 'query', $delete );
+
+		$this->assertFalse( $saved );
+		$this->assertNull( $this->stored( Root_List::TARGETS ) );
+	}
+
+	public function test_a_new_root_entry_never_uses_an_override_left_over_from_a_deleted_one(): void {
+		$this->ledger->record_root( 'page', 'one' );
+		$this->ledger->set_target( 'page', 'one', 0, 'https://example.org/stale/', 0 );
+		$fails = static fn( string $sql ): bool => 1 === preg_match( '/^\s*(?:UPDATE|DELETE)\b/i', $sql ) && str_contains( $sql, Root_List::TARGETS );
+		// The failed removal is reported with a warning.
+		add_filter( 'wp_trigger_error_trigger_error', '__return_false' );
+		Harness::while_failing( $fails, fn() => $this->ledger->forget_root( 'page', 'one' ) );
+		$this->assertNotNull( Root_List::target( 'page', 'one' ), 'Precondition: the override could not be removed.' );
+
+		$failed = false;
+		try {
+			Harness::while_failing( $fails, fn() => $this->ledger->record_root( 'page', 'one' ) );
+		} catch ( Write_Failed ) {
+			$failed = true;
+		}
+		$this->assertTrue( $failed, 'It still can’t be removed.' );
+		$this->assertFalse( Root_List::holds( 'page', 'one' ), 'So no entry is added.' );
+
+		$this->assertTrue( $this->ledger->record_root( 'page', 'one' ) );
+		$this->assertNull( Root_List::target( 'page', 'one' ) );
+	}
+
 	public function test_a_write_that_lands_between_the_read_and_the_write_is_kept(): void {
 		global $wpdb;
 
@@ -137,7 +178,7 @@ final class RootListTest extends WP_UnitTestCase {
 			function ( string $sql ) use ( &$landed, $wpdb ): string {
 				if ( ! $landed && 1 === preg_match( '/^\s*UPDATE\b/i', $sql ) && str_contains( $sql, Root_List::OPTION ) ) {
 					$landed = true;
-					// Another request's write, committed after this one read the row and before it writes.
+					// Another request writes after this one has read the row.
 					$this->store( Root_List::OPTION, [ 'page' => [ 'one', 'other' ] ] );
 				}
 				return $sql;
@@ -158,7 +199,7 @@ final class RootListTest extends WP_UnitTestCase {
 			function ( string $sql ) use ( &$landed ): string {
 				if ( ! $landed && 1 === preg_match( '/^\s*INSERT\b/i', $sql ) && str_contains( $sql, Root_List::OPTION ) ) {
 					$landed = true;
-					// Another request records the site's first root entry, after this one found no row and before it adds one.
+					// Another request adds the row after this one has found none.
 					$this->add_row( Root_List::OPTION, [ 'page' => [ 'other' ] ] );
 				}
 				return $sql;
@@ -194,7 +235,7 @@ final class RootListTest extends WP_UnitTestCase {
 			function ( string $sql ) use ( &$landed, $both ): string {
 				if ( ! $landed && 1 === preg_match( '/^\s*DELETE\b/i', $sql ) && str_contains( $sql, Root_List::TARGETS ) ) {
 					$landed = true;
-					// Another request sets an override for another path, after this one read the row and before it removes it.
+					// Another request adds an override after this one has read the row.
 					$this->store( Root_List::TARGETS, $both );
 				}
 				return $sql;
@@ -226,7 +267,7 @@ final class RootListTest extends WP_UnitTestCase {
 			'query',
 			function ( string $sql ) use ( &$other, &$busy ): string {
 				if ( ! $busy && 1 === preg_match( '/^\s*UPDATE\b/i', $sql ) && str_contains( $sql, Root_List::OPTION ) ) {
-					// Another request writes before each of this one's writes.
+					// Another request writes before each write of this one.
 					$busy = true;
 					++$other;
 					$this->store( Root_List::OPTION, [ 'page' => [ 'one', 'other-' . $other ] ] );
@@ -270,12 +311,12 @@ final class RootListTest extends WP_UnitTestCase {
 	public function test_a_reader_that_read_the_row_before_a_write_cannot_cache_the_old_row_after_it(): void {
 		$this->ledger->record_root( 'page', 'one' );
 		wp_cache_delete( Root_List::OPTION, 'options' );
-		// Another request misses the cache and reads the row...
+		// Another request reads the row before the write.
 		$late = $this->raw( Root_List::OPTION );
 
-		// ...this request writes...
+		// This request writes.
 		$this->ledger->record_root( 'page', 'two' );
-		// ...and the other request's get_option() caches what it read, as core's wp_cache_add() does.
+		// The other request caches the old row, like get_option() does.
 		wp_cache_add( Root_List::OPTION, $late, 'options' );
 
 		$this->assertSame( [ 'page' => [ 'one', 'two' ] ], get_option( Root_List::OPTION ) );
@@ -303,7 +344,7 @@ final class RootListTest extends WP_UnitTestCase {
 
 		$this->ledger->set_target( 'page', 'one', 0, '', 0 );
 		wp_cache_add( Root_List::TARGETS, $late, 'options' );
-		// The cache evicts the list of options known to have no row, or another request writes that list from an older copy.
+		// The list of missing options can be evicted from the cache or overwritten by another request.
 		wp_cache_delete( 'notoptions', 'options' );
 
 		$this->assertFalse( get_option( Root_List::TARGETS ) );
@@ -314,7 +355,7 @@ final class RootListTest extends WP_UnitTestCase {
 		$this->ledger->record_root( 'page', 'one' );
 		$this->ledger->set_target( 'page', 'one', 0, '', 302 );
 		foreach ( [ Root_List::OPTION, Root_List::TARGETS ] as $option ) {
-			// A cold cache, as another server or an eviction leaves it.
+			// Remove the option from the cache.
 			wp_cache_delete( $option, 'options' );
 		}
 		$read = static fn( string $query ): bool => str_contains( $query, "option_name = '" . Root_List::OPTION . "'" ) || str_contains( $query, "option_name = '" . Root_List::TARGETS . "'" );
@@ -336,7 +377,7 @@ final class RootListTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_read_of_the_root_list_whose_connection_is_lost_is_not_kept_as_no_row(): void {
-		// With no connection, core's escaping says so too, as it would in the request.
+		// wpdb reports an error when it escapes a value without a connection.
 		$this->setExpectedIncorrectUsage( 'wpdb' );
 		global $wpdb;
 		$this->ledger->record_root( 'page', 'one' );
@@ -359,13 +400,13 @@ final class RootListTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_lost_connection_harness_puts_back_the_warnings_core_masks(): void {
-		$before = error_reporting(); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_error_reporting -- Read, to put back.
+		$before = error_reporting(); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_error_reporting -- Restored below.
 		try {
-			// As core's check_connection() does under WP_DEBUG, with no reconnect try left to unmask them.
-			Harness::while_disconnected( static fn(): int => error_reporting( $before & ~E_WARNING ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.prevent_path_disclosure_error_reporting,WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_error_reporting -- What core does, for the harness to undo.
-			$after = error_reporting(); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_error_reporting -- Read, to compare.
+			// Change the error level, like wpdb::check_connection() with WP_DEBUG.
+			Harness::while_disconnected( static fn(): int => error_reporting( $before & ~E_WARNING ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_error_reporting -- Same call as in core.
+			$after = error_reporting(); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_error_reporting -- Reads the current value.
 		} finally {
-			error_reporting( $before ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.prevent_path_disclosure_error_reporting,WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_error_reporting -- Put back, so a failure here leaks into no later test.
+			error_reporting( $before ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_error_reporting -- Restores the original value.
 		}
 
 		$this->assertSame( $before, $after, 'Warnings reach the tests after it.' );
@@ -413,7 +454,7 @@ final class RootListTest extends WP_UnitTestCase {
 		$wpdb->suppress_errors( $errors );
 
 		$this->assertSame( 1, $tries, 'Not tried again: no other request changed the row.' );
-		$this->assertStringStartsWith( 'kiln_hierarchy_guard_root_paths could not be written: Table &#039;', $thrown, 'The message is escaped where it is thrown.' );
+		$this->assertStringStartsWith( 'kiln_hierarchy_guard_root_paths could not be updated: Table &#039;', $thrown, 'The message is escaped where it is thrown.' );
 		$this->assertStringEndsWith( 'options_missing&#039; doesn&#039;t exist', $thrown );
 		$this->assertSame( [ 'page' => [ 'one' ] ], $this->stored( Root_List::OPTION ) );
 	}
@@ -437,28 +478,24 @@ final class RootListTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Writes an option's row as another request would, leaving this
-	 * request's cached copy as it was.
+	 * Writes an option directly in the database, without updating the cache.
 	 *
 	 * @param string              $option Option name.
 	 * @param array<string,mixed> $value  Value.
 	 */
 	private function store( string $option, array $value ): void {
 		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Another request's write.
 		$wpdb->update( $wpdb->options, [ 'option_value' => maybe_serialize( $value ) ], [ 'option_name' => $option ] );
 	}
 
 	/**
-	 * Adds an option's row as another request would, leaving this request's
-	 * cached copy as it was.
+	 * Adds an option directly to the database, without updating the cache.
 	 *
 	 * @param string              $option Option name.
 	 * @param array<string,mixed> $value  Value.
 	 */
 	private function add_row( string $option, array $value ): void {
 		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Another request's write.
 		$wpdb->insert(
 			$wpdb->options,
 			[
@@ -470,39 +507,37 @@ final class RootListTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An option's row as the database holds it, null when there is none.
+	 * Returns the value of an option from the database, or null when it doesn't
+	 * exist.
 	 *
 	 * @param string $option Option name.
 	 * @return mixed
 	 */
 	private function stored( string $option ) {
 		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Reads what the write left.
 		$raw = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $option ) );
 		return null === $raw ? null : maybe_unserialize( $raw );
 	}
 
 	/**
-	 * An option's row as the database holds it, serialized.
+	 * Returns the serialized value of an option from the database.
 	 *
 	 * @param string $option Option name.
 	 * @return string|null
 	 */
 	private function raw( string $option ): ?string {
 		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Another request's read.
 		return $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $option ) );
 	}
 
 	/**
-	 * An option's autoload value.
+	 * Returns the autoload value of an option from the database.
 	 *
 	 * @param string $option Option name.
 	 * @return string|null
 	 */
 	private function autoload( string $option ): ?string {
 		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Reads what the write left.
 		return $wpdb->get_var( $wpdb->prepare( "SELECT autoload FROM {$wpdb->options} WHERE option_name = %s", $option ) );
 	}
 }

@@ -1,6 +1,6 @@
 <?php
 /**
- * Serves redirects for old hierarchical URLs.
+ * Redirects old URLs.
  *
  * @package KilnHierarchyGuard
  */
@@ -14,6 +14,7 @@ use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Read_Failed;
 use KilnHierarchyGuard\Settings;
+use WpOrg\Requests\Iri;
 use WP;
 use WP_Post;
 use WP_Rewrite;
@@ -23,23 +24,27 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Runs on 404s at template_redirect priority 9, before redirect_canonical()
- * and its fuzzy guess, and before wp_old_slug_redirect().
+ * Redirects 404 requests for recorded URLs. Runs before redirect_canonical(),
+ * which would guess a target, and before wp_old_slug_redirect().
  */
 final class Server {
 
 	public const PRIORITY = 9;
 
 	/**
-	 * Default cap on request path segments.
+	 * Default maximum number of path segments.
 	 */
 	public const MAX_SEGMENTS = 20;
 
 	/**
-	 * Why the server would not send a record's redirect, as refusal() names
-	 * it: deeper than the segment cap, a URL target at its own old URL, a
-	 * URL target that is another old URL this plugin redirects, built-in
-	 * redirects off, plain permalinks.
+	 * Maximum number of segments in front of a page's path, as in `/language/de/`.
+	 */
+	private const FRONT_SEGMENTS = 2;
+
+	/**
+	 * Reasons for not sending a redirect: too many segments, target is the old URL
+	 * itself, target is another recorded old URL, built-in redirects are off, or
+	 * permalinks are plain.
 	 */
 	public const REFUSAL_TOO_DEEP = 'too_deep';
 	public const REFUSAL_LOOP     = 'loop';
@@ -48,7 +53,7 @@ final class Server {
 	public const REFUSAL_PLAIN    = 'plain';
 
 	/**
-	 * Resolver.
+	 * Resolves old paths.
 	 *
 	 * @var Resolver
 	 */
@@ -57,7 +62,7 @@ final class Server {
 	/**
 	 * Constructor.
 	 *
-	 * @param Resolver $resolver Resolver.
+	 * @param Resolver $resolver Resolves old paths.
 	 */
 	public function __construct( Resolver $resolver ) {
 		$this->resolver = $resolver;
@@ -71,32 +76,35 @@ final class Server {
 	}
 
 	/**
-	 * Redirects and exits when the current 404 maps to a page.
+	 * Redirects the current 404 request if its URL is recorded.
 	 */
 	public function maybe_redirect(): void {
 		$target = $this->target_for_current_request();
 		if ( null === $target ) {
 			return;
 		}
-		// Browsers and caches that honour these headers keep no redirect, which a restore or an
-		// administrator's edit can make wrong. VIP's edge keeps redirects for times of its own; the
-		// ledger purges an old URL there when its record changes.
-		nocache_headers();
 
-		// phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- A page target passed wp_validate_redirect() in target_for_current_request(); a URL target, set on the Redirects tab or carried in by a WordPress import, passed Overrides::sendable() after the filter.
-		if ( wp_redirect( $target['url'], $target['status'], 'Hierarchy Guard' ) ) {
-			exit;
+		// Allow the host of a custom URL for this redirect.
+		$allow_host = static fn( $hosts ): array => array_merge( (array) $hosts, [ $target['host'] ] );
+		if ( '' !== $target['host'] ) {
+			add_filter( 'allowed_redirect_hosts', $allow_host );
 		}
+		// wp_safe_redirect() would redirect an invalid URL to wp-admin.
+		if ( '' !== wp_validate_redirect( $target['url'], '' ) ) {
+			// Prevent browsers from storing redirects that a restore or edit could change.
+			nocache_headers();
+			if ( wp_safe_redirect( $target['url'], $target['status'], 'Hierarchy Guard' ) ) {
+				exit;
+			}
+		}
+		remove_filter( 'allowed_redirect_hosts', $allow_host );
 	}
 
 	/**
-	 * The redirect for the current request, or null when there is none: a
-	 * 404 the server answers, the record that answers it, then what it sends.
-	 * A ledger lookup that failed on the way, for the record or for whether a
-	 * URL target is another old URL, sends nothing: WordPress's own 404
-	 * stands for this request, and the next one looks again.
+	 * Returns the redirect for the current request, or null when there is none or
+	 * the ledger can't be read.
 	 *
-	 * @return array{url:string,status:int}|null
+	 * @return array{url:string,status:int,host:string}|null `host` is the allowed host of a custom URL, or empty for a page.
 	 */
 	public function target_for_current_request(): ?array {
 		$request = $this->request();
@@ -112,8 +120,8 @@ final class Server {
 	}
 
 	/**
-	 * The current request, split as parse_request() splits it, while it is a
-	 * GET or HEAD 404 on a site whose switches let the server answer.
+	 * Returns the current request if it is a GET or HEAD request with a 404
+	 * response and redirects are enabled.
 	 *
 	 * @return array{path:string,page:int,paged:int,cpage:int,trackback:bool,feed:string,embed:bool}|null
 	 */
@@ -128,25 +136,24 @@ final class Server {
 	}
 
 	/**
-	 * What answers a request path: the first candidate type the server may
-	 * look at, as it refuses a path past the segment cap before it looks,
-	 * whose resolve leads somewhere.
+	 * Returns the target of a request path from the first post type that has one.
 	 *
-	 * @param string $path Normalized request path, suffixes removed.
-	 * @return array{type:string,path:string,target:WP_Post|string,temporary:bool,code:int}|null
+	 * @param string $path Normalized request path without suffixes.
+	 * @return array{type:string,path:string,front:string,target:WP_Post|string,temporary:bool,code:int}|null
 	 */
 	private function resolve_request( string $path ): ?array {
-		foreach ( self::candidates( $path ) as [ $type, $candidate ] ) {
+		foreach ( self::attempts( $path ) as [ $type, $candidate, $front ] ) {
 			if ( null !== self::refusal( $type, $candidate, '' ) ) {
 				continue;
 			}
 			$temporary = false;
 			$code      = 0;
-			$target    = $this->resolver->resolve( $type, $candidate, $temporary, $code );
+			$target    = $this->resolver->resolve( $type, $candidate, $temporary, $code, $front );
 			if ( null !== $target ) {
 				return [
 					'type'      => $type,
 					'path'      => $candidate,
+					'front'     => $front,
 					'target'    => $target,
 					'temporary' => (bool) $temporary,
 					'code'      => (int) $code,
@@ -157,16 +164,15 @@ final class Server {
 	}
 
 	/**
-	 * What the server sends for what answered: the target's URL with the
-	 * request's suffixes and query, and its status, both through their
-	 * filters; null when the URL is refused.
+	 * Builds the URL and status code of a redirect. Returns null when the URL isn't
+	 * valid or would cause a loop.
 	 *
-	 * @param array{type:string,path:string,target:WP_Post|string,temporary:bool,code:int}                $found   From resolve_request().
+	 * @param array{type:string,path:string,front:string,target:WP_Post|string,temporary:bool,code:int}   $found   Result of resolve_request().
 	 * @param array{path:string,page:int,paged:int,cpage:int,trackback:bool,feed:string,embed:bool} $request Parsed request.
-	 * @return array{url:string,status:int}|null
+	 * @return array{url:string,status:int,host:string}|null
 	 */
 	private function sendable( array $found, array $request ): ?array {
-		// A URL target is sent as it was set; the suffixes are re-applied to a page only.
+		// Suffixes such as page numbers are added only to pages.
 		$post = $found['target'] instanceof WP_Post ? $found['target'] : null;
 		$url  = null !== $post ? $this->page_url( $post, $request ) : self::url_target( (string) $found['target'] );
 		if ( '' === $url ) {
@@ -175,29 +181,31 @@ final class Server {
 		$status = self::status_for( $found['code'], $found['temporary'], $post, $request['path'] );
 
 		/**
-		 * Filters the URL a hierarchy redirect sends visitors to. A page
-		 * target's URL still passes wp_validate_redirect(); a URL target's is
-		 * sent only while it is http(s).
+		 * Filters the URL of a redirect. For a custom URL, the host must be the saved
+		 * one, this site's, or one added with allowed_redirect_hosts.
 		 *
 		 * @since 1.0.0
 		 *
-		 * @param string       $url    Target URL, with the request's query string appended.
-		 * @param WP_Post|null $target The post being redirected to, null for a URL target.
-		 * @param string       $path   The requested path, normalized, suffixes removed.
+		 * @param string       $url    Target URL, including the request's query string.
+		 * @param WP_Post|null $target Target post, or null for a custom URL.
+		 * @param string       $path   Normalized request path without suffixes.
 		 */
 		$url = (string) apply_filters( 'kiln_hierarchy_guard_redirect_url', $this->append_query_string( $url ), $post, $request['path'] );
 		$url = null !== $post ? wp_validate_redirect( $url, '' ) : Overrides::sendable( $url );
-		if ( '' === $url || null !== self::url_refusal( $found['type'], $found['path'], null !== $post ? '' : $url, $this->resolver ) || $this->requested( $url, null !== $post ) ) {
+		if ( '' === $url || null !== self::url_refusal( $found['type'], $found['path'], null !== $post ? '' : $url, $this->resolver, $found['front'] ) || $this->requested( $url, null !== $post ) ) {
 			return null;
 		}
 		return [
 			'url'    => $url,
 			'status' => $status,
+			// Core compares the host after wp_sanitize_redirect() has encoded it.
+			'host'   => null !== $post ? '' : (string) wp_parse_url( wp_sanitize_redirect( (string) $found['target'] ), PHP_URL_HOST ),
 		];
 	}
 
 	/**
-	 * A page target's URL: its permalink with the request's suffixes, or ''.
+	 * Returns the permalink of a page with the suffixes of the request, or an empty
+	 * string.
 	 *
 	 * @param WP_Post                                                                                $post    Target post.
 	 * @param array{path:string,page:int,paged:int,cpage:int,trackback:bool,feed:string,embed:bool} $request Parsed request.
@@ -209,11 +217,10 @@ final class Server {
 	}
 
 	/**
-	 * A URL target as it is sent: one on this site in the scheme core gives a
-	 * permalink, https in an SSL request, else the home URL's, which the
-	 * target already has.
+	 * Returns a custom URL, using https for this site's URLs when the request uses
+	 * SSL.
 	 *
-	 * @param string $url The URL target.
+	 * @param string $url Custom URL.
 	 * @return string
 	 */
 	private static function url_target( string $url ): string {
@@ -221,16 +228,10 @@ final class Server {
 	}
 
 	/**
-	 * Whether a URL is the one being requested, which would loop. The raw
-	 * request path is compared, decoded and normalized as a request is read
-	 * (/café/ and /caf%C3%A9/ are one path): on PATH_INFO permalinks
-	 * $wp->request omits index.php while the target keeps it, and the
-	 * request may carry suffixes its record's old URL doesn't. The query
-	 * string is carried over, so it is left out of the comparison. A URL
-	 * target on another host, or another port of this one, never loops.
+	 * Checks whether a URL is the requested one, which would cause a loop.
 	 *
-	 * @param string $url  The URL to send.
-	 * @param bool   $page Whether it is a page target's.
+	 * @param string $url  URL to redirect to.
+	 * @param bool   $page Whether the target is a page.
 	 * @return bool
 	 */
 	private function requested( string $url, bool $page ): bool {
@@ -238,36 +239,34 @@ final class Server {
 	}
 
 	/**
-	 * The status a redirect is sent with: the code chosen on the Redirects
-	 * tab, or the automatic one, 302 while a restore from the trash could
-	 * still undo the move the redirect follows and 301 otherwise, through
-	 * the status filter; anything but a redirect status is 301. The server
-	 * sends it, and a change's pairs read it.
+	 * Returns the status code of a redirect: the custom one, or 302 while a restore
+	 * could still undo the move, or 301.
 	 *
-	 * @param int          $code      The code chosen on the record, or Overrides::CODE_AUTOMATIC.
+	 * @param int          $code      Custom status code, or Overrides::CODE_AUTOMATIC.
 	 * @param bool         $temporary Whether a restore could still undo the move.
-	 * @param WP_Post|null $post      The post redirected to, null for a URL target.
-	 * @param string       $path      The requested path, normalized, suffixes removed.
+	 * @param WP_Post|null $post      Target post, or null for a custom URL.
+	 * @param string       $path      Normalized request path without suffixes.
 	 * @return int
 	 */
 	public static function status_for( int $code, bool $temporary, ?WP_Post $post, string $path ): int {
 		/**
-		 * Filters the HTTP status used for a hierarchy redirect.
+		 * Filters the HTTP status code of a redirect. Allowed values are 301, 302, 307
+		 * and 308.
 		 *
 		 * @since 1.0.0
 		 *
-		 * @param int          $status Status code: the 301 or 302 chosen on the Redirects tab, or else 301, or 302 while a restore from the trash could still undo the move the redirect follows.
-		 * @param WP_Post|null $target The post being redirected to, null for a URL target.
-		 * @param string       $path   The requested path, normalized, suffixes removed.
+		 * @param int          $status Custom status code, or 302 while a restore could still undo the move, or 301.
+		 * @param WP_Post|null $target Target post, or null for a custom URL.
+		 * @param string       $path   Normalized request path without suffixes.
 		 */
 		$status = (int) apply_filters( 'kiln_hierarchy_guard_redirect_status', Overrides::CODE_AUTOMATIC !== $code ? $code : ( $temporary ? Overrides::CODE_302 : Overrides::CODE_301 ), $post, $path );
 		return in_array( $status, [ 301, 302, 307, 308 ], true ) ? $status : 301;
 	}
 
 	/**
-	 * Whether a redirect status is temporary: 302 or 307.
+	 * Checks whether a status code is temporary.
 	 *
-	 * @param int $status A status from status_for().
+	 * @param int $status Result of status_for().
 	 * @return bool
 	 */
 	public static function is_temporary( int $status ): bool {
@@ -275,9 +274,7 @@ final class Server {
 	}
 
 	/**
-	 * Whether the server serves a post type's old URLs: built-in redirects
-	 * are on, permalinks aren't Plain, and the type is viewable. Every
-	 * warning before a save and every notice after one reads this.
+	 * Checks whether old URLs of a post type are redirected.
 	 *
 	 * @param string $type Post type name.
 	 * @return bool
@@ -287,55 +284,62 @@ final class Server {
 	}
 
 	/**
-	 * Why the server would not send a record's redirect, the first reason
-	 * first: what the record itself makes unsendable, then the site's
-	 * switches. A path deeper than the type's room, which the server
-	 * refuses before it looks; a URL target that would loop or chain
-	 * (url_refusal()); built-in redirects off; plain permalinks.
+	 * Returns the first reason why the redirect of a record isn't sent.
 	 *
 	 * @param string        $type     Post type name.
-	 * @param string        $path     Normalized old path, without the type's rewrite prefix.
-	 * @param string        $url      The record's URL target, or '' for a page target.
-	 * @param int           $under    Segments every URL it serves has past the path: 1 for a top-level root-list entry.
-	 * @param Resolver|null $resolver The resolver that answers the chained check, or null for a new one.
-	 * @return string|null One of the REFUSAL_ constants, or null when it would be sent.
+	 * @param string        $path     Normalized old path without the rewrite prefix.
+	 * @param string        $url      Custom URL, or an empty string.
+	 * @param int           $under    Number of segments that requests have after the path: 1 for a root-list record without a custom URL.
+	 * @param Resolver|null $resolver Resolver to use, or null for a new one.
+	 * @param string        $front    Result of front() for the post that the record belongs to.
+	 * @return string|null One of the REFUSAL_ constants, or null.
 	 */
-	public static function refusal( string $type, string $path, string $url, int $under = 0, ?Resolver $resolver = null ): ?string {
+	public static function refusal( string $type, string $path, string $url, int $under = 0, ?Resolver $resolver = null, string $front = '' ): ?string {
 		if ( self::too_deep( $type, $path, $under ) ) {
 			return self::REFUSAL_TOO_DEEP;
 		}
-		return self::url_refusal( $type, $path, $url, $resolver ) ?? self::switch_refusal();
+		return self::url_refusal( $type, $path, $url, $resolver, $front ) ?? self::switch_refusal();
 	}
 
 	/**
-	 * Why the server would not send a URL target for an old path: it is the
-	 * old URL itself, which would loop, or another old URL this plugin
-	 * redirects (redirected()), which it never sends. A URL on another host
-	 * or port is never refused here.
+	 * Returns the reason why a custom URL can't be the target of an old path: it is
+	 * the old URL itself or another recorded old URL.
 	 *
 	 * @param string        $type     Post type name.
-	 * @param string        $path     Normalized old path, without the type's rewrite prefix.
-	 * @param string        $url      The URL target, or '' for a page target.
-	 * @param Resolver|null $resolver The resolver that answers the chained check, or null for a new one.
+	 * @param string        $path     Normalized old path without the rewrite prefix.
+	 * @param string        $url      Custom URL, or an empty string.
+	 * @param Resolver|null $resolver Resolver to use, or null for a new one.
+	 * @param string        $front    Result of front() for the post that the record belongs to.
 	 * @return string|null REFUSAL_LOOP, REFUSAL_CHAINED, or null.
 	 */
-	public static function url_refusal( string $type, string $path, string $url, ?Resolver $resolver = null ): ?string {
-		if ( '' === $url || ! self::is_here( $url ) ) {
+	public static function url_refusal( string $type, string $path, string $url, ?Resolver $resolver = null, string $front = '' ): ?string {
+		$url = self::resolved( $url );
+		if ( ! self::is_here( $url ) ) {
 			return null;
 		}
-		if ( self::same_path( $url, self::old_url( $type, $path ) ) ) {
+		if ( self::same_path( $url, self::old_url( $type, $path, $front ) ) ) {
 			return self::REFUSAL_LOOP;
 		}
 		return self::redirected( $resolver ?? new Resolver( new Ledger() ), $url ) ? self::REFUSAL_CHAINED : null;
 	}
 
 	/**
-	 * Every reason the site's switches stop the server, in order: built-in
-	 * redirects are off, and permalinks are Plain. Where "Set up redirects"
-	 * leads (Notices::setup_url()) and the Redirects tab's notices follow
-	 * them.
+	 * Resolves the `.` and `..` segments of a URL, as browsers do. Non-ASCII
+	 * characters are percent-encoded, unless the home URL contains them as they are.
 	 *
-	 * @return string[] REFUSAL_OFF and REFUSAL_PLAIN, each when it holds.
+	 * @param string $url URL, or an empty string.
+	 * @return string
+	 */
+	public static function resolved( string $url ): string {
+		$iri     = new Iri( $url );
+		$encoded = (string) $iri->uri;
+		return self::is_here( $encoded ) ? $encoded : (string) $iri->iri;
+	}
+
+	/**
+	 * Returns the settings that prevent redirects.
+	 *
+	 * @return string[] REFUSAL_OFF and REFUSAL_PLAIN, if they apply.
 	 */
 	public static function switch_refusals(): array {
 		$reasons = [];
@@ -349,8 +353,7 @@ final class Server {
 	}
 
 	/**
-	 * Why the site's switches stop the server: the first of
-	 * switch_refusals().
+	 * Returns the first setting that prevents redirects.
 	 *
 	 * @return string|null REFUSAL_OFF, REFUSAL_PLAIN, or null.
 	 */
@@ -359,13 +362,11 @@ final class Server {
 	}
 
 	/**
-	 * Whether an old path, with the segments every URL it serves has past it,
-	 * is deeper than the type's room: the server refuses such a request
-	 * before it looks anything up. No query.
+	 * Checks whether an old path has more segments than the server redirects.
 	 *
 	 * @param string $type  Post type name.
-	 * @param string $path  Normalized old path, without the type's rewrite prefix.
-	 * @param int    $under Segments every URL it serves has past the path.
+	 * @param string $path  Normalized old path without the rewrite prefix.
+	 * @param int    $under Number of segments that requests have after the path.
 	 * @return bool
 	 */
 	public static function too_deep( string $type, string $path, int $under = 0 ): bool {
@@ -373,8 +374,8 @@ final class Server {
 	}
 
 	/**
-	 * The most segments an old path of a type may have for the server to
-	 * look at it: the segment cap less those of the type's rewrite prefix.
+	 * Returns the maximum number of segments for the old paths of a post type, not
+	 * counting its rewrite prefix.
 	 *
 	 * @param string $type Post type name.
 	 * @return int
@@ -385,16 +386,16 @@ final class Server {
 	}
 
 	/**
-	 * An old path's URL in full, as the server is asked for it: the URL core
-	 * builds for the type at that path, or under plain permalinks the one it
-	 * would build with pretty ones, through old_prefix().
+	 * Returns the absolute URL of an old path. With plain permalinks, this is the
+	 * URL that it would have with pretty permalinks.
 	 *
-	 * @param string $type Post type name.
-	 * @param string $path Normalized old path.
+	 * @param string $type  Post type name.
+	 * @param string $path  Normalized old path.
+	 * @param string $front Result of front() for the post that the path belongs to.
 	 * @return string
 	 */
-	public static function old_url( string $type, string $path ): string {
-		$url = Paths::url( $type, $path );
+	public static function old_url( string $type, string $path, string $front = '' ): string {
+		$url = Paths::url( $type, $path, $front );
 		if ( '' !== $url ) {
 			return $url;
 		}
@@ -403,10 +404,8 @@ final class Server {
 	}
 
 	/**
-	 * The rewrite prefix a type's old URLs are read with: prefix(), or under
-	 * plain permalinks, where the type has no permastruct, its rewrite slug,
-	 * so an old URL reads, is found and is counted as it would be with
-	 * pretty permalinks.
+	 * Returns the rewrite prefix of a post type. With plain permalinks, this is its
+	 * rewrite slug.
 	 *
 	 * @param string $type Post type name.
 	 * @return string
@@ -422,12 +421,11 @@ final class Server {
 	}
 
 	/**
-	 * Whether two URLs on this site name the same path as the server reads a
-	 * request: decoded and normalized, so `/café/`, `/caf%C3%A9/` and
-	 * `/caf%c3%a9` are one path. The query and any #fragment are left out.
+	 * Checks whether two URLs have the same path after decoding and normalizing.
+	 * Query strings and fragments are ignored.
 	 *
 	 * @param string $url   A URL or a request URI.
-	 * @param string $other Another.
+	 * @param string $other Another URL or request URI.
 	 * @return bool
 	 */
 	public static function same_path( string $url, string $other ): bool {
@@ -435,15 +433,11 @@ final class Server {
 	}
 
 	/**
-	 * Whether a URL on this site is another old URL this plugin redirects:
-	 * the resolver answers its path through a record, and no published
-	 * post, page or attachment is shown there, which would win over the
-	 * redirect. A URL target is never sent to one, so redirects that send
-	 * each other round, however many and however they came about, stop at a
-	 * plain 404. One resolve per same-site URL target sent.
+	 * Checks whether a URL is another recorded old URL that is redirected. Custom
+	 * URLs can't point to one, which prevents loops.
 	 *
-	 * @param Resolver $resolver Resolver.
-	 * @param string   $url      A URL on this site.
+	 * @param Resolver $resolver Resolves old paths.
+	 * @param string   $url      URL on this site.
 	 * @return bool
 	 */
 	public static function redirected( Resolver $resolver, string $url ): bool {
@@ -451,9 +445,9 @@ final class Server {
 		if ( '' === $path ) {
 			return false;
 		}
-		foreach ( self::candidates( $path ) as [ $type, $candidate ] ) {
-			if ( null !== $resolver->resolve( $type, $candidate ) ) {
-				// What is shown at the path itself: url_to_postid() reads ?p=, ?page_id= and ?attachment_id= first, and the request's query rides on the target.
+		foreach ( self::attempts( $path ) as [ $type, $candidate, $front ] ) {
+			if ( null !== $resolver->resolve( $type, $candidate, front: $front ) ) {
+				// url_to_postid() reads query arguments such as ?p= before the path.
 				return ! self::shows_post( (string) strtok( $url, '?#' ) );
 			}
 		}
@@ -461,27 +455,19 @@ final class Server {
 	}
 
 	/**
-	 * Whether a published post, page or attachment of any public type that
-	 * anyone can view is at a URL, as url_to_postid() finds it.
+	 * Checks whether a URL displays a publicly viewable post, page or attachment.
 	 *
-	 * @param string $url A URL on this site.
+	 * @param string $url URL on this site.
 	 * @return bool
 	 */
 	public static function shows_post( string $url ): bool {
-		// phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.url_to_postid_url_to_postid -- On the front end only for a same-site URL target whose path another record answers, once; in wp-admin for the 20 rows of a page.
 		$id = url_to_postid( $url );
 		return $id > 0 && is_post_publicly_viewable( $id );
 	}
 
 	/**
-	 * Whether a URL is on this site: its host and port are the home URL's,
-	 * and its path is under the home URL's path, read in any case as
-	 * WordPress routes it, so on a site in a
-	 * subdirectory, or a subdirectory multisite's subsite, a URL of the same
-	 * host outside it is another site. The scheme is left out, so http and
-	 * https on their own default ports are one site, and a port written out
-	 * that is its scheme's default counts as none; another port is another
-	 * site.
+	 * Checks whether a URL belongs to this site: it has the same host and port, and
+	 * its path is inside the home URL's path. The scheme is ignored.
 	 *
 	 * @param string $url URL.
 	 * @return bool
@@ -489,13 +475,13 @@ final class Server {
 	public static function is_here( string $url ): bool {
 		$home = (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH );
 		$path = trailingslashit( (string) wp_parse_url( $url, PHP_URL_PATH ) );
-		// In any case, as WP::parse_request() strips the home path and multisite finds a subsite's path.
+		// The comparison isn't case-sensitive, as in WP::parse_request().
 		return self::origin( $url ) === self::origin( home_url() ) && 0 === stripos( $path, '' !== $home ? $home : '/' );
 	}
 
 	/**
-	 * A URL's host and port, as is_here() compares them: the host in lower
-	 * case, then a colon and the port unless it is the scheme's default.
+	 * Returns the lowercase host of a URL, with the port if it isn't the default
+	 * one.
 	 *
 	 * @param string $url URL.
 	 * @return string
@@ -509,11 +495,10 @@ final class Server {
 	}
 
 	/**
-	 * The path the server resolves for a request of a URL on this site: the
-	 * home path removed, an index file and the suffixes core appends set
-	 * aside, normalized, as target_for_current_request() reads $wp->request.
+	 * Returns the normalized request path of a URL on this site, without the home
+	 * path and suffixes.
 	 *
-	 * @param string $url A URL on this site.
+	 * @param string $url URL on this site.
 	 * @return string
 	 */
 	public static function request_path( string $url ): string {
@@ -521,24 +506,25 @@ final class Server {
 	}
 
 	/**
-	 * The most path segments a request may have to be resolved.
+	 * Returns the maximum number of path segments of a request.
 	 *
 	 * @return int
 	 */
 	public static function max_segments(): int {
 		/**
-		 * Filters the maximum number of path segments a request may have to be resolved.
+		 * Filters the maximum number of path segments that a request can have to be
+		 * redirected.
 		 *
 		 * @since 1.0.0
 		 *
-		 * @param int $max Segment cap.
+		 * @param int $max Number of segments. Default 20.
 		 */
 		return (int) apply_filters( 'kiln_hierarchy_guard_max_segments', self::MAX_SEGMENTS );
 	}
 
 	/**
-	 * The rewrite prefix a post type's URLs start with, normalized: empty for
-	 * pages and for a type without a permastruct.
+	 * Returns the normalized rewrite prefix of a post type. Empty for pages and for
+	 * post types without pretty permalinks.
 	 *
 	 * @param string $type Post type name.
 	 * @return string
@@ -561,9 +547,10 @@ final class Server {
 	}
 
 	/**
-	 * Splits $wp->request into the page path and the suffixes core appends to it.
+	 * Splits a request into its path and the suffixes that core adds, such as page
+	 * numbers and feeds.
 	 *
-	 * @param string $request Home path removed, slashes trimmed, still percent-encoded.
+	 * @param string $request Request path without the home path.
 	 * @return array{path:string,page:int,paged:int,cpage:int,trackback:bool,feed:string,embed:bool}
 	 */
 	private static function parse_request( string $request ): array {
@@ -583,10 +570,9 @@ final class Server {
 	}
 
 	/**
-	 * Takes the suffix core appends off a request's segments: an embed, a
-	 * trackback, a comment page, a feed or a page number.
+	 * Removes the suffix from the segments of a request and returns it.
 	 *
-	 * @param string[] $segments The request's segments; the suffix is removed.
+	 * @param string[] $segments Segments of the request; updated.
 	 * @return array{path:string,page:int,paged:int,cpage:int,trackback:bool,feed:string,embed:bool} The suffix, with an empty path.
 	 */
 	private static function suffixes( array &$segments ): array {
@@ -620,9 +606,10 @@ final class Server {
 	}
 
 	/**
-	 * Takes a feed or a page number off a request's segments.
+	 * Removes a feed name or page number from the segments of a request and returns
+	 * it.
 	 *
-	 * @param string[] $segments The request's segments; the suffix is removed.
+	 * @param string[] $segments Segments of the request; updated.
 	 * @param string   $last     The last segment.
 	 * @return array<string,int|string> The feed, the page or the paged number, or nothing.
 	 */
@@ -630,7 +617,6 @@ final class Server {
 		global $wp_rewrite;
 
 		$feeds = $wp_rewrite instanceof WP_Rewrite ? (array) $wp_rewrite->feeds : [ 'feed', 'rdf', 'rss', 'rss2', 'atom' ];
-		$base  = $wp_rewrite instanceof WP_Rewrite ? $wp_rewrite->pagination_base : 'page';
 		if ( in_array( $last, $feeds, true ) ) {
 			array_pop( $segments );
 			if ( 'feed' === end( $segments ) ) {
@@ -642,7 +628,7 @@ final class Server {
 			return [];
 		}
 		array_pop( $segments );
-		if ( end( $segments ) === $base ) {
+		if ( end( $segments ) === self::pagination_base() ) {
 			array_pop( $segments );
 			return [ 'paged' => (int) $last ];
 		}
@@ -650,10 +636,20 @@ final class Server {
 	}
 
 	/**
-	 * The (post type, path) pairs a request path could stand for, most specific first:
-	 * hierarchical custom types whose rewrite prefix the path starts with, then pages.
+	 * Returns the part of a URL that comes before the number of a page of posts.
 	 *
-	 * @param string $path Normalized request path, suffixes removed.
+	 * @return string
+	 */
+	private static function pagination_base(): string {
+		global $wp_rewrite;
+		return $wp_rewrite instanceof WP_Rewrite ? $wp_rewrite->pagination_base : 'page';
+	}
+
+	/**
+	 * Returns the post types and paths that a request path can match: custom post
+	 * types by the length of their rewrite prefix, then pages.
+	 *
+	 * @param string $path Normalized request path without suffixes.
 	 * @return array<int,array{0:string,1:string}>
 	 */
 	public static function candidates( string $path ): array {
@@ -683,11 +679,118 @@ final class Server {
 	}
 
 	/**
-	 * Re-applies the suffixes parse_request() set aside, in the shapes core builds them.
+	 * Returns a request path and, if another plugin can change permalinks, the path
+	 * without its first segments, which can be a language.
+	 *
+	 * @param string $path Normalized request path without suffixes.
+	 * @return array<string,string> Paths, keyed by the segments left out.
+	 */
+	public static function splits( string $path ): array {
+		$segments = explode( '/', $path );
+		$longest  = self::links_change() ? min( self::FRONT_SEGMENTS, count( $segments ) - 1 ) : 0;
+		$splits   = [];
+		for ( $length = 0; $length <= $longest; $length++ ) {
+			$splits[ implode( '/', array_slice( $segments, 0, $length ) ) ] = implode( '/', array_slice( $segments, $length ) );
+		}
+		return $splits;
+	}
+
+	/**
+	 * Returns the candidates of each path from splits().
+	 *
+	 * @param string $path Normalized request path without suffixes.
+	 * @return array<int,array{0:string,1:string,2:string}> Post type, path and the segments left out.
+	 */
+	public static function attempts( string $path ): array {
+		$attempts = [];
+		foreach ( self::splits( $path ) as $front => $rest ) {
+			foreach ( self::candidates( $rest ) as [ $type, $candidate ] ) {
+				$attempts[] = [ $type, $candidate, (string) $front ];
+			}
+		}
+		return $attempts;
+	}
+
+	/**
+	 * Returns what another plugin adds in front of a post's path in its permalink,
+	 * such as the language `de` in `/de/company/about/`.
+	 *
+	 * @param int $post_id Post ID, or 0 for none.
+	 * @return string Segments, or an empty string.
+	 */
+	public static function front( int $post_id ): string {
+		$post = $post_id > 0 && Paths::pretty() && self::links_change() ? get_post( $post_id ) : null;
+		if ( null === $post ) {
+			return '';
+		}
+		$link = self::sample_link( $post );
+		$path = self::path_of( $link );
+		$own  = '/' . Rules::request_path( (string) $post->post_type, Paths::uri( $post ) );
+		return self::is_here( $link ) && str_ends_with( $path, $own ) ? substr( $path, 0, -strlen( $own ) ) : '';
+	}
+
+	/**
+	 * Returns the permalink of a post, with its path even when the post is a draft or
+	 * in the Trash.
+	 *
+	 * @param WP_Post $post Post object.
+	 * @return string
+	 */
+	private static function sample_link( WP_Post $post ): string {
+		$sample         = clone $post;
+		$sample->filter = 'sample';
+		return (string) get_permalink( $sample );
+	}
+
+	/**
+	 * Returns the normalized path of a URL on this site, without the home path and
+	 * index.php, but with suffixes such as `feed`.
+	 *
+	 * @param string $url URL on this site.
+	 * @return string
+	 */
+	public static function path_of( string $url ): string {
+		return Paths::normalize( (string) preg_replace( '#^/index\.php(?:/|$)#', '', (string) strtok( Paths::relative( $url ), '?' ) ) );
+	}
+
+	/**
+	 * Checks whether the path of a URL is the path of the post that url_to_postid()
+	 * returned for it. The home URL is accepted too, with or without what front()
+	 * returns, unless it has a query string without the post's ID, as in `/?s=x`.
+	 *
+	 * @param string  $url  URL on this site.
+	 * @param WP_Post $post The post.
+	 * @return bool
+	 */
+	public static function is_url_of( string $url, WP_Post $post ): bool {
+		$front = self::front( (int) $post->ID );
+		$own   = ltrim( $front . '/' . Rules::request_path( (string) $post->post_type, Paths::uri( $post ) ), '/' );
+		$path  = self::path_of( $url );
+		if ( $path === $own ) {
+			return true;
+		}
+		$query = (string) wp_parse_url( $url, PHP_URL_QUERY );
+		return in_array( $path, [ self::path_of( self::sample_link( $post ) ), $front, '' ], true )
+			&& ( '' === $query || 1 === preg_match( '/(?:^|&)(?:p|page_id)=' . $post->ID . '(?:&|$)/', $query ) );
+	}
+
+	/**
+	 * Checks whether another plugin can change the permalinks of pages and custom
+	 * post types.
+	 *
+	 * @return bool
+	 */
+	public static function links_change(): bool {
+		return has_filter( 'page_link' ) || has_filter( '_get_page_link' ) || has_filter( 'post_type_link' );
+	}
+
+	/**
+	 * Adds the suffixes of the request to a permalink.
 	 *
 	 * @param string                                                       $url     Target permalink.
 	 * @param WP_Post                                                      $target  Target post.
 	 * @param array{path:string,page:int,paged:int,cpage:int,trackback:bool,feed:string,embed:bool} $request Parsed request.
+	 * @return string
 	 */
 	private function reapply_suffixes( string $url, WP_Post $target, array $request ): string {
 		global $wp_rewrite;
@@ -707,7 +810,7 @@ final class Server {
 			return user_trailingslashit( trailingslashit( $url ) . $base . '-' . $request['cpage'], 'commentpaged' );
 		}
 		if ( $request['paged'] > 1 ) {
-			return user_trailingslashit( trailingslashit( $url ) . 'page/' . $request['paged'], 'paged' );
+			return user_trailingslashit( trailingslashit( $url ) . self::pagination_base() . '/' . $request['paged'], 'paged' );
 		}
 		if ( $request['page'] > 1 ) {
 			return user_trailingslashit( trailingslashit( $url ) . $request['page'], 'single_paged' );
@@ -716,10 +819,8 @@ final class Server {
 	}
 
 	/**
-	 * Carries the current request's query string over to the target URL,
-	 * before any #fragment a URL target has. The query is read from the
-	 * request URI, as redirect_canonical() does, because some servers
-	 * rewrite QUERY_STRING (nginx's `/index.php?q=$uri&$args`).
+	 * Adds the query string of the request to a URL. It is read from the request
+	 * URI, as in redirect_canonical(), because some servers change QUERY_STRING.
 	 *
 	 * @param string $url Target URL.
 	 * @return string
@@ -729,24 +830,26 @@ final class Server {
 		if ( '' === $query ) {
 			return $url;
 		}
-		// A URL target may carry a #fragment: the query goes before it, or the browser never sends it.
+		// Insert the query string before the fragment.
 		$parts    = explode( '#', $url, 2 );
 		$parts[0] = $parts[0] . ( str_contains( $parts[0], '?' ) ? '&' : '?' ) . $query;
 		return implode( '#', $parts );
 	}
 
 	/**
-	 * The request URI, sanitized as a URL, empty when there is none (WP-CLI, cron).
+	 * Returns the sanitized request URI, or an empty string in WP-CLI and cron.
 	 *
 	 * @return string
 	 */
 	private function request_uri(): string {
-		// esc_url_raw() keeps the percent-encoding, which sanitize_text_field() would strip.
+		// sanitize_text_field() would remove percent-encoded characters.
 		return isset( $_SERVER['REQUEST_URI'] ) ? esc_url_raw( (string) wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
 	}
 
 	/**
-	 * The request method, GET when unknown (WP-CLI, tests).
+	 * Returns the request method in uppercase. Defaults to GET.
+	 *
+	 * @return string
 	 */
 	private function request_method(): string {
 		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? sanitize_key( (string) wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) : 'get';

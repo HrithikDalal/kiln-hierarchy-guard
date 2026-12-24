@@ -1,6 +1,6 @@
 <?php
 /**
- * The newest-records list: its writes, its rebuild and the delete bracket.
+ * Tests for the list of newest records.
  *
  * @package KilnHierarchyGuard
  */
@@ -49,18 +49,18 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 	}
 
 	public function tear_down(): void {
-		// A test that fails inside a broken-off delete leaves it open for the next one otherwise.
+		// End a deletion that a failed test left open.
 		Recent_Records::close_stale();
 		$this->set_permalink_structure( '' );
 		parent::tear_down();
 	}
 
 	/**
-	 * A page with one recorded old path, and that entry's meta ID.
+	 * Creates a page with one old path.
 	 *
-	 * @param string $slug Its slug.
-	 * @param string $path The old path recorded on it.
-	 * @return int[] The page, then the entry's meta ID.
+	 * @param string $slug Slug of the page.
+	 * @param string $path Old path.
+	 * @return int[] Post ID and meta ID of the entry.
 	 */
 	private function holder( string $slug, string $path ): array {
 		global $wpdb;
@@ -75,12 +75,10 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Deletes a page for good while another plugin's callback throws, caught
-	 * as Action Scheduler catches an action's exception and runs the next
-	 * one: the plugin's own callback last on delete_post never runs.
+	 * Deletes a page while another plugin's callback throws an exception.
 	 *
-	 * @param int    $page The page.
-	 * @param string $hook Where it throws: before_delete_post, before core deletes the meta, or delete_post, after.
+	 * @param int    $page Post ID.
+	 * @param string $hook Hook of the callback: before_delete_post or delete_post.
 	 */
 	private function delete_broken_by_another_plugin( int $page, string $hook = 'before_delete_post' ): void {
 		$throw = static function (): void {
@@ -129,7 +127,7 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 		[ $newer ] = $this->holder( 'newer', 'shared' );
 		$subpage   = self::factory()->post->create( [ 'post_type' => 'page' ] );
 		$this->assertSame( $newer, $this->ledger->find( 'page', 'shared' ), 'Precondition: the lookup is cached.' );
-		// Another plugin deletes a subpage with no entries along with its page, as cascade deletes do.
+		// Another plugin also deletes a subpage without entries.
 		$cascade = static function ( $post_id ) use ( $newer, $subpage ): void {
 			if ( (int) $post_id === $newer ) {
 				wp_delete_post( $subpage, true );
@@ -168,7 +166,7 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 		$this->assertCount( 1, self::rebuild_events() );
 		if ( null !== $reports ) {
 			$this->assertCount( 1, $reports );
-			$this->assertStringStartsWith( 'KilnHierarchyGuard\\Recent_Records::write(): The list of the newest redirects on the Redirects tab could not be saved, so it will be rebuilt on the next cron run: kiln_hierarchy_guard_recent_records could not be written: ', $reports[0] );
+			$this->assertStringStartsWith( 'KilnHierarchyGuard\\Recent_Records::write(): The list of the newest redirects on the Redirects tab could not be saved, so it will be rebuilt on the next cron run: kiln_hierarchy_guard_recent_records could not be updated: ', $reports[0] );
 			$this->assertStringContainsString( "'", $reports[0], 'The database error reads as text in the log, its quotes as they are.' );
 			$this->assertStringNotContainsString( '&#039;', $reports[0] );
 		}
@@ -189,9 +187,9 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The meta ID of a post's entry for a path.
+	 * Returns the meta ID of a post's entry for a path.
 	 *
-	 * @param int    $post_id Post.
+	 * @param int    $post_id Post ID.
 	 * @param string $path    Normalized path.
 	 * @param string $type    Post type.
 	 * @return int
@@ -292,10 +290,9 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An entry written straight into post meta, as an import or a lost list
-	 * write leaves it: not on the list.
+	 * Adds an entry without adding it to the list.
 	 *
-	 * @param int    $post_id Post.
+	 * @param int    $post_id Post ID.
 	 * @param string $path    Normalized path.
 	 * @return int Meta ID.
 	 */
@@ -304,16 +301,16 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Runs the rebuild's WP-Cron event, as WP-Cron does.
+	 * Runs the cron event that rebuilds the list.
 	 */
 	public static function run_rebuild(): void {
-		do_action( Recent_Records::REBUILD_HOOK ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- The plugin's own hook, by its constant: kiln_hierarchy_guard_rebuild_recent.
+		do_action( Recent_Records::REBUILD_HOOK ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- The hook is kiln_hierarchy_guard_rebuild_recent.
 	}
 
 	/**
-	 * The rebuild's events scheduled now, single or recurring.
+	 * Returns the scheduled rebuild events.
 	 *
-	 * @return array<int,array<string,mixed>> Each event, with its time.
+	 * @return array<int,array<string,mixed>> Events with their timestamps.
 	 */
 	private static function rebuild_events(): array {
 		$out = [];
@@ -407,7 +404,7 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 		Recent_Records::rebuild();
 		remove_filter( 'query', $keep );
 
-		$plan = $wpdb->get_results( 'EXPLAIN ' . $sql, ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- The rebuild's own prepared query.
+		$plan = $wpdb->get_results( 'EXPLAIN ' . $sql, ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Query prepared by the plugin.
 		$this->assertSame( 'meta_key', $plan[0]['key'], 'Not a walk of the primary key through every newer row of other meta.' );
 		$this->assertSame( 'range', $plan[0]['type'] );
 	}
@@ -450,11 +447,10 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Runs the rebuild while another request writes the list between the
-	 * rebuild's read of it and its own write: $write runs once, right before
-	 * the rebuild's first write of the list reaches the database.
+	 * Runs the rebuild while another request writes the list. The callback runs
+	 * once, before the rebuild's first write.
 	 *
-	 * @param callable $write Another request's write: fn(): void.
+	 * @param callable $write Writes the list: fn(): void.
 	 */
 	private static function rebuild_with_a_write_between( callable $write ): void {
 		$done    = false;
@@ -472,9 +468,9 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Another request's write of the page list, straight to the row.
+	 * Stores the list of pages directly in the database.
 	 *
-	 * @param array{ids:int[],more:bool} $page The page list it writes.
+	 * @param array{ids:int[],more:bool} $page List to store.
 	 */
 	private static function store_page_list( array $page ): void {
 		global $wpdb;
@@ -513,7 +509,7 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 		$late = 0;
 		self::rebuild_with_a_write_between(
 			function () use ( $a, &$late ): void {
-				// Recorded after the rebuild's query read the entries.
+				// Recorded after the rebuild has read the entries.
 				$late = $this->old_entry( $this->about, 'late' );
 				self::store_page_list(
 					[
@@ -550,7 +546,7 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 		$this->ledger->record( $this->about, 'meanwhile' );
 		$meanwhile = $this->meta_id( $this->about, 'meanwhile' );
 		Recent_Records::schedule_rebuild();
-		// Another request records an entry and deletes b's row, whose list knew nothing of a or b.
+		// Another request records an entry and deletes an older one.
 		$new = (int) Meta_Guard::writing( fn() => add_post_meta( $this->about, Ledger::key( 'page', 'new' ), 'new', true ) );
 
 		self::rebuild_with_a_write_between(
@@ -619,7 +615,7 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 		$this->assertGreaterThan( time() + HOUR_IN_SECONDS, wp_next_scheduled( Recent_Records::REBUILD_HOOK ), 'A day ahead: the list is built.' );
 		$this->assertFalse( Recent_Records::building() );
 
-		// At any priority.
+		// Check all priorities.
 		$hooked = static function ( string $hook, string $method ) use ( $wp_filter ): bool {
 			foreach ( isset( $wp_filter[ $hook ] ) ? $wp_filter[ $hook ]->callbacks : [] as $callbacks ) {
 				foreach ( $callbacks as $callback ) {
@@ -662,18 +658,20 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Whether a query is the lookup of which entries' rows exist.
+	 * Checks whether a query looks up existing rows by meta ID.
 	 *
 	 * @param string $query SQL.
+	 * @return bool
 	 */
 	public static function is_existence_lookup( string $query ): bool {
 		return str_starts_with( $query, 'SELECT meta_id FROM' ) && str_contains( $query, 'WHERE meta_id IN (' );
 	}
 
 	/**
-	 * Whether a query is the check that any post holds an entry.
+	 * Checks whether a query looks for any entry.
 	 *
 	 * @param string $query SQL.
+	 * @return bool
 	 */
 	public static function is_any_entry_check( string $query ): bool {
 		return str_starts_with( $query, 'SELECT 1 FROM' ) && str_contains( $query, 'WHERE meta_key LIKE' );
@@ -825,11 +823,11 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 	public function test_types_wp_cron_sees_differently_from_wp_admin_never_keep_the_notice_on(): void {
 		$this->old_entry( $this->about, 'old' );
 		Recent_Records::schedule_rebuild();
-		// WP-Cron supports only pages; wp-admin also a type registered there alone.
+		// The post type is registered in wp-admin, but not in WP-Cron.
 		$cron = static fn(): array => [ 'page' ];
 		add_filter( 'kiln_hierarchy_guard_post_types', $cron );
 		Post_Types::reset();
-		// WP-Cron takes a single event off before it runs it.
+		// WP-Cron removes a single event before it runs.
 		wp_clear_scheduled_hook( Recent_Records::REBUILD_HOOK );
 		self::run_rebuild();
 		remove_filter( 'kiln_hierarchy_guard_post_types', $cron );
@@ -903,7 +901,7 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 		Recent_Records::schedule_rebuild();
 		Recent_Records::rebuild();
 		$one = $this->meta_id( $this->about, 'one' );
-		// An entry missing from the list, as a lost write or an import leaves it.
+		// Remove an entry from the list.
 		update_option(
 			Recent_Records::OPTION,
 			[
@@ -927,7 +925,7 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 		$this->ledger->record( $this->about, 'one' );
 		$this->ledger->record( $this->about, 'two' );
 		$two = $this->meta_id( $this->about, 'two' );
-		// Deleted without its hook, as a direct query does.
+		// Delete the row without its hook.
 		$wpdb->delete( $wpdb->postmeta, [ 'meta_id' => $two ] );
 		$this->assertContains( $two, Recent_Records::newest( [ 'page' ] )['ids'], 'Precondition: still listed.' );
 
@@ -942,7 +940,7 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 		$this->ledger->record( $this->about, 'one' );
 		$one = $this->meta_id( $this->about, 'one' );
 		get_option( Recent_Records::OPTION );
-		// Another request records an entry: the row is in the database, this request's cache is stale.
+		// Another request records an entry, so this request's cache is outdated.
 		$other = (int) Meta_Guard::writing( fn() => add_post_meta( $this->about, Ledger::key( 'page', 'other' ), 'other', true ) );
 		$wpdb->update(
 			$wpdb->options,
@@ -972,7 +970,7 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 		}
 		$one   = $this->meta_id( $this->about, 'one' );
 		$three = $this->meta_id( $this->about, 'three' );
-		// Out of order, as a merge of two lists could leave it.
+		// Store an unsorted list.
 		update_option(
 			Recent_Records::OPTION,
 			[
@@ -1039,10 +1037,10 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Queries deleting a page with this many listed entries costs, beyond
-	 * deleting one with as many other meta rows.
+	 * Counts the additional queries for deleting a page with entries, compared with
+	 * a page with other meta.
 	 *
-	 * @param int $entries Entries on the page.
+	 * @param int $entries Number of entries.
 	 * @return int
 	 */
 	private function queries_to_delete_a_holder( int $entries ): int {
@@ -1127,5 +1125,20 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( [ $b, $a ], Recent_Records::newest( [ 'page' ] )['ids'], 'The rebuilt list is written as a new row.' );
+	}
+
+	public function test_a_rebuild_that_cannot_be_saved_is_reported_and_runs_again(): void {
+		$this->ledger->record( $this->about, 'listed' );
+		wp_clear_scheduled_hook( Recent_Records::REBUILD_HOOK );
+		delete_option( Recent_Records::OPTION );
+		$writes = static fn( string $query ): bool => ! str_starts_with( $query, 'SELECT' ) && str_contains( $query, "'" . Recent_Records::OPTION . "'" );
+
+		$reports = $this->reports( static fn() => Harness::while_failing( $writes, [ Recent_Records::class, 'rebuild' ] ) );
+
+		$this->assertNotFalse( wp_next_scheduled( Recent_Records::REBUILD_HOOK ) );
+		if ( null !== $reports ) {
+			$this->assertCount( 1, $reports );
+			$this->assertStringStartsWith( 'KilnHierarchyGuard\\Recent_Records::rebuild(): The list of the newest redirects on the Redirects tab could not be saved', $reports[0] );
+		}
 	}
 }

@@ -1,6 +1,6 @@
 <?php
 /**
- * CSV files of redirect pairs in a redirect plugin's import layout.
+ * CSV export of redirects.
  *
  * @package KilnHierarchyGuard
  */
@@ -17,23 +17,18 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Builds the CSV a detected redirect plugin imports. Each layout maps a header
- * to what its cells hold: the old URL, the new one, the regex flag, the code
- * or Yoast's format. A plugin whose import format isn't documented gets the
- * plain generic layout. The code is the one the built-in server answers
- * with: 302 when the server sends it as a 302, for a chosen code or for
- * Automatic while a restore could still undo the move; 301 otherwise.
+ * Builds CSV rows in the import format of the detected redirect plugin. The
+ * status code is the one the built-in redirects use.
  */
 final class Csv {
 
 	/**
-	 * The plain layout, for a plugin whose import format isn't documented.
+	 * Format for plugins without a documented import format.
 	 */
 	public const GENERIC = 'generic';
 
 	/**
-	 * The layouts, by name. A name reaches Csv checked: the CSV route's
-	 * format by its REST enum, a provider's by Providers::detect().
+	 * Columns of each format, mapping the header to the value of its cells.
 	 */
 	public const LAYOUTS = [
 		'redirection' => [
@@ -71,38 +66,39 @@ final class Csv {
 	];
 
 	/**
-	 * Layouts whose importer refuses Windows line endings.
-	 */
-	private const UNIX_LINES = [ 'yoast' ];
-
-	/**
-	 * Layouts whose plugin matches the whole request path, so their paths
-	 * carry the site's home path: /blog/about/ on a site at /blog/.
+	 * Formats of plugins that match the full request path. Their paths include the
+	 * home URL's path, such as /blog/about/.
 	 */
 	private const FROM_ROOT = [ 'redirection' ];
 
 	/**
-	 * Layouts whose plugin strips the home path from the request but sends a
-	 * path target from the domain root, so their targets are full URLs.
+	 * Formats of plugins that treat a path target as relative to the domain. Their
+	 * targets are full URLs.
 	 */
 	private const FULL_TARGETS = [ 'srm' ];
 
 	/**
-	 * The whole file: a header row, then one row per pair. A protocol-relative
-	 * target gets the home URL's scheme, since Yoast SEO Premium and Simple
-	 * 301 Redirects would read it as a path.
-	 *
-	 * @param string                                                  $layout One of the LAYOUTS names.
-	 * @param array<int,array{old:string,new:string,temporary?:bool}> $pairs  Old URLs relative to the home URL, new ones relative too or a URL target as set, and whether each is temporary.
-	 * @return string
+	 * Formats of plugins whose import removes percent-encoded characters. Their
+	 * URLs are decoded.
 	 */
-	public static function build( string $layout, array $pairs ): string {
-		// The home URL's scheme, not the request's, as Paths::home_absolute() decides it.
+	private const DECODED = [ 'simple-301' ];
+
+	/**
+	 * Returns the header and one row per redirect. Protocol-relative targets get
+	 * the home URL's scheme, because Yoast SEO Premium and Simple 301 Redirects
+	 * treat them as paths.
+	 *
+	 * @param string                                                  $layout Key of LAYOUTS.
+	 * @param array<int,array{old:string,new:string,temporary?:bool}> $pairs  Old URLs, relative to the home URL, their targets, and whether each redirect is temporary.
+	 * @return array<int,string[]>
+	 */
+	public static function rows( string $layout, array $pairs ): array {
+		// Use the home URL's scheme instead of the request's.
 		$home   = Paths::home_absolute( '/' );
 		$scheme = (string) wp_parse_url( $home, PHP_URL_SCHEME );
 		$base   = in_array( $layout, self::FROM_ROOT, true ) ? untrailingslashit( (string) wp_parse_url( $home, PHP_URL_PATH ) ) : '';
 		$full   = in_array( $layout, self::FULL_TARGETS, true );
-		$lines  = [ self::line( array_keys( self::LAYOUTS[ $layout ] ) ) ];
+		$rows   = [ array_keys( self::LAYOUTS[ $layout ] ) ];
 		foreach ( $pairs as $pair ) {
 			$old = $base . (string) $pair['old'];
 			$new = (string) $pair['new'];
@@ -111,19 +107,22 @@ final class Csv {
 			} elseif ( str_starts_with( $new, '/' ) ) {
 				$new = $full ? Paths::home_absolute( $new ) : $base . $new;
 			}
-			$lines[] = self::line( self::row( $layout, $old, $new, ! empty( $pair['temporary'] ) ) );
+			if ( in_array( $layout, self::DECODED, true ) ) {
+				$old = Paths::decoded( $old );
+				$new = Paths::decoded( $new );
+			}
+			$rows[] = array_map( [ self::class, 'cell' ], self::row( $layout, $old, $new, ! empty( $pair['temporary'] ) ) );
 		}
-		$end = in_array( $layout, self::UNIX_LINES, true ) ? "\n" : "\r\n";
-		return implode( $end, $lines ) . $end;
+		return $rows;
 	}
 
 	/**
-	 * One pair's cells in a layout.
+	 * Returns the cells of one redirect.
 	 *
-	 * @param string $layout    One of the LAYOUTS names.
+	 * @param string $layout    Key of LAYOUTS.
 	 * @param string $old_url   Old URL.
 	 * @param string $new_url   New URL.
-	 * @param bool   $temporary Whether the server sends it as a 302: a chosen code, or Automatic while a restore could still undo the move.
+	 * @param bool   $temporary Whether the redirect uses status 302.
 	 * @return string[]
 	 */
 	public static function row( string $layout, string $old_url, string $new_url, bool $temporary = false ): array {
@@ -138,34 +137,20 @@ final class Csv {
 	}
 
 	/**
-	 * One CSV line, quoting a cell only when it needs it (RFC 4180). A cell
-	 * that a spreadsheet would read as a formula gets a leading apostrophe.
+	 * Escapes a cell that a spreadsheet would run as a formula, by adding an
+	 * apostrophe.
 	 *
-	 * @param string[] $cells Cells.
+	 * @param string $cell Cell value.
 	 * @return string
 	 */
-	public static function line( array $cells ): string {
-		return implode(
-			',',
-			array_map(
-				static function ( string $cell ): string {
-					if ( '' !== $cell && in_array( $cell[0], [ '=', '+', '-', '@', "\t", "\r" ], true ) ) {
-						$cell = "'" . $cell;
-					}
-					if ( strpbrk( $cell, ",\"\r\n" ) !== false ) {
-						return '"' . str_replace( '"', '""', $cell ) . '"';
-					}
-					return $cell;
-				},
-				$cells
-			)
-		);
+	public static function cell( string $cell ): string {
+		return '' !== $cell && in_array( $cell[0], [ '=', '+', '-', '@', "\t", "\r" ], true ) ? "'" . $cell : $cell;
 	}
 
 	/**
-	 * The download's file name.
+	 * Returns the name of the downloaded file.
 	 *
-	 * @param string $layout One of the LAYOUTS names.
+	 * @param string $layout Key of LAYOUTS.
 	 * @return string
 	 */
 	public static function filename( string $layout ): string {
