@@ -242,8 +242,8 @@ final class List_Table {
 			$shown = Subtree::format_count( min( $count, $cap ), $count > $cap );
 			/* translators: %s: number of subpages, such as 3 or 1,000+. */
 			$label = sprintf( _n( '%s subpage', '%s subpages', min( $count, $cap ), 'kiln-hierarchy-guard' ), $shown );
-			/* translators: 1: number of subpages, such as 3 or 1,000+, 2: page title. */
-			$aria    = sprintf( _n( 'View the %1$s subpage of “%2$s”', 'View the %1$s subpages of “%2$s”', min( $count, $cap ), 'kiln-hierarchy-guard' ), $shown, Overview::title_html( (int) $post->ID ) );
+			/* translators: %s: page title. */
+			$aria    = sprintf( __( 'View all pages under “%s”', 'kiln-hierarchy-guard' ), Overview::title_html( (int) $post->ID ) );
 			$url     = self::filter_url( (string) $post->post_type, (int) $post->ID );
 			$parts[] = static function () use ( $url, $aria, $label ): void {
 				printf( '<a href="%1$s" aria-label="%2$s">%3$s</a>', esc_url( $url ), esc_attr( $aria ), esc_html( $label ) );

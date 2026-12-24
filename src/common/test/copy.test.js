@@ -728,8 +728,8 @@ describe( 'the Tree view', () => {
 			'View subpages',
 			'View subpages of “About”',
 		] );
-		expect( viewSubpagesLabel( 1, false, 'About' ) ).toBe(
-			'View the 1 subpage of “About”'
+		expect( viewSubpagesLabel( 'About' ) ).toBe(
+			'View all pages under “About”'
 		);
 	} );
 } );

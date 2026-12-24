@@ -285,7 +285,7 @@ final class ListTableTest extends WP_UnitTestCase {
 		$this->set_permalink_structure( '/%postname%/' );
 		$this->assertStringContainsString( 'data-urls-change="1"', $this->cell( $this->ids['about'] ), 'A published page whose URL a save changes, with pretty permalinks only.' );
 		$this->set_permalink_structure( '' );
-		$this->assertStringContainsString( '>Company</a><span aria-hidden="true"> · </span><a href="' . esc_url( List_Table::filter_url( 'page', $this->ids['about'] ) ) . '" aria-label="View the 2 subpages of “About”">2 subpages</a>', $cell );
+		$this->assertStringContainsString( '>Company</a><span aria-hidden="true"> · </span><a href="' . esc_url( List_Table::filter_url( 'page', $this->ids['about'] ) ) . '" aria-label="View all pages under “About”">2 subpages</a>', $cell );
 	}
 
 	public function test_a_cell_carries_the_page_s_title_as_the_server_names_it(): void {
@@ -496,7 +496,7 @@ final class ListTableTest extends WP_UnitTestCase {
 		$cell = $this->cell( $this->ids['about'] );
 
 		$this->assertStringContainsString( 'data-children="0"', $cell );
-		$this->assertStringNotContainsString( 'View the 2 subpages', $cell );
+		$this->assertStringNotContainsString( 'View all pages', $cell );
 	}
 
 	public function test_rows_with_subpages_get_view_subpages(): void {
@@ -810,7 +810,7 @@ final class ListTableTest extends WP_UnitTestCase {
 
 		$this->assertStringNotContainsString( 'Parent:', $cell, 'The indent shows the parent.' );
 		$this->assertStringContainsString( '<a class="kiln-hierarchy-guard-toggle" href="' . esc_url( $this->tree->place_url( 'page', $this->ids['team'] ) ) . '"><span class="dashicons dashicons-arrow-right-alt2" aria-hidden="true"></span><span class="screen-reader-text">Show the subpages of “Team”</span></a><a', $cell, 'Without JavaScript the toggle reloads the view opened at the page.' );
-		$this->assertStringContainsString( 'aria-label="View the 1 subpage of “Team”">1 subpage</a>', $cell );
+		$this->assertStringContainsString( 'aria-label="View all pages under “Team”">1 subpage</a>', $cell );
 		$this->assertStringContainsString( 'class="kiln-hierarchy-guard-cell" data-children="1" data-capped="0" data-urls-change="0" data-policy="reparent" data-title="Team" data-level="2" data-parent="' . $this->ids['about'] . '" data-page="1" data-position="2" data-setsize="2"', $cell );
 	}
 
@@ -856,7 +856,7 @@ final class ListTableTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'aria-label="Show more subpages of “About &amp; Co”">Show more</a>', $about );
 		$this->assertStringContainsString( 'data-title="About &amp; Co"', $about );
 		$this->assertStringContainsString( '<span class="screen-reader-text">Show the subpages of “Team”</span>', $team );
-		$this->assertStringContainsString( 'aria-label="View the 1 subpage of “Team”">1 subpage</a>', $team );
+		$this->assertStringContainsString( 'aria-label="View all pages under “Team”">1 subpage</a>', $team );
 	}
 
 	public function test_past_the_cap_an_opened_tree_row_says_only_the_oldest_are_shown(): void {
