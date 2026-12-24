@@ -1051,6 +1051,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 			'/x/?a=%0Db',
 			'https://jobs.example/?a=b;//c',
 			'https://[::1]/x',
+			'http://example.org:99999/x',
 		];
 		$targets  = array_fill_keys( $as_typed, true ) + array_fill_keys( $refused, null ) + [
 			// Brackets and spaces are encoded.
@@ -1115,7 +1116,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 
 		if ( null === $stored ) {
 			$this->assertNull( $back, 'Refused, not kept as an empty field would be.' );
-			$message = 1 === preg_match( '#^(https?:/)?/[^/]#i', trim( wp_strip_all_tags( $typed ) ) )
+			$message = ! in_array( $typed, [ 'https://[::1]/x', 'http://example.org:99999/x' ], true ) && 1 === preg_match( '#^(https?:/)?/[^/]#i', trim( wp_strip_all_tags( $typed ) ) )
 				? 'That URL contains characters that can’t be used in a URL.'
 				: 'Enter a URL that starts with http:// or https://, or a path on this site that starts with /.';
 			$this->assertSame( [ $message ], array_column( get_settings_errors( Settings::GROUP ), 'message' ) );
