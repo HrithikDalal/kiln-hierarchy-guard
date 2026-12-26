@@ -1052,6 +1052,11 @@ final class RedirectEditTest extends WP_UnitTestCase {
 			'https://jobs.example/?a=b;//c',
 			'https://[::1]/x',
 			'http://example.org:99999/x',
+			// Characters that a host name can't contain.
+			'https://a b.example/',
+			'https://a%20b.example/x/',
+			'https://a|b.example/',
+			'HTTPS://me:pw@a b.example:8443/',
 		];
 		$targets  = array_fill_keys( $as_typed, true ) + array_fill_keys( $refused, null ) + [
 			// Brackets and spaces are encoded.

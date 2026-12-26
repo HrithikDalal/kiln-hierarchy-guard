@@ -79,7 +79,24 @@ final class Overrides {
 		}
 		// wp_validate_redirect() rejects these characters, for example in IPv6 addresses.
 		$names = $host . wp_parse_url( $url, PHP_URL_USER ) . wp_parse_url( $url, PHP_URL_PASS );
-		return false === strpbrk( $names, ':/?#@' ) ? $url : '';
+		return false === strpbrk( $names, ':/?#@' ) && ! self::has_invalid_host( $url ) ? $url : '';
+	}
+
+	/**
+	 * Checks whether the host of a URL contains characters that can't be in a host
+	 * name, encoded or not. Letters of every language are valid. IPv6 addresses
+	 * aren't host names, so they return false.
+	 *
+	 * @param string $url URL.
+	 * @return bool
+	 */
+	public static function has_invalid_host( string $url ): bool {
+		$host = (string) wp_parse_url( $url, PHP_URL_HOST );
+		if ( '' === $host || str_contains( $host, ':' ) ) {
+			return false;
+		}
+		// Matches ASCII letters, digits, dots, hyphens and underscores, and other characters except spaces and control characters.
+		return 1 !== preg_match( '/^(?:[a-z0-9._-]|[^\x00-\x7F\p{Z}\p{Cc}])+$/iu', rawurldecode( $host ) );
 	}
 
 	/**

@@ -349,20 +349,22 @@ final class Records {
 		}
 		$clean = Overrides::url( self::without_home_path( $url ) );
 		if ( '' === $clean ) {
-			return self::invalid( $changed );
+			return self::invalid( Overrides::entered( $changed ?? $url ), null !== $changed );
 		}
 		return $this->retarget( $record, $clean, $code );
 	}
 
 	/**
-	 * Returns the error for an invalid target. A target with a valid start that
-	 * sanitizing changed is refused because of its characters.
+	 * Returns the error for an invalid target. A target with a valid start is
+	 * refused because of its characters when sanitizing changed it or its host can't
+	 * contain them.
 	 *
-	 * @param string|null $changed Submitted text if sanitizing changed it.
+	 * @param string $target  Submitted URL or path.
+	 * @param bool   $changed Whether sanitizing changed it.
 	 * @return WP_Error
 	 */
-	private static function invalid( ?string $changed ): WP_Error {
-		return null !== $changed && 1 === preg_match( '#^(?:https?:/)?/[^/]#i', Overrides::entered( $changed ) )
+	private static function invalid( string $target, bool $changed ): WP_Error {
+		return ( $changed || Overrides::has_invalid_host( $target ) ) && 1 === preg_match( '#^(?:https?:/)?/[^/]#i', $target )
 			? self::refused( self::ERROR_CHARACTERS, __( 'That URL contains characters that can’t be used in a URL.', 'kiln-hierarchy-guard' ) )
 			: self::refused( self::ERROR_NOT_HTTP, __( 'Enter a URL that starts with http:// or https://, or a path on this site that starts with /.', 'kiln-hierarchy-guard' ) );
 	}

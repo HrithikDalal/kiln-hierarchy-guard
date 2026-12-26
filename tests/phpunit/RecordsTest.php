@@ -798,6 +798,10 @@ final class RecordsTest extends WP_UnitTestCase {
 			'http with no host'                         => [ 'page', 'http:/path', 301, 'kiln_hierarchy_guard_not_http', 'about', $kept ],
 			'https: and a path'                         => [ 'page', 'https:path', 301, 'kiln_hierarchy_guard_not_http', 'about', $kept ],
 			'three slashes'                             => [ 'page', 'http:///path', 301, 'kiln_hierarchy_guard_not_http', 'about', $kept ],
+			'an IPv6 address'                           => [ 'page', 'https://[::1]/x', 301, 'kiln_hierarchy_guard_not_http', 'about', $kept ],
+			'a space in the host'                       => [ 'page', ' https://a b.example/ ', 301, 'kiln_hierarchy_guard_characters', 'about', $kept ],
+			'an encoded space in the host'              => [ 'page', 'https://a%20b.example/', 301, 'kiln_hierarchy_guard_characters', 'about', $kept ],
+			'a pipe in the host, on a top-level entry'  => [ 'root', 'https://a|b.example/', 0, 'kiln_hierarchy_guard_characters', 'root', null ],
 			'angle brackets'                            => [ 'page', '<>', 301, 'kiln_hierarchy_guard_not_http', 'about', $kept ],
 			'empty keeps a top-level entry top level'   => [
 				'root',
