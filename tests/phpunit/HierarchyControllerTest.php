@@ -1866,4 +1866,11 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertSame( '', $failed->get_data()['message'], 'The script has its own message.' );
 		$this->assertSame( 200, $this->preview( [ 'ids' => [ $this->ids['about'] ] ] )->get_status() );
 	}
+
+	public function test_a_page_whose_subpages_could_not_be_counted_is_still_in_the_total(): void {
+		$failed = Harness::while_failing( static fn( string $query ): bool => str_starts_with( $query, 'SELECT COUNT(*) FROM ( SELECT ID' ), fn(): WP_REST_Response => $this->preview( [ 'ids' => [ $this->ids['about'] ] ] ) );
+
+		$this->assertSame( 200, $failed->get_status() );
+		$this->assertSame( 3, $failed->get_data()['total']['count'], 'A total of 0 would trash the page without a question.' );
+	}
 }
