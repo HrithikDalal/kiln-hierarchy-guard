@@ -109,7 +109,7 @@ Moved subpages are updated directly in the database, so ElasticPress keeps their
 
 ### Option 1: From WordPress.org
 
-The plugin is being reviewed for the [WordPress.org plugin directory](https://wordpress.org/plugins/kiln-hierarchy-guard/). Once it is listed there, search for "Kiln Hierarchy Guard" in **Plugins › Add New Plugin**, then install and activate it.
+In your WordPress dashboard, go to **Plugins › Add New Plugin**, search for "Kiln Hierarchy Guard", then install and activate it. You can also download it from the [WordPress.org plugin directory](https://wordpress.org/plugins/kiln-hierarchy-guard/).
 
 ### Option 2: Build it yourself
 
