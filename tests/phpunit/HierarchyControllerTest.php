@@ -1551,6 +1551,18 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertFalse( $front( [ $about, $team ], [ $this->ids['leadership'] ] ), 'It is selected itself.' );
 	}
 
+	public function test_the_front_page_below_a_trashed_subpage_is_not_below_the_pages_above_it(): void {
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $this->ids['leadership'] );
+		$this->trash_raw( $this->ids['team'] );
+
+		$about = $this->get( '/posts/' . $this->ids['about'] . '/hierarchy' )->get_data();
+
+		$this->assertSame( 1, $about['descendants']['count'], 'Only History, whose URL changes.' );
+		$this->assertSame( '', $about['front'] );
+		$this->assertSame( '', $this->get( '/posts/' . $this->ids['company'] . '/hierarchy' )->get_data()['children'][0]['front'] );
+	}
+
 	public function test_the_hierarchy_says_whether_the_page_is_the_front_page_or_above_it(): void {
 		$front = fn( string $slug ): string => $this->get( '/posts/' . $this->ids[ $slug ] . '/hierarchy' )->get_data()['front'];
 		$rows  = fn(): array => array_column( $this->get( '/posts/' . $this->ids['about'] . '/hierarchy' )->get_data()['children'], 'front', 'id' );

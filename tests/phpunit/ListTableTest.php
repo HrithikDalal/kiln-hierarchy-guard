@@ -293,11 +293,46 @@ final class ListTableTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'data-front', $this->cell( $this->ids['about'] ) );
 		update_option( 'show_on_front', 'page' );
 		update_option( 'page_on_front', $this->ids['team'] );
+		$this->table = new List_Table();
 
 		$this->assertStringContainsString( 'data-front="below"', $this->cell( $this->ids['company'] ) );
 		$this->assertStringContainsString( 'data-front="self"', $this->cell( $this->ids['team'] ) );
 		$this->assertStringNotContainsString( 'data-front', $this->cell( $this->ids['history'] ) );
 		$this->set_permalink_structure( '' );
+	}
+
+	/**
+	 * @dataProvider missing_pages
+	 *
+	 * @param string $missing Slug of the page that is missing from the database.
+	 */
+	public function test_a_missing_front_page_or_parent_costs_no_query_per_row( string $missing ): void {
+		global $wpdb;
+		$this->set_permalink_structure( '/%postname%/' );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $this->ids['leadership'] );
+		$wpdb->delete( $wpdb->posts, [ 'ID' => $this->ids[ $missing ] ] );
+		clean_post_cache( $this->ids[ $missing ] );
+		$rows = [ $this->ids['company'], $this->ids['about'], $this->ids['history'] ];
+		$this->screen_rows( $rows );
+		$this->cell( $rows[0] );
+
+		$queries = $wpdb->num_queries;
+		$this->cell( $rows[1] );
+		$this->cell( $rows[2] );
+
+		$this->assertSame( $queries, $wpdb->num_queries );
+		$this->set_permalink_structure( '' );
+	}
+
+	/**
+	 * @return array<string,array{string}>
+	 */
+	public static function missing_pages(): array {
+		return [
+			'front page' => [ 'leadership' ],
+			'its parent' => [ 'team' ],
+		];
 	}
 
 	public function test_a_cell_carries_the_page_s_title_as_the_server_names_it(): void {

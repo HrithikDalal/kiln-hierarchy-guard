@@ -205,6 +205,15 @@ describe( 'an option in the dialog', () => {
 			'Pages past the preview’s limit.'
 		).toBe( 'beside' );
 		expect(
+			frontPlace(
+				preview(
+					{ pages: [ { ...studio, children: 2 }, studio ] },
+					{ front: true, count: 1 }
+				)
+			),
+			'The other subpages are selected too.'
+		).toBe( 'alone' );
+		expect(
 			optionView( 'reparent', null, 1000, 'beside' ).description
 		).toBe( 'Their URLs change. The front page’s URL stays the same.' );
 		expect(

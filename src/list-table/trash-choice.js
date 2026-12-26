@@ -103,7 +103,8 @@ export function exampleOf( policy, page ) {
 }
 
 /**
- * Returns whether the front page is the only subpage of the selected pages.
+ * Returns whether the front page is the only subpage of the selected pages,
+ * apart from the selected pages themselves.
  *
  * @param {Object|null} preview Trash preview, or null.
  * @return {string} `alone`, `beside` when there are other subpages, or an empty string when it isn't directly below a selected page.
@@ -113,12 +114,9 @@ export function frontPlace( preview ) {
 		return '';
 	}
 	const [ first, ...others ] = preview.pages;
-	return first &&
-		! others.length &&
-		0 === preview.more &&
-		1 === first.children
-		? 'alone'
-		: 'beside';
+	const onlyChild =
+		first && ! others.length && 0 === preview.more && 1 === first.children;
+	return onlyChild || 1 === preview.total.count ? 'alone' : 'beside';
 }
 
 /**

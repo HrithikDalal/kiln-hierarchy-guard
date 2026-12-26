@@ -13,6 +13,7 @@ use KilnHierarchyGuard\Admin\Contract;
 use KilnHierarchyGuard\Database_Read;
 use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Settings;
+use KilnHierarchyGuard\Subtree;
 use WP_Post;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -62,22 +63,43 @@ final class Special_Pages {
 	}
 
 	/**
-	 * Returns where the front page from fixed_front_page() is, seen from a page.
+	 * Returns the front page from fixed_front_page() and the pages above it, up to
+	 * and including the first one that isn't live.
 	 *
 	 * @since 1.0.1
 	 *
-	 * @param int $post_id Post ID.
-	 * @return string Contract::FRONT_SELF, Contract::FRONT_BELOW, or an empty string.
+	 * @return int[] IDs, starting with the front page. Empty when there is none.
 	 */
-	public static function front_from( int $post_id ): string {
+	public static function front_path(): array {
 		$front = self::fixed_front_page();
 		if ( 0 === $front ) {
-			return '';
+			return [];
 		}
-		if ( $front === $post_id ) {
-			return Contract::FRONT_SELF;
+		$path = [ $front ];
+		foreach ( get_post_ancestors( $front ) as $above ) {
+			$path[] = (int) $above;
+			if ( ! Subtree::is_live( (string) get_post_status( $above ) ) ) {
+				break;
+			}
 		}
-		return in_array( $post_id, get_post_ancestors( $front ), true ) ? Contract::FRONT_BELOW : '';
+		return $path;
+	}
+
+	/**
+	 * Returns where the front page is, seen from a page.
+	 *
+	 * @since 1.0.1
+	 *
+	 * @param int   $post_id Post ID.
+	 * @param int[] $path    Result of front_path().
+	 * @return string Contract::FRONT_SELF, Contract::FRONT_BELOW, or an empty string.
+	 */
+	public static function front_from( int $post_id, array $path ): string {
+		return match ( array_search( $post_id, $path, true ) ) {
+			false   => '',
+			0       => Contract::FRONT_SELF,
+			default => Contract::FRONT_BELOW,
+		};
 	}
 
 	/**

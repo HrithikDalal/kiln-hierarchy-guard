@@ -56,6 +56,13 @@ final class List_Table {
 	private array $restorable = [];
 
 	/**
+	 * Result of Special_Pages::front_path(), once loaded.
+	 *
+	 * @var int[]|null
+	 */
+	private ?array $front_path = null;
+
+	/**
 	 * Whether the list-table script has been requested.
 	 *
 	 * @var bool
@@ -194,7 +201,7 @@ final class List_Table {
 		$count = $this->child_count( (int) $post->ID, $type );
 		$mode  = null !== $this->tree ? $this->tree->mode() : Tree_View::MODE_NONE;
 		$parts = array_merge( $this->parent_parts( $post, $mode ), $this->count_parts( $post, $count ) );
-		$data  = self::cell_data( $post, $count );
+		$data  = $this->cell_data( $post, $count );
 		if ( 1 === $data[ Contract::DATA_URLS_CHANGE ] ) {
 			// Quick Edit shows a notice when saving this row changes its URL.
 			$this->request_list_script();
@@ -268,9 +275,11 @@ final class List_Table {
 	 * @param int     $count Number of live children, up to the cap plus one.
 	 * @return array<string,int|string> Values keyed by attribute name.
 	 */
-	private static function cell_data( WP_Post $post, int $count ): array {
+	private function cell_data( WP_Post $post, int $count ): array {
+		$this->front_path ??= Special_Pages::front_path();
+
 		$cap   = Subtree::count_cap();
-		$front = Special_Pages::front_from( (int) $post->ID );
+		$front = Special_Pages::front_from( (int) $post->ID, $this->front_path );
 		return [
 			Contract::DATA_CHILDREN    => min( $count, $cap ),
 			Contract::DATA_CAPPED      => $count > $cap ? 1 : 0,

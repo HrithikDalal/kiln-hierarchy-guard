@@ -84,7 +84,7 @@ final class Overview {
 			// Whether changing the slug or parent changes the page's URL.
 			'urls_change' => Paths::is_recordable( $post ),
 			// Whether the page is the front page or above it, one of the Contract::FRONT_ constants or an empty string.
-			'front'       => Special_Pages::front_from( $id ),
+			'front'       => Special_Pages::front_from( $id, Special_Pages::front_path() ),
 			'ancestors'   => $this->ancestors( $post ),
 		] + $subpages + [
 			'descendants'   => $all,
@@ -429,9 +429,10 @@ final class Overview {
 		// array_filter() keeps the keys, so positions still count the hidden children.
 		$readable = array_filter( $posts, static fn( WP_Post $post ): bool => self::readable( (int) $post->ID ) );
 
-		$out = [];
+		$out   = [];
+		$front = Special_Pages::front_path();
 		foreach ( $readable as $index => $child ) {
-			$out[] = self::child_row( $child, $counts[ (int) $child->ID ] ?? 0, null !== $total ? $offset + $index + 1 : null, $total, $holders[ (int) $child->ID ], $names, self::states( $child ) ) + [ 'comments' => self::comments( $child, $pending ) ];
+			$out[] = self::child_row( $child, $counts[ (int) $child->ID ] ?? 0, null !== $total ? $offset + $index + 1 : null, $total, $holders[ (int) $child->ID ], $names, self::states( $child ), $front ) + [ 'comments' => self::comments( $child, $pending ) ];
 		}
 		return $out;
 	}
@@ -508,9 +509,10 @@ final class Overview {
 	 * @param int               $holder   ID of the user editing it, or 0.
 	 * @param array<int,string> $names    Display names keyed by user ID.
 	 * @param string[]          $states   Post states as plain text.
+	 * @param int[]             $front    Result of Special_Pages::front_path().
 	 * @return array<string,mixed>
 	 */
-	private static function child_row( WP_Post $child, int $count, ?int $position, ?int $setsize, int $holder, array $names, array $states ): array {
+	private static function child_row( WP_Post $child, int $count, ?int $position, ?int $setsize, int $holder, array $names, array $states, array $front ): array {
 		$child_id = (int) $child->ID;
 		$status   = (string) $child->post_status;
 		$object   = get_post_status_object( $status );
@@ -527,7 +529,7 @@ final class Overview {
 			'status'          => $status,
 			'status_label'    => null !== $object ? (string) $object->label : $status,
 			'urls_change'     => Paths::is_recordable( $child ),
-			'front'           => Special_Pages::front_from( $child_id ),
+			'front'           => Special_Pages::front_from( $child_id, $front ),
 			// The policy selected by default in the trash dialog.
 			'policy'          => Trash_Handler::policy_for( $child ),
 			'position'        => $position,
