@@ -36,7 +36,7 @@ final class PluginTest extends WP_UnitTestCase {
 
 	public function test_plugin_is_loaded(): void {
 		$this->assertTrue( defined( 'KILN_HIERARCHY_GUARD_VERSION' ) );
-		$this->assertSame( '1.0.0', KILN_HIERARCHY_GUARD_VERSION );
+		$this->assertSame( '1.0.1', KILN_HIERARCHY_GUARD_VERSION );
 		$this->assertInstanceOf( Plugin::class, Plugin::instance() );
 		$this->assertSame( Plugin::instance(), Plugin::instance() );
 	}

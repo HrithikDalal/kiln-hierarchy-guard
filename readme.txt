@@ -4,7 +4,7 @@ Tags: pages, hierarchy, subpages, redirects, permalinks
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -124,10 +124,20 @@ Deleting Hierarchy Guard from the Plugins screen removes its settings, the old U
 
 == Changelog ==
 
+= 1.0.1 =
+* Clearer messages when you trash pages that have subpages, including the front page, posts page and privacy policy page.
+* Clearer messages about redirects and Plain permalinks.
+* Better screen reader texts in the editor and the Pages list.
+* Fixed: with more than 50 pages selected, some subpages were not checked before trashing.
+* Fixed: a redirect target with a space in its domain was accepted.
+
 = 1.0.0 =
 * Initial release.
 
 == Upgrade Notice ==
+
+= 1.0.1 =
+Clearer messages and two fixes.
 
 = 1.0.0 =
 Initial release.
