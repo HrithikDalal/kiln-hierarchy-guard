@@ -1687,7 +1687,65 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$data = $this->preview( [ 'ids' => $ids ] )->get_data();
 
 		$this->assertSame( 2, $data['more'] );
-		$this->assertTrue( $data['total']['capped'] );
+		$this->assertSame( [ 3, false ], [ $data['total']['count'], $data['total']['capped'] ], 'The pages past the limit were checked too.' );
+	}
+
+	public function test_the_total_counts_the_subpages_of_pages_past_the_limit(): void {
+		$ids      = array_merge( range( 900000, 900049 ), [ $this->ids['about'], $this->ids['team'] ] );
+		$selected = fn( string ...$slugs ): array => $this->preview(
+			[
+				'ids'      => $ids,
+				'selected' => array_map( fn( string $slug ): int => $this->ids[ $slug ], $slugs ),
+			]
+		)->get_data();
+
+		$data = $selected();
+		$this->assertSame( [ [], 2 ], [ $data['pages'], $data['more'] ] );
+		$this->assertSame(
+			[
+				'count'   => 2,
+				'staying' => 0,
+				'capped'  => false,
+			],
+			$data['total'],
+			'History and Leadership aren’t selected.'
+		);
+		$this->assertSame( 0, $selected( 'history', 'leadership' )['total']['count'] );
+
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 1 );
+		$capped = $selected()['total'];
+		$this->assertSame( [ 1, true ], [ $capped['count'], $capped['capped'] ] );
+	}
+
+	public function test_the_total_counts_the_posts_page_below_a_page_past_the_limit_as_staying(): void {
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_for_posts', $this->ids['history'] );
+
+		$total = $this->preview( [ 'ids' => array_merge( range( 900000, 900049 ), [ $this->ids['about'] ] ) ] )->get_data()['total'];
+
+		$this->assertSame( [ 3, 1 ], [ $total['count'], $total['staying'] ] );
+	}
+
+	public function test_the_total_leaves_out_pages_past_the_limit_that_are_not_trashed(): void {
+		$ids = array_merge( range( 900000, 900049 ), [ $this->ids['about'] ] );
+		$this->trash_raw( $this->ids['about'] );
+		$this->assertSame( 0, $this->preview( [ 'ids' => $ids ] )->get_data()['total']['count'], 'About is in the Trash already.' );
+
+		$ids[50] = $this->ids['team'];
+		$this->assertSame( 1, $this->preview( [ 'ids' => $ids ] )->get_data()['total']['count'] );
+		add_filter( 'map_meta_cap', static fn( array $caps, string $cap ): array => 'delete_post' === $cap ? [ 'do_not_allow' ] : $caps, 10, 2 );
+		$this->assertSame( 0, $this->preview( [ 'ids' => $ids ] )->get_data()['total']['count'], 'The user can’t trash Team.' );
+	}
+
+	public function test_the_number_of_pages_past_the_limit_does_not_change_the_number_of_queries(): void {
+		$queries = function ( array $past ): int {
+			$before = get_num_queries();
+			$this->preview( [ 'ids' => array_merge( range( 900000, 900049 ), [ $this->ids['about'] ], $past ) ] );
+			return get_num_queries() - $before;
+		};
+		$queries( [] );
+
+		$this->assertSame( $queries( [] ), $queries( range( 900050, 900997 ) ) );
 	}
 
 	public function test_the_trash_preview_takes_a_whole_selection_in_the_body_of_a_post(): void {

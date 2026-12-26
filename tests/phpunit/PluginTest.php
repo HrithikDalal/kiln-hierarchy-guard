@@ -530,8 +530,8 @@ final class PluginTest extends WP_UnitTestCase {
 				// Name of an export format.
 				"Csv::row 'plain'"                         => 1,
 				// Argument of the REST route.
-				"Hierarchy_Controller::preview 'trash'"    => 1,
 				"Hierarchy_Controller::routes 'tree'"      => 1,
+				"Hierarchy_Controller::trashable 'trash'"  => 1,
 				"Ledger::answer 'trash'"                   => 1,
 				"Ledger::newest_in_trash 'trash'"          => 1,
 				"List_Table::count_parts 'trash'"          => 1,

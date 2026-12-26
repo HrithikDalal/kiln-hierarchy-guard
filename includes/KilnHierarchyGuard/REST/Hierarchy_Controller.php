@@ -118,7 +118,7 @@ final class Hierarchy_Controller {
 				'callback'            => [ $this, 'trash_preview' ],
 				'permission_callback' => [ $this, 'can_trash_some' ],
 				'args'                => [
-					// Only the first MAX_PREVIEW IDs are read.
+					// The first MAX_PREVIEW pages are described. The total covers all of them.
 					'ids'      => array_merge( $list, [ 'required' => true ] ),
 					// Other pages that are trashed together with these. None of them is counted as a subpage.
 					'selected' => array_merge( $list, [ 'default' => [] ] ),
@@ -200,53 +200,94 @@ final class Hierarchy_Controller {
 	 */
 	private function preview( WP_REST_Request $request ): WP_REST_Response {
 		$cap    = Subtree::count_cap();
-		$ids    = array_values( array_unique( array_map( 'absint', (array) $request['ids'] ) ) );
-		$listed = array_merge( $ids, array_map( 'absint', (array) $request['selected'] ) );
-		$more   = max( 0, count( $ids ) - self::MAX_PREVIEW );
-		$ids    = array_slice( $ids, 0, self::MAX_PREVIEW );
+		$all    = array_values( array_unique( array_map( 'absint', (array) $request['ids'] ) ) );
+		$listed = array_merge( $all, array_map( 'absint', (array) $request['selected'] ) );
+		$ids    = array_slice( $all, 0, self::MAX_PREVIEW );
+		$past   = array_slice( $all, self::MAX_PREVIEW );
 		$pages  = [];
-		$roots  = [];
+		$roots  = self::parents( $past );
 		$read   = 0;
 		// One batch is moved per request, so only as many subpages are checked.
 		$checks = Operations::threshold();
 
 		_prime_post_caches( $ids, false, false );
 		foreach ( $ids as $id ) {
-			$post = get_post( $id );
-			if ( ! $post instanceof WP_Post || 'trash' === $post->post_status || ! Post_Types::is_supported( (string) $post->post_type ) || ! current_user_can( 'delete_post', $id ) ) {
+			$post = self::trashable( $id );
+			if ( null === $post ) {
 				continue;
 			}
-			$type     = (string) $post->post_type;
-			$children = Subtree::count_live_children( $id, $type, $cap + 1 );
+			$type             = (string) $post->post_type;
+			$roots[ $type ][] = $id;
+			$children         = Subtree::count_live_children( $id, $type, $cap + 1 );
 			if ( 0 === $children ) {
 				continue;
 			}
 
 			// All pages share the count cap, which limits the total number of posts read.
-			$budget           = max( 1, $cap - $read );
-			$descendants      = Subtree::count_live_descendants( $id, $type, $budget );
-			$read            += min( $descendants, $budget );
-			$roots[ $type ][] = $id;
-			$pages[]          = $this->preview_page( $post, $children, $descendants, $budget, $checks, $listed );
+			$budget      = max( 1, $cap - $read );
+			$descendants = Subtree::count_live_descendants( $id, $type, $budget );
+			$read       += min( $descendants, $budget );
+			$pages[]     = $this->preview_page( $post, $children, $descendants, $budget, $checks, $listed );
 		}
 
 		$total = self::count_below( $roots, $listed, $cap );
-		$stay  = [] !== array_filter( array_column( $pages, 'staying' ) );
-		$moved = $stay ? self::count_below( $roots, $listed, $cap, array_diff( Operations::special_ids(), $listed ) ) : $total;
+		$stay  = self::staying( $all, $listed );
+		$moved = [] !== $stay ? self::count_below( $roots, $listed, $cap, $stay ) : $total;
 
 		return new WP_REST_Response(
 			[
 				'pages'  => $pages,
-				'more'   => $more,
+				'more'   => count( $past ),
 				'total'  => [
 					'count'   => min( $total, $cap ),
 					'staying' => max( 0, min( $total, $cap ) - $moved ),
-					'capped'  => $more > 0 || $total > $cap,
+					'capped'  => $total > $cap,
 				],
 				'policy' => Settings::trash_policy(),
 				'cap'    => $cap,
 			]
 		);
+	}
+
+	/**
+	 * Returns a page that the user can trash.
+	 *
+	 * @param int $id Post ID.
+	 * @return WP_Post|null Null when it is missing, in the Trash, not supported or not permitted.
+	 */
+	private static function trashable( int $id ): ?WP_Post {
+		$post = get_post( $id );
+		return $post instanceof WP_Post && 'trash' !== $post->post_status && Post_Types::is_supported( (string) $post->post_type ) && current_user_can( 'delete_post', $id ) ? $post : null;
+	}
+
+	/**
+	 * Returns the pages that have subpages and that the user can trash. The number
+	 * of queries doesn't depend on the number of IDs.
+	 *
+	 * @param int[] $ids Post IDs.
+	 * @return array<string,int[]> IDs keyed by post type.
+	 * @throws Read_Failed When a query failed.
+	 */
+	private static function parents( array $ids ): array {
+		$parents = [];
+		foreach ( Post_Types::supported() as $type ) {
+			$found = Subtree::with_live_children( $ids, $type );
+			_prime_post_caches( $found, false, false );
+			$parents[ $type ] = array_values( array_filter( $found, static fn( int $id ): bool => self::trashable( $id )?->post_type === $type ) );
+		}
+		return $parents;
+	}
+
+	/**
+	 * Returns the special pages below any of the given pages. They stay out of the
+	 * Trash unless they are selected themselves.
+	 *
+	 * @param int[] $ids      IDs of the pages.
+	 * @param int[] $selected IDs of all selected pages.
+	 * @return int[]
+	 */
+	private static function staying( array $ids, array $selected ): array {
+		return array_filter( array_diff( Operations::special_ids(), $selected ), static fn( int $page ): bool => [] !== array_intersect( $ids, get_post_ancestors( $page ) ) );
 	}
 
 	/**
@@ -290,7 +331,7 @@ final class Hierarchy_Controller {
 		$checks -= count( $checked );
 		_prime_post_caches( $checked, false, false );
 		$count    = min( $descendants, $budget );
-		$staying  = array_filter( array_diff( Operations::special_ids(), $selected ), static fn( int $page ): bool => in_array( $id, get_post_ancestors( $page ), true ) );
+		$staying  = self::staying( [ $id ], $selected );
 		$trashed  = [] !== $staying ? Subtree::count_live_below( [ $id ], [], $type, $budget, $staying ) : $descendants;
 		$fallback = self::fallback( $descendants, $budget );
 

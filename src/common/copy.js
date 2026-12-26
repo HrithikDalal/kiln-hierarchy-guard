@@ -506,8 +506,8 @@ export function bulkSentence( preview, policy, withChildren, cap, urlsChange ) {
 		),
 		formatCount( parents )
 	);
-	const capped = preview.total.capped || preview.more > 0;
-	if ( 0 === preview.total.count && ! capped ) {
+	const { count, capped } = preview.total;
+	if ( 0 === count ) {
 		return (
 			head +
 			' ' +
@@ -520,10 +520,8 @@ export function bulkSentence( preview, policy, withChildren, cap, urlsChange ) {
 	}
 	return [
 		head,
-		preview.total.count > 0 &&
-			othersSentence( preview.total.count, capped ),
-		! allStay( preview, policy, capped ) &&
-			genericTail( policy, urlsChange ),
+		othersSentence( count, capped ),
+		! allStay( preview, policy ) && genericTail( policy, urlsChange ),
 		bulkFallbackSentence( preview, policy, cap ),
 	]
 		.filter( Boolean )
@@ -534,15 +532,14 @@ export function bulkSentence( preview, policy, withChildren, cap, urlsChange ) {
  * Checks whether every counted subpage stays out of the Trash although the
  * policy trashes subpages.
  *
- * @param {Object}  preview Trash preview.
- * @param {string}  policy  Trash policy.
- * @param {boolean} capped  Whether there are more subpages than counted.
+ * @param {Object} preview Trash preview.
+ * @param {string} policy  Trash policy.
  * @return {boolean} Whether none is trashed or moved.
  */
-function allStay( preview, policy, capped ) {
+function allStay( preview, policy ) {
 	return (
 		contract.POLICY_TRASH_CHILDREN === policy &&
-		! capped &&
+		! preview.total.capped &&
 		preview.total.staying === preview.total.count &&
 		preview.pages.every( ( page ) => false === page.fallback )
 	);
@@ -578,10 +575,11 @@ function othersSentence( count, capped ) {
  * @return {string} Sentence, or an empty string when it doesn't apply.
  */
 export function bulkFallbackSentence( preview, policy, cap ) {
-	if (
-		contract.POLICY_TRASH_CHILDREN !== policy ||
-		preview.pages.every( ( page ) => false === page.fallback )
-	) {
+	// Pages past the preview's limit aren't described, so the capped total stands for them.
+	const possible =
+		( preview.more > 0 && preview.total.capped ) ||
+		preview.pages.some( ( page ) => false !== page.fallback );
+	if ( contract.POLICY_TRASH_CHILDREN !== policy || ! possible ) {
 		return '';
 	}
 	return sprintf(

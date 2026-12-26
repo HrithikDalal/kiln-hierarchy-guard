@@ -220,6 +220,10 @@ describe( 'the policy the dialog opens with', () => {
 		).toBe( 'keep' );
 	} );
 
+	it( 'is the site default when only pages past the preview’s limit have subpages', () => {
+		expect( openingPolicy( result( [], 2 ), 52 ) ).toBe( 'reparent' );
+	} );
+
 	it( 'is the site default for mixed policies, or when the server previewed only some parents', () => {
 		expect(
 			openingPolicy(
@@ -288,7 +292,7 @@ describe( 'the dialog’s sentence', () => {
 				withChildren: 3,
 			} )
 		).toBe(
-			'3 of the selected pages have subpages. Apart from the selected pages, that’s 5+ subpages. The subpages move up one level.'
+			'3 of the selected pages have subpages. Apart from the selected pages, that’s 5 subpages. The subpages move up one level.'
 		);
 		expect( dialogSentence( { ...args, preview: null } ) ).toBe(
 			'“Studio” has 2 subpages. The subpages move up one level.'
@@ -306,9 +310,9 @@ describe( 'the dialog’s sentence', () => {
 				title: '',
 				children: 0,
 			} ),
-			'Two parents were past the preview’s limit.'
+			'Two parents were past the preview’s limit, but their subpages are counted.'
 		).toBe(
-			'3 of the selected pages have subpages. Apart from the selected pages, that’s 5+ subpages. The subpages move up one level and get new URLs.'
+			'3 of the selected pages have subpages. Apart from the selected pages, that’s 5 subpages. The subpages move up one level and get new URLs.'
 		);
 		expect(
 			dialogSentence( {
@@ -373,6 +377,23 @@ describe( 'the note about the front page, posts page and privacy policy page', (
 		);
 		expect( shows( { staying: 1, fallback: true } ) ).toBe( false );
 		expect( showsSpecial( null, 'trash_children', 1 ) ).toBe( false );
+	} );
+
+	it( 'is shown when one of them stays below a page past the preview’s limit', () => {
+		const preview = {
+			more: 1,
+			total: { count: 5, staying: 1 },
+			pages: [ { ...page( 'reparent' ), staying: 0, fallback: false } ],
+		};
+		expect( showsSpecial( preview, 'trash_children', 60 ) ).toBe( true );
+		expect( showsSpecial( preview, 'keep', 60 ) ).toBe( false );
+		expect(
+			showsSpecial(
+				{ ...preview, total: { count: 5, staying: 0 } },
+				'trash_children',
+				60
+			)
+		).toBe( false );
 	} );
 
 	it( 'is not shown when the sentence names the only subpage', () => {

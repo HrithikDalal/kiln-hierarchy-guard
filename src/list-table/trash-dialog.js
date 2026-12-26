@@ -177,7 +177,7 @@ function Status( { preview, failed, policy, capped } ) {
  * @param {number[]}                  ids      IDs of the selected pages with subpages.
  * @param {number[]}                  selected IDs of all selected pages.
  * @param {(preview: Object) => void} onArrive Receives the preview.
- * @param {() => void}                onGone   Called when no subpage is affected.
+ * @param {() => void}                onGone   Called when none of the pages has a subpage that isn't selected.
  * @return {{preview: (Object|null), failed: boolean}} Preview, and whether it failed.
  */
 function usePreview( ids, selected, onArrive, onGone ) {
@@ -190,11 +190,11 @@ function usePreview( ids, selected, onArrive, onGone ) {
 				if ( ! live ) {
 					return;
 				}
-				if ( result.pages.length ) {
+				if ( result.pages.length || result.total.count ) {
 					onArrive( result );
 					setPreview( result );
 				}
-				if ( ! result.pages.length || ! result.total.count ) {
+				if ( ! result.total.count ) {
 					onGone();
 				}
 			} )

@@ -37,7 +37,7 @@ export function singlePage( preview, selected ) {
  * Returns the policy that is selected when the dialog opens: the page's own
  * policy, the policy that all selected pages share, or the default policy.
  *
- * @param {Object} preview  Trash preview with at least one page.
+ * @param {Object} preview  Trash preview.
  * @param {number} selected Number of selected pages.
  * @return {string} Policy.
  */
@@ -46,9 +46,9 @@ export function openingPolicy( preview, selected ) {
 	if ( single ) {
 		return single.policy;
 	}
-	const first = preview.pages[ 0 ].policy;
-	const shared = preview.pages.every( ( page ) => page.policy === first );
-	return shared && 0 === preview.more ? first : preview.policy;
+	const [ first, ...others ] = preview.pages.map( ( page ) => page.policy );
+	const shared = others.every( ( policy ) => policy === first );
+	return first && shared && 0 === preview.more ? first : preview.policy;
 }
 
 /**
@@ -211,7 +211,10 @@ export function showsSpecial( preview, policy, selected ) {
 		!! preview &&
 		contract.POLICY_TRASH_CHILDREN === policy &&
 		! ( single && single.only ) &&
-		preview.pages.some( ( page ) => ! page.fallback && page.staying > 0 )
+		( preview.pages.some(
+			( page ) => ! page.fallback && page.staying > 0
+		) ||
+			( preview.more > 0 && preview.total.staying > 0 ) )
 	);
 }
 

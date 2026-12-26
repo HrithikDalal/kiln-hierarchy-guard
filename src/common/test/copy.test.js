@@ -338,12 +338,12 @@ describe( 'the trash dialog', () => {
 	} );
 
 	it( 'counts the subpages of a bulk selection that aren’t selected themselves', () => {
-		const sentence = ( count, more = 0 ) =>
+		const sentence = ( count ) =>
 			bulkSentence(
 				{
 					pages: [ team, { ...team, fallback: null } ],
-					total: { count, capped: more > 0 },
-					more,
+					total: { count, capped: false },
+					more: 0,
 				},
 				'trash_children',
 				2,
@@ -356,12 +356,31 @@ describe( 'the trash dialog', () => {
 		expect( sentence( 0 ) ).toBe(
 			'2 of the selected pages have subpages. All of their subpages are selected too.'
 		);
-		expect(
-			sentence( 0, 5 ),
-			'The server didn’t check the subpages of five pages.'
-		).toMatch(
-			/^2 of the selected pages have subpages\. The subpages go to the Trash too\./
+	} );
+
+	it( 'counts the subpages of pages past the preview’s limit', () => {
+		const sentence = ( total, pages = [ team ] ) =>
+			bulkSentence(
+				{ pages, total, more: 10 },
+				'trash_children',
+				60,
+				1000,
+				true
+			);
+		const moved =
+			'A page with more than 1,000 subpages has them moved up instead.';
+		expect( sentence( { count: 5, capped: false } ) ).toBe(
+			'60 of the selected pages have subpages. Apart from the selected pages, that’s 5 subpages. The subpages go to the Trash too. Restoring their parent restores them with their original status.'
 		);
+		expect( sentence( { count: 0, capped: false }, [] ) ).toBe(
+			'60 of the selected pages have subpages. All of their subpages are selected too.'
+		);
+		const many = sentence( { count: 1000, capped: true } );
+		expect( many ).toContain( 'that’s 1,000+ subpages.' );
+		expect(
+			many,
+			'One of the pages past the limit can have too many.'
+		).toContain( moved );
 	} );
 
 	it( 'doesn’t say that a bulk selection’s subpages go to the Trash when all of them stay', () => {
