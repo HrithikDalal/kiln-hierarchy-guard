@@ -420,6 +420,7 @@ describe( 'the trash dialog', () => {
 			descendants: { count: 1, capped: false },
 			example: null,
 			only: 'front',
+			front: true,
 		};
 		expect( trashSentence( front, 'keep', 1000, true ) ).toBe(
 			'“Team” has 1 subpage. It stays where it is.'
@@ -442,6 +443,61 @@ describe( 'the trash dialog', () => {
 			optionDescription( 'reparent', above, 1000 ),
 			'The URLs of the front page’s subpages change.'
 		).toBe( 'Their URLs change.' );
+	} );
+
+	it( 'says that the front page keeps its URL next to other subpages', () => {
+		const page = { ...team, front: true, only: null };
+		const head = '“Team” has 2 subpages directly under it, 3 in all. ';
+		expect( trashSentence( page, 'keep', 1000, true ) ).toBe(
+			head +
+				'They stay where they are. Their URLs change until you move them, except the front page’s.'
+		);
+		expect( trashSentence( page, 'reparent', 1000, true ) ).toBe(
+			head +
+				'They’ll move up under “Studio” and get new URLs, except the front page.'
+		);
+		expect(
+			trashSentence( { ...page, to: null }, 'reparent', 1000, true )
+		).toBe( head + 'They’ll become top-level pages and get new URLs.' );
+		expect(
+			trashSentence( page, 'keep', 1000, false ),
+			'With Plain permalinks.'
+		).toBe( head + 'They stay where they are.' );
+		expect( trashSentence( page, 'reparent', 1000, false ) ).toBe(
+			head + 'They’ll move up under “Studio”.'
+		);
+	} );
+
+	it( 'says that the URLs below the front page change when it is the only subpage', () => {
+		const page = {
+			...team,
+			children: 1,
+			front: true,
+			only: 'front',
+			example: null,
+		};
+		const head = '“Team” has 1 subpage directly under it, 3 in all. ';
+		expect( trashSentence( page, 'keep', 1000, true ) ).toBe(
+			head +
+				'It stays where it is, but the URLs of its subpages change until you move it.'
+		);
+		expect( trashSentence( page, 'reparent', 1000, true ) ).toBe(
+			head +
+				'It’ll move up under “Studio”, and its subpages get new URLs.'
+		);
+		expect(
+			trashSentence( { ...page, to: null }, 'reparent', 1000, true )
+		).toBe( head + 'It’ll become a top-level page.' );
+		expect( trashSentence( page, 'keep', 1000, false ) ).toBe(
+			head + 'It stays where it is.'
+		);
+		expect( trashSentence( page, 'reparent', 1000, false ) ).toBe(
+			head + 'It’ll move up under “Studio”.'
+		);
+		expect(
+			trashSentence( { ...page, front: false }, 'keep', 1000, true ),
+			'The front page is a draft.'
+		).toBe( head + 'It stays where it is.' );
 	} );
 
 	it( 'has words for every policy the contract lists, in every sentence', () => {

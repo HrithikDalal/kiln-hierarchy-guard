@@ -352,6 +352,7 @@ final class Hierarchy_Controller {
 			// The front page, posts page and privacy policy page, and the pages below them.
 			'staying'     => max( 0, $count - $trashed ),
 			'only'        => 1 === $children ? self::only( $id, $staying ) : null,
+			'front'       => self::has_front_page( $id, $staying ),
 			'fallback'    => $fallback,
 			'to'          => $to > 0 ? Overview::ref( $to ) : null,
 			'example'     => '' !== $path ? self::example( $post, $to, $checked ) : null,
@@ -372,6 +373,18 @@ final class Hierarchy_Controller {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Checks whether the published front page is directly below a page.
+	 *
+	 * @param int   $id      ID of the page.
+	 * @param int[] $staying IDs of the special pages that stay out of the Trash.
+	 * @return bool
+	 */
+	private static function has_front_page( int $id, array $staying ): bool {
+		$front = Operations::front_page_id();
+		return in_array( $front, $staying, true ) && wp_get_post_parent_id( $front ) === $id && 'publish' === get_post_status( $front );
 	}
 
 	/**

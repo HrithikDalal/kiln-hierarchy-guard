@@ -250,10 +250,17 @@ export function initialSentence(
 export function trashSentence( page, policy, cap, urlsChange ) {
 	// The front page's URL never changes.
 	const urls = urlsChange && 'front' !== page.only;
+	const front = urlsChange && page.front && page.descendants.count > 1;
 	const tails = {
-		[ contract.POLICY_REPARENT ]: () => movedUpTail( page, urls ),
+		[ contract.POLICY_REPARENT ]: () =>
+			front && page.to
+				? [ frontMovedSentence( page ) ]
+				: movedUpTail( page, urls ),
 		[ contract.POLICY_TRASH_CHILDREN ]: () => trashedTail( page, cap ),
-		[ contract.POLICY_KEEP ]: () => keptTail( page.children, urls ),
+		[ contract.POLICY_KEEP ]: () =>
+			front
+				? [ frontKeptSentence( page ) ]
+				: keptTail( page.children, urls ),
 	};
 	return [ trashHead( page ), ...byPolicy( tails, policy )() ].join( ' ' );
 }
@@ -482,6 +489,55 @@ function movedUpTail( page, urlsChange ) {
 					'kiln-hierarchy-guard'
 				),
 	];
+}
+
+/**
+ * Returns the sentence for subpages that stay where they are when the front
+ * page is one of them.
+ *
+ * @param {Object} page Page from the trash preview.
+ * @return {string} Sentence.
+ */
+function frontKeptSentence( page ) {
+	return 1 === page.children
+		? /* translators: "It" is the front page, the only subpage of the page being trashed. */
+			__(
+				'It stays where it is, but the URLs of its subpages change until you move it.',
+				'kiln-hierarchy-guard'
+			)
+		: /* translators: "They" are the subpages of the page being trashed. */
+			__(
+				'They stay where they are. Their URLs change until you move them, except the front page’s.',
+				'kiln-hierarchy-guard'
+			);
+}
+
+/**
+ * Returns the sentence for subpages that move up under another page when the
+ * front page is one of them.
+ *
+ * @param {Object} page Page from the trash preview.
+ * @return {string} Sentence.
+ */
+function frontMovedSentence( page ) {
+	if ( 1 === page.children ) {
+		return sprintf(
+			/* translators: %s: title of the page that the front page, the only subpage, moves under. */
+			__(
+				'It’ll move up under “%s”, and its subpages get new URLs.',
+				'kiln-hierarchy-guard'
+			),
+			page.to.title
+		);
+	}
+	return sprintf(
+		/* translators: %s: title of the page the subpages move under; "They" are the subpages. */
+		__(
+			'They’ll move up under “%s” and get new URLs, except the front page.',
+			'kiln-hierarchy-guard'
+		),
+		page.to.title
+	);
 }
 
 /**

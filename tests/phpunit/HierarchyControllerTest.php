@@ -1503,6 +1503,31 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertNull( $only() );
 	}
 
+	public function test_the_preview_says_when_the_published_front_page_is_directly_below_a_page(): void {
+		$root  = $this->page( 'root' );
+		$home  = $this->page( 'home', $root );
+		$front = fn( int $id ): bool => $this->preview( [ 'ids' => [ $id ] ] )->get_data()['pages'][0]['front'];
+		update_option( 'page_on_front', $home );
+		$this->assertFalse( $front( $root ), 'The front page shows the latest posts.' );
+
+		update_option( 'show_on_front', 'page' );
+		$this->assertTrue( $front( $root ) );
+		$this->page( 'other', $root );
+		$this->assertTrue( $front( $root ), 'Next to another subpage.' );
+		$this->assertFalse( $front( $this->ids['about'] ) );
+
+		wp_update_post(
+			[
+				'ID'          => $home,
+				'post_status' => 'draft',
+			]
+		);
+		$this->assertFalse( $front( $root ), 'A draft.' );
+
+		update_option( 'page_on_front', $this->ids['leadership'] );
+		$this->assertFalse( $front( $this->ids['about'] ), 'Two levels below.' );
+	}
+
 	public function test_the_total_of_the_preview_counts_the_subpages_that_stay_out_of_the_trash_once(): void {
 		$first  = $this->page( 'first' );
 		$second = $this->page( 'second', $first );
