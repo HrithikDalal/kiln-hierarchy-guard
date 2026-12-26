@@ -48,6 +48,19 @@ final class Special_Pages {
 	}
 
 	/**
+	 * Returns the ID of the front page when it keeps its URL while the URLs of other
+	 * pages change: it is published and permalinks aren't Plain.
+	 *
+	 * @since 1.0.1
+	 *
+	 * @return int 0 when there is none.
+	 */
+	public static function fixed_front_page(): int {
+		$front = Paths::pretty() ? Operations::front_page_id() : 0;
+		return $front > 0 && 'publish' === get_post_status( $front ) ? $front : 0;
+	}
+
+	/**
 	 * Returns which of these pages stayed where they are when a page was trashed,
 	 * and whether that changed their URL. For the front page, whose URL never
 	 * changes, it is whether the URLs of its subpages changed.

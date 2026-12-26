@@ -8,6 +8,7 @@ import {
 	confirmButton,
 	dialogSentence,
 	exampleOf,
+	frontPlace,
 	linkWithChoice,
 	openingPolicy,
 	optionView,
@@ -180,6 +181,35 @@ describe( 'an option in the dialog', () => {
 		} finally {
 			config.policyCopy = printed;
 		}
+	} );
+
+	it( 'knows whether the front page is among the subpages', () => {
+		const preview = ( fields = {}, total = { front: true } ) => ( {
+			pages: [ { ...studio, children: 1 } ],
+			more: 0,
+			total,
+			...fields,
+		} );
+		expect( frontPlace( null ) ).toBe( '' );
+		expect( frontPlace( preview( {}, { front: false } ) ) ).toBe( '' );
+		expect( frontPlace( preview() ) ).toBe( 'alone' );
+		expect(
+			frontPlace( preview( { pages: [ { ...studio, children: 2 } ] } ) )
+		).toBe( 'beside' );
+		expect(
+			frontPlace( preview( { pages: [ studio, studio ] } ) ),
+			'Several pages with subpages.'
+		).toBe( 'beside' );
+		expect(
+			frontPlace( preview( { more: 2 } ) ),
+			'Pages past the preview’s limit.'
+		).toBe( 'beside' );
+		expect(
+			optionView( 'reparent', null, 1000, 'beside' ).description
+		).toBe( 'Their URLs change. The front page’s URL stays the same.' );
+		expect(
+			optionView( 'reparent', null, 1000, 'alone' ).describedBy
+		).toBeUndefined();
 	} );
 
 	it( 'can’t be chosen when trashing the subpages too would move them up instead', () => {

@@ -440,10 +440,43 @@ describe( 'the trash dialog', () => {
 		expect( trashSentence( posts, 'keep', 1000, true ) ).toBe(
 			'“Team” has 1 subpage. It stays where it is, and its URL changes until you move it.'
 		);
-		const above = { ...front, descendants: { count: 3, capped: false } };
+	} );
+
+	it( 'adds to the options’ descriptions that the front page keeps its URL', () => {
+		const kept = ' The front page’s URL stays the same.';
+		const beside = ( policy, page ) =>
+			optionDescription( policy, page, 1000, 'beside' );
+		expect( beside( 'reparent', team ) ).toBe(
+			'Their URLs change, for example <from /> becomes <to />.' + kept
+		);
+		expect( beside( 'keep', team ) ).toBe(
+			'Their URLs change until you move them, for example <from /> becomes <to />.' +
+				kept
+		);
+		expect( beside( 'reparent', { ...team, example: null } ) ).toBe(
+			'Their URLs change.' + kept
+		);
+		expect( beside( 'keep', null ), 'Several pages.' ).toBe(
+			'Their URLs will contain “__trashed” until you move them.' + kept
+		);
+		expect( beside( 'trash_children', team ), 'Not about URLs.' ).toBe(
+			optionDescription( 'trash_children', team, 1000 )
+		);
+	} );
+
+	it( 'has no description about URLs when the front page is the only subpage', () => {
+		const alone = ( policy, page ) =>
+			optionDescription( policy, page, 1000, 'alone' );
+		const above = { ...team, children: 1, only: 'front', example: null };
+		expect( alone( 'reparent', above ) ).toBe( '' );
+		expect( alone( 'keep', above ) ).toBe( '' );
+		expect( alone( 'reparent', null ), 'Several pages.' ).toBe( '' );
+		expect( alone( 'trash_children', team ) ).toBe(
+			optionDescription( 'trash_children', team, 1000 )
+		);
 		expect(
 			optionDescription( 'reparent', above, 1000 ),
-			'The URLs of the front page’s subpages change.'
+			'The front page is a draft with subpages.'
 		).toBe( 'Their URLs change.' );
 	} );
 
@@ -460,7 +493,10 @@ describe( 'the trash dialog', () => {
 		);
 		expect(
 			trashSentence( { ...page, to: null }, 'reparent', 1000, true )
-		).toBe( head + 'They’ll become top-level pages and get new URLs.' );
+		).toBe(
+			head +
+				'They’ll become top-level pages and get new URLs, except the front page.'
+		);
 		expect(
 			trashSentence( page, 'keep', 1000, false ),
 			'With Plain permalinks.'
@@ -489,7 +525,10 @@ describe( 'the trash dialog', () => {
 		);
 		expect(
 			trashSentence( { ...page, to: null }, 'reparent', 1000, true )
-		).toBe( head + 'It’ll become a top-level page.' );
+		).toBe(
+			head +
+				'It’ll become a top-level page, and its subpages get new URLs.'
+		);
 		expect( trashSentence( page, 'keep', 1000, false ) ).toBe(
 			head + 'It stays where it is.'
 		);

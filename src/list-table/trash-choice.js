@@ -103,17 +103,37 @@ export function exampleOf( policy, page ) {
 }
 
 /**
+ * Returns whether the front page is the only subpage of the selected pages.
+ *
+ * @param {Object|null} preview Trash preview, or null.
+ * @return {string} `alone`, `beside` when there are other subpages, or an empty string when it isn't directly below a selected page.
+ */
+export function frontPlace( preview ) {
+	if ( ! preview || ! preview.total.front ) {
+		return '';
+	}
+	const [ first, ...others ] = preview.pages;
+	return first &&
+		! others.length &&
+		0 === preview.more &&
+		1 === first.children
+		? 'alone'
+		: 'beside';
+}
+
+/**
  * Returns the props of an option in the dialog. Trashing the subpages is
  * unavailable when there are more than the cap.
  *
  * @param {string}      value  Trash policy.
  * @param {Object|null} single The only selected page, or null for several.
  * @param {number}      cap    Count cap.
+ * @param {string}      front  Result of frontPlace().
  * @return {{id: string, label: string, description: string, describedBy: (string|undefined), unavailable: boolean}} Option.
  */
-export function optionView( value, single, cap ) {
+export function optionView( value, single, cap, front = '' ) {
 	const id = `kiln-hierarchy-guard-policy-${ value }`;
-	const description = optionDescription( value, single, cap );
+	const description = optionDescription( value, single, cap, front );
 	return {
 		id,
 		label: optionLabel( value, single ),

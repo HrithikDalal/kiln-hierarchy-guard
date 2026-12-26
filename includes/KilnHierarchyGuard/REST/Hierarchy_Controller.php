@@ -231,7 +231,8 @@ final class Hierarchy_Controller {
 		}
 
 		$total = self::count_below( $roots, $listed, $cap );
-		$stay  = self::staying( array_merge( ...array_values( $roots ) ), $listed );
+		$found = array_merge( ...array_values( $roots ) );
+		$stay  = self::staying( $found, $listed );
 		$moved = [] !== $stay ? self::count_below( $roots, $listed, $cap, $stay ) : $total;
 
 		return new WP_REST_Response(
@@ -242,6 +243,7 @@ final class Hierarchy_Controller {
 					'count'   => min( $total, $cap ),
 					'staying' => self::count_staying( min( $total, $cap ), $moved, $total > $cap && [] !== $stay ),
 					'capped'  => $total > $cap,
+					'front'   => self::has_front_page( $found, $stay ),
 				],
 				'policy' => Settings::trash_policy(),
 				'cap'    => $cap,
@@ -364,7 +366,7 @@ final class Hierarchy_Controller {
 			// The front page, posts page and privacy policy page, and the pages below them.
 			'staying'     => self::count_staying( $count, $trashed, null === $fallback && [] !== $staying ),
 			'only'        => 1 === $children ? self::only( $id, $staying ) : null,
-			'front'       => self::has_front_page( $id, $staying ),
+			'front'       => self::has_front_page( [ $id ], $staying ),
 			'fallback'    => $fallback,
 			'to'          => $to > 0 ? Overview::ref( $to ) : null,
 			'example'     => '' !== $path ? self::example( $post, $to, $checked ) : null,
@@ -388,15 +390,16 @@ final class Hierarchy_Controller {
 	}
 
 	/**
-	 * Checks whether the published front page is directly below a page.
+	 * Checks whether the front page is directly below any of the given pages and
+	 * keeps its URL.
 	 *
-	 * @param int   $id      ID of the page.
+	 * @param int[] $ids     IDs of the pages.
 	 * @param int[] $staying IDs of the special pages that stay out of the Trash.
 	 * @return bool
 	 */
-	private static function has_front_page( int $id, array $staying ): bool {
-		$front = Operations::front_page_id();
-		return in_array( $front, $staying, true ) && wp_get_post_parent_id( $front ) === $id && 'publish' === get_post_status( $front );
+	private static function has_front_page( array $ids, array $staying ): bool {
+		$front = Special_Pages::fixed_front_page();
+		return in_array( $front, $staying, true ) && in_array( wp_get_post_parent_id( $front ), $ids, true );
 	}
 
 	/**

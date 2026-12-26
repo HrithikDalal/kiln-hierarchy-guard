@@ -253,9 +253,7 @@ export function trashSentence( page, policy, cap, urlsChange ) {
 	const front = urlsChange && page.front && page.descendants.count > 1;
 	const tails = {
 		[ contract.POLICY_REPARENT ]: () =>
-			front && page.to
-				? [ frontMovedSentence( page ) ]
-				: movedUpTail( page, urls ),
+			front ? [ frontMovedSentence( page ) ] : movedUpTail( page, urls ),
 		[ contract.POLICY_TRASH_CHILDREN ]: () => trashedTail( page, cap ),
 		[ contract.POLICY_KEEP ]: () =>
 			front
@@ -513,13 +511,26 @@ function frontKeptSentence( page ) {
 }
 
 /**
- * Returns the sentence for subpages that move up under another page when the
- * front page is one of them.
+ * Returns the sentence for subpages that move up when the front page is one of
+ * them.
  *
  * @param {Object} page Page from the trash preview.
  * @return {string} Sentence.
  */
 function frontMovedSentence( page ) {
+	if ( ! page.to ) {
+		return 1 === page.children
+			? /* translators: "It" is the front page, the only subpage of the page being trashed. */
+				__(
+					'It’ll become a top-level page, and its subpages get new URLs.',
+					'kiln-hierarchy-guard'
+				)
+			: /* translators: "They" are the subpages of the page being trashed. */
+				__(
+					'They’ll become top-level pages and get new URLs, except the front page.',
+					'kiln-hierarchy-guard'
+				);
+	}
 	if ( 1 === page.children ) {
 		return sprintf(
 			/* translators: %s: title of the page that the front page, the only subpage, moves under. */
@@ -704,12 +715,29 @@ export function optionLabel( policy, page ) {
  * @param {string}      policy Trash policy.
  * @param {Object|null} page   The page, or null for several pages.
  * @param {number}      cap    Count cap.
+ * @param {string}      front  Result of frontPlace().
  * @return {string} Description, or an empty string.
  */
-export function optionDescription( policy, page, cap ) {
-	return page
+export function optionDescription( policy, page, cap, front = '' ) {
+	const urls = contract.POLICY_TRASH_CHILDREN !== policy;
+	if ( urls && 'alone' === front ) {
+		return '';
+	}
+	const description = page
 		? byPolicy( pageDescriptions( page, cap ), policy )()
 		: printed( policy ).description;
+	return urls && 'beside' === front
+		? description + ' ' + frontUrlSentence()
+		: description;
+}
+
+/**
+ * Returns the sentence saying that the front page keeps its URL.
+ *
+ * @return {string} Sentence.
+ */
+function frontUrlSentence() {
+	return __( 'The front page’s URL stays the same.', 'kiln-hierarchy-guard' );
 }
 
 /**

@@ -1398,6 +1398,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 				'count'   => 1,
 				'staying' => 0,
 				'capped'  => false,
+				'front'   => false,
 			],
 			$data['total']
 		);
@@ -1428,6 +1429,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 				'count'   => 1,
 				'staying' => 0,
 				'capped'  => false,
+				'front'   => false,
 			],
 			$data['total']
 		);
@@ -1526,6 +1528,27 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 
 		update_option( 'page_on_front', $this->ids['leadership'] );
 		$this->assertFalse( $front( $this->ids['about'] ), 'Two levels below.' );
+		$this->assertTrue( $front( $this->ids['team'] ) );
+		$this->set_permalink_structure( '' );
+		$this->assertFalse( $front( $this->ids['team'] ), 'With Plain permalinks no URL changes.' );
+	}
+
+	public function test_the_total_says_when_the_front_page_is_directly_below_a_selected_page(): void {
+		$front = fn( array $ids, array $selected = [] ): bool => $this->preview(
+			[
+				'ids'      => $ids,
+				'selected' => $selected,
+			]
+		)->get_data()['total']['front'];
+		$about = $this->ids['about'];
+		$team  = $this->ids['team'];
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $this->ids['leadership'] );
+
+		$this->assertTrue( $front( [ $about, $team ] ) );
+		$this->assertTrue( $front( array_merge( range( 900000, 900049 ), [ $team ] ) ), 'Past the limit.' );
+		$this->assertFalse( $front( [ $about ] ), 'Two levels below.' );
+		$this->assertFalse( $front( [ $about, $team ], [ $this->ids['leadership'] ] ), 'It is selected itself.' );
 	}
 
 	public function test_the_total_of_the_preview_counts_the_subpages_that_stay_out_of_the_trash_once(): void {
@@ -1618,6 +1641,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 					'count'   => $count,
 					'staying' => 0,
 					'capped'  => false,
+					'front'   => false,
 				],
 				$data['total'],
 				$label
@@ -1636,6 +1660,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 				'count'   => 2,
 				'staying' => 0,
 				'capped'  => true,
+				'front'   => false,
 			],
 			$data['total']
 		);
@@ -1731,6 +1756,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 				'count'   => 2,
 				'staying' => 0,
 				'capped'  => false,
+				'front'   => false,
 			],
 			$data['total'],
 			'History and Leadership aren’t selected.'
@@ -1765,6 +1791,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 			'count'   => 3,
 			'staying' => 1,
 			'capped'  => true,
+			'front'   => false,
 		];
 
 		$this->assertSame( $stays, $total( [ $first ] ) );
