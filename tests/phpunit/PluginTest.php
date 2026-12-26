@@ -354,7 +354,7 @@ final class PluginTest extends WP_UnitTestCase {
 				'Subtree::children_to_trash  WHERE post_parent = %d AND post_type = %s AND ID > %d AND ( post_status NOT IN ( ',
 				'Subtree::count_live_children  WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( ',
 				"Subtree::count_live_below ' ) AND post_type = %s AND post_status NOT IN ( '",
-				"Subtree::with_live_children ' ) AND post_type = %s AND post_status NOT IN ( '",
+				'Subtree::with_live_children  c WHERE c.post_parent = p.ID AND c.post_type = %s AND c.post_status NOT IN ( ',
 				'Subtree::child_counts  WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( ',
 				"Subtree::children_read ' ) AND post_type = %s AND post_status NOT IN ( '",
 			],
