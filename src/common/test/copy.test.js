@@ -370,7 +370,9 @@ describe( 'the trash dialog', () => {
 		const moved =
 			'A page with more than 1,000 subpages has them moved up instead.';
 		expect( sentence( { count: 5, capped: false } ) ).toBe(
-			'60 of the selected pages have subpages. Apart from the selected pages, that’s 5 subpages. The subpages go to the Trash too. Restoring their parent restores them with their original status.'
+			'60 of the selected pages have subpages. Apart from the selected pages, that’s 5 subpages. The subpages go to the Trash too. Restoring their parent restores them with their original status. ' +
+				moved,
+			'The total doesn’t count selected subpages, but the limit does.'
 		);
 		expect( sentence( { count: 0, capped: false }, [] ) ).toBe(
 			'60 of the selected pages have subpages. All of their subpages are selected too.'

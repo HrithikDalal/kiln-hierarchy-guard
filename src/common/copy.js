@@ -631,9 +631,9 @@ function othersSentence( count, capped ) {
  * @return {string} Sentence, or an empty string when it doesn't apply.
  */
 export function bulkFallbackSentence( preview, policy, cap ) {
-	// Pages past the preview's limit aren't described, so the capped total stands for them.
+	// Pages past the preview's limit aren't described, so any of them can have too many.
 	const possible =
-		( preview.more > 0 && preview.total.capped ) ||
+		preview.more > 0 ||
 		preview.pages.some( ( page ) => false !== page.fallback );
 	if ( contract.POLICY_TRASH_CHILDREN !== policy || ! possible ) {
 		return '';
