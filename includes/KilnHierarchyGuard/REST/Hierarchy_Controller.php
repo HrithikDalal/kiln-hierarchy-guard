@@ -231,7 +231,7 @@ final class Hierarchy_Controller {
 		}
 
 		$total = self::count_below( $roots, $listed, $cap );
-		$stay  = self::staying( $all, $listed );
+		$stay  = self::staying( array_merge( ...array_values( $roots ) ), $listed );
 		$moved = [] !== $stay ? self::count_below( $roots, $listed, $cap, $stay ) : $total;
 
 		return new WP_REST_Response(
@@ -240,7 +240,7 @@ final class Hierarchy_Controller {
 				'more'   => count( $past ),
 				'total'  => [
 					'count'   => min( $total, $cap ),
-					'staying' => max( 0, min( $total, $cap ) - $moved ),
+					'staying' => self::count_staying( min( $total, $cap ), $moved, $total > $cap && [] !== $stay ),
 					'capped'  => $total > $cap,
 				],
 				'policy' => Settings::trash_policy(),
@@ -279,15 +279,27 @@ final class Hierarchy_Controller {
 	}
 
 	/**
-	 * Returns the special pages below any of the given pages. They stay out of the
-	 * Trash unless they are selected themselves.
+	 * Returns the live special pages below any of the given pages. They stay out of
+	 * the Trash unless they are selected themselves.
 	 *
 	 * @param int[] $ids      IDs of the pages.
 	 * @param int[] $selected IDs of all selected pages.
 	 * @return int[]
 	 */
 	private static function staying( array $ids, array $selected ): array {
-		return array_filter( array_diff( Operations::special_ids(), $selected ), static fn( int $page ): bool => [] !== array_intersect( $ids, get_post_ancestors( $page ) ) );
+		return array_filter( array_diff( Operations::special_ids(), $selected ), static fn( int $page ): bool => Subtree::is_live( (string) get_post_status( $page ) ) && [] !== array_intersect( $ids, get_post_ancestors( $page ) ) );
+	}
+
+	/**
+	 * Returns how many of the counted subpages stay out of the Trash.
+	 *
+	 * @param int  $count Number of subpages counted.
+	 * @param int  $moved Number of subpages counted without the ones that stay.
+	 * @param bool $some  Whether at least one stays although the count stopped at its maximum.
+	 * @return int
+	 */
+	private static function count_staying( int $count, int $moved, bool $some ): int {
+		return max( $some ? 1 : 0, $count - $moved );
 	}
 
 	/**
@@ -350,7 +362,7 @@ final class Hierarchy_Controller {
 				'capped' => $descendants > $budget,
 			],
 			// The front page, posts page and privacy policy page, and the pages below them.
-			'staying'     => max( 0, $count - $trashed ),
+			'staying'     => self::count_staying( $count, $trashed, null === $fallback && [] !== $staying ),
 			'only'        => 1 === $children ? self::only( $id, $staying ) : null,
 			'front'       => self::has_front_page( $id, $staying ),
 			'fallback'    => $fallback,

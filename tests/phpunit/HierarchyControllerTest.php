@@ -1751,6 +1751,55 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertSame( [ 3, 1 ], [ $total['count'], $total['staying'] ] );
 	}
 
+	public function test_a_count_that_stops_still_says_that_a_page_stays_out_of_the_trash(): void {
+		$first = $this->page( 'first' );
+		$news  = $this->page( 'news', $first );
+		$this->page( 'one', $first );
+		$this->page( 'two', $first );
+		$this->page( 'three', $first );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_for_posts', $news );
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 3 );
+		$total = fn( array $ids ): array => $this->preview( [ 'ids' => array_merge( range( 900000, 900049 ), $ids ) ] )->get_data()['total'];
+		$stays = [
+			'count'   => 3,
+			'staying' => 1,
+			'capped'  => true,
+		];
+
+		$this->assertSame( $stays, $total( [ $first ] ) );
+
+		$pages = $this->preview( [ 'ids' => [ $this->ids['team'], $first ] ] )->get_data()['pages'];
+		$this->assertSame( [ null, 1 ], [ $pages[1]['fallback'], $pages[1]['staying'] ], 'The pages share one count.' );
+
+		$other = $this->page( 'other' );
+		$this->page( 'four', $other );
+		wp_update_post(
+			[
+				'ID'          => $news,
+				'post_parent' => $other,
+			]
+		);
+		$this->page( 'five', $first );
+		add_filter( 'map_meta_cap', static fn( array $caps, string $cap, int $user, array $args ): array => 'delete_post' === $cap && $other === (int) $args[0] ? [ 'do_not_allow' ] : $caps, 10, 4 );
+		$this->assertSame( array_merge( $stays, [ 'staying' => 0 ] ), $total( [ $first, $other ] ), 'The user can’t trash the parent of the posts page.' );
+	}
+
+	public function test_a_special_page_in_the_trash_is_not_told_as_staying(): void {
+		$first = $this->page( 'first' );
+		$news  = $this->page( 'news', $first );
+		$this->page( 'one', $first );
+		$this->page( 'two', $first );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_for_posts', $news );
+		$this->trash_raw( $news );
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 1 );
+
+		$total = $this->preview( [ 'ids' => [ $first ] ] )->get_data()['total'];
+
+		$this->assertSame( [ 1, 0, true ], [ $total['count'], $total['staying'], $total['capped'] ] );
+	}
+
 	public function test_the_total_leaves_out_pages_past_the_limit_that_are_not_trashed(): void {
 		$ids = array_merge( range( 900000, 900049 ), [ $this->ids['about'] ] );
 		$this->trash_raw( $this->ids['about'] );
