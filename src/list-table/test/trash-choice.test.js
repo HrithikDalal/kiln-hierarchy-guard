@@ -8,12 +8,14 @@ import {
 	confirmButton,
 	dialogSentence,
 	exampleOf,
+	frontPlace,
 	linkWithChoice,
 	openingPolicy,
 	optionView,
 	rowFacts,
 	rowTitle,
 	showsDenied,
+	showsSpecial,
 } from '../trash-choice';
 
 // Policy labels and descriptions with pretty permalinks.
@@ -181,6 +183,44 @@ describe( 'an option in the dialog', () => {
 		}
 	} );
 
+	it( 'knows whether the front page is among the subpages', () => {
+		const preview = ( fields = {}, total = { front: true } ) => ( {
+			pages: [ { ...studio, children: 1 } ],
+			more: 0,
+			total,
+			...fields,
+		} );
+		expect( frontPlace( null ) ).toBe( '' );
+		expect( frontPlace( preview( {}, { front: false } ) ) ).toBe( '' );
+		expect( frontPlace( preview() ) ).toBe( 'alone' );
+		expect(
+			frontPlace( preview( { pages: [ { ...studio, children: 2 } ] } ) )
+		).toBe( 'beside' );
+		expect(
+			frontPlace( preview( { pages: [ studio, studio ] } ) ),
+			'Several pages with subpages.'
+		).toBe( 'beside' );
+		expect(
+			frontPlace( preview( { more: 2 } ) ),
+			'Pages past the preview’s limit.'
+		).toBe( 'beside' );
+		expect(
+			frontPlace(
+				preview(
+					{ pages: [ { ...studio, children: 2 }, studio ] },
+					{ front: true, count: 1 }
+				)
+			),
+			'The other subpages are selected too.'
+		).toBe( 'alone' );
+		expect(
+			optionView( 'reparent', null, 1000, 'beside' ).description
+		).toBe( 'Their URLs change. The front page’s URL stays the same.' );
+		expect(
+			optionView( 'reparent', null, 1000, 'alone' ).describedBy
+		).toBeUndefined();
+	} );
+
 	it( 'can’t be chosen when trashing the subpages too would move them up instead', () => {
 		expect(
 			optionView( 'trash_children', { ...studio, fallback: true }, 1000 )
@@ -217,6 +257,10 @@ describe( 'the policy the dialog opens with', () => {
 			openingPolicy( result( [ page( 'keep' ) ] ), 3 ),
 			'One parent among pages without subpages.'
 		).toBe( 'keep' );
+	} );
+
+	it( 'is the site default when only pages past the preview’s limit have subpages', () => {
+		expect( openingPolicy( result( [], 2 ), 52 ) ).toBe( 'reparent' );
 	} );
 
 	it( 'is the site default for mixed policies, or when the server previewed only some parents', () => {
@@ -287,7 +331,7 @@ describe( 'the dialog’s sentence', () => {
 				withChildren: 3,
 			} )
 		).toBe(
-			'3 of the selected pages have subpages, 5+ in all. The subpages move up one level.'
+			'3 of the selected pages have subpages. Apart from the selected pages, that’s 5 subpages. The subpages move up one level.'
 		);
 		expect( dialogSentence( { ...args, preview: null } ) ).toBe(
 			'“Studio” has 2 subpages. The subpages move up one level.'
@@ -305,9 +349,9 @@ describe( 'the dialog’s sentence', () => {
 				title: '',
 				children: 0,
 			} ),
-			'Two parents were past the preview’s limit.'
+			'Two parents were past the preview’s limit, but their subpages are counted.'
 		).toBe(
-			'3 of the selected pages have subpages, 5+ in all. The subpages move up one level and get new URLs.'
+			'3 of the selected pages have subpages. Apart from the selected pages, that’s 5 subpages. The subpages move up one level and get new URLs.'
 		);
 		expect(
 			dialogSentence( {
@@ -320,7 +364,7 @@ describe( 'the dialog’s sentence', () => {
 			} ),
 			'The server previewed every parent: what it counted is all.'
 		).toBe(
-			'3 of the selected pages have subpages, 5 in all. The subpages move up one level and get new URLs.'
+			'3 of the selected pages have subpages. Apart from the selected pages, that’s 5 subpages. The subpages move up one level and get new URLs.'
 		);
 	} );
 
@@ -350,6 +394,51 @@ describe( 'the note about subpages the user can’t edit', () => {
 		const preview = { pages: [ page( 'keep', true, true ) ] };
 		expect( showsDenied( preview, 'keep' ) ).toBe( false );
 		expect( showsDenied( null, 'reparent' ) ).toBe( false );
+	} );
+} );
+
+describe( 'the note about the front page, posts page and privacy policy page', () => {
+	const shows = ( fields, policy = 'trash_children', selected = 1 ) =>
+		showsSpecial(
+			{ pages: [ { ...page( policy ), ...fields } ] },
+			policy,
+			selected
+		);
+
+	it( 'is shown when one of them stays while the other subpages are trashed', () => {
+		expect( shows( { staying: 1, fallback: false } ) ).toBe( true );
+		expect( shows( { staying: 0, fallback: false } ) ).toBe( false );
+		expect( shows( { staying: 1, fallback: false }, 'keep' ) ).toBe(
+			false
+		);
+		expect( shows( { staying: 1, fallback: false }, 'reparent' ) ).toBe(
+			false
+		);
+		expect( shows( { staying: 1, fallback: true } ) ).toBe( false );
+		expect( showsSpecial( null, 'trash_children', 1 ) ).toBe( false );
+	} );
+
+	it( 'is shown when one of them stays below a page past the preview’s limit', () => {
+		const preview = {
+			more: 1,
+			total: { count: 5, staying: 1 },
+			pages: [ { ...page( 'reparent' ), staying: 0, fallback: false } ],
+		};
+		expect( showsSpecial( preview, 'trash_children', 60 ) ).toBe( true );
+		expect( showsSpecial( preview, 'keep', 60 ) ).toBe( false );
+		expect(
+			showsSpecial(
+				{ ...preview, total: { count: 5, staying: 0 } },
+				'trash_children',
+				60
+			)
+		).toBe( false );
+	} );
+
+	it( 'is not shown when the sentence names the only subpage', () => {
+		const only = { staying: 1, fallback: false, only: 'front' };
+		expect( shows( only ) ).toBe( false );
+		expect( shows( only, 'trash_children', 2 ) ).toBe( true );
 	} );
 } );
 

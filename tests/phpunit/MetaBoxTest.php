@@ -156,6 +156,15 @@ final class MetaBoxTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'data-served="0"', $html );
 	}
 
+	public function test_the_box_says_whether_the_page_is_the_front_page_or_above_it(): void {
+		$this->assertStringContainsString( 'data-front=""', $this->html( $this->ids['about'] ) );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $this->ids['team'] );
+
+		$this->assertStringContainsString( 'data-front="below"', $this->html( $this->ids['about'] ) );
+		$this->assertStringContainsString( 'data-front="self"', $this->html( $this->ids['team'] ) );
+	}
+
 	public function test_a_capped_count_links_to_the_list(): void {
 		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 2 );
 

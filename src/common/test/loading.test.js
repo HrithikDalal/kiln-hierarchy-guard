@@ -44,10 +44,11 @@ describe( 'a spinner that says it is loading', () => {
 	 *
 	 * @param {Object}  props          Props.
 	 * @param {boolean} props.spinning Whether the spinner is displayed.
+	 * @param {string}  props.done     Text to announce when it disappears.
 	 * @return {null} Renders nothing.
 	 */
-	const View = ( { spinning } ) => {
-		useSpokenLoading( spinning );
+	const View = ( { spinning, done } ) => {
+		useSpokenLoading( spinning, done );
 		return null;
 	};
 
@@ -67,6 +68,29 @@ describe( 'a spinner that says it is loading', () => {
 		render( true );
 		expect( speak ).toHaveBeenCalledTimes( 1 );
 		expect( speak ).toHaveBeenCalledWith( 'Loading…', 'polite' );
+
+		root.unmount();
+	} );
+
+	it( 'says that the view has loaded only after a spinner was shown', () => {
+		speak.mockClear();
+		const root = createRoot( window.document.createElement( 'div' ) );
+		const done = 'Hierarchy loaded.';
+		const render = ( spinning, text = done ) =>
+			flushSync( () =>
+				root.render( createElement( View, { spinning, done: text } ) )
+			);
+
+		render( false, '' );
+		render( false );
+		expect( speak ).not.toHaveBeenCalled();
+
+		render( true );
+		render( false );
+		expect( speak.mock.calls ).toEqual( [
+			[ 'Loading…', 'polite' ],
+			[ done, 'polite' ],
+		] );
 
 		root.unmount();
 	} );

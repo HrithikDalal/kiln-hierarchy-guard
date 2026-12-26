@@ -36,7 +36,7 @@ final class PluginTest extends WP_UnitTestCase {
 
 	public function test_plugin_is_loaded(): void {
 		$this->assertTrue( defined( 'KILN_HIERARCHY_GUARD_VERSION' ) );
-		$this->assertSame( '1.0.0', KILN_HIERARCHY_GUARD_VERSION );
+		$this->assertSame( '1.0.1', KILN_HIERARCHY_GUARD_VERSION );
 		$this->assertInstanceOf( Plugin::class, Plugin::instance() );
 		$this->assertSame( Plugin::instance(), Plugin::instance() );
 	}
@@ -354,7 +354,7 @@ final class PluginTest extends WP_UnitTestCase {
 				'Subtree::children_to_trash  WHERE post_parent = %d AND post_type = %s AND ID > %d AND ( post_status NOT IN ( ',
 				'Subtree::count_live_children  WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( ',
 				"Subtree::count_live_below ' ) AND post_type = %s AND post_status NOT IN ( '",
-				"Subtree::with_live_children ' ) AND post_type = %s AND post_status NOT IN ( '",
+				'Subtree::with_live_children  c WHERE c.post_parent = p.ID AND c.post_type = %s AND c.post_status NOT IN ( ',
 				'Subtree::child_counts  WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( ',
 				"Subtree::children_read ' ) AND post_type = %s AND post_status NOT IN ( '",
 			],
@@ -530,8 +530,8 @@ final class PluginTest extends WP_UnitTestCase {
 				// Name of an export format.
 				"Csv::row 'plain'"                         => 1,
 				// Argument of the REST route.
-				"Hierarchy_Controller::preview 'trash'"    => 1,
 				"Hierarchy_Controller::routes 'tree'"      => 1,
+				"Hierarchy_Controller::trashable 'trash'"  => 1,
 				"Ledger::answer 'trash'"                   => 1,
 				"Ledger::newest_in_trash 'trash'"          => 1,
 				"List_Table::count_parts 'trash'"          => 1,
@@ -576,6 +576,7 @@ final class PluginTest extends WP_UnitTestCase {
 				"Rules::KIND_NONE 'none'"                  => 1,
 				"Rules::KIND_OTHER 'other'"                => 1,
 				"Rules::holder_base 'trash'"               => 1,
+				"Special_Pages::stayed 'trash'"            => 1,
 				// Core's post status.
 				"Subtree::NOT_LIVE 'trash'"                => 1,
 				"Subtree::trashed_above 'trash'"           => 1,

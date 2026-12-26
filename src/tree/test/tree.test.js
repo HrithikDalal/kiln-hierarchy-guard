@@ -1204,7 +1204,7 @@ describe( 'the tree grid', () => {
 		const cell = row( 9 ).querySelector( '.kiln-hierarchy-guard-cell' );
 		expect( cell.textContent ).toBe( '45 subpages' );
 		expect( cell.querySelector( 'a' ).getAttribute( 'aria-label' ) ).toBe(
-			'View the 45 subpages of “Locations”'
+			'45 subpages: view all pages under “Locations”'
 		);
 		expect( document.activeElement ).toBe( row( 9 ) );
 	} );

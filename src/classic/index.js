@@ -4,7 +4,7 @@
  */
 import domReady from '@wordpress/dom-ready';
 import contract from '../common/contract.json';
-import { classicConfirm } from '../common/copy';
+import { classicConfirm, subpageUrlsChange } from '../common/copy';
 
 /**
  * Checks whether the slug or parent differs from the saved one.
@@ -29,7 +29,12 @@ domReady( () => {
 		return;
 	}
 	const count = Number( box.dataset.descendants || 0 );
-	if ( ! count || '1' !== box.dataset.urlsChange ) {
+	const capped = '1' === box.dataset.capped;
+	const front = box.dataset.front;
+	if (
+		'1' !== box.dataset.urlsChange ||
+		! subpageUrlsChange( count, capped, front )
+	) {
 		return;
 	}
 
@@ -57,8 +62,9 @@ domReady( () => {
 				}
 				const message = classicConfirm(
 					count,
-					'1' === box.dataset.capped,
-					'1' === box.dataset.served
+					capped,
+					'1' === box.dataset.served,
+					front
 				);
 				// eslint-disable-next-line no-alert
 				if ( ! window.confirm( message ) ) {

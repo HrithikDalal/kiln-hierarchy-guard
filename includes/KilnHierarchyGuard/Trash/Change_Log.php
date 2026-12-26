@@ -184,6 +184,23 @@ final class Change_Log {
 	}
 
 	/**
+	 * Replaces fields of a root page's entry in a change that this request hasn't
+	 * written yet.
+	 *
+	 * @param int                 $user_id   User ID.
+	 * @param string              $change_id Change ID.
+	 * @param int                 $root_id   Root page ID.
+	 * @param array<string,mixed> $fields    Fields of the entry, as in record().
+	 */
+	public function amend( int $user_id, string $change_id, int $root_id, array $fields ): void {
+		$site   = get_current_blog_id();
+		$change = self::$pending[ $site ][ $user_id ] ?? [];
+		if ( ( $change['id'] ?? '' ) === $change_id && isset( $change['roots'][ $root_id ] ) ) {
+			self::$pending[ $site ][ $user_id ]['roots'][ $root_id ] = self::entry( array_merge( $change['roots'][ $root_id ], $fields ) );
+		}
+	}
+
+	/**
 	 * Stores a background job's progress. The caller must hold the root page's
 	 * lock.
 	 *

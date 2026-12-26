@@ -11,10 +11,16 @@ import { saveWarning } from '../common/copy';
  * Returns the warning for a Quick Edit save that changes the URLs of subpages.
  *
  * @param {{count: number, capped: boolean}} descendants Number of subpages at all levels.
+ * @param {string|undefined}                 front       Whether the page is the front page or above it; see saveWarning().
  * @return {string} Warning.
  */
-export function warningText( descendants ) {
-	return saveWarning( descendants.count, descendants.capped, config.served );
+export function warningText( descendants, front ) {
+	return saveWarning(
+		descendants.count,
+		descendants.capped,
+		config.served,
+		front
+	);
 }
 
 /**

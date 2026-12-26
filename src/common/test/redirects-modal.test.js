@@ -14,13 +14,17 @@ const { fetchPairs } = await import( '../api' );
 const { default: config } = await import( '../config' );
 const { default: RedirectsModal } = await import( '../redirects-modal' );
 
+// Text of the document while the modal was open.
+let displayed = '';
+
 /**
  * Opens the modal with a number of redirects and returns what is announced.
  *
- * @param {number} total Number of redirects.
+ * @param {number}  total  Number of redirects.
+ * @param {boolean} moving Whether a background job still moves subpages.
  * @return {Promise<string[]>} Announced texts.
  */
-async function announced( total ) {
+async function announced( total, moving = false ) {
 	config.locale = 'en-US';
 	speak.mockClear();
 	fetchPairs.mockResolvedValue( {
@@ -34,6 +38,7 @@ async function announced( total ) {
 		} ) ),
 		unresolved: [],
 		csv: '#',
+		moving,
 	} );
 	const host = window.document.createElement( 'div' );
 	window.document.body.appendChild( host );
@@ -48,6 +53,7 @@ async function announced( total ) {
 		)
 	);
 	await new Promise( ( resolve ) => window.setTimeout( resolve, 20 ) );
+	displayed = window.document.body.textContent;
 	root.unmount();
 	return speak.mock.calls.map( ( [ text ] ) => text );
 }
@@ -66,5 +72,19 @@ describe( 'the redirects modal', () => {
 			'Loading…',
 			'No old URL needs a redirect.',
 		] );
+	} );
+
+	it( 'says that subpages are still being moved while a background job runs', async () => {
+		const sentence =
+			'Subpages are still being moved. Open this list again when that is done.';
+
+		expect( await announced( 2, true ) ).toEqual( [
+			'Loading…',
+			sentence + ' Showing 1–2 of 2',
+		] );
+		expect( displayed ).toContain( sentence );
+
+		await announced( 2 );
+		expect( displayed ).not.toContain( sentence );
 	} );
 } );

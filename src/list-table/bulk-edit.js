@@ -9,33 +9,41 @@ import { bulkEditWarning } from '../common/copy';
 const BOX = 'kiln-hierarchy-guard-bulk-edit';
 
 /**
- * Counts the selected pages with subpages whose URLs change under the chosen
- * parent. A page chosen as its own parent isn't counted, because core doesn't
+ * Returns the Hierarchy cells of the selected pages that move under the chosen
+ * parent. A page chosen as its own parent is left out, because core doesn't
  * move it.
  *
  * @param {Document} doc    The list screen.
  * @param {string}   chosen ID of the chosen parent.
+ * @return {HTMLElement[]} Cells.
+ */
+function movedPages( doc, chosen ) {
+	return Array.from(
+		doc.querySelectorAll(
+			`#${ contract.CORE_LIST } input[name="${ contract.CORE_ROW_BOX }"]:checked`
+		)
+	)
+		.filter( ( box ) => box.value !== chosen )
+		.map( ( box ) =>
+			doc.querySelector(
+				`#${ contract.CORE_ROW_ID }${ box.value } .${ contract.CLASS_CELL }`
+			)
+		)
+		.filter( ( cell ) => cell && cell.dataset.parent !== chosen );
+}
+
+/**
+ * Counts the pages with subpages whose URLs change.
+ *
+ * @param {HTMLElement[]} moved Result of movedPages().
  * @return {number} Number of pages.
  */
-function parentsSelected( doc, chosen ) {
-	let count = 0;
-	doc.querySelectorAll(
-		`#${ contract.CORE_LIST } input[name="${ contract.CORE_ROW_BOX }"]:checked`
-	).forEach( ( box ) => {
-		const cell = doc.querySelector(
-			`#${ contract.CORE_ROW_ID }${ box.value } .${ contract.CLASS_CELL }`
-		);
-		if (
-			cell &&
+function countParents( moved ) {
+	return moved.filter(
+		( cell ) =>
 			Number( cell.dataset.children || 0 ) > 0 &&
-			'1' === cell.dataset.urlsChange &&
-			box.value !== chosen &&
-			cell.dataset.parent !== chosen
-		) {
-			count++;
-		}
-	} );
-	return count;
+			'1' === cell.dataset.urlsChange
+	).length;
 }
 
 /**
@@ -119,14 +127,18 @@ export function updateBulkWarning( doc = window.document, say = 'changed' ) {
 	}
 	const { parent, bar, open } = fields;
 	// -1 is "— No Change —".
-	const pages =
-		'-1' !== parent.value ? parentsSelected( doc, parent.value ) : 0;
+	const moved = '-1' !== parent.value ? movedPages( doc, parent.value ) : [];
+	const pages = countParents( moved );
 	if ( ! pages ) {
 		hideWarning( doc, parent );
 		return;
 	}
 	const box = warningBox( doc, bar );
-	const text = bulkEditWarning( pages, config.served );
+	const text = bulkEditWarning(
+		pages,
+		config.served,
+		moved.some( ( cell ) => !! cell.dataset.front )
+	);
 	const changed = box.hidden || box.firstChild.textContent !== text;
 	box.firstChild.textContent = text;
 	box.hidden = false;

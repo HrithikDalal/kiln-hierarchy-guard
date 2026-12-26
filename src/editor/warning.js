@@ -1,7 +1,7 @@
 /**
  * Warning before a save changes the URLs of subpages.
  */
-import { saveWarning } from '../common/copy';
+import { saveWarning, subpageUrlsChange } from '../common/copy';
 
 /**
  * Returns the warning to display before a save, or an empty string.
@@ -14,12 +14,8 @@ export function warningOf( data, urlEdited ) {
 	if ( ! data || ! data.urls_change || ! urlEdited ) {
 		return '';
 	}
-	if ( ! data.descendants.count ) {
-		return '';
-	}
-	return saveWarning(
-		data.descendants.count,
-		data.descendants.capped,
-		data.redirects.served
-	);
+	const { count, capped } = data.descendants;
+	return subpageUrlsChange( count, capped, data.front )
+		? saveWarning( count, capped, data.redirects.served, data.front )
+		: '';
 }

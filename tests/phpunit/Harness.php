@@ -27,12 +27,13 @@ final class Harness {
 	 * time budget and forgets the restored pages.
 	 */
 	public static function new_request(): void {
-		Change_Log::flush();
-		self::set( Change_Log::class, null, 'current', [] );
 		$handler = self::handler();
 		if ( null !== $handler ) {
+			$handler->recount_kept();
 			self::fresh_budget( $handler );
 		}
+		Change_Log::flush();
+		self::set( Change_Log::class, null, 'current', [] );
 		foreach ( self::hooked( 'untrashed_post', Notices::class ) as $notices ) {
 			self::set( Notices::class, $notices, 'restored', [] );
 		}
