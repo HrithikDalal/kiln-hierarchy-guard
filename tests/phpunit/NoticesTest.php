@@ -1135,6 +1135,111 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->assertStringEndsWith( ' Trash. 3 subpages stayed where they are, but their URLs changed. Their old URLs aren’t recorded.', $this->landed( 'trashed', $this->ids['about'], $legal ) );
 	}
 
+	/**
+	 * Selected pages of the tree company / about / { team / leadership, history },
+	 * in the order in which core trashes them, a page that fails, and what the
+	 * message says about the pages that stay.
+	 *
+	 * @return array<string,array{0:string[],1:string,2:string}>
+	 */
+	public static function overlapping_selections(): array {
+		$one = ' 1 subpage stayed where it is, but its URL changed. Its old URL isn’t recorded.';
+		$two = ' 2 subpages stayed where they are, but their URLs changed. Their old URLs aren’t recorded.';
+		return [
+			'all levels'                     => [ [ 'team', 'leadership' ], '', '' ],
+			'all levels, lowest first'       => [ [ 'leadership', 'team' ], '', '' ],
+			'every page'                     => [ [ 'company', 'about', 'team', 'leadership', 'history' ], '', '' ],
+			'the lowest level not'           => [ [ 'about', 'team', 'history' ], '', $one ],
+			'one of two subpages'            => [ [ 'about', 'history' ], '', $one ],
+			'a level between them not'       => [ [ 'about', 'leadership' ], '', $two ],
+			'one that a plugin keeps'        => [ [ 'about', 'team', 'history' ], 'history', $two ],
+			'one with subpages that is kept' => [ [ 'about', 'team', 'history' ], 'team', $one ],
+		];
+	}
+
+	/**
+	 * @dataProvider overlapping_selections
+	 *
+	 * @param string[] $slugs  Slugs of the selected pages.
+	 * @param string   $failed Slug of the page that a filter keeps out of the Trash, or an empty string.
+	 * @param string   $told   End of the message.
+	 */
+	public function test_selected_subpages_are_not_told_as_left_where_they_are( array $slugs, string $failed, string $told ): void {
+		update_option( Settings::OPTION, [ 'trash_policy' => Settings::POLICY_KEEP ] );
+		$this->set_permalink_structure( '/%postname%/' );
+		$ids   = array_map( fn( string $slug ): int => $this->ids[ $slug ], $slugs );
+		$paths = array_map( 'get_page_uri', $this->ids );
+		$keep  = $this->ids[ $failed ] ?? 0;
+		// Core counts a page as trashed when this filter returns true.
+		add_filter( 'pre_trash_post', static fn( $check, \WP_Post $post ) => $keep === $post->ID ? true : $check, 10, 2 );
+		Harness::new_request();
+
+		$this->start_core_bulk( 'trash', $ids );
+		array_map( 'wp_trash_post', $ids );
+		$this->end_core_bulk();
+		$this->assertSame( count( $ids ) . ' page moved to the Trash.' . $told, $this->landed( 'trashed', ...$ids ) );
+
+		$trashed = array_values( array_diff( $ids, [ $keep ] ) );
+		add_filter( 'wp_untrash_post_status', 'wp_untrash_post_set_previous_status', 10, 3 );
+		Harness::new_request();
+		$this->start_core_bulk( 'untrash', $trashed, true );
+		array_map( 'wp_untrash_post', $trashed );
+		$this->end_core_bulk();
+		$this->assertSame( count( $trashed ) . ' page restored from the Trash.', $this->landed( 'untrashed', ...$trashed ) );
+		$this->assertSame( $paths, array_map( 'get_page_uri', $this->ids ), 'Every page has its old URL back.' );
+		$this->assertSame( array_fill_keys( array_keys( $this->ids ), 'publish' ), array_map( 'get_post_status', $this->ids ) );
+	}
+
+	public function test_a_selected_posts_page_is_not_told_as_left_where_it_is(): void {
+		update_option( Settings::OPTION, [ 'trash_policy' => Settings::POLICY_KEEP ] );
+		$this->set_permalink_structure( '/%postname%/' );
+		$parent = $this->page( 'root' );
+		$news   = $this->page( 'news', $parent );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_for_posts', $news );
+		Harness::new_request();
+
+		wp_trash_post( $parent );
+		wp_trash_post( $news );
+
+		$this->assertSame( '2 page moved to the Trash.', $this->landed( 'trashed', $parent, $news ) );
+	}
+
+	public function test_a_draft_next_to_a_selected_subpage_has_no_changed_url(): void {
+		update_option( Settings::OPTION, [ 'trash_policy' => Settings::POLICY_KEEP ] );
+		$this->set_permalink_structure( '/%postname%/' );
+		$parent = $this->page( 'root' );
+		$draft  = $this->page( 'plans', $parent, 'draft' );
+		$this->page( 'offices', $parent );
+		Harness::new_request();
+
+		wp_trash_post( $parent );
+		wp_trash_post( $draft );
+
+		$this->assertSame( '2 page moved to the Trash. 1 subpage stayed where it is, but its URL changed. Its old URL isn’t recorded.', $this->landed( 'trashed', $parent, $draft ) );
+	}
+
+	public function test_a_bulk_trash_that_stops_at_a_page_counts_it_as_left(): void {
+		update_option( Settings::OPTION, [ 'trash_policy' => Settings::POLICY_KEEP ] );
+		$this->set_permalink_structure( '/%postname%/' );
+		$about = $this->ids['about'];
+		$team  = $this->ids['team'];
+		add_filter( 'wp_insert_post_empty_content', static fn( $is_empty, array $data ): bool => ( (int) ( $data['ID'] ?? 0 ) === $team ) || $is_empty, 10, 2 );
+		Harness::new_request();
+
+		$this->start_core_bulk( 'trash', [ $about, $this->ids['history'], $team ] );
+		$this->assertNotFalse( wp_trash_post( $about ) );
+		$this->assertNotFalse( wp_trash_post( $this->ids['history'] ) );
+		$this->assertFalse( wp_trash_post( $team ), 'Core stops here with an error page.' );
+		$this->end_core_bulk();
+		Harness::new_request();
+
+		$change = $this->log->latest( $this->admin );
+		$this->assertSame( [ $about ], array_keys( $change['roots'] ) );
+		$this->assertSame( 1, $change['counts']['kept'], 'Team stayed.' );
+		$this->assertTrue( $change['roots'][ $about ]['new_urls'] );
+	}
+
 	public function test_of_several_trashed_pages_only_the_changed_urls_are_told_as_changed(): void {
 		update_option( Settings::OPTION, [ 'trash_policy' => Settings::POLICY_KEEP ] );
 		$this->set_permalink_structure( '/%postname%/' );

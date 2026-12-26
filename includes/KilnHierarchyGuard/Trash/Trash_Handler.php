@@ -50,6 +50,22 @@ final class Trash_Handler {
 	private array $pending = [];
 
 	/**
+	 * Pages trashed in this request whose subpages were left where they are, keyed
+	 * by post ID.
+	 *
+	 * @var array<int,array{user:int,change:string,post_type:string,uri:string}>
+	 */
+	private array $kept = [];
+
+	/**
+	 * IDs of the pages in $kept that lost a subpage to the Trash afterwards, as
+	 * keys.
+	 *
+	 * @var array<int,bool>
+	 */
+	private array $outdated = [];
+
+	/**
 	 * Number of moves and trash or restore calls made in this request.
 	 *
 	 * @var array{moves:int,calls:int}
@@ -102,6 +118,8 @@ final class Trash_Handler {
 		add_action( 'transition_post_status', [ $this, 'on_transition' ], 10, 3 );
 		add_action( 'wp_after_insert_post', [ $this, 'after_save' ], 20 );
 		add_action( 'shutdown', [ $this, 'flush_pending' ] );
+		// Runs before Change_Log::flush() writes the counts.
+		add_action( 'shutdown', [ $this, 'recount_kept' ], -1 );
 		add_action( 'deleted_post', [ $this, 'on_deleted' ], 10, 2 );
 	}
 
@@ -256,7 +274,11 @@ final class Trash_Handler {
 	 * @param mixed $post_id ID of the trashed post.
 	 */
 	public function after_trash( $post_id ): void {
-		$id = (int) $post_id;
+		$id     = (int) $post_id;
+		$parent = (int) wp_get_post_parent_id( $id );
+		if ( isset( $this->kept[ $parent ] ) ) {
+			$this->outdated[ $parent ] = true;
+		}
 		if ( Guard::covers( $id ) || ! isset( $this->snapshots[ $id ] ) ) {
 			return;
 		}
@@ -269,21 +291,26 @@ final class Trash_Handler {
 		$type      = Operations::type_for_policy( (string) $snapshot['policy'] );
 
 		if ( null === $type ) {
-			$kept = Subtree::count_live_children( $id, $post_type, $cap );
-			$this->log->record(
+			$kept   = self::kept_fields( $id, $post_type, (string) $snapshot['uri'] );
+			$change = $this->log->record(
 				$user,
 				Change_Log::ACTION_TRASH,
 				$post_type,
 				[
-					'root'     => $id,
-					'to'       => (int) $snapshot['to'],
-					'policy'   => Settings::POLICY_KEEP,
-					'counts'   => [ 'kept' => $kept ],
-					'urls'     => $snapshot['urls'],
-					'new_urls' => self::changes_urls( $id, $post_type, (string) $snapshot['uri'] ),
-				]
+					'root'   => $id,
+					'to'     => (int) $snapshot['to'],
+					'policy' => Settings::POLICY_KEEP,
+					'urls'   => $snapshot['urls'],
+				] + $kept
 			);
-			$this->cli( [ self::left_line( $kept, $id ) ] );
+
+			$this->kept[ $id ] = [
+				'user'      => $user,
+				'change'    => $change,
+				'post_type' => $post_type,
+				'uri'       => (string) $snapshot['uri'],
+			];
+			$this->cli( [ self::left_line( $kept['counts']['kept'], $id ) ] );
 			return;
 		}
 
@@ -303,6 +330,34 @@ final class Trash_Handler {
 		);
 
 		$this->dispatch( $job );
+	}
+
+	/**
+	 * Returns the fields of a change log entry that describe the subpages left where
+	 * they are.
+	 *
+	 * @param int    $post_id   ID of the trashed page.
+	 * @param string $post_type Post type name.
+	 * @param string $before    The page's path before it was trashed.
+	 * @return array{counts:array{kept:int},new_urls:bool}
+	 */
+	private static function kept_fields( int $post_id, string $post_type, string $before ): array {
+		return [
+			'counts'   => [ 'kept' => Subtree::count_live_children( $post_id, $post_type, Subtree::count_cap() ) ],
+			'new_urls' => self::changes_urls( $post_id, $post_type, $before ),
+		];
+	}
+
+	/**
+	 * Counts the subpages left where they are again if some of them were trashed
+	 * later in this request, such as by the same bulk action.
+	 */
+	public function recount_kept(): void {
+		foreach ( array_intersect_key( $this->kept, $this->outdated ) as $id => $page ) {
+			$this->log->amend( $page['user'], $page['change'], $id, self::kept_fields( $id, $page['post_type'], $page['uri'] ) );
+		}
+		$this->kept     = [];
+		$this->outdated = [];
 	}
 
 	/**

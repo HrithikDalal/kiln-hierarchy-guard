@@ -306,6 +306,7 @@ final class ChangeLogTest extends WP_UnitTestCase {
 		$this->log->record( $this->admin, 'trash', 'page', $this->entry( 12, [] ) );
 
 		$this->assertSame( 0, has_action( 'shutdown', [ Change_Log::class, 'flush' ] ), 'Before anything else at shutdown, so it is saved before the response ends.' );
+		$this->assertSame( -1, has_action( 'shutdown', [ Harness::handler(), 'recount_kept' ] ), 'The subpages that stayed are counted again first.' );
 		$this->assertFalse( get_transient( Change_Log::key( $this->admin ) ) );
 
 		Change_Log::flush();
