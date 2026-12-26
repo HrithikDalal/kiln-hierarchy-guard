@@ -288,6 +288,18 @@ final class ListTableTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '>Company</a><span aria-hidden="true"> · </span><a href="' . esc_url( List_Table::filter_url( 'page', $this->ids['about'] ) ) . '" aria-label="2 subpages: view all pages under “About”">2 subpages</a>', $cell );
 	}
 
+	public function test_a_cell_says_whether_its_page_is_the_front_page_or_above_it(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		$this->assertStringNotContainsString( 'data-front', $this->cell( $this->ids['about'] ) );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $this->ids['team'] );
+
+		$this->assertStringContainsString( 'data-front="below"', $this->cell( $this->ids['company'] ) );
+		$this->assertStringContainsString( 'data-front="self"', $this->cell( $this->ids['team'] ) );
+		$this->assertStringNotContainsString( 'data-front', $this->cell( $this->ids['history'] ) );
+		$this->set_permalink_structure( '' );
+	}
+
 	public function test_a_cell_carries_the_page_s_title_as_the_server_names_it(): void {
 		$titles = [
 			'apostrophe' => [ "Mom's Page", 'data-title="Mom’s Page"' ],

@@ -206,6 +206,7 @@ export default function bindQuickEdit( win, view ) {
 		bar.insertBefore( box, bar.firstChild );
 
 		let descendants = null;
+		let front = '';
 		let requested = false;
 		let spoken = false;
 		const watchedFields = [ slug, parent ].filter( Boolean );
@@ -220,6 +221,7 @@ export default function bindQuickEdit( win, view ) {
 				fetchHierarchy( postId )
 					.then( ( data ) => {
 						descendants = data.descendants;
+						front = data.front;
 						const row = watched.get( postId );
 						if ( row ) {
 							row.latest = data.latest_change || null;
@@ -228,6 +230,7 @@ export default function bindQuickEdit( win, view ) {
 					} )
 					.catch( () => {
 						descendants = cellDescendants( cell );
+						front = cell.dataset.front;
 						update();
 					} );
 			}
@@ -239,7 +242,7 @@ export default function bindQuickEdit( win, view ) {
 					: field.removeAttribute( 'aria-describedby' )
 			);
 			if ( show ) {
-				box.firstChild.textContent = warningText( descendants );
+				box.firstChild.textContent = warningText( descendants, front );
 				if ( ! spoken ) {
 					spoken = true;
 					speak( box.firstChild.textContent, 'polite' );

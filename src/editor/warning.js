@@ -20,6 +20,7 @@ export function warningOf( data, urlEdited ) {
 	return saveWarning(
 		data.descendants.count,
 		data.descendants.capped,
-		data.redirects.served
+		data.redirects.served,
+		data.front
 	);
 }

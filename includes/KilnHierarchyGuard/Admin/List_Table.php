@@ -15,6 +15,7 @@ use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Read_Failed;
 use KilnHierarchyGuard\Subtree;
 use KilnHierarchyGuard\Trash\Markers;
+use KilnHierarchyGuard\Trash\Special_Pages;
 use KilnHierarchyGuard\Trash\Trash_Handler;
 use WP_Post;
 use WP_Query;
@@ -268,14 +269,15 @@ final class List_Table {
 	 * @return array<string,int|string> Values keyed by attribute name.
 	 */
 	private static function cell_data( WP_Post $post, int $count ): array {
-		$cap = Subtree::count_cap();
+		$cap   = Subtree::count_cap();
+		$front = Special_Pages::front_from( (int) $post->ID );
 		return [
 			Contract::DATA_CHILDREN    => min( $count, $cap ),
 			Contract::DATA_CAPPED      => $count > $cap ? 1 : 0,
 			Contract::DATA_URLS_CHANGE => Paths::is_recordable( $post ) ? 1 : 0,
 			Contract::DATA_POLICY      => Trash_Handler::policy_for( $post ),
 			Contract::DATA_TITLE       => Overview::title_html( (int) $post->ID ),
-		];
+		] + ( '' !== $front ? [ Contract::DATA_FRONT => $front ] : [] );
 	}
 
 	/**

@@ -123,6 +123,26 @@ describe( 'the classic confirmation', () => {
 		);
 	} );
 
+	it( 'says that the front page keeps its URL', async () => {
+		const confirm = ( window.confirm = vi.fn( () => false ) );
+		const box = {
+			'data-descendants': '3',
+			'data-capped': '0',
+			'data-urls-change': '1',
+			'data-served': '1',
+		};
+
+		( await screen( { ...box, 'data-front': 'below' } ) )();
+		expect( confirm ).toHaveBeenLastCalledWith(
+			'Saving will change the URLs of this page and of its 3 subpages. The old URLs will redirect to the new ones. The front page’s URL stays the same. Continue?'
+		);
+
+		( await screen( { ...box, 'data-front': 'self' } ) )();
+		expect( confirm ).toHaveBeenLastCalledWith(
+			'Saving will change the URLs of its 3 subpages. The old URLs will redirect to the new ones. Continue?'
+		);
+	} );
+
 	it( 'says the redirects to add will show where it isn’t served', async () => {
 		const confirm = ( window.confirm = vi.fn( () => true ) );
 		const submit = await screen( {

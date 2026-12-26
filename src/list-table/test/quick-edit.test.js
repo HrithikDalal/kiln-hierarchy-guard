@@ -173,6 +173,45 @@ describe( 'Quick Edit on the screen', () => {
 		slug.dispatchEvent( new window.Event( 'input' ) );
 	};
 
+	it.each( [
+		[
+			'below',
+			'Saving will change the URLs of this page and of its 4+ subpages. After you save, you’ll see the redirects to add. The front page’s URL stays the same.',
+		],
+		[
+			'self',
+			'Saving will change the URLs of its 4+ subpages. After you save, you’ll see the redirects to add.',
+		],
+	] )(
+		'says that the front page keeps its URL: %s',
+		async ( front, warning ) => {
+			window.document.querySelector(
+				'.kiln-hierarchy-guard-cell'
+			).dataset.front = front;
+			fetchHierarchy.mockRejectedValue( new Error( 'offline' ) );
+			inline.edit( 5 );
+			typeSlug( 'about-us' );
+			await settle();
+
+			expect( box().textContent ).toBe( warning );
+		}
+	);
+
+	it( 'reads from the route where the front page is, before the row is reloaded', async () => {
+		fetchHierarchy.mockResolvedValue( {
+			descendants: { count: 2, capped: false },
+			front: 'below',
+			latest_change: null,
+		} );
+		inline.edit( 5 );
+		typeSlug( 'about-us' );
+		await settle();
+
+		expect( box().textContent ).toBe(
+			'Saving will change the URLs of this page and of its 2 subpages. After you save, you’ll see the redirects to add. The front page’s URL stays the same.'
+		);
+	} );
+
 	it( 'warns with the count the route gives once the slug is edited', async () => {
 		fetchHierarchy.mockResolvedValue( {
 			descendants: { count: 12, capped: false },

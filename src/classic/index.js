@@ -58,7 +58,8 @@ domReady( () => {
 				const message = classicConfirm(
 					count,
 					'1' === box.dataset.capped,
-					'1' === box.dataset.served
+					'1' === box.dataset.served,
+					box.dataset.front
 				);
 				// eslint-disable-next-line no-alert
 				if ( ! window.confirm( message ) ) {

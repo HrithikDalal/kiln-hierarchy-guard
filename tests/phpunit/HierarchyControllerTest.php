@@ -1551,6 +1551,34 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertFalse( $front( [ $about, $team ], [ $this->ids['leadership'] ] ), 'It is selected itself.' );
 	}
 
+	public function test_the_hierarchy_says_whether_the_page_is_the_front_page_or_above_it(): void {
+		$front = fn( string $slug ): string => $this->get( '/posts/' . $this->ids[ $slug ] . '/hierarchy' )->get_data()['front'];
+		$rows  = fn(): array => array_column( $this->get( '/posts/' . $this->ids['about'] . '/hierarchy' )->get_data()['children'], 'front', 'id' );
+		update_option( 'page_on_front', $this->ids['leadership'] );
+		$this->assertSame( '', $front( 'team' ), 'The front page shows the latest posts.' );
+
+		update_option( 'show_on_front', 'page' );
+		$this->assertSame( [ 'self', 'below', 'below', '' ], array_map( $front, [ 'leadership', 'team', 'company', 'history' ] ) );
+		$this->assertEquals(
+			[
+				$this->ids['history'] => '',
+				$this->ids['team']    => 'below',
+			],
+			$rows()
+		);
+
+		$this->set_permalink_structure( '' );
+		$this->assertSame( '', $front( 'team' ), 'With Plain permalinks no URL changes.' );
+		$this->set_permalink_structure( '/%postname%/' );
+		wp_update_post(
+			[
+				'ID'          => $this->ids['leadership'],
+				'post_status' => 'draft',
+			]
+		);
+		$this->assertSame( [ '', '' ], [ $front( 'team' ), $front( 'leadership' ) ], 'A draft.' );
+	}
+
 	public function test_the_total_of_the_preview_counts_the_subpages_that_stay_out_of_the_trash_once(): void {
 		$first  = $this->page( 'first' );
 		$second = $this->page( 'second', $first );

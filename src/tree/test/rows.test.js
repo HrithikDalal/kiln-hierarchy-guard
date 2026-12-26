@@ -289,6 +289,15 @@ describe( 'a loaded subpage’s row', () => {
 		} );
 	} );
 
+	it( 'marks the front page and the pages above it, as the server does', () => {
+		const front = ( fields ) =>
+			childRow( template, child( 5, 'About', fields ), context() )
+				.querySelector( '.kiln-hierarchy-guard-cell' )
+				.getAttribute( 'data-front' );
+		expect( front( { front: 'below' } ) ).toBe( 'below' );
+		expect( front( { front: '' } ) ).toBeNull();
+	} );
+
 	it( 'shows a draft’s status as text and a page the user may not edit as plain text', () => {
 		const row = childRow(
 			template,

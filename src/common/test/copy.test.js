@@ -823,6 +823,30 @@ describe( 'warnings and outcomes', () => {
 		);
 	} );
 
+	it( 'says that the front page below the page keeps its URL', () => {
+		expect( saveWarning( 12, false, true, 'below' ) ).toBe(
+			'Saving will change the URLs of this page and of its 12 subpages. The old URLs will redirect to the new ones. The front page’s URL stays the same.'
+		);
+		expect( classicConfirm( 12, false, false, 'below' ) ).toBe(
+			'Saving will change the URLs of this page and of its 12 subpages. After you save, you’ll see the redirects to add. The front page’s URL stays the same. Continue?'
+		);
+		expect( bulkEditWarning( 2, true, true ) ).toBe(
+			bulkEditWarning( 2, true ) + ' The front page’s URL stays the same.'
+		);
+	} );
+
+	it( 'says for the front page itself that only the URLs of its subpages change', () => {
+		expect( saveWarning( 1200, true, false, 'self' ) ).toBe(
+			'Saving will change the URLs of its 1,200+ subpages. After you save, you’ll see the redirects to add.'
+		);
+		expect( saveWarning( 1, false, true, 'self' ) ).toBe(
+			'Saving will change the URL of its 1 subpage. The old URLs will redirect to the new ones.'
+		);
+		expect( classicConfirm( 3, false, true, 'self' ) ).toBe(
+			'Saving will change the URLs of its 3 subpages. The old URLs will redirect to the new ones. Continue?'
+		);
+	} );
+
 	it( 'explains an old URL without a new one', () => {
 		expect(
 			unresolvedSentence( { old: '/about/', reason: 'trash' } )

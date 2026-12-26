@@ -14,6 +14,7 @@ use KilnHierarchyGuard\Admin\List_Table;
 use KilnHierarchyGuard\Redirects\Providers;
 use KilnHierarchyGuard\Redirects\Server;
 use KilnHierarchyGuard\Trash\Change_Log;
+use KilnHierarchyGuard\Trash\Special_Pages;
 use KilnHierarchyGuard\Trash\Trash_Handler;
 use WP_Post;
 
@@ -82,6 +83,8 @@ final class Overview {
 			'status'      => (string) $post->post_status,
 			// Whether changing the slug or parent changes the page's URL.
 			'urls_change' => Paths::is_recordable( $post ),
+			// Whether the page is the front page or above it, one of the Contract::FRONT_ constants or an empty string.
+			'front'       => Special_Pages::front_from( $id ),
 			'ancestors'   => $this->ancestors( $post ),
 		] + $subpages + [
 			'descendants'   => $all,
@@ -524,6 +527,7 @@ final class Overview {
 			'status'          => $status,
 			'status_label'    => null !== $object ? (string) $object->label : $status,
 			'urls_change'     => Paths::is_recordable( $child ),
+			'front'           => Special_Pages::front_from( $child_id ),
 			// The policy selected by default in the trash dialog.
 			'policy'          => Trash_Handler::policy_for( $child ),
 			'position'        => $position,

@@ -862,16 +862,44 @@ export function previewError( policy, capped, cap ) {
 }
 
 /**
- * Returns the block editor's warning before a save changes subpage URLs.
+ * Returns the warning before a save changes subpage URLs.
  *
  * @param {number}  count  Number of subpages at all levels.
  * @param {boolean} capped Whether there are more than counted.
  * @param {boolean} served Whether old URLs are redirected.
+ * @param {string}  front  Whether the page is the front page or above it: a FRONT_ value of the contract, or an empty string.
+ * @return {string} Sentences.
+ */
+export function saveWarning( count, capped, served, front = '' ) {
+	return [
+		contract.FRONT_SELF === front
+			? frontPageWarning( count, capped )
+			: quickEditWarning( count, capped ),
+		afterSaveSentence( served ),
+		contract.FRONT_BELOW === front && frontUrlSentence(),
+	]
+		.filter( Boolean )
+		.join( ' ' );
+}
+
+/**
+ * Returns the warning that a save of the front page changes the URLs of its
+ * subpages.
+ *
+ * @param {number}  count  Number of subpages at all levels.
+ * @param {boolean} capped Whether there are more than counted.
  * @return {string} Sentence.
  */
-export function saveWarning( count, capped, served ) {
-	return (
-		quickEditWarning( count, capped ) + ' ' + afterSaveSentence( served )
+function frontPageWarning( count, capped ) {
+	return sprintf(
+		/* translators: %s: number of subpages of the front page, such as 12 or 1,000+. */
+		_n(
+			'Saving will change the URL of its %s subpage.',
+			'Saving will change the URLs of its %s subpages.',
+			count,
+			'kiln-hierarchy-guard'
+		),
+		formatCount( count, capped )
 	);
 }
 
@@ -899,11 +927,12 @@ export function afterSaveSentence( served ) {
  * @param {number}  count  Number of subpages at all levels.
  * @param {boolean} capped Whether there are more than counted.
  * @param {boolean} served Whether old URLs are redirected.
+ * @param {string}  front  Whether the page is the front page or above it; see saveWarning().
  * @return {string} Question.
  */
-export function classicConfirm( count, capped, served ) {
+export function classicConfirm( count, capped, served, front = '' ) {
 	return (
-		saveWarning( count, capped, served ) +
+		saveWarning( count, capped, served, front ) +
 		' ' +
 		__( 'Continue?', 'kiln-hierarchy-guard' )
 	);
@@ -934,9 +963,10 @@ export function quickEditWarning( count, capped ) {
  *
  * @param {number}  pages  Number of published pages with subpages that are moved.
  * @param {boolean} served Whether old URLs are redirected.
+ * @param {boolean} front  Whether the front page is one of the moved pages or below one.
  * @return {string} Warning.
  */
-export function bulkEditWarning( pages, served ) {
+export function bulkEditWarning( pages, served, front = false ) {
 	const change = sprintf(
 		/* translators: %s: number of the pages it moves that have subpages. */
 		_n(
@@ -947,7 +977,9 @@ export function bulkEditWarning( pages, served ) {
 		),
 		formatCount( pages )
 	);
-	return change + ' ' + afterSaveSentence( served );
+	return [ change, afterSaveSentence( served ), front && frontUrlSentence() ]
+		.filter( Boolean )
+		.join( ' ' );
 }
 
 /**

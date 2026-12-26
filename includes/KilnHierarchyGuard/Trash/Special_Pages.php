@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard\Trash;
 
+use KilnHierarchyGuard\Admin\Contract;
 use KilnHierarchyGuard\Database_Read;
 use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Settings;
@@ -58,6 +59,25 @@ final class Special_Pages {
 	public static function fixed_front_page(): int {
 		$front = Paths::pretty() ? Operations::front_page_id() : 0;
 		return $front > 0 && 'publish' === get_post_status( $front ) ? $front : 0;
+	}
+
+	/**
+	 * Returns where the front page from fixed_front_page() is, seen from a page.
+	 *
+	 * @since 1.0.1
+	 *
+	 * @param int $post_id Post ID.
+	 * @return string Contract::FRONT_SELF, Contract::FRONT_BELOW, or an empty string.
+	 */
+	public static function front_from( int $post_id ): string {
+		$front = self::fixed_front_page();
+		if ( 0 === $front ) {
+			return '';
+		}
+		if ( $front === $post_id ) {
+			return Contract::FRONT_SELF;
+		}
+		return in_array( $post_id, get_post_ancestors( $front ), true ) ? Contract::FRONT_BELOW : '';
 	}
 
 	/**
