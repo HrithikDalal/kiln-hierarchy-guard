@@ -862,6 +862,18 @@ export function previewError( policy, capped, cap ) {
 }
 
 /**
+ * Returns whether a new slug or parent of a page changes the URL of a subpage.
+ *
+ * @param {number}           count  Number of subpages at all levels.
+ * @param {boolean}          capped Whether there are more than counted.
+ * @param {string|undefined} front  Whether the page is the front page or above it; see saveWarning().
+ * @return {boolean} False without subpages, or when the front page is the only one.
+ */
+export function subpageUrlsChange( count, capped, front ) {
+	return count > ( contract.FRONT_BELOW === front && ! capped ? 1 : 0 );
+}
+
+/**
  * Returns the warning before a save changes subpage URLs.
  *
  * @param {number}  count  Number of subpages at all levels.

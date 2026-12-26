@@ -51,6 +51,16 @@ describe( 'the warning before a save', () => {
 		).toBe( '' );
 	} );
 
+	it( 'says nothing where the front page is the only subpage', () => {
+		const one = { count: 1, capped: false };
+		expect(
+			warningOf( page( { front: 'below', descendants: one } ), true )
+		).toBe( '' );
+		expect(
+			warningOf( page( { front: '', descendants: one } ), true )
+		).not.toBe( '' );
+	} );
+
 	it( 'says nothing where the server says no URL changes, as under plain permalinks', () => {
 		expect( warningOf( page( { urls_change: false } ), true ) ).toBe( '' );
 	} );

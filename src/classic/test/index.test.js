@@ -123,6 +123,20 @@ describe( 'the classic confirmation', () => {
 		);
 	} );
 
+	it( 'asks nothing where the front page is the only subpage', async () => {
+		const confirm = ( window.confirm = vi.fn( () => false ) );
+		const submit = await screen( {
+			'data-descendants': '1',
+			'data-capped': '0',
+			'data-urls-change': '1',
+			'data-served': '1',
+			'data-front': 'below',
+		} );
+
+		expect( submit() ).toBe( false );
+		expect( confirm ).not.toHaveBeenCalled();
+	} );
+
 	it( 'says that the front page keeps its URL', async () => {
 		const confirm = ( window.confirm = vi.fn( () => false ) );
 		const box = {

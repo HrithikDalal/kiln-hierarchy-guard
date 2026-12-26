@@ -94,6 +94,17 @@ describe( 'which rows the Quick Edit warning watches', () => {
 			false
 		);
 		expect( warningShown( true, null ) ).toBe( false );
+		expect(
+			warningShown( true, { count: 1, capped: false }, 'below' ),
+			'The front page is the only subpage.'
+		).toBe( false );
+		expect(
+			warningShown( true, { count: 1, capped: true }, 'below' ),
+			'There may be other subpages.'
+		).toBe( true );
+		expect(
+			warningShown( true, { count: 1, capped: false }, 'self' )
+		).toBe( true );
 	} );
 } );
 

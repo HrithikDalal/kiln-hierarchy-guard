@@ -7,6 +7,7 @@ import { fetchHierarchy, fetchPairs } from '../common/api';
 import { failureNotice, newChange } from '../common/change-notice';
 import config from '../common/config';
 import contract from '../common/contract.json';
+import { subpageUrlsChange } from '../common/copy';
 import { speakAfterSave, warningText } from './quick-edit-words';
 import { retireUrlsNotices, urlsNotice } from './urls-notices';
 
@@ -71,12 +72,17 @@ export function cellDescendants( cell ) {
 /**
  * Checks whether to display the warning.
  *
- * @param {boolean}     edited      Whether the slug or parent was changed.
- * @param {Object|null} descendants Number of subpages, or null while it loads.
+ * @param {boolean}          edited      Whether the slug or parent was changed.
+ * @param {Object|null}      descendants Number of subpages, or null while it loads.
+ * @param {string|undefined} front       Whether the page is the front page or above it; see saveWarning().
  * @return {boolean} Whether to display the warning.
  */
-export function warningShown( edited, descendants ) {
-	return edited && !! descendants && descendants.count > 0;
+export function warningShown( edited, descendants, front ) {
+	return (
+		edited &&
+		!! descendants &&
+		subpageUrlsChange( descendants.count, descendants.capped, front )
+	);
 }
 
 /**
@@ -234,7 +240,7 @@ export default function bindQuickEdit( win, view ) {
 						update();
 					} );
 			}
-			const show = warningShown( edited, descendants );
+			const show = warningShown( edited, descendants, front );
 			box.hidden = ! show;
 			watchedFields.forEach( ( field ) =>
 				show
