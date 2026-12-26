@@ -130,6 +130,8 @@ Deleting Hierarchy Guard from the Plugins screen removes its settings, the old U
 * Better screen reader texts in the editor and the Pages list.
 * Fixed: with more than 50 pages selected, some subpages were not checked before trashing.
 * Fixed: a redirect target with a space in its domain was accepted.
+* Fixed: after trashing several pages, the notice could count subpages that were trashed with them.
+* Fixed: some messages said that the front page’s URL would change.
 
 = 1.0.0 =
 * Initial release.
@@ -137,7 +139,7 @@ Deleting Hierarchy Guard from the Plugins screen removes its settings, the old U
 == Upgrade Notice ==
 
 = 1.0.1 =
-Clearer messages and two fixes.
+Clearer messages and fixes.
 
 = 1.0.0 =
 Initial release.
