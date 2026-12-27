@@ -155,6 +155,20 @@ final class ChangeListenerTest extends WP_UnitTestCase {
 		$this->assertNull( $this->log->latest( $user ), 'No notice, no list.' );
 	}
 
+	public function test_a_bulk_edit_of_a_page_and_its_subpage_under_only_warn_records_nothing(): void {
+		$user = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		wp_set_current_user( $user );
+		$target = $this->page( 'target' );
+		$this->select_mode( 'warn' );
+
+		$done = $this->bulk_edit( [ $this->about, $this->team ], $target );
+
+		$this->assertSame( [ $this->about, $this->team ], $done['updated'] );
+		$this->assertSame( [ 'target/about', 'target/team' ], [ get_page_uri( $this->about ), get_page_uri( $this->team ) ], 'Precondition: both URLs changed.' );
+		$this->assertFalse( Ledger::has_any_record() );
+		$this->assertNull( $this->log->latest( $user ) );
+	}
+
 	public function test_an_old_path_the_page_already_holds_is_no_change_under_only_warn(): void {
 		global $wpdb;
 		$user = self::factory()->user->create( [ 'role' => 'administrator' ] );

@@ -512,6 +512,37 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 		$this->assertSame( 'publish', get_post_status( $this->ids['leadership'] ) );
 	}
 
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_wp_cli_says_under_only_warn_that_the_subpages_were_left(): void {
+		$cli = new class() {
+			/**
+			 * Lines printed.
+			 *
+			 * @var string[]
+			 */
+			public static array $lines = [];
+
+			/**
+			 * Collects a line.
+			 *
+			 * @param string $line The line.
+			 */
+			public static function log( string $line ): void {
+				self::$lines[] = $line;
+			}
+		};
+		class_alias( $cli::class, 'WP_CLI' );
+		define( 'WP_CLI', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- WP-CLI's constant.
+		$this->select_mode( 'warn' );
+
+		wp_trash_post( $this->ids['about'] );
+
+		$this->assertSame( [ sprintf( 'Left 2 subpages of page %d where they are.', $this->ids['about'] ) ], $cli::$lines );
+	}
+
 	public function test_a_page_trashed_before_a_switch_to_only_warn_gets_its_subpages_back(): void {
 		wp_trash_post( $this->ids['about'] );
 		$this->assertSame( $this->ids['company'], (int) get_post( $this->ids['team'] )->post_parent, 'Precondition: moved up.' );
@@ -1174,6 +1205,36 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 		$change = $this->stored_change( $this->admin );
 		$this->assertCount( 999, $change['roots'] );
 		$this->assertSame( Operations::DEFAULT_THRESHOLD, $change['counts']['moved'] );
+	}
+
+	public function test_each_site_of_a_network_follows_its_own_mode(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only: run with npm run test:php:multisite.' );
+		}
+		grant_super_admin( $this->admin );
+		$site = self::factory()->blog->create();
+		$this->select_mode( 'warn' );
+		switch_to_blog( $site );
+		update_option( 'permalink_structure', '/%postname%/' );
+		$this->select_mode( 'handle' );
+		$parent = $this->page( 'parent-b' );
+		$child  = $this->page( 'child-b', $parent );
+		restore_current_blog();
+
+		// In one request, trash and delete a page on each site.
+		wp_trash_post( $this->ids['about'] );
+		$this->assertSame( $this->ids['about'], (int) get_post( $this->ids['team'] )->post_parent, 'Left under Only warn.' );
+		wp_delete_post( $this->ids['about'], true );
+		switch_to_blog( $site );
+		wp_trash_post( $parent );
+		$moved_to = (int) get_post( $child )->post_parent;
+		wp_delete_post( $parent, true );
+		$roots = Root_List::paths( 'page' );
+		restore_current_blog();
+
+		$this->assertSame( 0, $moved_to, 'Moved up on the other site.' );
+		$this->assertSame( [ 'parent-b' ], $roots, 'Recorded on the other site.' );
+		$this->assertFalse( Ledger::has_any_record(), 'Not on this one.' );
 	}
 
 	public function test_a_job_on_another_site_keeps_its_record_on_that_site(): void {
