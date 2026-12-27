@@ -41,6 +41,7 @@
 	"DATA_URLS_CHANGE": "data-urls-change",
 	"DATA_SUBPAGES_ONLY": "data-subpages-only",
 	"DATA_FRONT": "data-front",
+	"DATA_FRONT_ONLY": "data-front-only",
 	"DATA_POLICY": "data-policy",
 	"DATA_TITLE": "data-title",
 	"DATA_LEVEL": "data-level",

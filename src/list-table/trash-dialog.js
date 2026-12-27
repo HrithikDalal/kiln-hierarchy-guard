@@ -228,6 +228,7 @@ function usePreview( ids, selected, onArrive, onGone ) {
  * @param {string}                   props.title        Page title, for a single page.
  * @param {number}                   props.children     Number of direct subpages up to the cap, for a single page.
  * @param {boolean}                  props.capped       Whether there are more direct subpages than the cap.
+ * @param {boolean}                  props.front        Whether the front page is below the page, for a single page.
  * @param {string}                   props.policy       Policy that is selected until the preview is loaded.
  * @param {() => void}               props.onCancel     Closes the dialog.
  * @param {(policy: string) => void} props.onConfirm    Trashes the pages with the selected policy.
@@ -241,6 +242,7 @@ export default function TrashDialog( {
 	title,
 	children,
 	capped,
+	front,
 	policy: stated,
 	onCancel,
 	onConfirm,
@@ -256,6 +258,7 @@ export default function TrashDialog( {
 			title,
 			children,
 			capped,
+			front,
 		} );
 	const confirm = ( chosen ) => {
 		// The button isn't disabled while busy, so ignore clicks.

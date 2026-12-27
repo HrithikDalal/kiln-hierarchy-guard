@@ -13,6 +13,7 @@ use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Read_Failed;
 use KilnHierarchyGuard\Subtree;
+use KilnHierarchyGuard\Trash\Special_Pages;
 use WP_Post;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -377,6 +378,17 @@ final class Pairs {
 			'count'  => count( $collected['pairs'] ),
 			'capped' => (bool) $collected['capped'],
 		];
+	}
+
+	/**
+	 * Returns the number of pairs that lead to the front page.
+	 *
+	 * @param array<string,mixed> $collected Result of collect_change().
+	 * @return int 0 when the list was capped.
+	 */
+	public function count_front( array $collected ): int {
+		$front = $collected['capped'] ? 0 : Special_Pages::fixed_front_page();
+		return $front > 0 ? count( array_keys( array_column( $collected['pairs'], 'id' ), $front, true ) ) : 0;
 	}
 
 	/**

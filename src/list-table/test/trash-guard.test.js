@@ -141,6 +141,7 @@ describe( 'the bulk Trash', () => {
 			title: 'About',
 			children: 4,
 			capped: false,
+			front: false,
 			policy: 'keep',
 		} );
 		expect(
@@ -160,6 +161,7 @@ describe( 'the bulk Trash', () => {
 			title: 'Archive',
 			children: 1000,
 			capped: true,
+			front: false,
 			policy: 'keep',
 		} );
 	} );
@@ -217,6 +219,7 @@ describe( 'the row’s Trash link', () => {
 			title: 'About',
 			children: 4,
 			capped: false,
+			front: false,
 			policy: 'keep',
 		} );
 		expect(
@@ -232,6 +235,7 @@ describe( 'the row’s Trash link', () => {
 			title: 'Archive',
 			children: 1000,
 			capped: true,
+			front: false,
 			policy: 'keep',
 		} );
 		expect(

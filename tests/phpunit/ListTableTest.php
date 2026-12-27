@@ -300,6 +300,20 @@ final class ListTableTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'data-front="below"', $this->cell( $this->ids['company'] ) );
 		$this->assertStringContainsString( 'data-front="self"', $this->cell( $this->ids['team'] ) );
 		$this->assertStringNotContainsString( 'data-front', $this->cell( $this->ids['history'] ) );
+		$this->assertStringNotContainsString( 'data-front-only', $this->cell( $this->ids['company'] ), 'Other pages are below its only subpage.' );
+		$this->set_permalink_structure( '' );
+	}
+
+	public function test_a_cell_says_when_the_front_page_is_the_only_page_below(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $this->ids['leadership'] );
+		$this->table = new List_Table();
+
+		$this->assertStringContainsString( 'data-front-only="1"', $this->cell( $this->ids['team'] ) );
+		$this->page( 'office', $this->ids['leadership'] );
+		$this->table = new List_Table();
+		$this->assertStringNotContainsString( 'data-front-only', $this->cell( $this->ids['team'] ) );
 		$this->set_permalink_structure( '' );
 	}
 

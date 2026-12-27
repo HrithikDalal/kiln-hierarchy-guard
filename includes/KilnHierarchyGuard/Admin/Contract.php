@@ -82,6 +82,7 @@ final class Contract {
 	public const DATA_URLS_CHANGE   = 'data-urls-change';
 	public const DATA_SUBPAGES_ONLY = 'data-subpages-only';
 	public const DATA_FRONT         = 'data-front';
+	public const DATA_FRONT_ONLY    = 'data-front-only';
 	public const DATA_POLICY        = 'data-policy';
 	public const DATA_TITLE         = 'data-title';
 	public const DATA_LEVEL         = 'data-level';

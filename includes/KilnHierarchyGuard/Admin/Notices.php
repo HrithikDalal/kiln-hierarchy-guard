@@ -389,14 +389,15 @@ final class Notices {
 			return null;
 		}
 		try {
-			$count = $this->pairs->count( $this->pairs->collect_change( $change ) );
+			$collected = $this->pairs->collect_change( $change );
 		} catch ( Read_Failed ) {
 			return null;
 		}
+		$count = $this->pairs->count( $collected );
 		if ( 0 === $count['count'] ) {
 			return null;
 		}
-		return self::notice_model( $count['count'], Subtree::format_count( $count['count'], $count['capped'] ), (string) $change['post_type'], $this->providers->detect() );
+		return self::notice_model( $count['count'], Subtree::format_count( $count['count'], $count['capped'] ), (string) $change['post_type'], $this->providers->detect(), $this->pairs->count_front( $collected ) );
 	}
 
 	/**
@@ -407,13 +408,14 @@ final class Notices {
 	 * @param string                   $shown    The number, formatted, such as 12 or 1,000+.
 	 * @param string                   $type     Post type name.
 	 * @param array<string,mixed>|null $provider The detected redirect plugin, or null.
+	 * @param int                      $front    Number of old URLs of the front page, whose own URL never changes.
 	 * @return array{status:string,sentence:string,view:string,setup:string}
 	 */
-	public static function notice_model( int $n, string $shown, string $type, ?array $provider ): array {
+	public static function notice_model( int $n, string $shown, string $type, ?array $provider, int $front = 0 ): array {
 		$served = Server::serves( $type );
 		return [
 			'status'   => $served ? 'success' : ( null !== $provider ? 'info' : 'warning' ),
-			'sentence' => $served ? self::served_sentence( $n, $shown ) : self::unserved_sentence( $n, $shown, $provider ),
+			'sentence' => $served ? self::served_sentence( $n, $shown ) : self::unserved_sentence( $n, $shown, $provider, $front ),
 			/* translators: %s: number of redirects, such as 12 or 1,000+. */
 			'view'     => $served ? '' : sprintf( __( 'View redirects (%s)', 'kiln-hierarchy-guard' ), $shown ),
 			'setup'    => self::setup_url( $provider ),
@@ -438,14 +440,19 @@ final class Notices {
 	 * @param int                      $n        Number of old URLs.
 	 * @param string                   $shown    The number, formatted.
 	 * @param array<string,mixed>|null $provider The detected redirect plugin, or null.
+	 * @param int                      $front    Number of old URLs of the front page.
 	 * @return string
 	 */
-	private static function unserved_sentence( int $n, string $shown, ?array $provider ): string {
-		if ( null === $provider ) {
+	private static function unserved_sentence( int $n, string $shown, ?array $provider, int $front ): string {
+		if ( null === $provider || $n === $front ) {
 			/* translators: %s: number of old URLs, such as 12 or 1,000+. */
 			return sprintf( _n( '%s old URL may now show “Page not found”.', '%s old URLs may now show “Page not found”.', $n, 'kiln-hierarchy-guard' ), $shown );
 		}
 		$name = (string) $provider['name'];
+		if ( $front > 0 ) {
+			$n    -= $front;
+			$shown = Subtree::format_count( $n );
+		}
 		/* translators: %s: number of URLs, such as 12 or 1,000+. */
 		$text = sprintf( _n( '%s URL changed.', '%s URLs changed.', $n, 'kiln-hierarchy-guard' ), $shown ) . ' ';
 		return $text . ( '' !== $name

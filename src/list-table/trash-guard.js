@@ -43,6 +43,7 @@ export function rowTrash( doc, target ) {
 			title: rowTitle( doc, id ),
 			children: facts.children,
 			capped: facts.capped,
+			front: facts.front,
 			policy: facts.policy,
 		},
 	};
@@ -82,6 +83,7 @@ export function bulkTrash( doc, form, submitter ) {
 		title: one ? rowTitle( doc, selected[ 0 ] ) : '',
 		children: one ? one.children : 0,
 		capped: !! one && one.capped,
+		front: !! one && one.front,
 		policy: one ? one.policy : config.policy,
 	};
 }

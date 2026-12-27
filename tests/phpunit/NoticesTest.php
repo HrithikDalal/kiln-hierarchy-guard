@@ -540,6 +540,33 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'kiln-hierarchy-guard-urls', $this->rendered(), 'The list screen prints no URLs notice for a save.' );
 	}
 
+	public function test_the_number_of_changed_urls_leaves_out_the_front_page(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $this->ids['history'] );
+		$this->with_provider();
+		$rename = function ( string $slug ): array {
+			Harness::new_request();
+			$this->as_classic_save(
+				fn() => wp_update_post(
+					[
+						'ID'        => $this->ids[ $slug ],
+						'post_name' => $slug . '-new',
+					]
+				)
+			);
+			return $this->notice->change_notice( $this->log->latest( $this->admin ) );
+		};
+
+		$above = $rename( 'about' );
+		$this->assertSame( '3 URLs changed. Add their redirects in Redirection.', $above['sentence'] );
+		$this->assertSame( 'View redirects (4)', $above['view'], 'The front page’s old address redirects too.' );
+		$this->assertSame( '1 old URL may now show “Page not found”.', $rename( 'history' )['sentence'], 'Only the front page’s old address.' );
+
+		update_option( Settings::OPTION, [ 'serve_redirects' => true ] );
+		$this->assertSame( '1 old URL now redirects to its new page.', $this->notice->change_notice( $this->log->latest( $this->admin ) )['sentence'] );
+	}
+
 	public function test_a_save_s_urls_notice_says_what_handles_its_redirects(): void {
 		$change = $this->save_about();
 

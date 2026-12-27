@@ -85,7 +85,12 @@ describe( 'what the dialog reads from a row', () => {
 				),
 				7
 			)
-		).toEqual( { children: 3, capped: false, policy: 'keep' } );
+		).toEqual( {
+			children: 3,
+			capped: false,
+			front: false,
+			policy: 'keep',
+		} );
 		expect(
 			rowFacts(
 				list(
@@ -93,12 +98,40 @@ describe( 'what the dialog reads from a row', () => {
 				),
 				7
 			)
-		).toEqual( { children: 1000, capped: true, policy: 'trash_children' } );
+		).toEqual( {
+			children: 1000,
+			capped: true,
+			front: false,
+			policy: 'trash_children',
+		} );
 	} );
 
 	it( 'is nothing for a row without the cell', () => {
 		expect( rowFacts( list( 'data-children="3"' ), 8 ) ).toBe( null );
 	} );
+
+	it.each( [
+		[ 'reparent', 'The subpages move up one level.' ],
+		[ 'keep', 'The subpages stay where they are.' ],
+	] )(
+		'names no new URL above the front page until the preview is loaded: %s',
+		( policy, sentence ) => {
+			const facts = rowFacts(
+				list( 'data-children="2" data-front="below"' ),
+				7
+			);
+			expect(
+				dialogSentence( {
+					...facts,
+					preview: null,
+					policy,
+					selected: 1,
+					withChildren: 1,
+					title: 'Studio',
+				} )
+			).toBe( `“Studio” has 2 subpages. ${ sentence }` );
+		}
+	);
 
 	it( 'opens the dialog with the row’s own policy, not the site’s', () => {
 		const facts = rowFacts(

@@ -81,7 +81,7 @@ export function linkWithChoice( href, policy ) {
  *
  * @param {Document} doc The document.
  * @param {number}   id  Post ID.
- * @return {{children: number, capped: boolean, policy: string}|null} Number of direct subpages up to the cap, whether there are more, and the page's trash policy. Null when the row has no Hierarchy cell.
+ * @return {{children: number, capped: boolean, front: boolean, policy: string}|null} Number of direct subpages up to the cap, whether there are more, whether the front page is below the page, and the page's trash policy. Null when the row has no Hierarchy cell.
  */
 export function rowFacts( doc, id ) {
 	const cell = doc.querySelector(
@@ -93,6 +93,7 @@ export function rowFacts( doc, id ) {
 	return {
 		children: Number( cell.dataset.children || 0 ),
 		capped: '1' === cell.dataset.capped,
+		front: contract.FRONT_BELOW === cell.dataset.front,
 		policy: cell.dataset.policy,
 	};
 }
@@ -168,6 +169,7 @@ export function optionView( value, single, cap, front = '' ) {
  * @param {string}      args.title        Page title, for a single page.
  * @param {number}      args.children     Number of direct subpages up to the cap, for a single page.
  * @param {boolean}     args.capped       Whether there are more direct subpages than the cap.
+ * @param {boolean}     args.front        Whether the front page is below the page, for a single page.
  * @return {string} Sentence, or an empty string for several pages without a preview.
  */
 export function dialogSentence( {
@@ -178,6 +180,7 @@ export function dialogSentence( {
 	title,
 	children,
 	capped = false,
+	front = false,
 } ) {
 	const single = singlePage( preview, selected );
 	if ( single ) {
@@ -200,7 +203,7 @@ export function dialogSentence( {
 			capped,
 			policy,
 			config.cap,
-			config.urlsChange
+			config.urlsChange && ! front
 		);
 	}
 	return '';

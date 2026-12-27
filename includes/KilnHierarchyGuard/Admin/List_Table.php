@@ -295,7 +295,19 @@ final class List_Table {
 			Contract::DATA_SUBPAGES_ONLY => $count > 0 && Subtree::only_subpage_urls_change( $post ) ? 1 : 0,
 			Contract::DATA_POLICY        => Trash_Handler::policy_for( $post ),
 			Contract::DATA_TITLE         => Overview::title_html( (int) $post->ID ),
-		] + ( '' !== $front ? [ Contract::DATA_FRONT => $front ] : [] );
+		] + ( '' !== $front ? [ Contract::DATA_FRONT => $front ] : [] ) + ( self::only_front_below( $post, $front, $count ) ? [ Contract::DATA_FRONT_ONLY => 1 ] : [] );
+	}
+
+	/**
+	 * Checks whether the front page is the only page below a page.
+	 *
+	 * @param WP_Post $post  The row's post.
+	 * @param string  $front Result of Special_Pages::front_from().
+	 * @param int     $count Number of live children, up to the cap plus one.
+	 * @return bool
+	 */
+	private static function only_front_below( WP_Post $post, string $front, int $count ): bool {
+		return Contract::FRONT_BELOW === $front && 1 === $count && 1 === Subtree::count_live_descendants( (int) $post->ID, (string) $post->post_type, 2 );
 	}
 
 	/**
