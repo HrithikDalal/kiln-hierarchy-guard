@@ -1321,6 +1321,25 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_the_import_notes_of_the_detected_redirect_plugin_follow_the_download_button(): void {
+		$this->recorded( $this->ids['about'], 'old-about' );
+		$this->assertStringNotContainsString( 'class="description"', $this->download(), 'Without a redirect plugin.' );
+
+		$note = 'Custom & Co imports a CSV only from WP-CLI: import <file>';
+		add_filter(
+			'kiln_hierarchy_guard_redirect_providers',
+			static fn(): array => [
+				'custom' => [
+					'name'   => 'Custom & Co',
+					'active' => true,
+					'note'   => $note,
+				],
+			]
+		);
+
+		$this->assertStringEndsWith( '</a></p><p class="description">Custom &amp; Co imports a CSV only from WP-CLI: import &lt;file&gt;</p><p class="description">If Custom &amp; Co already added any of these redirects itself, skip those rows.</p>', $this->download() );
+	}
+
 	public function test_the_maximum_shows_only_when_the_file_can_reach_it(): void {
 		$note = '<p class="description" id="kiln-hierarchy-guard-csv-max">The file includes up to 50,000 old URLs.</p>';
 		$this->recorded( $this->ids['about'], 'old-about' );

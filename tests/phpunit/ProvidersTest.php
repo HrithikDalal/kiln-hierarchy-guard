@@ -56,14 +56,39 @@ final class ProvidersTest extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'note', $all['redirection'] );
 	}
 
-	public function test_the_scripts_get_a_detected_provider_without_its_slug(): void {
+	public function test_the_import_notes_of_a_plugin_start_with_its_own(): void {
+		$this->assertSame( [], Providers::import_notes( null ) );
+		$this->assertSame(
+			[
+				'Rank Math imports a CSV only in its PRO version.',
+				'If Rank Math already added any of these redirects itself, skip those rows.',
+			],
+			Providers::import_notes(
+				[
+					'name' => 'Rank Math',
+					'note' => 'Rank Math imports a CSV only in its PRO version.',
+				]
+			)
+		);
+		$this->assertSame(
+			[ 'If your redirect plugin already added any of these redirects itself, skip those rows.' ],
+			Providers::import_notes(
+				[
+					'name' => '',
+					'note' => '',
+				]
+			)
+		);
+	}
+
+	public function test_the_scripts_get_a_detected_provider_with_its_import_notes_and_without_its_slug(): void {
 		$this->assertNull( Providers::described( null ) );
 		$this->assertSame(
 			[
-				'name' => 'Custom',
-				'url'  => 'https://example.org/wp-admin/admin.php?page=custom',
-				'csv'  => 'generic',
-				'note' => '',
+				'name'  => 'Custom',
+				'url'   => 'https://example.org/wp-admin/admin.php?page=custom',
+				'csv'   => 'generic',
+				'notes' => [ 'If Custom already added any of these redirects itself, skip those rows.' ],
 			],
 			Providers::described(
 				[

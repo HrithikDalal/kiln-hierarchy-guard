@@ -15,7 +15,6 @@ import {
 	deniedSentence,
 	dialogTitle,
 	formatCount,
-	importNotes,
 	initialSentence,
 	optionDescription,
 	optionLabel,
@@ -1146,31 +1145,17 @@ describe( 'the CSV download', () => {
 		expect( csvLabel( null ) ).toBe( 'Download CSV' );
 	} );
 
-	it( 'says what to know before importing, the plugin’s own note first', () => {
-		expect(
-			importNotes( {
-				name: 'Rank Math',
-				note: 'Rank Math imports a CSV only in its PRO version.',
-			} )
-		).toEqual( [
-			'Rank Math imports a CSV only in its PRO version.',
-			'If Rank Math already added any of these redirects itself, skip those rows.',
-		] );
-		expect( importNotes( { name: '', note: '' } ) ).toEqual( [
-			'If your redirect plugin already added any of these redirects itself, skip those rows.',
-		] );
-		expect( importNotes( null ) ).toEqual( [] );
-	} );
-
 	it( 'shows the import notes whenever the CSV button shows, built-in redirects on or off', () => {
-		const provider = { name: 'Redirection', note: '' };
+		const provider = { name: 'Redirection', notes: [ 'One.', 'Two.' ] };
 		const served = config.served;
 		config.served = true;
 		expect( shownImportNotes( { total: 3 }, provider ) ).toEqual( [
-			'If Redirection already added any of these redirects itself, skip those rows.',
+			'One.',
+			'Two.',
 		] );
 		config.served = served;
 		expect( shownImportNotes( { total: 0 }, provider ) ).toEqual( [] );
+		expect( shownImportNotes( { total: 3 }, null ) ).toEqual( [] );
 	} );
 } );
 

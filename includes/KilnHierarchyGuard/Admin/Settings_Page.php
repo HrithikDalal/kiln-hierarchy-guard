@@ -364,8 +364,8 @@ final class Settings_Page {
 	}
 
 	/**
-	 * Prints the button that downloads all redirects, and the maximum number of them
-	 * if the file could reach it.
+	 * Prints the button that downloads all redirects, the maximum number of them if
+	 * the file could reach it, and the notes about importing the file.
 	 *
 	 * @param array<string,string>|null $provider The detected redirect plugin, or null.
 	 * @param bool                      $capped   Whether the list was limited by the cap.
@@ -389,6 +389,9 @@ final class Settings_Page {
 			/* translators: %s: number of old URLs, such as 50,000. */
 			$most = sprintf( _n( 'The file includes up to %s old URL.', 'The file includes up to %s old URLs.', All_Pairs::MAX, 'kiln-hierarchy-guard' ), number_format_i18n( All_Pairs::MAX ) );
 			printf( '<p class="description" id="kiln-hierarchy-guard-csv-max">%s</p>', esc_html( $most ) );
+		}
+		foreach ( Providers::import_notes( $provider ) as $note ) {
+			printf( '<p class="description">%s</p>', esc_html( $note ) );
 		}
 	}
 

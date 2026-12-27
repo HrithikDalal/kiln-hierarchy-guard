@@ -1170,32 +1170,6 @@ export function csvLabel( provider ) {
 }
 
 /**
- * Returns the notes about importing the CSV into the detected redirect plugin.
- *
- * @param {(Object|null)} provider Detected redirect plugin.
- * @return {string[]} Sentences.
- */
-export function importNotes( provider ) {
-	if ( ! provider ) {
-		return [];
-	}
-	const own = provider.name
-		? sprintf(
-				/* translators: %s: name of the redirect plugin. */
-				__(
-					'If %s already added any of these redirects itself, skip those rows.',
-					'kiln-hierarchy-guard'
-				),
-				provider.name
-			)
-		: __(
-				'If your redirect plugin already added any of these redirects itself, skip those rows.',
-				'kiln-hierarchy-guard'
-			);
-	return provider.note ? [ provider.note, own ] : [ own ];
-}
-
-/**
  * Returns the import notes to display. Empty when there are no redirects.
  *
  * @param {Object}        data     Page of redirects.
@@ -1203,7 +1177,7 @@ export function importNotes( provider ) {
  * @return {string[]} Sentences.
  */
 export function shownImportNotes( data, provider ) {
-	return data.total > 0 ? importNotes( provider ) : [];
+	return data.total > 0 && provider ? provider.notes : [];
 }
 
 /**
