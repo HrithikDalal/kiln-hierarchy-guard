@@ -651,10 +651,12 @@ final class Settings_Page {
 	private static function list_lines( ?array $provider ): array {
 		$name  = $provider['name'] ?? '';
 		$lines = [
-			self::choice_sentence() . ' ' . ( '' !== $name
+			self::with_choice(
+				'' !== $name
 				? /* translators: %s: name of the detected redirect plugin. */
 				sprintf( __( 'After each URL change, you get a list of the old and new URLs, with a CSV download, to add in %s.', 'kiln-hierarchy-guard' ), $name )
-				: __( 'After each URL change, you get a list of the old and new URLs, with a CSV download, to add in your redirect plugin.', 'kiln-hierarchy-guard' ) ),
+				: __( 'After each URL change, you get a list of the old and new URLs, with a CSV download, to add in your redirect plugin.', 'kiln-hierarchy-guard' )
+			),
 		];
 		if ( null === $provider && Paths::pretty() ) {
 			/* translators: %s: the option “Warn and redirect automatically”; "one" is a redirect plugin. */
@@ -671,7 +673,7 @@ final class Settings_Page {
 	 * @return string[] Lines of text.
 	 */
 	private static function redirect_lines( ?array $provider ): array {
-		$lines = [ self::choice_sentence() . ' ' . __( 'Hierarchy Guard redirects old URLs to the new ones, so you don’t need a redirect plugin.', 'kiln-hierarchy-guard' ) ];
+		$lines = [ self::with_choice( __( 'Hierarchy Guard redirects old URLs to the new ones, so you don’t need a redirect plugin.', 'kiln-hierarchy-guard' ) ) ];
 		if ( null !== $provider ) {
 			$lines[] = '' !== $provider['name']
 				? /* translators: %s: name of the detected redirect plugin. */
@@ -682,12 +684,14 @@ final class Settings_Page {
 	}
 
 	/**
-	 * Returns the sentence saying that the trash policy applies.
+	 * Adds the sentence saying that the trash policy applies, unless the Trash is
+	 * disabled.
 	 *
+	 * @param string $text Text after the sentence.
 	 * @return string
 	 */
-	private static function choice_sentence(): string {
-		return __( 'You choose what happens to the subpages of a trashed page.', 'kiln-hierarchy-guard' );
+	private static function with_choice( string $text ): string {
+		return Trash_Handler::trash_is_off() ? $text : __( 'You choose what happens to the subpages of a trashed page.', 'kiln-hierarchy-guard' ) . ' ' . $text;
 	}
 
 	/**

@@ -239,6 +239,18 @@ final class TrashOffTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'so Hierarchy Guard can’t redirect them later. The Trash is turned off on this site, so when a page is deleted, WordPress moves its subpages up one level.</p>', $html );
 	}
 
+	public function test_with_the_trash_off_no_mode_promises_a_choice_for_the_subpages(): void {
+		$this->assertSame( 0, EMPTY_TRASH_DAYS, 'Precondition: this process runs with the Trash turned off.' );
+
+		ob_start();
+		( new Settings_Page( new Providers(), new Records( new Ledger() ) ) )->render_mode();
+		$html = (string) ob_get_clean();
+
+		$this->assertStringNotContainsString( 'You choose what happens', $html );
+		$this->assertStringContainsString( '>After each URL change, you get a list of the old and new URLs, with a CSV download, to add in your redirect plugin.</p>', $html );
+		$this->assertStringContainsString( '>Hierarchy Guard redirects old URLs to the new ones, so you don’t need a redirect plugin.</p>', $html );
+	}
+
 	public function test_with_the_trash_off_the_box_says_the_subpages_move_up(): void {
 		$this->assertSame( 0, EMPTY_TRASH_DAYS, 'Precondition: this process runs with the Trash turned off.' );
 		require_once ABSPATH . 'wp-admin/includes/template.php';
