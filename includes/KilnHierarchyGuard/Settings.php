@@ -28,9 +28,24 @@ final class Settings {
 	/**
 	 * Keys of the option, also used as field names.
 	 */
+	public const KEY_MODE            = 'mode';
 	public const KEY_POST_TYPES      = 'post_types';
 	public const KEY_TRASH_POLICY    = 'trash_policy';
 	public const KEY_SERVE_REDIRECTS = 'serve_redirects';
+
+	/**
+	 * What the plugin does about a change that affects subpages: only warn; also
+	 * apply the trash policy and record old URLs; or also redirect them.
+	 */
+	public const MODE_WARN     = 'warn';
+	public const MODE_HANDLE   = 'handle';
+	public const MODE_REDIRECT = 'redirect';
+
+	public const MODES = [
+		self::MODE_WARN,
+		self::MODE_HANDLE,
+		self::MODE_REDIRECT,
+	];
 
 	public const POLICY_REPARENT       = 'reparent';
 	public const POLICY_TRASH_CHILDREN = 'trash_children';
@@ -46,10 +61,11 @@ final class Settings {
 	 * Returns the default settings. A null post_types means all public hierarchical
 	 * types.
 	 *
-	 * @return array{post_types:string[]|null,trash_policy:string,serve_redirects:bool}
+	 * @return array{mode:string,post_types:string[]|null,trash_policy:string,serve_redirects:bool}
 	 */
 	public static function defaults(): array {
 		return [
+			self::KEY_MODE            => self::MODE_HANDLE,
 			self::KEY_POST_TYPES      => null,
 			self::KEY_TRASH_POLICY    => self::POLICY_REPARENT,
 			self::KEY_SERVE_REDIRECTS => false,
@@ -67,12 +83,45 @@ final class Settings {
 	}
 
 	/**
-	 * Checks whether built-in redirects are turned on.
+	 * Returns the mode.
+	 *
+	 * @return string One of Settings::MODES.
+	 */
+	public static function mode(): string {
+		return self::stored()[ self::KEY_MODE ];
+	}
+
+	/**
+	 * Checks whether the plugin only warns: subpages of a trashed page stay where
+	 * they are, and old URLs aren't recorded.
+	 *
+	 * @return bool
+	 */
+	public static function only_warns(): bool {
+		return self::MODE_WARN === self::mode();
+	}
+
+	/**
+	 * Checks whether the plugin redirects old URLs.
 	 *
 	 * @return bool
 	 */
 	public static function serve_redirects(): bool {
-		return true === self::stored()[ self::KEY_SERVE_REDIRECTS ];
+		return self::MODE_REDIRECT === self::mode();
+	}
+
+	/**
+	 * Returns the label of a mode.
+	 *
+	 * @param string $mode One of Settings::MODES.
+	 * @return string
+	 */
+	public static function mode_label( string $mode ): string {
+		return match ( $mode ) {
+			self::MODE_WARN     => __( 'Only warn', 'kiln-hierarchy-guard' ),
+			self::MODE_HANDLE   => __( 'Warn and list the redirects to add', 'kiln-hierarchy-guard' ),
+			self::MODE_REDIRECT => __( 'Warn and redirect automatically', 'kiln-hierarchy-guard' ),
+		};
 	}
 
 	/**
@@ -156,7 +205,7 @@ final class Settings {
 		return match ( $key ) {
 			self::KEY_POST_TYPES      => self::sorted( Post_Types::chosen() ) !== self::sorted( Post_Types::supported() ),
 			self::KEY_TRASH_POLICY    => self::saved_trash_policy() !== self::trash_policy(),
-			self::KEY_SERVE_REDIRECTS => false,
+			self::KEY_MODE, self::KEY_SERVE_REDIRECTS => false,
 		};
 	}
 
@@ -180,7 +229,7 @@ final class Settings {
 	 * their stored value.
 	 *
 	 * @param mixed $input Raw option value.
-	 * @return array{post_types:string[]|null,trash_policy:string,serve_redirects:bool}
+	 * @return array{mode:string,post_types:string[]|null,trash_policy:string,serve_redirects:bool}
 	 */
 	public static function sanitize( $input ): array {
 		$stored = self::stored();
@@ -189,13 +238,44 @@ final class Settings {
 		}
 		$types  = array_key_exists( self::KEY_POST_TYPES, $input ) ? self::read_post_types( $input[ self::KEY_POST_TYPES ] ) : false;
 		$policy = self::read_policy( $input[ self::KEY_TRASH_POLICY ] ?? null );
-		$serve  = $input[ self::KEY_SERVE_REDIRECTS ] ?? null;
+		$mode   = self::submitted_mode( $input, $stored[ self::KEY_MODE ] );
 
 		return [
+			self::KEY_MODE            => $mode,
 			self::KEY_POST_TYPES      => false !== $types ? $types : $stored[ self::KEY_POST_TYPES ],
 			self::KEY_TRASH_POLICY    => $policy ?? $stored[ self::KEY_TRASH_POLICY ],
-			self::KEY_SERVE_REDIRECTS => rest_is_boolean( $serve ) ? rest_sanitize_boolean( $serve ) : $stored[ self::KEY_SERVE_REDIRECTS ],
+			self::KEY_SERVE_REDIRECTS => self::MODE_REDIRECT === $mode,
 		];
+	}
+
+	/**
+	 * Returns the mode to store. A changed mode has priority over a changed
+	 * serve_redirects.
+	 *
+	 * @param array<mixed> $input  Submitted settings.
+	 * @param string       $stored Stored mode.
+	 * @return string One of Settings::MODES.
+	 */
+	private static function submitted_mode( array $input, string $stored ): string {
+		$mode = self::one_of( $input[ self::KEY_MODE ] ?? null, self::MODES );
+		if ( null !== $mode && $mode !== $stored ) {
+			return $mode;
+		}
+		$serve = $input[ self::KEY_SERVE_REDIRECTS ] ?? null;
+		if ( ! rest_is_boolean( $serve ) || rest_sanitize_boolean( $serve ) === ( self::MODE_REDIRECT === $stored ) ) {
+			return $stored;
+		}
+		return self::mode_for( rest_sanitize_boolean( $serve ) );
+	}
+
+	/**
+	 * Returns the mode that a value of serve_redirects stands for.
+	 *
+	 * @param bool $serve Whether old URLs are redirected.
+	 * @return string MODE_REDIRECT or MODE_HANDLE.
+	 */
+	private static function mode_for( bool $serve ): string {
+		return $serve ? self::MODE_REDIRECT : self::MODE_HANDLE;
 	}
 
 	/**
@@ -249,8 +329,19 @@ final class Settings {
 	 * @return string|null One of Settings::POLICIES, or null when invalid.
 	 */
 	public static function read_policy( $policy ): ?string {
-		$policy = is_string( $policy ) ? sanitize_key( $policy ) : '';
-		return in_array( $policy, self::POLICIES, true ) ? $policy : null;
+		return self::one_of( $policy, self::POLICIES );
+	}
+
+	/**
+	 * Validates a submitted value that must be one of a list.
+	 *
+	 * @param mixed    $value   Submitted value, unslashed.
+	 * @param string[] $allowed Allowed values.
+	 * @return string|null Null when invalid.
+	 */
+	private static function one_of( $value, array $allowed ): ?string {
+		$value = is_string( $value ) ? sanitize_key( $value ) : '';
+		return in_array( $value, $allowed, true ) ? $value : null;
 	}
 
 	/**
@@ -266,19 +357,18 @@ final class Settings {
 
 	/**
 	 * Returns the stored settings merged over the defaults. Invalid values are
-	 * replaced by the default.
+	 * replaced by the default. Without a valid mode, serve_redirects decides it.
 	 *
-	 * @return array{post_types:string[]|null,trash_policy:string,serve_redirects:bool}
+	 * @return array{mode:string,post_types:string[]|null,trash_policy:string,serve_redirects:bool}
 	 */
 	private static function stored(): array {
 		$stored = get_option( self::OPTION, [] );
 		$stored = is_array( $stored ) ? $stored : [];
-		$read   = self::defaults();
-		foreach ( array_keys( $read ) as $key ) {
-			if ( array_key_exists( $key, $stored ) && self::saved_shape( $key, $stored[ $key ] ) ) {
-				$read[ $key ] = $stored[ $key ];
-			}
-		}
+		$valid  = array_filter( array_intersect_key( $stored, self::defaults() ), static fn( $value, string $key ): bool => self::saved_shape( $key, $value ), ARRAY_FILTER_USE_BOTH );
+		$read   = array_merge( self::defaults(), $valid );
+
+		$read[ self::KEY_MODE ]            = $valid[ self::KEY_MODE ] ?? self::mode_for( $read[ self::KEY_SERVE_REDIRECTS ] );
+		$read[ self::KEY_SERVE_REDIRECTS ] = self::MODE_REDIRECT === $read[ self::KEY_MODE ];
 		return $read;
 	}
 
@@ -292,6 +382,7 @@ final class Settings {
 	private static function saved_shape( string $key, $value ): bool {
 		return match ( $key ) {
 			self::KEY_POST_TYPES      => null === $value || ( is_array( $value ) && array_values( $value ) === $value && [] === array_filter( $value, static fn( $type ): bool => ! is_string( $type ) ) ),
+			self::KEY_MODE            => in_array( $value, self::MODES, true ),
 			self::KEY_TRASH_POLICY    => in_array( $value, self::POLICIES, true ),
 			self::KEY_SERVE_REDIRECTS => is_bool( $value ),
 		};

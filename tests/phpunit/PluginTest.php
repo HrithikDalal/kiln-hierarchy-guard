@@ -527,6 +527,8 @@ final class PluginTest extends WP_UnitTestCase {
 				"Contract::CORE_BULK_TRASH 'trash'"        => 1,
 				"Contract::CORE_QUICK_EDIT 'edit'"         => 1,
 				"Contract::CORE_TRASH_ACTION 'trash'"      => 1,
+				// Request argument for the ID of a record.
+				"Contract::PARAM_REDIRECT 'redirect'"      => 1,
 				// Name of an export format.
 				"Csv::row 'plain'"                         => 1,
 				// Argument of the REST route.
@@ -564,6 +566,8 @@ final class PluginTest extends WP_UnitTestCase {
 				"Pairs_Blocks::trash_blocks 'trash'"       => 1,
 				// Core's post status, which is part of the slug in the Trash.
 				"Paths::trashed_slug 'trash'"              => 1,
+				// Method name.
+				"Processor::register 'handle'"             => 1,
 				// Field of each redirect plugin.
 				"Providers::all 'active'"                  => 7,
 				"Records::page_reason 'trash'"             => 1,
@@ -690,6 +694,7 @@ final class PluginTest extends WP_UnitTestCase {
 		return [
 			[ Settings::class, 'KEY_', true ],
 			[ Settings::class, 'POLICY_', false ],
+			[ Settings::class, 'MODE_', false ],
 			[ Operations::class, 'TYPE_', false ],
 			[ Operations::class, 'PHASE_', false ],
 			[ Change_Log::class, 'ACTION_', false ],
