@@ -248,9 +248,14 @@ export function initialSentence(
  * @return {string} Sentence.
  */
 export function trashSentence( page, policy, cap, urlsChange ) {
-	// The front page's URL never changes.
-	const urls = urlsChange && 'front' !== page.only;
-	const front = urlsChange && page.front && page.descendants.count > 1;
+	// There is an example when a subpage gets a new URL. The front page's never
+	// changes.
+	const urls = urlsChange && !! page.example;
+	const front =
+		page.front &&
+		( 1 === page.children
+			? urlsChange && page.descendants.count > 1
+			: urls );
 	const tails = {
 		[ contract.POLICY_REPARENT ]: () =>
 			front ? [ frontMovedSentence( page ) ] : movedUpTail( page, urls ),
@@ -559,9 +564,17 @@ function frontMovedSentence( page ) {
  * @param {number}  withChildren Number of selected pages with subpages.
  * @param {number}  cap          Count cap.
  * @param {boolean} urlsChange   Whether moving a page changes its URL.
- * @return {string} Sentence.
+ * @param {string}  front        Result of frontPlace().
+ * @return {string} Sentences.
  */
-export function bulkSentence( preview, policy, withChildren, cap, urlsChange ) {
+export function bulkSentence(
+	preview,
+	policy,
+	withChildren,
+	cap,
+	urlsChange,
+	front = ''
+) {
 	const parents = Math.max( withChildren, preview.pages.length );
 	const head = sprintf(
 		/* translators: %s: number of selected pages with subpages. */
@@ -585,14 +598,30 @@ export function bulkSentence( preview, policy, withChildren, cap, urlsChange ) {
 			)
 		);
 	}
+	const urls = urlsChange && 'alone' !== front && someUrlChanges( preview );
 	return [
 		head,
 		othersSentence( count, capped ),
-		! allStay( preview, policy ) && genericTail( policy, urlsChange ),
+		! allStay( preview, policy ) && genericTail( policy, urls ),
+		urls &&
+			'beside' === front &&
+			contract.POLICY_TRASH_CHILDREN !== policy &&
+			frontUrlSentence(),
 		bulkFallbackSentence( preview, policy, cap ),
 	]
 		.filter( Boolean )
 		.join( ' ' );
+}
+
+/**
+ * Checks whether a subpage of the selected pages can get a new URL. Pages past
+ * the preview's limit aren't described, so any of them can have one.
+ *
+ * @param {Object} preview Trash preview.
+ * @return {boolean} False when no subpage is published, apart from the front page.
+ */
+function someUrlChanges( preview ) {
+	return preview.more > 0 || preview.pages.some( ( page ) => page.example );
 }
 
 /**

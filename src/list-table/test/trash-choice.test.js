@@ -291,6 +291,11 @@ describe( 'the dialog’s sentence', () => {
 				children: 2,
 				descendants: { count: 5, capped: false },
 				policy: 'reparent',
+				example: {
+					from: '/studio/team/',
+					to: '/team/',
+					kept: '/studio__trashed/team/',
+				},
 			},
 		],
 	};
@@ -561,5 +566,60 @@ describe( 'the dialog’s Move to Trash button', () => {
 			'aria-disabled': true,
 			isBusy: true,
 		} );
+	} );
+} );
+
+describe( 'the sentence for several pages above the front page', () => {
+	const above = {
+		title: 'Studio',
+		policy: 'keep',
+		children: 1,
+		descendants: { count: 1, capped: false },
+		fallback: false,
+		to: null,
+		example: null,
+	};
+	const example = { from: '/a/b/', to: '/b/', kept: '/a__trashed/b/' };
+	const sentence = ( policy, count, pages ) =>
+		dialogSentence( {
+			preview: {
+				pages,
+				more: 0,
+				total: { count, capped: false, staying: 1, front: true },
+			},
+			policy,
+			selected: 2,
+			withChildren: pages.length,
+			title: '',
+			children: 0,
+		} );
+
+	it( 'names no URL when the front page is the only subpage', () => {
+		const pages = [ above, { ...above, example } ];
+		expect( sentence( 'keep', 1, pages ) ).toMatch(
+			/ that’s 1 subpage\. The subpages stay where they are\.$/
+		);
+		expect( sentence( 'reparent', 1, pages ) ).toMatch(
+			/ that’s 1 subpage\. The subpages move up one level\.$/
+		);
+	} );
+
+	it( 'says that the front page keeps its URL next to other subpages', () => {
+		const pages = [ above, { ...above, example } ];
+		expect( sentence( 'keep', 2, pages ) ).toMatch(
+			/ The subpages stay where they are, and their URLs will contain “__trashed” until you move them\. The front page’s URL stays the same\.$/
+		);
+		expect( sentence( 'reparent', 2, pages ) ).toMatch(
+			/ The subpages move up one level and get new URLs\. The front page’s URL stays the same\.$/
+		);
+		expect( sentence( 'trash_children', 2, pages ) ).not.toContain(
+			'The front page’s URL'
+		);
+	} );
+
+	it( 'names no URL when the other subpages aren’t published', () => {
+		expect( sentence( 'keep', 2, [ above, above ] ) ).toMatch(
+			/ The subpages stay where they are\.$/
+		);
 	} );
 } );

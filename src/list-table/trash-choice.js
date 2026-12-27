@@ -189,7 +189,8 @@ export function dialogSentence( {
 			policy,
 			withChildren,
 			config.cap,
-			config.urlsChange
+			config.urlsChange,
+			frontPlace( preview )
 		);
 	}
 	if ( 1 === selected ) {

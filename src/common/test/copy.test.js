@@ -436,10 +436,69 @@ describe( 'the trash dialog', () => {
 		expect( optionDescription( 'keep', front, 1000 ) ).toBe( '' );
 		expect( optionDescription( 'reparent', front, 1000 ) ).toBe( '' );
 
-		const posts = { ...front, only: 'posts' };
+		const posts = {
+			...front,
+			only: 'posts',
+			front: false,
+			example: team.example,
+		};
 		expect( trashSentence( posts, 'keep', 1000, true ) ).toBe(
 			'“Team” has 1 subpage. It stays where it is, and its URL changes until you move it.'
 		);
+	} );
+
+	it( 'names no URL when none of the subpages is published, apart from the front page', () => {
+		const draft = {
+			...team,
+			children: 1,
+			descendants: { count: 1, capped: false },
+			example: null,
+			only: null,
+			front: false,
+		};
+		expect( trashSentence( draft, 'keep', 1000, true ) ).toBe(
+			'“Team” has 1 subpage. It stays where it is.'
+		);
+		expect( trashSentence( draft, 'reparent', 1000, true ) ).toBe(
+			'“Team” has 1 subpage. It’ll move up under “Studio”.'
+		);
+		expect(
+			trashSentence(
+				{
+					...draft,
+					children: 2,
+					descendants: { count: 2, capped: false },
+					front: true,
+				},
+				'keep',
+				1000,
+				true
+			),
+			'The front page and a draft.'
+		).toBe( '“Team” has 2 subpages. They stay where they are.' );
+	} );
+
+	it( 'names no URL for several pages when none of their subpages is published', () => {
+		const draft = { ...team, example: null };
+		const sentence = ( pages, more, policy = 'keep' ) =>
+			bulkSentence(
+				{ pages, total: { count: 4, capped: false }, more },
+				policy,
+				2,
+				1000,
+				true
+			);
+		expect( sentence( [ draft, draft ], 0 ) ).toMatch(
+			/ The subpages stay where they are\.$/
+		);
+		expect( sentence( [ draft, draft ], 0, 'reparent' ) ).toMatch(
+			/ The subpages move up one level\.$/
+		);
+		expect( sentence( [ draft, team ], 0 ) ).toContain( '__trashed' );
+		expect(
+			sentence( [ draft, draft ], 1 ),
+			'Pages past the preview’s limit.'
+		).toContain( '__trashed' );
 	} );
 
 	it( 'adds to the options’ descriptions that the front page keeps its URL', () => {
