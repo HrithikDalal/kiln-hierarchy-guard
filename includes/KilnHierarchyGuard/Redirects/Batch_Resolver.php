@@ -48,7 +48,7 @@ final class Batch_Resolver {
 	public const URL = -3;
 
 	/**
-	 * Maximum number of get_page_by_path() calls per batch.
+	 * Default maximum number of get_page_by_path() calls per batch.
 	 */
 	public const FALLBACKS = 20;
 
@@ -78,14 +78,15 @@ final class Batch_Resolver {
 	 * @param array<string,array{live:int,held:bool,newest:bool,trashed:int[],target?:array{url:string,code:int}|null}> $facts     Ledger facts by path. Facts read here are added.
 	 * @param array<string,true>|null                 $temporary Set to the paths that redirect with status 302 because a restore could still undo the move.
 	 * @param array<string,array{url:string,code:int}>|null $chosen Set to the custom URL and status code of each path that has one.
+	 * @param int                                     $fallbacks Maximum number of get_page_by_path() calls per post type.
 	 * @return array<string,int> Post ID by path, which may be of another post type; 0 for none, or NOT_404 or URL.
 	 */
-	public static function served( array $paths, string $post_type, array &$facts, ?array &$temporary = null, ?array &$chosen = null ): array {
+	public static function served( array $paths, string $post_type, array &$facts, ?array &$temporary = null, ?array &$chosen = null, int $fallbacks = self::FALLBACKS ): array {
 		$out     = [];
 		$held    = [];
 		$answers = [];
-		$ours    = self::within_room( self::run( $paths, $post_type, $facts, true, $held, $answers ), $post_type, $out );
-		$found   = self::decided_around( $ours, $post_type, $held, $answers );
+		$ours    = self::within_room( self::run( $paths, $post_type, $facts, true, $held, $answers, $fallbacks ), $post_type, $out );
+		$found   = self::decided_around( $ours, $post_type, $held, $answers, $fallbacks );
 
 		$chains = [];
 		$chosen = [];
@@ -136,15 +137,16 @@ final class Batch_Resolver {
 	 * @param string                                   $post_type Post type name.
 	 * @param array<string,true>                       $held      Paths that use a prefix recorded on a trashed page; updated.
 	 * @param array<string,array{url:string,code:int}> $answers   Custom URLs and status codes by path; updated.
+	 * @param int                                      $fallbacks Maximum number of get_page_by_path() calls per post type.
 	 * @return array<string,int> Results by path.
 	 */
-	private static function decided_around( array $found, string $post_type, array &$held, array &$answers ): array {
+	private static function decided_around( array $found, string $post_type, array &$held, array &$answers, int $fallbacks ): array {
 		[ $around, $asks ] = self::tried_around( $found, $post_type );
 		$resolved          = [];
 		$how               = [];
 		foreach ( $asks as $type => $by_path ) {
 			$other             = [];
-			$resolved[ $type ] = self::run( array_map( 'strval', array_keys( $by_path ) ), (string) $type, $other, false, $how[ $type ]['held'], $how[ $type ]['answers'] );
+			$resolved[ $type ] = self::run( array_map( 'strval', array_keys( $by_path ) ), (string) $type, $other, false, $how[ $type ]['held'], $how[ $type ]['answers'], $fallbacks );
 		}
 		foreach ( $around as $start => $candidates ) {
 			$by              = null;
@@ -274,9 +276,10 @@ final class Batch_Resolver {
 	 * @param bool                                    $requests  Whether to check that each path is a 404 first.
 	 * @param array<string,true>|null                 $held      Set to the paths that use a prefix recorded on a trashed page.
 	 * @param array<string,array{url:string,code:int}>|null $answers Set to the custom URL and status code of each path that has one.
+	 * @param int                                     $budget    Maximum number of get_page_by_path() calls.
 	 * @return array<string,int> Post ID by path; 0 for none, or NOT_404, URL or UNKNOWN.
 	 */
-	private static function run( array $paths, string $post_type, array &$facts, bool $requests, ?array &$held = null, ?array &$answers = null ): array {
+	private static function run( array $paths, string $post_type, array &$facts, bool $requests, ?array &$held = null, ?array &$answers = null, int $budget = self::FALLBACKS ): array {
 		$view    = new Prefetched_View( $post_type, $facts );
 		$result  = [
 			'out'     => [],
@@ -292,7 +295,6 @@ final class Batch_Resolver {
 			$facts += self::ledger_facts( $first, $post_type );
 		}
 
-		$budget = self::FALLBACKS;
 		for ( $wave = 0; [] !== $pending && $wave < 2 * ( Rules::MAX_ROUNDS + 2 ); $wave++ ) {
 			self::read_needs( $view, $post_type, $facts, $budget, $pending );
 			$next = [];

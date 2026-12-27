@@ -15,6 +15,7 @@ use KilnHierarchyGuard\Batch\Queue;
 use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Redirects\All_Pairs;
 use KilnHierarchyGuard\Redirects\Live_View;
 use KilnHierarchyGuard\Redirects\Pairs;
 use KilnHierarchyGuard\Redirects\Records;
@@ -36,6 +37,7 @@ use WP_UnitTestCase;
  *
  * To reproduce one history, use: --filter 'PairsFuzzTest.*seed 17"'
  *
+ * @covers \KilnHierarchyGuard\Redirects\All_Pairs
  * @covers \KilnHierarchyGuard\Redirects\Pairs
  * @covers \KilnHierarchyGuard\Redirects\Pairs_Blocks
  * @covers \KilnHierarchyGuard\Redirects\Batch_Resolver
@@ -316,7 +318,7 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 			}
 		}
 
-		$end = array_merge( $this->overridden ? $this->check_heads() : [], $this->check_seen_rows() );
+		$end = array_merge( $this->overridden ? $this->check_heads() : [], $this->check_seen_rows(), $this->check_all_pairs() );
 		$this->assertSame( [], array_merge( $this->failures, $end, $this->violations() ), $this->story( $seed ) );
 	}
 
@@ -1234,6 +1236,94 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * Compares the list of all redirects with requests of a logged-out visitor: for
+	 * each listed old URL, and for every other path that a page has had.
+	 *
+	 * @return string[] Failures.
+	 */
+	private function check_all_pairs(): array {
+		$listed = [];
+		foreach ( ( new All_Pairs() )->batches() as $pairs ) {
+			$listed = array_merge( $listed, array_column( $pairs, null, 'old' ) );
+		}
+		$user = get_current_user_id();
+		wp_set_current_user( 0 );
+		$server = new Server( new Resolver( new Ledger() ) );
+		$out    = [];
+		foreach ( $listed as $pair ) {
+			$out[] = $this->wrong_line( $server, $pair );
+		}
+		foreach ( $this->history as $id => $paths ) {
+			$type = isset( $this->docs[ $id ] ) ? self::DOCS : 'page';
+			foreach ( $paths as $path ) {
+				if ( ! isset( $listed[ Paths::relative( Paths::url( $type, $path ) ) ] ) ) {
+					$out[] = $this->missing_line( $server, $path, $type );
+				}
+			}
+		}
+		wp_set_current_user( $user );
+		return array_values( array_filter( $out ) );
+	}
+
+	/**
+	 * Compares a listed redirect with the server's answer.
+	 *
+	 * @param Server                                       $server Server.
+	 * @param array{old:string,new:string,temporary:bool} $pair   Redirect.
+	 * @return string Failure, or an empty string.
+	 */
+	private function wrong_line( Server $server, array $pair ): string {
+		++self::$requests;
+		$got  = $this->request( $server, $pair['old'], $status );
+		$code = $pair['temporary'] ? 302 : 301;
+		$this->tally( 'lines of all redirects' );
+		return $pair['new'] === $got && $code === $status ? '' : sprintf( 'L: the list of all redirects has %s -> %s as a %d, a request for it gets %s as a %d', $pair['old'], $pair['new'], $code, '' !== $got ? $got : 'no redirect', $status );
+	}
+
+	/**
+	 * Checks that the server doesn't redirect a former path that isn't listed. The
+	 * list doesn't combine two paths of the root list, or two paths of trashed pages
+	 * that are recorded on the same page above them.
+	 *
+	 * @param Server $server Server.
+	 * @param string $path   Normalized path.
+	 * @param string $type   Post type of the path.
+	 * @return string Failure, or an empty string.
+	 */
+	private function missing_line( Server $server, string $path, string $type ): string {
+		++self::$requests;
+		$got = $this->request( $server, $path, $status, $type );
+		$how = '' !== $got ? $this->describe( $path ) : '';
+		if ( '' === $got ) {
+			$this->tally( 'former URLs without a redirect' );
+			return '';
+		}
+		if ( substr_count( $how, 'via the root list' ) > 1 || self::uses_two_trashed( $how ) ) {
+			$this->tally( 'former URLs that need two paths of the root list or of trashed pages' );
+			return '';
+		}
+		return sprintf( 'M: the list of all redirects lacks /%s/, a request for it gets %s [%s]', $path, $got, $how );
+	}
+
+	/**
+	 * Checks whether the server used two records of one page whose paths are below
+	 * that page.
+	 *
+	 * @param string $how Result of describe().
+	 * @return bool
+	 */
+	private static function uses_two_trashed( string $how ): bool {
+		preg_match_all( '/(?:^| ; )(\S+) via [^;]*?#(\d+) to /', $how, $hops, PREG_SET_ORDER );
+		$holders = [];
+		foreach ( $hops as [ , $path, $id ] ) {
+			if ( str_starts_with( $path, Paths::uri( get_post( (int) $id ) ) . '/' ) ) {
+				$holders[] = $id;
+			}
+		}
+		return count( $holders ) > count( array_unique( $holders ) );
 	}
 
 	/**
