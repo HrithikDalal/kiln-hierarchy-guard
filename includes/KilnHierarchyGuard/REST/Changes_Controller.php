@@ -11,6 +11,8 @@ namespace KilnHierarchyGuard\REST;
 
 use KilnHierarchyGuard\Admin\Notices;
 use KilnHierarchyGuard\Admin\Settings_Page;
+use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Read_Failed;
 use KilnHierarchyGuard\Redirects\Pairs;
@@ -180,13 +182,7 @@ final class Changes_Controller {
 				_n( 'Each change’s redirects are listed for %s minute.', 'Each change’s redirects are listed for %s minutes.', $minutes, 'kiln-hierarchy-guard' ),
 				number_format_i18n( $minutes )
 			);
-			if ( current_user_can( Settings_Page::CAPABILITY ) ) {
-				/* translators: "them" are the redirects the user asked for. */
-				$message .= ' ' . __( 'Find them on the Redirects tab.', 'kiln-hierarchy-guard' );
-				/* translators: "It" is the Redirects tab. */
-				$message .= ' ' . __( 'It has no CSV download.', 'kiln-hierarchy-guard' );
-			}
-			return self::gone( $message );
+			return self::gone( $message . self::where_to_find() );
 		}
 
 		try {
@@ -200,6 +196,26 @@ final class Changes_Controller {
 			return self::gone( __( 'A page they belong to was deleted for good.', 'kiln-hierarchy-guard' ) );
 		}
 		return $collected;
+	}
+
+	/**
+	 * Returns the sentences that send the user to the Redirects tab. Empty for users
+	 * who can't open it and while it has no redirects. With plain permalinks, its
+	 * CSV file is empty and isn't mentioned.
+	 *
+	 * @return string Starts with a space, unless empty.
+	 */
+	private static function where_to_find(): string {
+		if ( ! current_user_can( Settings_Page::CAPABILITY ) || ! Ledger::has_any_record() ) {
+			return '';
+		}
+		/* translators: "them" are the redirects the user asked for. */
+		$text = ' ' . __( 'Find them on the Redirects tab.', 'kiln-hierarchy-guard' );
+		if ( Paths::pretty() ) {
+			/* translators: "them" are the redirects the user asked for, "there" is the Redirects tab. */
+			$text .= ' ' . __( 'You can download them there as a CSV.', 'kiln-hierarchy-guard' );
+		}
+		return $text;
 	}
 
 	/**

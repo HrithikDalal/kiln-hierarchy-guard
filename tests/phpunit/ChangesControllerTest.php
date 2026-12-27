@@ -482,7 +482,7 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 	public function test_the_gone_message_says_a_later_change_replaced_them_and_how_long_they_are_kept(): void {
 		$response = $this->get( '/changes/' . wp_generate_uuid4() . '/pairs' );
 
-		$this->assertSame( 'These redirects are no longer available. A later change replaced them. Each change’s redirects are listed for 30 minutes. Find them on the Redirects tab. It has no CSV download.', $response->get_data()['message'] );
+		$this->assertSame( 'These redirects are no longer available. A later change replaced them. Each change’s redirects are listed for 30 minutes. Find them on the Redirects tab. You can download them there as a CSV.', $response->get_data()['message'] );
 
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
 		$response = $this->get( '/changes/' . $this->change_id . '/pairs' );
@@ -497,7 +497,29 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 		$response = $this->get( '/changes/' . $this->change_id . '/pairs' );
 
 		$this->assertSame( 404, $response->get_status() );
-		$this->assertSame( 'These redirects are no longer available. Each change’s redirects are listed for 30 minutes. Find them on the Redirects tab. It has no CSV download.', $response->get_data()['message'], 'Nothing replaced them.' );
+		$this->assertSame( 'These redirects are no longer available. Each change’s redirects are listed for 30 minutes. Find them on the Redirects tab. You can download them there as a CSV.', $response->get_data()['message'], 'Nothing replaced them.' );
+	}
+
+	public function test_the_gone_message_names_the_download_only_where_it_has_lines(): void {
+		$this->set_permalink_structure( '' );
+		$response = $this->get( '/changes/' . wp_generate_uuid4() . '/pairs' );
+
+		$this->assertStringEndsWith( ' Find them on the Redirects tab.', $response->get_data()['message'], 'With plain permalinks, the file would be empty.' );
+	}
+
+	public function test_the_gone_message_names_the_tab_only_while_it_lists_redirects(): void {
+		$this->assertTrue( Ledger::has_any_record(), 'Precondition.' );
+		$ledger = new Ledger();
+		foreach ( $this->ids as $id ) {
+			foreach ( $ledger->paths_for( $id ) as $path ) {
+				$ledger->forget( $id, $path );
+			}
+		}
+		$this->assertFalse( Ledger::has_any_record(), 'Precondition.' );
+
+		$response = $this->get( '/changes/' . wp_generate_uuid4() . '/pairs' );
+
+		$this->assertStringEndsWith( ' are listed for 30 minutes.', $response->get_data()['message'] );
 	}
 
 	public function test_the_pairs_route_reads_the_change_once(): void {
