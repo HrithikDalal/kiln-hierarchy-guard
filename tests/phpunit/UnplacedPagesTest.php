@@ -236,6 +236,15 @@ final class UnplacedPagesTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $query->max_num_pages );
 	}
 
+	public function test_a_later_page_of_the_empty_list_has_the_totals_of_the_first(): void {
+		$this->open( Unplaced_Pages::VIEW );
+
+		$first = Harness::list_totals( 1 );
+
+		$this->assertSame( 0, $first['items'], 'Precondition.' );
+		$this->assertSame( $first, Harness::list_totals( 2 ) );
+	}
+
 	public function test_a_cell_says_that_the_parent_is_missing(): void {
 		$this->lose( $this->ids['about'] );
 		$table = new List_Table();

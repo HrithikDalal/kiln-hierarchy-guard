@@ -325,6 +325,10 @@ final class Tree_View {
 		$per_page             = (int) $query->get( 'posts_per_page' );
 		$query->found_posts   = (int) $count->found_posts;
 		$query->max_num_pages = $per_page > 0 ? (int) ceil( $query->found_posts / $per_page ) : 1;
+		if ( 0 === $query->found_posts ) {
+			// Only on page 1 does core's list table display a total of 0.
+			unset( $_REQUEST['paged'] );
+		}
 	}
 
 	/**

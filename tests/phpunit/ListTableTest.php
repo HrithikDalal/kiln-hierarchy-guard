@@ -719,6 +719,21 @@ final class ListTableTest extends WP_UnitTestCase {
 		$this->assertSame( [ 'rows' => 0 ] + $expected, Harness::list_totals( 9 ) );
 	}
 
+	public function test_a_later_page_of_an_empty_filter_has_the_totals_of_the_first(): void {
+		$_GET = [
+			'post_type'           => 'page',
+			List_Table::QUERY_VAR => (string) $this->ids['leadership'],
+		];
+		remove_all_filters( 'request' );
+		remove_all_filters( 'the_posts' );
+		$this->table->register();
+
+		$first = Harness::list_totals( 1 );
+
+		$this->assertSame( 0, $first['items'], 'Precondition.' );
+		$this->assertSame( $first, Harness::list_totals( 2 ) );
+	}
+
 	public function test_the_filter_ignores_other_screens_and_types(): void {
 		$_GET[ List_Table::QUERY_VAR ] = (string) $this->ids['about'];
 		$vars                          = [ 'post_type' => 'page' ];
