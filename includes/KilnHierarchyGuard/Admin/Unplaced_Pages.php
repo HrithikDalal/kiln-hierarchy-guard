@@ -64,8 +64,8 @@ final class Unplaced_Pages {
 	}
 
 	/**
-	 * Limits the list to these pages in their view. An array orderby makes core
-	 * paginate the query instead of loading every page.
+	 * Limits the list to these pages in their view. Sorts with an array, which core
+	 * paginates.
 	 *
 	 * @param mixed $vars Query vars.
 	 * @return mixed

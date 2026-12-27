@@ -400,7 +400,7 @@ final class All_Pairs {
 		$temporary = [];
 		$chosen    = [];
 		$served    = Batch_Resolver::served( array_column( $paths, 'path' ), $type, $facts, $temporary, $chosen, PHP_INT_MAX );
-		// Another plugin can read the terms of every post for its permalink.
+		// Also loads the terms if a plugin changes permalinks.
 		_prime_post_caches( array_values( array_unique( array_filter( $served, static fn( int $target ): bool => $target > 0 ) ) ), Server::links_change(), false );
 
 		$resolver = new Resolver( new Ledger() );
