@@ -985,6 +985,31 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->assertStringEndsWith( ' Its 2 subpages stayed where they are, but their URLs changed.', $this->landed( 'trashed', $this->ids['about'] ) );
 	}
 
+	public function test_under_only_warn_one_subpage_several_pages_and_the_front_page_are_told_without_the_note_about_records(): void {
+		update_option( Settings::OPTION, [ Settings::KEY_MODE => Settings::MODE_WARN ] );
+		$this->set_permalink_structure( '/%postname%/' );
+		$contact = $this->page( 'contact' );
+		$legal   = $this->page( 'legal' );
+		$root    = $this->page( 'root' );
+		$this->page( 'offices', $contact );
+		$this->page( 'terms', $legal );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $this->page( 'home', $root ) );
+		$this->page( 'news', $root );
+		Harness::new_request();
+
+		wp_trash_post( $contact );
+		$this->assertStringEndsWith( ' Its 1 subpage stayed where it is, but its URL changed.', $this->landed( 'trashed', $contact ) );
+
+		foreach ( [ $this->ids['about'], $legal ] as $id ) {
+			wp_trash_post( $id );
+		}
+		$this->assertStringEndsWith( ' Trash. 3 subpages stayed where they are, but their URLs changed.', $this->landed( 'trashed', $this->ids['about'], $legal ) );
+
+		wp_trash_post( $root );
+		$this->assertStringEndsWith( ' Trash. The front page stayed where it is. 1 subpage stayed where it is, but its URL changed.', $this->landed( 'trashed', $root ) );
+	}
+
 	public function test_a_front_page_left_in_place_is_told_without_a_changed_url(): void {
 		update_option( Settings::OPTION, [ 'trash_policy' => Settings::POLICY_KEEP ] );
 		$this->set_permalink_structure( '/%postname%/' );

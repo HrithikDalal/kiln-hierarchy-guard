@@ -211,6 +211,14 @@ final class TrashOffTest extends WP_UnitTestCase {
 		$this->assertSame( 'Deleting this page permanently makes its 1 subpage a top-level page.', $overview->describe( get_post( $ids['company'] ) )['trash_note'] );
 	}
 
+	public function test_with_the_trash_off_the_note_under_only_warn_says_that_the_subpages_move_up(): void {
+		$this->assertSame( 0, EMPTY_TRASH_DAYS, 'Precondition: this process runs with the Trash turned off.' );
+		update_option( Settings::OPTION, [ Settings::KEY_MODE => Settings::MODE_WARN ] );
+		$ids = $this->make_tree();
+
+		$this->assertSame( 'Deleting this page permanently moves its 1 subpage under “About”.', ( new Overview( new Providers(), new Change_Log() ) )->describe( get_post( $ids['team'] ) )['trash_note'] );
+	}
+
 	public function test_with_the_trash_off_no_link_offers_the_policy_setting(): void {
 		$this->assertSame( 0, EMPTY_TRASH_DAYS, 'Precondition: this process runs with the Trash turned off.' );
 

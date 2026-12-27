@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock( '@wordpress/a11y', () => ( { speak: vi.fn() } ) );
 
 const { speak } = await import( '@wordpress/a11y' );
+const { default: config } = await import( '../../common/config' );
 const { default: bindBulkEdit, updateBulkWarning } =
 	await import( '../bulk-edit' );
 
@@ -117,6 +118,24 @@ function pageshow( persisted ) {
 	Object.defineProperty( event, 'persisted', { value: persisted } );
 	window.dispatchEvent( event );
 }
+
+describe( 'the Bulk Edit warning when old URLs aren’t recorded', () => {
+	afterEach( () => {
+		config.recorded = true;
+	} );
+
+	it( 'says that links may stop working', () => {
+		config.recorded = false;
+		render( [
+			{ id: 1, children: 3, status: 'publish', checked: true, parent: 0 },
+		] );
+		choose( '7' );
+
+		expect( box().textContent ).toBe(
+			'Saving will change the URLs of the pages it moves, and of the subpages under 1 of them. Links to the old URLs may stop working.'
+		);
+	} );
+} );
 
 describe( 'the Bulk Edit warning about the front page', () => {
 	const row = ( id, fields = {} ) => ( {
