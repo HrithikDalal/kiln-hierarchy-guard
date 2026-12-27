@@ -391,6 +391,22 @@ final class Trash_Handler {
 	}
 
 	/**
+	 * Checks whether trashing a page would change the URLs of its direct subpages.
+	 * They contain the page's slug, which core changes. Returns false when a subpage
+	 * isn't published.
+	 *
+	 * @param WP_Post $post A live page with subpages.
+	 * @return bool
+	 */
+	public static function would_change_urls( WP_Post $post ): bool {
+		$type = (string) $post->post_type;
+		if ( '' === Paths::url( $type, Paths::uri( $post ) ) || Paths::is_trashed_slug( (string) $post->post_name ) ) {
+			return false;
+		}
+		return Database_Read::twice( static fn(): bool => ! Subtree::has_unpublished_children( (int) $post->ID, $type ), false );
+	}
+
+	/**
 	 * Checks whether the front page has subpages and all of them are published.
 	 * Their URLs contain the slugs of the pages above the front page.
 	 *

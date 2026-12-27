@@ -136,10 +136,30 @@ final class Overview {
 		return match ( $outcome ) {
 			/* translators: %s: number of subpages at every level. */
 			Settings::POLICY_TRASH_CHILDREN => sprintf( _n( 'Trashing this page moves its %s subpage to the Trash too.', 'Trashing this page moves its %s subpages to the Trash too.', $all['count'], 'kiln-hierarchy-guard' ), Subtree::format_count( $all['count'], $all['capped'] ) ),
-			/* translators: %s: number of direct subpages. */
-			Settings::POLICY_KEEP           => sprintf( _n( 'Trashing this page leaves its %s subpage where it is.', 'Trashing this page leaves its %s subpages where they are.', $children, 'kiln-hierarchy-guard' ), $direct ),
+			Settings::POLICY_KEEP           => self::kept_note( $children, $direct, $post ),
 			Settings::POLICY_REPARENT       => self::reparent_note( $children, $direct, $post ),
 		};
+	}
+
+	/**
+	 * Returns the note for a page whose direct subpages stay where they are. The
+	 * front page keeps its URL when it is one of them.
+	 *
+	 * @param int     $children Number of direct subpages.
+	 * @param string  $direct   The number, formatted.
+	 * @param WP_Post $post     The page.
+	 * @return string
+	 */
+	private static function kept_note( int $children, string $direct, WP_Post $post ): string {
+		$front = Special_Pages::fixed_front_page();
+		$below = $front > 0 && (int) wp_get_post_parent_id( $front ) === (int) $post->ID;
+		if ( ( $below && 1 === $children ) || ! Trash_Handler::would_change_urls( $post ) ) {
+			/* translators: %s: number of direct subpages. */
+			return sprintf( _n( 'Trashing this page leaves its %s subpage where it is.', 'Trashing this page leaves its %s subpages where they are.', $children, 'kiln-hierarchy-guard' ), $direct );
+		}
+		/* translators: %s: number of direct subpages. */
+		$note = sprintf( _n( 'Trashing this page leaves its %s subpage where it is, but changes its URL.', 'Trashing this page leaves its %s subpages where they are, but changes their URLs.', $children, 'kiln-hierarchy-guard' ), $direct );
+		return $below ? $note . ' ' . __( 'The front page’s URL stays the same.', 'kiln-hierarchy-guard' ) : $note;
 	}
 
 	/**

@@ -1073,8 +1073,8 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 			'move up, to the top'     => [ 'reparent', 'company', 'Trashing this page makes its 1 subpage a top-level page.' ],
 			'trash them too'          => [ 'trash_children', 'about', 'Trashing this page moves its 3 subpages to the Trash too.' ],
 			'trash one too'           => [ 'trash_children', 'team', 'Trashing this page moves its 1 subpage to the Trash too.' ],
-			'leave them'              => [ 'keep', 'about', 'Trashing this page leaves its 2 subpages where they are.' ],
-			'leave one'               => [ 'keep', 'team', 'Trashing this page leaves its 1 subpage where it is.' ],
+			'leave them'              => [ 'keep', 'about', 'Trashing this page leaves its 2 subpages where they are, but changes their URLs.' ],
+			'leave one'               => [ 'keep', 'team', 'Trashing this page leaves its 1 subpage where it is, but changes its URL.' ],
 		];
 	}
 
@@ -1092,6 +1092,55 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 
 		$this->assertSame( $policy, $data['trash_outcome'] );
 		$this->assertSame( $note, $data['trash_note'] );
+	}
+
+	/**
+	 * Pages whose trash doesn't change the URLs of all direct subpages.
+	 *
+	 * @return array<string,array{string,string,string,string}>
+	 */
+	public static function kept_urls(): array {
+		return [
+			'plain permalinks'                => [ '', '', '', 'Trashing this page leaves its 2 subpages where they are.' ],
+			'a draft among them'              => [ '/%postname%/', 'history', '', 'Trashing this page leaves its 2 subpages where they are.' ],
+			'the front page is one of them'   => [ '/%postname%/', '', 'history', 'Trashing this page leaves its 2 subpages where they are, but changes their URLs. The front page’s URL stays the same.' ],
+			'the front page is further below' => [ '/%postname%/', '', 'leadership', 'Trashing this page leaves its 2 subpages where they are, but changes their URLs.' ],
+		];
+	}
+
+	/**
+	 * @dataProvider kept_urls
+	 *
+	 * @param string $structure Permalink structure.
+	 * @param string $draft     Slug of a page that is a draft, or an empty string.
+	 * @param string $front     Slug of the front page, or an empty string.
+	 * @param string $note      Expected note.
+	 */
+	public function test_the_note_for_subpages_that_stay_names_only_urls_that_change( string $structure, string $draft, string $front, string $note ): void {
+		update_option( Settings::OPTION, [ Settings::KEY_TRASH_POLICY => Settings::POLICY_KEEP ] );
+		$this->set_permalink_structure( $structure );
+		if ( '' !== $draft ) {
+			wp_update_post(
+				[
+					'ID'          => $this->ids[ $draft ],
+					'post_status' => 'draft',
+				]
+			);
+		}
+		if ( '' !== $front ) {
+			update_option( 'show_on_front', 'page' );
+			update_option( 'page_on_front', $this->ids[ $front ] );
+		}
+
+		$this->assertSame( $note, $this->get( '/posts/' . $this->ids['about'] . '/hierarchy' )->get_data()['trash_note'] );
+	}
+
+	public function test_the_note_for_the_front_page_as_the_only_subpage_names_no_changed_url(): void {
+		update_option( Settings::OPTION, [ Settings::KEY_TRASH_POLICY => Settings::POLICY_KEEP ] );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $this->ids['leadership'] );
+
+		$this->assertSame( 'Trashing this page leaves its 1 subpage where it is.', $this->get( '/posts/' . $this->ids['team'] . '/hierarchy' )->get_data()['trash_note'] );
 	}
 
 	public function test_each_child_holds_its_own_trash_policy_for_the_dialog(): void {

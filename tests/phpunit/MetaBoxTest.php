@@ -186,7 +186,7 @@ final class MetaBoxTest extends WP_UnitTestCase {
 		foreach (
 			[
 				Settings::POLICY_TRASH_CHILDREN => 'Trashing this page moves its 3 subpages to the Trash too.',
-				Settings::POLICY_KEEP           => 'Trashing this page leaves its 2 subpages where they are.',
+				Settings::POLICY_KEEP           => 'Trashing this page leaves its 2 subpages where they are, but changes their URLs.',
 				Settings::POLICY_REPARENT       => 'Trashing this page moves its 2 subpages under “Company”.',
 			] as $policy => $note
 		) {
@@ -222,7 +222,7 @@ final class MetaBoxTest extends WP_UnitTestCase {
 
 		remove_all_filters( 'kiln_hierarchy_guard_count_cap' );
 		remove_all_filters( 'kiln_hierarchy_guard_trash_policy' );
-		$this->assertStringContainsString( 'Trashing this page leaves its 2+ subpages where they are.', $html );
+		$this->assertStringContainsString( 'Trashing this page leaves its 2+ subpages where they are, but changes their URLs.', $html );
 	}
 
 	public function test_the_box_shows_where_the_page_is_not_its_old_urls(): void {
