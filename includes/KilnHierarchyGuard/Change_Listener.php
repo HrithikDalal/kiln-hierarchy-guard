@@ -56,6 +56,13 @@ final class Change_Listener {
 	private ?array $bulk = null;
 
 	/**
+	 * Pages that Nested Pages moved in this request, as they were before, keyed by ID.
+	 *
+	 * @var array<int,WP_Post>
+	 */
+	private array $sorted = [];
+
+	/**
 	 * Number of REST route callbacks currently running.
 	 *
 	 * @var int
@@ -82,6 +89,7 @@ final class Change_Listener {
 		add_action( 'transition_post_status', [ $this, 'on_status_changed' ], 10, 3 );
 		add_action( 'trashed_post', [ $this, 'on_holder_changed' ] );
 		add_action( 'untrashed_post', [ $this, 'on_holder_changed' ] );
+		add_action( 'nestedpages_post_order_updated', [ $this, 'on_nested_pages_sorted' ], 10, 4 );
 		add_filter( 'rest_request_before_callbacks', [ $this, 'enter_rest' ] );
 		add_filter( 'rest_request_after_callbacks', [ $this, 'leave_rest' ] );
 	}
@@ -144,7 +152,27 @@ final class Change_Listener {
 			return;
 		}
 
-		$this->record_save( $after, $before, $bulk_path ?? Paths::uri( $before ), $own );
+		$this->record_save( $after, $before, $bulk_path ?? Paths::uri( $before, $this->sorted ), $own );
+	}
+
+	/**
+	 * Handles a page that the Nested Pages plugin wrote directly to the database. It
+	 * writes every page in its list, parents first, and clears the page's cache after
+	 * this action, so the cache still has the old parent.
+	 *
+	 * @param mixed $post_id   Post ID.
+	 * @param mixed $parent_id New parent ID.
+	 * @param mixed $position  Position in the list. Not used.
+	 * @param mixed $filtered  Whether the list was filtered. Its parents aren't written.
+	 */
+	public function on_nested_pages_sorted( $post_id, $parent_id, $position = 0, $filtered = false ): void {
+		$before = get_post( (int) $post_id );
+		if ( $filtered || ! $before instanceof WP_Post || (int) $parent_id === (int) $before->post_parent ) {
+			return;
+		}
+		clean_post_cache( $before );
+		$this->on_post_updated( (int) $before->ID, get_post( (int) $before->ID ), $before );
+		$this->sorted[ (int) $before->ID ] = $before;
 	}
 
 	/**
