@@ -2,7 +2,7 @@
  * Tests for loading the hierarchy and announcing saves.
  */
 import { describe, expect, it } from 'vitest';
-import { needsHierarchy, saveStep } from '../state';
+import { needsHierarchy, publishesWithoutSlug, saveStep } from '../state';
 
 describe( 'when the hierarchy loads', () => {
 	const page = { postId: 5, opened: false, urlEdited: false };
@@ -80,5 +80,28 @@ describe( 'which save is announced', () => {
 			marked: false,
 			announce: false,
 		} );
+	} );
+} );
+
+describe( 'a draft that gets its first slug', () => {
+	const editor = ( { slug, status, edited = status, opened = false } ) => ( {
+		getCurrentPostAttribute: ( name ) => ( { slug, status } )[ name ],
+		getEditedPostAttribute: () => edited,
+		isPublishSidebarOpened: () => opened,
+	} );
+
+	it.each( [
+		[ 'in the publish panel', { opened: true }, true ],
+		[ 'saved as private', { edited: 'private' }, true ],
+		[ 'saved as a draft', {}, false ],
+		[ 'with a slug', { slug: 'team', opened: true }, false ],
+		[ 'never saved', { status: 'auto-draft', opened: true }, false ],
+		[ 'published already', { status: 'publish' }, false ],
+	] )( 'is told by its status: %s', ( name, fields, gets ) => {
+		expect(
+			publishesWithoutSlug(
+				editor( { slug: '', status: 'draft', ...fields } )
+			)
+		).toBe( gets );
 	} );
 } );

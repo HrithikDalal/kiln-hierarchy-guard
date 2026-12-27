@@ -234,6 +234,7 @@ final class ContractTest extends WP_UnitTestCase {
 			'advanced' => 'wp-admin/edit-form-advanced.php',
 			'boxes'    => 'wp-admin/includes/meta-boxes.php',
 			'post'     => 'wp-admin/js/post.js',
+			'list'     => 'wp-admin/includes/class-wp-posts-list-table.php',
 		];
 		$templates = [
 			'CORE_LIST_FORM'     => [ 'edit', '/<form id="' . preg_quote( Contract::CORE_LIST_FORM, '/' ) . '" method="get">/' ],
@@ -247,6 +248,11 @@ final class ContractTest extends WP_UnitTestCase {
 			'CORE_PREVIEW_FIELD' => [ 'boxes', '/<input type="hidden" name="wp-preview" id="' . preg_quote( Contract::CORE_PREVIEW_FIELD, '/' ) . '" value="" \/>/' ],
 			// Value that Preview Changes writes to the preview field.
 			'CORE_PREVIEW_VALUE' => [ 'post', "/\\\$previewField\\.val\\(\\s*'" . preg_quote( Contract::CORE_PREVIEW_VALUE, '/' ) . "'\\s*\\)/" ],
+			// Button that publishes, schedules or submits a page.
+			'CORE_PUBLISH_ID'    => [ 'boxes', "/submit_button\\( [^;]*'primary large', '" . preg_quote( Contract::CORE_PUBLISH_ID, '/' ) . "', false \\)/" ],
+			// Status fields of Quick Edit.
+			'CORE_STATUS_FIELD'  => [ 'list', '/<select name="' . preg_quote( Contract::CORE_STATUS_FIELD, '/' ) . '">/' ],
+			'CORE_PRIVATE_FIELD' => [ 'list', '/<input type="checkbox" name="' . preg_quote( Contract::CORE_PRIVATE_FIELD, '/' ) . '" value="private" \/>/' ],
 		];
 		foreach ( $templates as $name => [ $file, $pattern ] ) {
 			$found[ $name ]   = (int) preg_match_all( $pattern, (string) file_get_contents( ABSPATH . $sources[ $file ] ) );
@@ -293,6 +299,9 @@ final class ContractTest extends WP_UnitTestCase {
 				'CORE_EDIT_FORM'        => 1,
 				'CORE_PREVIEW_FIELD'    => 1,
 				'CORE_PREVIEW_VALUE'    => 1,
+				'CORE_PUBLISH_ID'       => 3,
+				'CORE_STATUS_FIELD'     => 1,
+				'CORE_PRIVATE_FIELD'    => 1,
 			],
 			$found,
 			'Each name the scripts read from core\'s markup, found where they read it; the row actions are Edit, Quick Edit, Trash, View and View subpages, with a separator after all but the last.'

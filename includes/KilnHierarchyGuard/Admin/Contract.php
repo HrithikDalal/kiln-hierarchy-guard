@@ -138,6 +138,8 @@ final class Contract {
 	public const CORE_SAVE_BAR         = 'inline-edit-save';
 	public const CORE_SLUG_FIELD       = 'post_name';
 	public const CORE_PARENT_FIELD     = 'post_parent';
+	public const CORE_STATUS_FIELD     = '_status';
+	public const CORE_PRIVATE_FIELD    = 'keep_private';
 	public const CORE_ROW_ACTIONS      = 'row-actions';
 	public const CORE_TRASH_ACTION     = 'trash';
 	public const CORE_ACTION_SEPARATOR = ' | ';
@@ -172,8 +174,9 @@ final class Contract {
 	/**
 	 * IDs of the classic editor's Slug and Parent fields.
 	 */
-	public const CORE_SLUG_ID   = 'post_name';
-	public const CORE_PARENT_ID = 'parent_id';
+	public const CORE_SLUG_ID    = 'post_name';
+	public const CORE_PARENT_ID  = 'parent_id';
+	public const CORE_PUBLISH_ID = 'publish';
 
 	/**
 	 * Prefix of a column's class, and the class of columns hidden in Screen

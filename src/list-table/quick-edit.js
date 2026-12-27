@@ -8,6 +8,7 @@ import { failureNotice, newChange } from '../common/change-notice';
 import config from '../common/config';
 import contract from '../common/contract.json';
 import { subpageUrlsChange } from '../common/copy';
+import { getsSlug } from '../common/slug';
 import { speakAfterSave, warningText } from './quick-edit-words';
 import { retireUrlsNotices, urlsNotice } from './urls-notices';
 
@@ -29,7 +30,7 @@ function siteRedirects() {
  *
  * @param {Document} doc    The list screen.
  * @param {number}   postId Post ID of the row.
- * @return {{cell: HTMLElement, slug: HTMLInputElement, parent: HTMLSelectElement|null, bar: Element}|null} Fields.
+ * @return {{cell: HTMLElement, slug: HTMLInputElement, parent: HTMLSelectElement|null, status: HTMLSelectElement|null, private: HTMLInputElement|null, bar: Element}|null} Fields.
  */
 export function quickEditFields( doc, postId ) {
 	const cell = doc.querySelector(
@@ -55,7 +56,13 @@ export function quickEditFields( doc, postId ) {
 	const parent = form.querySelector(
 		`select[name="${ contract.CORE_PARENT_FIELD }"]`
 	);
-	return { cell, slug, parent, bar };
+	const status = form.querySelector(
+		`select[name="${ contract.CORE_STATUS_FIELD }"]`
+	);
+	const hidden = form.querySelector(
+		`input[name="${ contract.CORE_PRIVATE_FIELD }"]`
+	);
+	return { cell, slug, parent, status, private: hidden, bar };
 }
 
 /**
@@ -107,9 +114,13 @@ export function savedRow( data, watched ) {
 	if ( contract.CORE_QUICK_SAVE !== params.get( 'action' ) || ! before ) {
 		return null;
 	}
+	const status = params.has( contract.CORE_PRIVATE_FIELD )
+		? 'private'
+		: params.get( contract.CORE_STATUS_FIELD );
 	const changed =
 		params.get( contract.CORE_SLUG_FIELD ) !== before.slug ||
-		( params.get( contract.CORE_PARENT_FIELD ) || '' ) !== before.parent;
+		( params.get( contract.CORE_PARENT_FIELD ) || '' ) !== before.parent ||
+		getsSlug( before.slug, status );
 	return { id, changed, latest: before.latest };
 }
 
@@ -203,7 +214,7 @@ export default function bindQuickEdit( win, view ) {
 		if ( ! fields ) {
 			return;
 		}
-		const { cell, slug, parent, bar } = fields;
+		const { cell, slug, parent, status, bar } = fields;
 		const before = { slug: slug.value, parent: parent ? parent.value : '' };
 		watched.set( postId, { ...before, latest: undefined } );
 
@@ -220,11 +231,15 @@ export default function bindQuickEdit( win, view ) {
 		let requested = false;
 		let spoken = false;
 		const watchedFields = [ slug, parent ].filter( Boolean );
+		// The status that the save sets.
+		const chosen = () =>
+			fields.private?.checked ? 'private' : status?.value;
 
 		const update = () => {
 			const edited =
 				slug.value !== before.slug ||
-				( parent ? parent.value : '' ) !== before.parent;
+				( parent ? parent.value : '' ) !== before.parent ||
+				getsSlug( before.slug, chosen() );
 			if ( edited && ! requested ) {
 				// Load the number of subpages on the first change.
 				requested = true;
@@ -264,9 +279,9 @@ export default function bindQuickEdit( win, view ) {
 			}
 		};
 		slug.addEventListener( 'input', update );
-		if ( parent ) {
-			parent.addEventListener( 'change', update );
-		}
+		[ parent, status, fields.private ]
+			.filter( Boolean )
+			.forEach( ( field ) => field.addEventListener( 'change', update ) );
 	};
 
 	const edit = inline[ contract.CORE_QUICK_EDIT ];

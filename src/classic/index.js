@@ -5,6 +5,7 @@
 import domReady from '@wordpress/dom-ready';
 import contract from '../common/contract.json';
 import { classicConfirm, subpageUrlsChange } from '../common/copy';
+import { getsSlug } from '../common/slug';
 
 /**
  * Checks whether the slug or parent differs from the saved one.
@@ -19,6 +20,22 @@ export function edited( box, slug, parent ) {
 		( !! slug && slug.value !== box.dataset.slug ) ||
 		( !! parent &&
 			Number( parent.value || 0 ) !== Number( box.dataset.parent ) )
+	);
+}
+
+/**
+ * Checks whether the Publish button was used for a page without a slug, which
+ * then gets one.
+ *
+ * @param {HTMLElement} box   Meta box with the saved slug.
+ * @param {Object}      event jQuery submit event.
+ * @return {boolean} Whether the page gets a slug.
+ */
+export function publishesWithoutSlug( box, event ) {
+	const button = event.originalEvent?.submitter;
+	return (
+		contract.CORE_PUBLISH_ID === button?.id &&
+		getsSlug( box.dataset.slug, 'publish' )
 	);
 }
 
@@ -58,7 +75,10 @@ domReady( () => {
 				) {
 					return;
 				}
-				if ( ! edited( box, slug, parent ) ) {
+				if (
+					! edited( box, slug, parent ) &&
+					! publishesWithoutSlug( box, event )
+				) {
 					return;
 				}
 				const message = classicConfirm(

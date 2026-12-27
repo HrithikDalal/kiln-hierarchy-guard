@@ -1,6 +1,7 @@
 /**
  * Decides when to load the hierarchy and when to display a notice after a save.
  */
+import { getsSlug } from '../common/slug';
 
 /**
  * Checks whether the hierarchy is needed: the page has subpages, the panel is
@@ -35,4 +36,25 @@ export function saveStep( marked, editor ) {
 		return { marked, announce: false };
 	}
 	return { marked: false, announce: editor.saved };
+}
+
+/**
+ * Checks whether the draft in the editor gets its first slug, because the
+ * publish panel is open or another status is selected.
+ *
+ * @param {Object} editor Selectors of the editor store.
+ * @return {boolean} Whether it gets a slug.
+ */
+export function publishesWithoutSlug( editor ) {
+	return (
+		[ 'draft', 'pending' ].includes(
+			editor.getCurrentPostAttribute( 'status' )
+		) &&
+		getsSlug(
+			editor.getCurrentPostAttribute( 'slug' ),
+			editor.isPublishSidebarOpened?.()
+				? 'publish'
+				: editor.getEditedPostAttribute( 'status' )
+		)
+	);
 }

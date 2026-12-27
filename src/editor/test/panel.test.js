@@ -28,6 +28,7 @@ vi.mock( '@wordpress/editor', () => ( {
 	// Core renders the panel's content only while the sidebar displays it.
 	PluginDocumentSettingPanel: ( { children } ) =>
 		globalThis.panelShown ? children : null,
+	PluginPrePublishPanel: ( { children } ) => children,
 	PluginPostStatusInfo: ( { children } ) => children,
 	store: {},
 } ) );

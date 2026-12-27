@@ -76,9 +76,10 @@ async function screen(
 	if ( null !== typed ) {
 		window.document.getElementById( 'post_name' ).value = typed;
 	}
-	return ( prevented = false ) => {
+	return ( prevented = false, submitter = undefined ) => {
 		let stopped = prevented;
 		const event = {
+			originalEvent: { submitter },
 			isDefaultPrevented: () => stopped,
 			preventDefault: () => {
 				stopped = true;
@@ -123,6 +124,25 @@ describe( 'the classic confirmation', () => {
 		expect( confirm ).toHaveBeenCalledWith(
 			'Saving will change the URLs of its 3 subpages. The old URLs will redirect to the new ones. Continue?'
 		);
+	} );
+
+	it( 'asks when a draft without a slug is published, not when it is saved', async () => {
+		const confirm = ( window.confirm = vi.fn( () => false ) );
+		const submit = await screen(
+			{
+				'data-descendants': '3',
+				'data-capped': '0',
+				'data-urls-change': '0',
+				'data-subpages-only': '1',
+				'data-slug': '',
+				'data-served': '1',
+			},
+			{ loaded: '', typed: null }
+		);
+
+		expect( submit( false, { id: 'save-post' } ) ).toBe( false );
+		expect( submit( false, { id: 'publish' } ) ).toBe( true );
+		expect( confirm ).toHaveBeenCalledTimes( 1 );
 	} );
 
 	it( 'says the old URLs will redirect where the server serves the type', async () => {

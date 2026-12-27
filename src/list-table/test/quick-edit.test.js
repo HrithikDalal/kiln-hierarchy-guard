@@ -141,6 +141,21 @@ describe( 'which Ajax request is a Quick Edit save', () => {
 		).toEqual( { id: 5, changed: false, latest: 'c1' } );
 	} );
 
+	it( 'counts as changed when a draft without a slug gets one', () => {
+		const drafts = new Map( [
+			[ 5, { slug: '', parent: '0', latest: null } ],
+		] );
+		const saved = ( rest ) =>
+			savedRow(
+				`post_name=&post_parent=0&action=inline-save&post_ID=5&${ rest }`,
+				drafts
+			).changed;
+
+		expect( saved( '_status=draft' ) ).toBe( false );
+		expect( saved( '_status=publish' ) ).toBe( true );
+		expect( saved( 'keep_private=private&_status=draft' ) ).toBe( true );
+	} );
+
 	it( 'is no other request', () => {
 		expect( savedRow( 'action=heartbeat&post_ID=5', watched ) ).toBeNull();
 		expect(
@@ -214,6 +229,28 @@ describe( 'Quick Edit on the screen', () => {
 			expect( box().textContent ).toBe( warning );
 		}
 	);
+
+	it( 'warns when a draft without a slug is published', async () => {
+		render(
+			'data-children="2" data-capped="0" data-urls-change="0" data-subpages-only="1"',
+			'<select name="_status"><option value="publish">Published</option><option value="draft" selected>Draft</option></select><div class="submit inline-edit-save"></div>'
+		);
+		window.document.querySelector( 'input[name="post_name"]' ).value = '';
+		fetchHierarchy.mockResolvedValue( {
+			descendants: { count: 2, capped: false },
+			latest_change: null,
+		} );
+		inline.edit( 5 );
+		const status = window.document.querySelector( '[name="_status"]' );
+		status.value = 'publish';
+		status.dispatchEvent( new window.Event( 'change' ) );
+		await settle();
+
+		expect( box().hidden ).toBe( false );
+		expect( box().textContent ).toBe(
+			'Saving will change the URLs of its 2 subpages. After you save, you’ll see the redirects to add.'
+		);
+	} );
 
 	it( 'reads from the route where the front page is, before the row is reloaded', async () => {
 		fetchHierarchy.mockResolvedValue( {
