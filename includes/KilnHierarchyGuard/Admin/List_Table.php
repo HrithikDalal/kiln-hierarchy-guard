@@ -47,6 +47,14 @@ final class List_Table {
 	private array $counts = [];
 
 	/**
+	 * Whether a new slug or parent changes only the URLs of pages below a row, keyed
+	 * by post ID.
+	 *
+	 * @var array<int,bool>
+	 */
+	private array $only_below = [];
+
+	/**
 	 * Whether the children of the screen's rows have been counted.
 	 *
 	 * @var bool
@@ -293,10 +301,26 @@ final class List_Table {
 			Contract::DATA_CHILDREN      => min( $count, $cap ),
 			Contract::DATA_CAPPED        => $count > $cap ? 1 : 0,
 			Contract::DATA_URLS_CHANGE   => Paths::is_recordable( $post ) ? 1 : 0,
-			Contract::DATA_SUBPAGES_ONLY => $count > 0 && Subpage_Urls::only_these_change( $post ) ? 1 : 0,
+			Contract::DATA_SUBPAGES_ONLY => $count > 0 && $this->only_subpage_urls_change( $post ) ? 1 : 0,
 			Contract::DATA_POLICY        => Trash_Handler::policy_for( $post ),
 			Contract::DATA_TITLE         => Overview::title_html( (int) $post->ID ),
 		] + ( '' !== $front ? [ Contract::DATA_FRONT => $front ] : [] ) + ( self::only_front_below( $post, $front, $count ) ? [ Contract::DATA_FRONT_ONLY => 1 ] : [] );
+	}
+
+	/**
+	 * Returns the result of Subpage_Urls::only_these_change() for a row with
+	 * subpages. The first call checks all such rows on the screen.
+	 *
+	 * @param WP_Post $post The row's post.
+	 * @return bool
+	 */
+	private function only_subpage_urls_change( WP_Post $post ): bool {
+		if ( ! isset( $this->only_below[ (int) $post->ID ] ) ) {
+			$ids = array_keys( array_filter( $this->counts ) );
+			_prime_post_caches( $ids, false, false );
+			$this->only_below = Subpage_Urls::of( array_filter( array_map( 'get_post', $ids ) ) );
+		}
+		return $this->only_below[ (int) $post->ID ] ?? false;
 	}
 
 	/**

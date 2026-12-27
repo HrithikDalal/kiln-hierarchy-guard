@@ -455,8 +455,10 @@ final class Overview {
 
 		$out   = [];
 		$front = Special_Pages::front_path();
+		// Whether a new slug or parent changes only the URLs of pages below the child.
+		$only_below = Subpage_Urls::of( array_filter( $readable, static fn( WP_Post $post ): bool => ( $counts[ (int) $post->ID ] ?? 0 ) > 0 ) );
 		foreach ( $readable as $index => $child ) {
-			$out[] = self::child_row( $child, $counts[ (int) $child->ID ] ?? 0, null !== $total ? $offset + $index + 1 : null, $total, $holders[ (int) $child->ID ], $names, self::states( $child ), $front ) + [ 'comments' => self::comments( $child, $pending ) ];
+			$out[] = self::child_row( $child, $counts[ (int) $child->ID ] ?? 0, null !== $total ? $offset + $index + 1 : null, $total, $holders[ (int) $child->ID ], $names, self::states( $child ), $front, $only_below[ (int) $child->ID ] ?? false ) + [ 'comments' => self::comments( $child, $pending ) ];
 		}
 		return $out;
 	}
@@ -526,17 +528,18 @@ final class Overview {
 	/**
 	 * Returns the data for one child's row in the Tree view.
 	 *
-	 * @param WP_Post           $child    The child post.
-	 * @param int               $count    Number of live children, up to the cap plus one.
-	 * @param int|null          $position Position among its siblings, or null above the cap.
-	 * @param int|null          $setsize  Number of siblings, or null above the cap.
-	 * @param int               $holder   ID of the user editing it, or 0.
-	 * @param array<int,string> $names    Display names keyed by user ID.
-	 * @param string[]          $states   Post states as plain text.
-	 * @param int[]             $front    Result of Special_Pages::front_path().
+	 * @param WP_Post           $child         The child post.
+	 * @param int               $count         Number of live children, up to the cap plus one.
+	 * @param int|null          $position      Position among its siblings, or null above the cap.
+	 * @param int|null          $setsize       Number of siblings, or null above the cap.
+	 * @param int               $holder        ID of the user editing it, or 0.
+	 * @param array<int,string> $names         Display names keyed by user ID.
+	 * @param string[]          $states        Post states as plain text.
+	 * @param int[]             $front         Result of Special_Pages::front_path().
+	 * @param bool              $subpages_only Result of Subpage_Urls::of().
 	 * @return array<string,mixed>
 	 */
-	private static function child_row( WP_Post $child, int $count, ?int $position, ?int $setsize, int $holder, array $names, array $states, array $front ): array {
+	private static function child_row( WP_Post $child, int $count, ?int $position, ?int $setsize, int $holder, array $names, array $states, array $front, bool $subpages_only ): array {
 		$child_id = (int) $child->ID;
 		$status   = (string) $child->post_status;
 		$object   = get_post_status_object( $status );
@@ -553,7 +556,7 @@ final class Overview {
 			'status'          => $status,
 			'status_label'    => null !== $object ? (string) $object->label : $status,
 			'urls_change'     => Paths::is_recordable( $child ),
-			'subpages_only'   => $count > 0 && Subpage_Urls::only_these_change( $child ),
+			'subpages_only'   => $subpages_only,
 			'front'           => Special_Pages::front_from( $child_id, $front ),
 			// The policy selected by default in the trash dialog.
 			'policy'          => Trash_Handler::policy_for( $child ),

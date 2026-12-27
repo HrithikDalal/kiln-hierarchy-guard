@@ -464,6 +464,32 @@ final class ListTableTest extends WP_UnitTestCase {
 		$this->assertSame( 1, get_num_queries() - $queries );
 	}
 
+	public function test_drafts_with_subpages_add_no_queries_per_row(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		$queries = function ( int $drafts ): int {
+			$rows = [];
+			foreach ( range( 1, $drafts ) as $n ) {
+				$rows[] = $this->page( "draft-{$drafts}-{$n}", 0, 'draft' );
+				$this->page( 'below', $this->page( 'inner', end( $rows ), 'draft' ), 'draft' );
+			}
+			$GLOBALS['wp_query'] = new WP_Query(
+				[
+					'post_type'   => 'page',
+					'post__in'    => $rows,
+					'post_status' => 'any',
+				]
+			);
+			$this->table         = new List_Table();
+			$before              = get_num_queries();
+			foreach ( $rows as $id ) {
+				$this->assertStringContainsString( 'data-subpages-only="0"', $this->cell( $id ) );
+			}
+			return get_num_queries() - $before;
+		};
+
+		$this->assertSame( $queries( 1 ), $queries( 10 ) );
+	}
+
 	public function test_core_s_tree_mode_counts_the_shown_rows_in_one_query(): void {
 		$this->screen_rows( array_values( $this->ids ), 'id=>parent' );
 		// Remove the parents from the cache.

@@ -31,13 +31,44 @@ final class Subpage_Urls {
 	 * @return bool False when the subpages could not be read.
 	 */
 	public static function only_these_change( WP_Post $page ): bool {
+		return self::of( [ $page ] )[ (int) $page->ID ];
+	}
+
+	/**
+	 * Works like only_these_change() for several pages, with the same number of
+	 * queries as for one.
+	 *
+	 * @param WP_Post[] $pages The pages.
+	 * @return array<int,bool> Results keyed by post ID.
+	 */
+	public static function of( array $pages ): array {
+		$out  = [];
+		$open = [];
+		foreach ( $pages as $page ) {
+			$out[ (int) $page->ID ] = false;
+			if ( self::is_hidden( $page ) ) {
+				$open[ (string) $page->post_type ][] = (int) $page->ID;
+			}
+		}
+		foreach ( $open as $type => $ids ) {
+			$above = Database_Read::twice( static fn(): array => Subtree::above_published( $ids, (string) $type, Special_Pages::fixed_front_page() ), [] );
+			$out   = array_fill_keys( $above, true ) + $out;
+		}
+		return $out;
+	}
+
+	/**
+	 * Checks whether a page is live and has no public URL, but its slug can be part
+	 * of one.
+	 *
+	 * @param WP_Post $page The page.
+	 * @return bool
+	 */
+	private static function is_hidden( WP_Post $page ): bool {
 		if ( ! Paths::pretty() || ! Post_Types::is_supported( (string) $page->post_type ) || ! Subtree::is_live( (string) $page->post_status ) ) {
 			return false;
 		}
-		if ( Paths::is_recordable( $page ) || Paths::is_trashed_slug( (string) $page->post_name ) ) {
-			return false;
-		}
-		return Database_Read::twice( static fn(): bool => [] !== Subtree::published_below( (int) $page->ID, (string) $page->post_type, 1, [ Special_Pages::fixed_front_page() ] ), false );
+		return ! Paths::is_recordable( $page ) && ! Paths::is_trashed_slug( (string) $page->post_name );
 	}
 
 	/**

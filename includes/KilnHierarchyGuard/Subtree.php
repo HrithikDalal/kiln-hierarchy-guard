@@ -126,26 +126,82 @@ final class Subtree {
 	}
 
 	/**
+	 * Returns the posts that have a published direct child.
+	 *
+	 * @param int[]  $parent_ids Parent post IDs, at least one.
+	 * @param string $post_type  Post type name.
+	 * @param int    $left_out   ID of a child that doesn't count, or 0.
+	 * @return int[]
+	 * @throws Read_Failed When the query failed.
+	 */
+	private static function parents_of_published( array $parent_ids, string $post_type, int $left_out ): array {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query doesn't return parents.
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT DISTINCT post_parent FROM {$wpdb->posts} WHERE post_parent IN ( " . implode( ', ', array_fill( 0, count( $parent_ids ), '%d' ) ) . " ) AND post_type = %s AND post_status = 'publish' AND ID <> %d", array_merge( $parent_ids, [ $post_type, $left_out ] ) ) );
+
+		return Ledger::looked_up( $answered, static fn( array $rows ): array => array_map( 'intval', array_column( $rows, 'post_parent' ) ) );
+	}
+
+	/**
 	 * Returns the live direct children that aren't published.
 	 *
 	 * @param int[]  $parent_ids Parent post IDs, at least one.
 	 * @param string $post_type  Post type name.
 	 * @param int    $limit      Maximum number of children to read.
+	 * @param int    $published  ID of a published child that is returned too, or 0.
 	 * @return array<int,int> Parent IDs keyed by post ID.
 	 * @throws Read_Failed When the query failed.
 	 */
-	private static function unpublished_children( array $parent_ids, string $post_type, int $limit ): array {
+	private static function unpublished_children( array $parent_ids, string $post_type, int $limit, int $published = 0 ): array {
 		global $wpdb;
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query doesn't report a failed query.
 		$answered = $wpdb->query(
 			$wpdb->prepare(
-				"SELECT ID, post_parent FROM {$wpdb->posts} WHERE post_parent IN ( " . implode( ', ', array_fill( 0, count( $parent_ids ), '%d' ) ) . " ) AND post_type = %s AND post_status <> 'publish' AND post_status NOT IN ( " . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' ) ORDER BY ID ASC LIMIT %d',
-				array_merge( $parent_ids, [ $post_type ], self::NOT_LIVE, [ $limit ] )
+				"SELECT ID, post_parent FROM {$wpdb->posts} WHERE post_parent IN ( " . implode( ', ', array_fill( 0, count( $parent_ids ), '%d' ) ) . " ) AND post_type = %s AND ( post_status <> 'publish' OR ID = %d ) AND post_status NOT IN ( " . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' ) ORDER BY ID ASC LIMIT %d',
+				array_merge( $parent_ids, [ $post_type, $published ], self::NOT_LIVE, [ $limit ] )
 			)
 		);
 
 		return Ledger::looked_up( $answered, static fn( array $rows ): array => array_map( 'intval', array_column( $rows, 'post_parent', 'ID' ) ) );
+	}
+
+	/**
+	 * Returns which posts have a published page below them. Reads at most count_cap()
+	 * unpublished children per post and level.
+	 *
+	 * @param int[]  $ids       Post IDs.
+	 * @param string $post_type Post type name.
+	 * @param int    $left_out  ID of a post that doesn't count, or 0. The posts below it do.
+	 * @return int[] IDs from $ids.
+	 * @throws Read_Failed When a query failed.
+	 */
+	public static function above_published( array $ids, string $post_type, int $left_out = 0 ): array {
+		$above = [];
+		$found = [];
+		$level = $ids;
+		$seen  = array_fill_keys( $ids, true );
+		$mark  = static function ( int $id ) use ( &$above, &$found ): void {
+			while ( $id > 0 && ! isset( $found[ $id ] ) ) {
+				$found[ $id ] = true;
+				$id           = $above[ $id ] ?? 0;
+			}
+		};
+		$limit = self::count_cap() * count( $ids );
+		$depth = 0;
+		while ( [] !== $level && $depth < self::WALK_DEPTH ) {
+			++$depth;
+			array_map( $mark, self::parents_of_published( $level, $post_type, $left_out ) );
+			$level = array_values( array_filter( $level, static fn( int $id ): bool => ! isset( $found[ $id ] ) ) );
+			$rows  = [] !== $level ? self::unpublished_children( $level, $post_type, $limit, $left_out ) : [];
+			$above = $rows + $above;
+			// A child that is itself in $ids can be marked before its parent is known.
+			array_map( $mark, array_intersect_key( $rows, $found ) );
+			$level = array_keys( array_diff_key( $rows, $seen ) );
+			$seen += $rows;
+		}
+		return array_values( array_filter( $ids, static fn( int $id ): bool => isset( $found[ $id ] ) ) );
 	}
 
 	/**

@@ -22,6 +22,7 @@ use KilnHierarchyGuard\Redirects\Resolver;
 use KilnHierarchyGuard\Redirects\Server;
 use KilnHierarchyGuard\Root_List;
 use KilnHierarchyGuard\Settings;
+use KilnHierarchyGuard\Subpage_Urls;
 use KilnHierarchyGuard\Trash\Change_Log;
 use KilnHierarchyGuard\Batch\Queue;
 use WP_UnitTestCase;
@@ -526,6 +527,36 @@ final class UnpublishedParentTest extends WP_UnitTestCase {
 		wp_delete_post( $first, true );
 		Harness::new_request();
 		$this->assertTrue( $collect()['gone'], 'No page is left.' );
+	}
+
+	public function test_the_pages_with_changing_subpage_urls_are_found_together(): void {
+		$front   = $this->page( 'home' );
+		$members = $this->page( 'members', 0, 'private' );
+		$drafted = $this->page( 'drafted', $members, 'draft' );
+		$deeper  = $this->page( 'deeper', $drafted, 'draft' );
+		$empty   = $this->page( 'empty', 0, 'draft' );
+		$this->page( 'plans', $empty, 'draft' );
+		$above = $this->page( 'above', 0, 'draft' );
+		wp_update_post(
+			[
+				'ID'          => $front,
+				'post_parent' => $above,
+			]
+		);
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $front );
+		$guide = $this->page( 'guide', $deeper );
+		$ids   = [ $deeper, $drafted, $members, $empty, $above, $guide, $front ];
+		$facts = static fn( array $of ): array => array_keys( array_filter( Subpage_Urls::of( array_map( 'get_post', $of ) ) ) );
+
+		$this->assertSame( [ $deeper, $drafted, $members ], $facts( $ids ) );
+		$this->assertSame( [ $members, $drafted, $deeper ], $facts( array_reverse( $ids ) ) );
+		foreach ( $ids as $id ) {
+			$this->assertSame( in_array( $id, [ $deeper, $drafted, $members ], true ) ? [ $id ] : [], $facts( [ $id ] ) );
+		}
+
+		$this->page( 'offers', $front );
+		$this->assertSame( [ $above ], $facts( [ $above, $front, $empty ] ), 'A page below the front page.' );
 	}
 
 	public function test_the_summary_says_which_urls_change(): void {

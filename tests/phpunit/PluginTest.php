@@ -258,7 +258,7 @@ final class PluginTest extends WP_UnitTestCase {
 			$this->assertSame( 0, preg_match( '/\$depth\s*<=?\s*\d/', $code ), $file->getFilename() . ' bounds a walk with a bare number.' );
 			$named += preg_match_all( '/\$depth < (?:Subtree|self)::WALK_DEPTH\b/', $code );
 		}
-		$this->assertSame( 8, $named, 'The subtree counts and walks, the published pages below a page, the search\'s parent paths, the batch resolver\'s ancestors, the pairs\' levels, and the levels and paths of the list of all redirects.' );
+		$this->assertSame( 9, $named, 'The subtree counts and walks, the published pages below a page, the pages above a published one, the search\'s parent paths, the batch resolver\'s ancestors, the pairs\' levels, and the levels and paths of the list of all redirects.' );
 		$this->assertSame( 50, Subtree::WALK_DEPTH );
 	}
 
@@ -350,7 +350,7 @@ final class PluginTest extends WP_UnitTestCase {
 				"Subtree::NOT_LIVE 'auto-draft'",
 				"Subtree::NOT_LIVE 'inherit'",
 				// Queries for posts that are neither in the Trash nor in an internal status, in file order.
-				"Subtree::unpublished_children \" ) AND post_type = %s AND post_status <> 'publish' AND post_status NOT IN ( \"",
+				"Subtree::unpublished_children \" ) AND post_type = %s AND ( post_status <> 'publish' OR ID = %d ) AND post_status NOT IN ( \"",
 				'Subtree::live_children  WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( ',
 				"Subtree::without_live_parent ' ) ) AND p.post_type = %s AND p.post_status NOT IN ( '",
 				'Subtree::children_to_trash  WHERE post_parent = %d AND post_type = %s AND ID > %d AND ( post_status NOT IN ( ',
