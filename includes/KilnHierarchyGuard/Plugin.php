@@ -94,6 +94,11 @@ final class Plugin {
 		Batch\Processor::activate();
 		Recent_Records::schedule_rebuild();
 		Compat\Yoast::resume();
+		try {
+			Former_Paths::store_marked();
+		} catch ( Read_Failed | Write_Failed $e ) {
+			Option_Writer::report( __METHOD__, $e );
+		}
 		update_option( self::VERSION_OPTION, KILN_HIERARCHY_GUARD_VERSION, true );
 		if ( is_multisite() ) {
 			update_option( self::NETWORK_OPTION, self::network_activated(), true );

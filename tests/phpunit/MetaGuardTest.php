@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard\Tests;
 
+use KilnHierarchyGuard\Former_Paths;
 use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Meta_Guard;
 use KilnHierarchyGuard\Recent_Records;
@@ -78,13 +79,13 @@ final class MetaGuardTest extends WP_UnitTestCase {
 	public function test_republishing_a_rewrite_copy_keeps_the_original_s_marker_so_a_restore_moves_it_back(): void {
 		$copy = $this->duplicate( $this->ids['team'] );
 		wp_trash_post( $this->ids['about'] );
-		$this->assertSame( [ Markers::moved_key( $this->ids['about'] ) ], $this->plugin_keys( $copy ), 'Precondition: the trash moved the copy too.' );
+		$this->assertContains( Markers::moved_key( $this->ids['about'] ), $this->plugin_keys( $copy ), 'Precondition: the trash moved the copy too.' );
 
 		$this->republish( $copy, $this->ids['team'] );
 		wp_untrash_post( $this->ids['about'] );
 
 		$this->assertSame( $this->ids['about'], (int) get_post( $this->ids['team'] )->post_parent );
-		$this->assertSame( [], $this->plugin_keys( $this->ids['team'] ), 'The restore took its marker off.' );
+		$this->assertSame( [ Former_Paths::key( Former_Paths::PREFIX, 'page', 'company/about/team' ) ], $this->plugin_keys( $this->ids['team'] ), 'The restore took its marker off.' );
 	}
 
 	public function test_another_plugin_cannot_delete_the_plugins_rows_but_deleting_the_post_does(): void {
@@ -166,7 +167,7 @@ final class MetaGuardTest extends WP_UnitTestCase {
 		$this->assertTrue( Meta_Guard::allowed( $path, false, true ) );
 		$this->assertFalse( Meta_Guard::allowed( $path, false, false ) );
 		$this->assertTrue( Meta_Guard::allowed( Markers::ALIASES, false, true ) );
-		foreach ( [ Markers::moved_key( 7 ), Markers::trashed_key( 7 ), Markers::UNRECORDED ] as $marker ) {
+		foreach ( [ Markers::moved_key( 7 ), Markers::trashed_key( 7 ), Markers::UNRECORDED, Former_Paths::PREFIX . 'abc', Former_Paths::BELOW . 'abc' ] as $marker ) {
 			$this->assertFalse( Meta_Guard::allowed( $marker, true, true ), $marker );
 		}
 	}

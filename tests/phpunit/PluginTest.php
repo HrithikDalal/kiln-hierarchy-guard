@@ -267,6 +267,7 @@ final class PluginTest extends WP_UnitTestCase {
 
 		$this->assertSame(
 			[
+				'Former_Paths::key calls hash'  => 1,
 				'Ledger::hash calls md5'        => 1,
 				'Ledger::holders calls hash'    => 1,
 				'Ledger::key calls hash'        => 1,
@@ -277,7 +278,7 @@ final class PluginTest extends WP_UnitTestCase {
 				'Records::id calls hash'        => 1,
 			],
 			$counted,
-			'Ledger::hash() is the one md5 of a type and path, read by the two keys, the two cache keys, and the record IDs and their check. The one other md5, the pairs\' cache key, hashes the permalink structure.'
+			'Ledger::hash() is the one md5 of a type and path, read by the three keys, the two cache keys, and the record IDs and their check. The one other md5, the pairs\' cache key, hashes the permalink structure.'
 		);
 	}
 
@@ -983,6 +984,8 @@ final class PluginTest extends WP_UnitTestCase {
 		$this->assertSame(
 			[
 				'KilnHierarchyGuard/Compat/Yoast.php:PENDING',
+				'KilnHierarchyGuard/Former_Paths.php:BELOW',
+				'KilnHierarchyGuard/Former_Paths.php:PREFIX',
 				'KilnHierarchyGuard/Ledger.php:KEY_PREFIX',
 				'KilnHierarchyGuard/Ledger.php:TARGET_PREFIX',
 				'KilnHierarchyGuard/Trash/Markers.php:ALIASES',
@@ -991,7 +994,7 @@ final class PluginTest extends WP_UnitTestCase {
 				'KilnHierarchyGuard/Trash/Markers.php:UNRECORDED',
 			],
 			$keys,
-			'The plugin\'s seven meta keys and key prefixes, each starting from Meta_Guard::PREFIX.'
+			'The plugin\'s nine meta keys and key prefixes, each starting from Meta_Guard::PREFIX.'
 		);
 	}
 

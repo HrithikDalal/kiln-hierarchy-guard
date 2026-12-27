@@ -257,6 +257,11 @@ final class Change_Listener {
 				Option_Writer::report( __METHOD__, $e );
 			}
 		}
+		try {
+			Former_Paths::store( $post, $own, Subtree::children_in_any_status( $post_id, (string) $post->post_type, Subtree::count_cap() ) );
+		} catch ( Read_Failed | Write_Failed $e ) {
+			Option_Writer::report( __METHOD__, $e );
+		}
 	}
 
 	/**

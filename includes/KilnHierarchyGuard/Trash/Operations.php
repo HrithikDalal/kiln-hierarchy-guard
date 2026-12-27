@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard\Trash;
 
+use KilnHierarchyGuard\Former_Paths;
 use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Meta_Guard;
 use KilnHierarchyGuard\Paths;
@@ -339,6 +340,10 @@ final class Operations {
 		$type     = (string) $job['post_type'];
 		$children = Subtree::live_children( $root, $type, $moves, (int) $job['cursor'] );
 		Subtree::reload( $children );
+		$page = Subtree::post( $root );
+		if ( null !== $page ) {
+			Former_Paths::store( $page, (array) $job['paths'], $children );
+		}
 		$core  = Request::core_ids();
 		$moved = [];
 		$tried = false;

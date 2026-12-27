@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard\Trash;
 
+use KilnHierarchyGuard\Former_Paths;
 use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Meta_Guard;
 use KilnHierarchyGuard\Paths;
@@ -103,7 +104,8 @@ final class Markers {
 	}
 
 	/**
-	 * Excludes the markers from WXR exports. Recorded old URLs are still exported.
+	 * Excludes the markers and former paths from WXR exports. Recorded old URLs are
+	 * still exported.
 	 *
 	 * @param mixed $skip     Whether to skip the meta row.
 	 * @param mixed $meta_key Meta key.
@@ -114,6 +116,8 @@ final class Markers {
 		return (bool) $skip
 			|| str_starts_with( $key, self::MOVED_PREFIX )
 			|| str_starts_with( $key, self::TRASHED_PREFIX )
+			|| str_starts_with( $key, Former_Paths::PREFIX )
+			|| str_starts_with( $key, Former_Paths::BELOW )
 			|| self::ALIASES === $key
 			|| self::UNRECORDED === $key;
 	}
@@ -347,6 +351,20 @@ final class Markers {
 			];
 		}
 		return $rows;
+	}
+
+	/**
+	 * Returns the IDs of the pages whose subpages have a moved marker.
+	 *
+	 * @return int[]
+	 * @throws Read_Failed When the query failed.
+	 */
+	public static function moved_roots(): array {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The metadata API can't search by key prefix.
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT DISTINCT meta_key FROM {$wpdb->postmeta} WHERE meta_key LIKE %s", $wpdb->esc_like( self::MOVED_PREFIX ) . '%' ) );
+		return Ledger::looked_up( $answered, static fn( array $rows ): array => array_map( static fn( array $row ): int => (int) substr( (string) $row['meta_key'], strlen( self::MOVED_PREFIX ) ), $rows ) );
 	}
 
 	/**

@@ -128,7 +128,7 @@ final class Meta_Guard {
 
 	/**
 	 * Checks whether one of the plugin's keys may be added through the meta API.
-	 * Markers never may, because Markers::add() inserts them directly.
+	 * Markers and former paths never may, because they are inserted directly.
 	 *
 	 * @param string $key       Meta key.
 	 * @param bool   $writing   Whether the plugin is writing it.
@@ -136,8 +136,10 @@ final class Meta_Guard {
 	 * @return bool
 	 */
 	public static function allowed( string $key, bool $writing, bool $importing ): bool {
-		if ( Markers::UNRECORDED === $key || str_starts_with( $key, Markers::MOVED_PREFIX ) || str_starts_with( $key, Markers::TRASHED_PREFIX ) ) {
-			return false;
+		foreach ( [ Markers::UNRECORDED, Markers::MOVED_PREFIX, Markers::TRASHED_PREFIX, Former_Paths::PREFIX, Former_Paths::BELOW ] as $prefix ) {
+			if ( str_starts_with( $key, $prefix ) ) {
+				return false;
+			}
 		}
 		return $writing || $importing;
 	}
