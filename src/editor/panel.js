@@ -182,8 +182,8 @@ function useEditedPost() {
 
 /**
  * Loads the page's hierarchy when it is needed, and again when the saved status
- * changes. After a failed request, opening the panel or editing the slug or
- * parent loads it again.
+ * changes, except to the Trash. After a failed request, opening the panel or
+ * editing the slug or parent loads it again.
  *
  * @param {Object}  edited           Editor data from useEditedPost().
  * @param {number}  edited.postId    Post ID.
@@ -247,7 +247,11 @@ function useHierarchy( { postId, status, opened, urlEdited }, needed ) {
 	}, [ needed, opened, urlEdited, status, load ] );
 
 	useEffect( () => {
-		if ( requested.current && status !== loadedStatus.current ) {
+		if (
+			requested.current &&
+			'trash' !== status &&
+			status !== loadedStatus.current
+		) {
 			loadedStatus.current = status;
 			load();
 		}

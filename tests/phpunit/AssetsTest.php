@@ -236,6 +236,7 @@ final class AssetsTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_block_editor_reads_whether_the_page_has_subpages(): void {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
 		$parent = self::factory()->post->create( [ 'post_type' => 'page' ] );
 		$child  = self::factory()->post->create(
 			[
@@ -255,6 +256,11 @@ final class AssetsTest extends WP_UnitTestCase {
 		$this->assertFalse( $has( $child ) );
 		$this->assertFalse( $has( $parent, false ), 'The classic editor doesn’t need it.' );
 		$this->assertFalse( Harness::while_failing( static fn( string $query ): bool => str_contains( $query, 'post_parent = ' . $parent ), static fn(): bool => $has( $parent ) ), 'The query failed.' );
+
+		$cannot = static fn( array $caps, string $cap ): array => 'delete_post' === $cap ? [ 'do_not_allow' ] : $caps;
+		add_filter( 'map_meta_cap', $cannot, 10, 2 );
+		$this->assertFalse( $has( $parent ), 'The user can’t trash the page.' );
+		remove_filter( 'map_meta_cap', $cannot );
 
 		wp_trash_post( $child );
 		$this->assertFalse( $has( $parent ), 'Its only subpage is in the Trash.' );

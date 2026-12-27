@@ -256,14 +256,15 @@ final class Assets {
 	}
 
 	/**
-	 * Checks whether the page open in the block editor has subpages.
+	 * Checks whether the page open in the block editor has subpages and the user can
+	 * trash it.
 	 *
 	 * @return bool False on other screens, or when the subpages could not be read.
 	 */
 	private static function has_subpages(): bool {
 		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
 		$post   = get_post();
-		if ( ! $screen instanceof WP_Screen || 'post' !== $screen->base || ! $screen->is_block_editor() || ! $post instanceof WP_Post ) {
+		if ( ! $screen instanceof WP_Screen || 'post' !== $screen->base || ! $screen->is_block_editor() || ! $post instanceof WP_Post || ! current_user_can( 'delete_post', $post->ID ) ) {
 			return false;
 		}
 		return Database_Read::twice( static fn(): bool => Subtree::has_live_children( (int) $post->ID, (string) $post->post_type ), false );

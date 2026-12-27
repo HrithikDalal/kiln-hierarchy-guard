@@ -194,6 +194,17 @@ describe( 'the line above “Move to trash”', () => {
 		expect( box.firstChild.lastChild.textContent ).toBe( 'After.' );
 	} );
 
+	it( 'isn’t loaded again when the page is moved to the Trash', async () => {
+		fetchHierarchy.mockResolvedValue( hierarchy() );
+		await show();
+		await show( { status: 'draft' } );
+		expect( fetchHierarchy, 'Another status.' ).toHaveBeenCalledTimes( 2 );
+
+		await show( { status: 'trash' } );
+
+		expect( fetchHierarchy ).toHaveBeenCalledTimes( 2 );
+	} );
+
 	it( 'is loaded again when the panel opens after a failed request', async () => {
 		fetchHierarchy
 			.mockRejectedValueOnce( new Error( 'offline' ) )
