@@ -154,7 +154,7 @@ final class Redirects_Table extends WP_List_Table {
 	 *
 	 * @return string
 	 */
-	private static function list_button(): string {
+	public static function list_button(): string {
 		return str_contains( get_submit_button( '', 'compact', '', false ), 'button-compact' ) ? 'compact' : '';
 	}
 

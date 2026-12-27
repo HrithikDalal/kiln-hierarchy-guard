@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard\Tests;
 
+use KilnHierarchyGuard\Admin\Csv_Download;
 use KilnHierarchyGuard\Admin\Redirect_Edit;
 use KilnHierarchyGuard\Admin\Redirects_Table;
 use KilnHierarchyGuard\Admin\Settings_Page;
@@ -16,6 +17,7 @@ use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Recent_Records;
+use KilnHierarchyGuard\Redirects\All_Pairs;
 use KilnHierarchyGuard\Redirects\Providers;
 use KilnHierarchyGuard\Redirects\Records;
 use KilnHierarchyGuard\Root_List;
@@ -1256,5 +1258,74 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 
 		update_option( Recent_Records::STATE, 'done' );
 		$this->assertStringNotContainsString( 'still being built', $this->rendered() );
+	}
+
+	/**
+	 * Returns the download button and what follows it, up to the list.
+	 *
+	 * @return string Empty when there is no button.
+	 */
+	private function download(): string {
+		return 1 === preg_match( '#<p><a class="button[ "].*?(?=<form)#s', $this->rendered(), $found ) ? $found[0] : '';
+	}
+
+	public function test_the_download_button_shows_in_every_mode_while_redirects_are_listed(): void {
+		$this->assertSame( '', $this->download(), 'Nothing is listed.' );
+		$this->recorded( $this->ids['about'], 'old-about' );
+		$class  = '' !== Redirects_Table::list_button() ? 'button button-compact' : 'button';
+		$button = sprintf( '<p><a class="%1$s" href="%2$s">Download CSV</a></p>', $class, esc_url( Csv_Download::all_url( 'generic' ) ) );
+		foreach ( Settings::MODES as $mode ) {
+			update_option( Settings::OPTION, [ 'mode' => $mode ] );
+			$this->assertSame( $button, $this->download(), $mode );
+		}
+	}
+
+	public function test_the_download_button_names_the_detected_redirect_plugin(): void {
+		$this->recorded( $this->ids['about'], 'old-about' );
+		foreach ( [
+			[ 'Rank Math', 'rank-math', 'Download CSV for Rank Math' ],
+			[ 'A <plugin>', 'yoast', 'Download CSV for A &lt;plugin&gt;' ],
+			[ '', 'yoast', 'Download CSV' ],
+			[ 'Custom', 'generic', 'Download CSV' ],
+		] as [ $name, $layout, $label ] ) {
+			$filter = static fn(): array => [
+				'custom' => [
+					'name'   => $name,
+					'active' => true,
+					'url'    => '',
+					'csv'    => $layout,
+				],
+			];
+			add_filter( 'kiln_hierarchy_guard_redirect_providers', $filter );
+			Providers::reset();
+			$button = $this->download();
+			remove_filter( 'kiln_hierarchy_guard_redirect_providers', $filter );
+			Providers::reset();
+			$this->assertStringContainsString( '>' . $label . '</a>', $button );
+			$this->assertStringContainsString( 'format=' . $layout . '&#038;', $button );
+		}
+	}
+
+	public function test_the_maximum_shows_only_when_the_file_can_reach_it(): void {
+		$note = '<p class="description" id="kiln-hierarchy-guard-csv-max">The file includes up to 50,000 old URLs.</p>';
+		$this->recorded( $this->ids['about'], 'old-about' );
+		$this->assertStringNotContainsString( 'up to', $this->download() );
+
+		$many = static function ( $counts ) {
+			$counts->publish = All_Pairs::MAX + 1;
+			return $counts;
+		};
+		add_filter( 'wp_count_posts', $many );
+		$button = $this->download();
+		remove_filter( 'wp_count_posts', $many );
+		$this->assertStringContainsString( ' aria-describedby="kiln-hierarchy-guard-csv-max">Download CSV</a>', $button );
+		$this->assertStringEndsWith( $note, $button );
+
+		$cap = static fn(): int => 1;
+		add_filter( 'kiln_hierarchy_guard_count_cap', $cap );
+		$this->recorded( $this->ids['team'], 'old-team' );
+		$button = $this->download();
+		remove_filter( 'kiln_hierarchy_guard_count_cap', $cap );
+		$this->assertStringEndsWith( $note, $button, 'Not all records are listed.' );
 	}
 }

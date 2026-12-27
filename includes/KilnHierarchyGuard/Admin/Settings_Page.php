@@ -9,10 +9,12 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard\Admin;
 
+use KilnHierarchyGuard\Export\Csv;
 use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Recent_Records;
+use KilnHierarchyGuard\Redirects\All_Pairs;
 use KilnHierarchyGuard\Redirects\Providers;
 use KilnHierarchyGuard\Redirects\Records;
 use KilnHierarchyGuard\Redirects\Server;
@@ -341,6 +343,9 @@ final class Settings_Page {
 		foreach ( $this->redirects_notices( $table->is_capped() ) as [ $message, $type ] ) {
 			$this->inline_notice( $message, $type );
 		}
+		if ( $table->has_items() ) {
+			self::print_download( $this->providers->detect(), $table->is_capped() );
+		}
 
 		$bulk = __( 'Delete the selected redirects?', 'kiln-hierarchy-guard' ) . ' ' . __( 'This can’t be undone.', 'kiln-hierarchy-guard' );
 		echo '<form method="get" id="kiln-hierarchy-guard-redirects-list"';
@@ -356,6 +361,35 @@ final class Settings_Page {
 		$others = __( 'It doesn’t check archives or other plugins’ redirect rules.', 'kiln-hierarchy-guard' );
 		$shared = Settings::serve_redirects() ? ' ' . __( 'If two recorded redirects have the same old URL, only one is served, though both may show Active.', 'kiln-hierarchy-guard' ) : '';
 		printf( '<p class="description">%s</p>', esc_html( $checks . ' ' . $others . $shared ) );
+	}
+
+	/**
+	 * Prints the button that downloads all redirects, and the maximum number of them
+	 * if the file could reach it.
+	 *
+	 * @param array<string,string>|null $provider The detected redirect plugin, or null.
+	 * @param bool                      $capped   Whether the list was limited by the cap.
+	 */
+	private static function print_download( ?array $provider, bool $capped ): void {
+		$layout = $provider['csv'] ?? Csv::GENERIC;
+		$name   = Csv::GENERIC !== $layout ? (string) $provider['name'] : '';
+		$label  = '' !== $name
+			? /* translators: %s: name of the redirect plugin. */
+			sprintf( __( 'Download CSV for %s', 'kiln-hierarchy-guard' ), $name )
+			: __( 'Download CSV', 'kiln-hierarchy-guard' );
+		$long   = $capped || All_Pairs::can_reach_max();
+		printf(
+			'<p><a class="button%1$s" href="%2$s"%3$s>%4$s</a></p>',
+			'' !== Redirects_Table::list_button() ? ' button-compact' : '',
+			esc_url( Csv_Download::all_url( $layout ) ),
+			$long ? ' aria-describedby="kiln-hierarchy-guard-csv-max"' : '',
+			esc_html( $label )
+		);
+		if ( $long ) {
+			/* translators: %s: number of old URLs, such as 50,000. */
+			$most = sprintf( _n( 'The file includes up to %s old URL.', 'The file includes up to %s old URLs.', All_Pairs::MAX, 'kiln-hierarchy-guard' ), number_format_i18n( All_Pairs::MAX ) );
+			printf( '<p class="description" id="kiln-hierarchy-guard-csv-max">%s</p>', esc_html( $most ) );
+		}
 	}
 
 	/**
