@@ -10,7 +10,7 @@ A page's URL is built from its parent pages. Rename a parent, move it under anot
 
 Hierarchy Guard shows the structure of your pages in wp-admin and warns before a change gives subpages new URLs. It can also list the redirects to add, or redirect the old URLs itself. It is for editors and site owners who manage many nested pages, such as documentation, locations or company sections.
 
-<p align="center"><img src=".wordpress-org/screenshot-3.png" width="760" alt="The trash dialog for a page with 11 subpages: move them up, trash them too or leave them where they are, with example URLs"></p>
+<p align="center"><img src=".wordpress-org/screenshot-4.png" width="760" alt="The trash dialog for a page with 11 subpages: move them up, trash them too or leave them where they are, with example URLs"></p>
 
 <p align="center"><sub>Screenshots show a demo site on WordPress 7.2.</sub></p>
 
@@ -42,7 +42,7 @@ You can switch at any time. Recorded URLs are kept, and redirect again if you sw
 
 Changes made with other tools, such as WP-CLI, the REST API or another plugin, show no warning. Deleting a page permanently shows none either: WordPress then moves its subpages up one level.
 
-<p align="center"><img src=".wordpress-org/screenshot-4.png" width="760" alt="The block editor: a warning that saving changes the URLs of the page and its 11 subpages, above the Hierarchy panel"></p>
+<p align="center"><img src=".wordpress-org/screenshot-5.png" width="760" alt="The block editor: a warning that saving changes the URLs of the page and its 11 subpages, above the Hierarchy panel"></p>
 
 ### Trashing a page with subpages
 
@@ -60,7 +60,7 @@ Unless "Only warn" is selected, old URLs are recorded when a page is renamed or 
 
 With "Warn and list the redirects to add", "View redirects" in that notice lists each old URL with its new one, up to 1,000, with a CSV download. In the classic editor, the notice offers only the CSV. The list is kept for 30 minutes or until your next change. After that, administrators can download a CSV on the Redirects tab.
 
-<p align="center"><img src=".wordpress-org/screenshot-6.png" width="760" alt="The Redirects needed window after a trash, with each old URL, its new URL and a CSV download"></p>
+<p align="center"><img src=".wordpress-org/screenshot-7.png" width="760" alt="The Redirects needed window after a trash, with each old URL, its new URL and a CSV download"></p>
 
 Hierarchy Guard is not a redirect plugin. Redirects are a small add-on for sites that need them:
 
@@ -73,7 +73,7 @@ The Redirects tab in Settings › Hierarchy Guard lists the newest 1,000 redirec
 
 Administrators can also download all recorded redirects there as a CSV, at any time. The file has one line for each old URL, including the URLs of subpages, up to 50,000. It leaves out redirects that aren't needed or can't work right now.
 
-<p align="center"><img src=".wordpress-org/screenshot-7.png" width="760" alt="The Redirects tab: a button to download a CSV, and a list with each old URL, where it leads, its code and its status"></p>
+<p align="center"><img src=".wordpress-org/screenshot-8.png" width="760" alt="The Redirects tab: a button to download a CSV, and a list with each old URL, where it leads, its code and its status"></p>
 
 ### Yoast SEO
 
@@ -149,7 +149,7 @@ Then activate **Kiln Hierarchy Guard** on the Plugins screen.
 1. Go to **Settings › Hierarchy Guard** to choose what happens when a change affects subpages.
 2. If the site has no redirect plugin, choose **Warn and redirect automatically**.
 
-<p align="center"><img src=".wordpress-org/screenshot-8.png" width="760" alt="The Settings tab: what happens when a change affects subpages, trashing a page with subpages, and post types"></p>
+<p align="center"><img src=".wordpress-org/screenshot-2.png" width="760" alt="The Settings tab: what happens when a change affects subpages, trashing a page with subpages, and post types"></p>
 
 ## Going back to version 1.0.1
 

@@ -142,13 +142,13 @@ Deleting Hierarchy Guard from the Plugins screen removes its settings, the old U
 == Screenshots ==
 
 1. The Tree view of the Pages list, with one page's subpages open.
-2. The Pages list filtered to one page's subpages, with the Hierarchy column.
-3. The trash dialog for a page with subpages, with the other options shown.
-4. The block editor's warning before a save changes subpage URLs, the line above "Move to trash", and the Hierarchy panel.
-5. The Quick Edit warning before a slug change.
-6. The notice after a trash, and the list of redirects it opens.
-7. The Redirects tab in Settings › Hierarchy Guard, with the CSV download.
-8. The Settings tab, with the three options for a change that affects subpages.
+2. The Settings tab, with the three options for a change that affects subpages.
+3. The Pages list filtered to one page's subpages, with the Hierarchy column.
+4. The trash dialog for a page with subpages, with the other options shown.
+5. The block editor's warning before a save changes subpage URLs, the line above "Move to trash", and the Hierarchy panel.
+6. The Quick Edit warning before a slug change.
+7. The notice after a trash, and the list of redirects it opens.
+8. The Redirects tab in Settings › Hierarchy Guard, with the CSV download.
 
 == Changelog ==
 
