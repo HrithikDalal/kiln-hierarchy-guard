@@ -166,7 +166,7 @@ final class MetaGuardTest extends WP_UnitTestCase {
 		$this->assertTrue( Meta_Guard::allowed( $path, false, true ) );
 		$this->assertFalse( Meta_Guard::allowed( $path, false, false ) );
 		$this->assertTrue( Meta_Guard::allowed( Markers::ALIASES, false, true ) );
-		foreach ( [ Markers::moved_key( 7 ), Markers::trashed_key( 7 ) ] as $marker ) {
+		foreach ( [ Markers::moved_key( 7 ), Markers::trashed_key( 7 ), Markers::UNRECORDED ] as $marker ) {
 			$this->assertFalse( Meta_Guard::allowed( $marker, true, true ), $marker );
 		}
 	}

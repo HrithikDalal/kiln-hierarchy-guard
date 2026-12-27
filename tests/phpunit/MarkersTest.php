@@ -52,7 +52,7 @@ final class MarkersTest extends WP_UnitTestCase {
 
 	public function test_markers_are_left_out_of_exports_and_ledger_entries_stay_in(): void {
 		$markers = new Markers();
-		foreach ( [ Markers::moved_key( 12 ), Markers::trashed_key( 12 ), Markers::ALIASES ] as $key ) {
+		foreach ( [ Markers::moved_key( 12 ), Markers::trashed_key( 12 ), Markers::ALIASES, Markers::UNRECORDED ] as $key ) {
 			$this->assertTrue( $markers->skip_on_export( false, $key ), $key );
 		}
 		$this->assertFalse( $markers->skip_on_export( false, Ledger::KEY_PREFIX . 'abc' ), 'Old-path entries stay exportable.' );

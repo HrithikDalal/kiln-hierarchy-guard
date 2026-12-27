@@ -11,6 +11,7 @@ namespace KilnHierarchyGuard;
 
 use KilnHierarchyGuard\Redirects\Batch_Resolver;
 use KilnHierarchyGuard\Trash\Change_Log;
+use KilnHierarchyGuard\Trash\Guard;
 use KilnHierarchyGuard\Trash\Markers;
 use KilnHierarchyGuard\Trash\Request;
 use WP_Post;
@@ -215,8 +216,10 @@ final class Change_Listener {
 
 	/**
 	 * Records the paths of a post about to be deleted on its parent, or in the root
-	 * list, where core moves its children. In Settings::MODE_WARN, only copies the
-	 * paths recorded earlier.
+	 * list, where core moves its children. If the page was trashed with its parent,
+	 * its children record their own paths instead, in every mode. In
+	 * Settings::MODE_WARN, the page's own path is recorded only if it was trashed in
+	 * another mode. Paths recorded earlier are always copied.
 	 *
 	 * @param int     $post_id Post ID.
 	 * @param WP_Post $post    Post being deleted.
@@ -238,7 +241,7 @@ final class Change_Listener {
 			return;
 		}
 
-		$own   = Settings::only_warns() ? [] : [ Paths::uri( $post ), Paths::untrashed_uri( $post ) ];
+		$own   = self::records_own_path( $post ) ? [ Paths::uri( $post ), Paths::untrashed_uri( $post ) ] : [];
 		$paths = array_merge( $own, Database_Read::twice( fn(): array => $this->ledger->paths_for( $post_id ), [] ) );
 		$paths = array_unique(
 			array_filter(
@@ -254,6 +257,20 @@ final class Change_Listener {
 				Option_Writer::report( __METHOD__, $e );
 			}
 		}
+	}
+
+	/**
+	 * Checks whether the path of a page about to be deleted is recorded. Pages in the
+	 * Trash follow the mode in which they were trashed when MODE_WARN is selected now.
+	 *
+	 * @param WP_Post $post Post being deleted.
+	 * @return bool
+	 */
+	private static function records_own_path( WP_Post $post ): bool {
+		if ( ! Settings::only_warns() ) {
+			return true;
+		}
+		return ! Subtree::is_live( (string) $post->post_status ) && ! Markers::is_unrecorded( (int) $post->ID );
 	}
 
 	/**
@@ -300,8 +317,9 @@ final class Change_Listener {
 	}
 
 	/**
-	 * Removes other entries for a post's path when it is published, and clears
-	 * cached lookups when it enters or leaves the trash.
+	 * Removes other entries for a post's path when it is published. When it enters or
+	 * leaves the trash, marks whether its path stays unrecorded and clears cached
+	 * lookups.
 	 *
 	 * @param string       $new_status New status.
 	 * @param string       $old_status Old status.
@@ -316,6 +334,10 @@ final class Change_Listener {
 		}
 		if ( 'trash' !== $new_status && 'trash' !== $old_status ) {
 			return;
+		}
+		if ( Post_Types::is_supported( (string) $post->post_type ) ) {
+			// Subpages trashed by a job aren't marked.
+			Markers::set_unrecorded( (int) $post->ID, ! Subtree::is_live( $new_status ) && Settings::only_warns() && ! Guard::covers( (int) $post->ID ) );
 		}
 		$this->crossed[ (int) $post->ID ] = true;
 		$this->drop_lookups( (int) $post->ID, (string) $post->post_type );

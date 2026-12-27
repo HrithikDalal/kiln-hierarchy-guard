@@ -33,6 +33,12 @@ final class Markers {
 	public const ALIASES        = Meta_Guard::PREFIX . 'aliases';
 
 	/**
+	 * Meta key of a page trashed in Settings::MODE_WARN. Its old URL isn't recorded
+	 * when it is deleted in that mode.
+	 */
+	public const UNRECORDED = Meta_Guard::PREFIX . 'unrecorded';
+
+	/**
 	 * Returns the meta key for subpages moved when a page was trashed.
 	 *
 	 * @param int $root_id ID of the trashed page.
@@ -108,7 +114,8 @@ final class Markers {
 		return (bool) $skip
 			|| str_starts_with( $key, self::MOVED_PREFIX )
 			|| str_starts_with( $key, self::TRASHED_PREFIX )
-			|| self::ALIASES === $key;
+			|| self::ALIASES === $key
+			|| self::UNRECORDED === $key;
 	}
 
 	/**
@@ -255,6 +262,34 @@ final class Markers {
 		}
 		wp_cache_delete_multiple( $ids, 'post_meta' );
 		return count( $ids );
+	}
+
+	/**
+	 * Adds or removes the UNRECORDED marker of a page.
+	 *
+	 * @param int  $post_id    Page ID.
+	 * @param bool $unrecorded Whether the page is being trashed in Settings::MODE_WARN.
+	 */
+	public static function set_unrecorded( int $post_id, bool $unrecorded ): void {
+		if ( self::is_unrecorded( $post_id ) === $unrecorded ) {
+			return;
+		}
+		if ( $unrecorded ) {
+			self::add( $post_id, self::UNRECORDED, '1' );
+		} else {
+			self::remove_key( $post_id, self::UNRECORDED );
+		}
+	}
+
+	/**
+	 * Checks whether a page has the UNRECORDED marker. Returns false when the read
+	 * failed.
+	 *
+	 * @param int $post_id Page ID.
+	 * @return bool
+	 */
+	public static function is_unrecorded( int $post_id ): bool {
+		return '' !== (string) get_post_meta( $post_id, self::UNRECORDED, true );
 	}
 
 	/**

@@ -989,9 +989,10 @@ final class PluginTest extends WP_UnitTestCase {
 				'KilnHierarchyGuard/Trash/Markers.php:ALIASES',
 				'KilnHierarchyGuard/Trash/Markers.php:MOVED_PREFIX',
 				'KilnHierarchyGuard/Trash/Markers.php:TRASHED_PREFIX',
+				'KilnHierarchyGuard/Trash/Markers.php:UNRECORDED',
 			],
 			$keys,
-			'The plugin\'s six meta keys and key prefixes, each starting from Meta_Guard::PREFIX.'
+			'The plugin\'s seven meta keys and key prefixes, each starting from Meta_Guard::PREFIX.'
 		);
 	}
 

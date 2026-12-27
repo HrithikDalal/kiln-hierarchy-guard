@@ -464,9 +464,9 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 	 */
 	public static function trash_routes(): array {
 		return [
-			'a row link or the editor' => [ static fn( int $id ) => wp_trash_post( $id ) ],
-			'the REST API'             => [ static fn( int $id ) => rest_do_request( new \WP_REST_Request( 'DELETE', '/wp/v2/pages/' . $id ) ) ],
-			'a status update'          => [
+			'wp_trash_post()' => [ static fn( int $id ) => wp_trash_post( $id ) ],
+			'the REST API'    => [ static fn( int $id ) => rest_do_request( new \WP_REST_Request( 'DELETE', '/wp/v2/pages/' . $id ) ) ],
+			'a status update' => [
 				static fn( int $id ) => wp_update_post(
 					[
 						'ID'          => $id,
@@ -565,6 +565,154 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 			$this->assertSame( $this->ids['company'], (int) get_post( $this->ids[ $slug ] )->post_parent, $slug );
 			$this->assertSame( $this->ids[ $slug ], $this->resolver->resolve( 'page', 'company/about/' . $slug )->ID, 'The job records its URLs.' );
 		}
+	}
+
+	/**
+	 * Ways to trash About before the switch to "Only warn", by trash policy and by
+	 * how far the job got.
+	 *
+	 * @return array<string,array{0:string,1:string}> Trash policy, and the state of the job.
+	 */
+	public static function trashed_before_a_switch(): array {
+		return [
+			'moved up'                            => [ Settings::POLICY_REPARENT, 'finished' ],
+			'moved up, job not started'           => [ Settings::POLICY_REPARENT, 'queued' ],
+			'moved up, job offered to a process'  => [ Settings::POLICY_REPARENT, 'offered' ],
+			'moved up, job half done'             => [ Settings::POLICY_REPARENT, 'started' ],
+			'trashed too'                         => [ Settings::POLICY_TRASH_CHILDREN, 'finished' ],
+			'trashed too, job not started'        => [ Settings::POLICY_TRASH_CHILDREN, 'queued' ],
+			'trashed too, job offered'            => [ Settings::POLICY_TRASH_CHILDREN, 'offered' ],
+			'trashed too, job half done'          => [ Settings::POLICY_TRASH_CHILDREN, 'started' ],
+			'trashed too, job run after a switch' => [ Settings::POLICY_TRASH_CHILDREN, 'resumed' ],
+			'left where they are'                 => [ Settings::POLICY_KEEP, 'finished' ],
+		];
+	}
+
+	/**
+	 * Trashes About with a policy and leaves its job in a state.
+	 *
+	 * @param string $policy One of Settings::POLICIES.
+	 * @param string $state  State from trashed_before_a_switch().
+	 */
+	private function trash_about( string $policy, string $state ): void {
+		update_option(
+			Settings::OPTION,
+			[
+				'mode'         => 'redirect',
+				'trash_policy' => $policy,
+			]
+		);
+		$one = static fn(): int => 1;
+		if ( 'finished' !== $state ) {
+			add_filter( 'kiln_hierarchy_guard_batch_threshold', $one );
+			add_filter( 'kiln_hierarchy_guard_core_call_threshold', $one );
+		}
+		if ( in_array( $state, [ 'queued', 'resumed' ], true ) ) {
+			$other = $this->page( 'other' );
+			$this->page( 'below-other', $other );
+			wp_trash_post( $other );
+		}
+		$token = 'offered' === $state ? $this->queue->lock( $this->ids['about'] ) : 0;
+		wp_trash_post( $this->ids['about'] );
+		if ( 0 !== $token ) {
+			$this->queue->unlock( $this->ids['about'], $token );
+			$this->assertTrue( $this->queue->has_offer( $this->ids['about'] ), 'Precondition: offered.' );
+		}
+		remove_filter( 'kiln_hierarchy_guard_batch_threshold', $one );
+		remove_filter( 'kiln_hierarchy_guard_core_call_threshold', $one );
+		$this->assertSame( in_array( $state, [ 'queued', 'started', 'resumed' ], true ), null !== $this->queue->load( $this->ids['about'] ), 'Precondition: the job.' );
+	}
+
+	/**
+	 * @dataProvider trashed_before_a_switch
+	 *
+	 * @param string $policy One of Settings::POLICIES.
+	 * @param string $state  State from trashed_before_a_switch().
+	 */
+	public function test_a_page_trashed_before_a_switch_and_deleted_under_only_warn_keeps_its_old_urls( string $policy, string $state ): void {
+		$this->trash_about( $policy, $state );
+		if ( in_array( $state, [ 'queued', 'offered', 'resumed' ], true ) ) {
+			$this->assertSame( $this->ids['about'], (int) get_post( $this->ids['team'] )->post_parent, 'Precondition: Team is untouched.' );
+			$this->assertSame( 'publish', get_post_status( $this->ids['team'] ), 'Precondition: Team is untouched.' );
+			$this->assertSame( [], $this->ledger->paths_for( $this->ids['company'] ), 'Precondition: nothing is recorded yet.' );
+		}
+		$this->select_mode( 'warn' );
+		if ( 'resumed' === $state ) {
+			$this->processor()->run( $this->ids['about'] );
+			$this->assertSame( 'trash', get_post_status( $this->ids['team'] ), 'Precondition: the job ran under Only warn.' );
+		}
+
+		wp_delete_post( $this->ids['about'], true );
+
+		$this->select_mode( 'redirect' );
+		$this->assertSame( [ 'company/about' ], $this->ledger->paths_for( $this->ids['company'] ) );
+		foreach ( [ 'team', 'history' ] as $slug ) {
+			if ( 'trash' === get_post_status( $this->ids[ $slug ] ) ) {
+				$this->core_undo( $this->ids[ $slug ] );
+			}
+			$this->assertSame( $this->ids[ $slug ], $this->resolver->resolve( 'page', 'company/about/' . $slug )->ID ?? null, $slug );
+		}
+	}
+
+	public function test_subpages_trashed_before_a_switch_and_deleted_under_only_warn_leave_their_own_subpages_their_old_urls(): void {
+		$this->trash_about( Settings::POLICY_TRASH_CHILDREN, 'finished' );
+		$this->select_mode( 'warn' );
+
+		wp_delete_post( $this->ids['team'], true );
+		wp_delete_post( $this->ids['about'], true );
+
+		$this->select_mode( 'redirect' );
+		$this->core_undo( $this->ids['leadership'] );
+		$this->assertSame( $this->ids['leadership'], $this->resolver->resolve( 'page', 'company/about/team/leadership' )->ID ?? null );
+	}
+
+	public function test_a_page_trashed_again_after_only_warn_keeps_its_old_urls_too(): void {
+		$this->select_mode( 'warn' );
+		wp_trash_post( $this->ids['about'] );
+		$this->core_undo( $this->ids['about'] );
+		$this->trash_about( Settings::POLICY_KEEP, 'finished' );
+		$this->select_mode( 'warn' );
+
+		wp_delete_post( $this->ids['about'], true );
+
+		$this->assertSame( [ 'company/about' ], $this->ledger->paths_for( $this->ids['company'] ) );
+	}
+
+	public function test_a_page_trashed_under_only_warn_and_deleted_after_a_switch_is_recorded(): void {
+		$this->select_mode( 'warn' );
+		wp_trash_post( $this->ids['about'] );
+		$this->select_mode( 'redirect' );
+
+		wp_delete_post( $this->ids['about'], true );
+
+		$this->assertSame( [ 'company/about' ], $this->ledger->paths_for( $this->ids['company'] ) );
+		$this->assertSame( $this->ids['team'], $this->resolver->resolve( 'page', 'company/about/team' )->ID ?? null );
+	}
+
+	/**
+	 * @dataProvider trash_routes
+	 *
+	 * @param callable $trash Trashes the page with the given ID.
+	 */
+	public function test_a_page_trashed_and_deleted_under_only_warn_is_not_recorded_whatever_was_selected_between( callable $trash ): void {
+		$this->select_mode( 'warn' );
+		$trash( $this->ids['about'] );
+		$this->select_mode( 'redirect' );
+		$this->select_mode( 'warn' );
+
+		wp_delete_post( $this->ids['about'], true );
+
+		$this->assertFalse( Ledger::has_any_record() );
+	}
+
+	public function test_a_page_with_earlier_records_trashed_and_deleted_under_only_warn_passes_on_only_those(): void {
+		$this->ledger->record( $this->ids['about'], 'company/who-we-are' );
+		$this->select_mode( 'warn' );
+
+		wp_trash_post( $this->ids['about'] );
+		wp_delete_post( $this->ids['about'], true );
+
+		$this->assertSame( [ 'company/who-we-are' ], $this->ledger->paths_for( $this->ids['company'] ) );
 	}
 
 	public function test_a_page_without_subpages_is_left_to_core(): void {

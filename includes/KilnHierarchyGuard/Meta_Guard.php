@@ -136,7 +136,7 @@ final class Meta_Guard {
 	 * @return bool
 	 */
 	public static function allowed( string $key, bool $writing, bool $importing ): bool {
-		if ( str_starts_with( $key, Markers::MOVED_PREFIX ) || str_starts_with( $key, Markers::TRASHED_PREFIX ) ) {
+		if ( Markers::UNRECORDED === $key || str_starts_with( $key, Markers::MOVED_PREFIX ) || str_starts_with( $key, Markers::TRASHED_PREFIX ) ) {
 			return false;
 		}
 		return $writing || $importing;
