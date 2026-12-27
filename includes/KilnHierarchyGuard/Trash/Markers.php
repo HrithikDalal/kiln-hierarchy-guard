@@ -112,14 +112,7 @@ final class Markers {
 	 * @return bool
 	 */
 	public function skip_on_export( $skip, $meta_key ): bool {
-		$key = (string) $meta_key;
-		return (bool) $skip
-			|| str_starts_with( $key, self::MOVED_PREFIX )
-			|| str_starts_with( $key, self::TRASHED_PREFIX )
-			|| str_starts_with( $key, Former_Paths::PREFIX )
-			|| str_starts_with( $key, Former_Paths::BELOW )
-			|| self::ALIASES === $key
-			|| self::UNRECORDED === $key;
+		return (bool) $skip || self::ALIASES === $meta_key || Meta_Guard::is_inserted_directly( (string) $meta_key );
 	}
 
 	/**
