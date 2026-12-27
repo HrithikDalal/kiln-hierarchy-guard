@@ -442,7 +442,7 @@ final class Ledger {
 	/**
 	 * Runs prune() for a post and for the posts below it whose old paths were
 	 * recorded instead of its own. Leaves out those selected in Bulk Edit or below
-	 * another selected post, because their paths can still change.
+	 * another selected post.
 	 *
 	 * @param int               $post_id Post ID.
 	 * @param array<int,string> $paths   Result of Subpage_Urls::old_paths() for the post.

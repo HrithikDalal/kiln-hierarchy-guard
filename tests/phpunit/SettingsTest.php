@@ -264,7 +264,7 @@ final class SettingsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Stores the option without the sanitize callback, as an earlier version did.
+	 * Stores the option without the sanitize callback.
 	 *
 	 * @param array<string,mixed> $value Option value.
 	 */

@@ -1369,8 +1369,8 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 
 	/**
 	 * Checks that a page has had a listed old URL. A subpage that was added after the
-	 * page above it left the URL counts too, because no date is recorded, and so does
-	 * a page that was a draft at that URL.
+	 * page above it left the URL counts too, and so does a page that was a draft at
+	 * that URL.
 	 *
 	 * @param array{old:string,new:string,temporary:bool} $pair Redirect.
 	 * @param array<string,true>                           $had  Old URLs that a page has had, as keys.

@@ -375,7 +375,7 @@ final class All_Pairs {
 	 * @return Generator<int,string>
 	 */
 	private static function subpaths( int $id, array $kids, int $depth = 0 ): Generator {
-		// A loop in the parent data would never end.
+		// Stops at the maximum depth, also when the parent data has a loop.
 		foreach ( $depth < Subtree::WALK_DEPTH ? $kids[ $id ] ?? [] : [] as $kid => $slug ) {
 			// WordPress leaves empty slugs out of a path.
 			$path = '' !== $slug ? '/' . $slug : '';
