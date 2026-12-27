@@ -9,11 +9,13 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard\Tests;
 
+use KilnHierarchyGuard\Database_Read;
 use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Meta_Guard;
 use KilnHierarchyGuard\Plugin;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Recent_Records;
+use KilnHierarchyGuard\Redirects\Records;
 use KilnHierarchyGuard\Root_List;
 use KilnHierarchyGuard\Settings;
 use WP_UnitTestCase;
@@ -1139,6 +1141,33 @@ final class RecentRecordsTest extends WP_UnitTestCase {
 		if ( null !== $reports ) {
 			$this->assertCount( 1, $reports );
 			$this->assertStringStartsWith( 'KilnHierarchyGuard\\Recent_Records::rebuild(): The list of the newest redirects on the Redirects tab could not be saved', $reports[0] );
+		}
+	}
+
+	public function test_the_queries_of_the_redirects_tab_run_on_sqlite_too(): void {
+		$this->ledger->record( $this->about, 'listed' );
+		$queries = [];
+		$collect = static function ( string $query ) use ( &$queries ): string {
+			if ( str_contains( $query, 'STRAIGHT_JOIN' ) ) {
+				$queries[] = $query;
+			}
+			return $query;
+		};
+		add_filter( 'query', $collect );
+		Recent_Records::rebuild();
+		( new Records( $this->ledger ) )->page( '', '', 1 );
+		remove_filter( 'query', $collect );
+
+		$this->assertGreaterThanOrEqual( 2, count( $queries ), 'Precondition: the list and its rows are read with STRAIGHT_JOIN.' );
+		foreach ( $queries as $query ) {
+			$this->assertSame( str_replace( 'STRAIGHT_JOIN', 'JOIN', $query ), Database_Read::for_sqlite( $query ) );
+		}
+		$this->assertFalse( has_filter( 'query', [ Database_Read::class, 'for_sqlite' ] ), 'MySQL and MariaDB get the queries as they are.' );
+	}
+
+	public function test_text_with_straight_join_is_stored_unchanged_on_sqlite(): void {
+		foreach ( [ "INSERT INTO wp_posts ( post_title ) VALUES ( 'a STRAIGHT_JOIN b' )", "SELECT pm.post_id FROM wp_postmeta pm WHERE pm.meta_value = 'pm STRAIGHT_JOIN b'" ] as $query ) {
+			$this->assertSame( $query, Database_Read::for_sqlite( $query ) );
 		}
 	}
 }
