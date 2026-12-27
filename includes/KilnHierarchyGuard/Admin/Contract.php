@@ -79,6 +79,7 @@ final class Contract {
 	 */
 	public const DATA_CHILDREN    = 'data-children';
 	public const DATA_URLS_CHANGE = 'data-urls-change';
+	public const DATA_FRONT       = 'data-front';
 	public const DATA_POLICY      = 'data-policy';
 	public const DATA_TITLE       = 'data-title';
 	public const DATA_LEVEL       = 'data-level';
@@ -98,6 +99,13 @@ final class Contract {
 	public const DATA_CONFIRM     = 'data-kiln-hierarchy-guard-confirm';
 	public const DATA_CONFIRM_ONE = 'data-kiln-hierarchy-guard-confirm-one';
 	public const DATA_NONCE       = 'data-kiln-hierarchy-guard-nonce';
+
+	/**
+	 * Values of DATA_FRONT: the page is the front page, or the front page is at any
+	 * level below it.
+	 */
+	public const FRONT_SELF  = 'self';
+	public const FRONT_BELOW = 'below';
 
 	/**
 	 * Keys of the settings returned by Assets::config().

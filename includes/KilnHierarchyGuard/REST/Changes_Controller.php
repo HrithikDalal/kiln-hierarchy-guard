@@ -132,8 +132,8 @@ final class Changes_Controller {
 	}
 
 	/**
-	 * Returns one page of a change's redirects, with its notice and CSV download
-	 * URL.
+	 * Returns one page of a change's redirects, with its notice, its CSV download
+	 * URL and whether a background job still moves subpages.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response|WP_Error
@@ -147,6 +147,7 @@ final class Changes_Controller {
 		$shown = [
 			'notice' => $this->notices->change_notice( (array) $change ),
 			'csv'    => $this->notices->csv_url( (string) $request['id'] ),
+			'moving' => null !== $this->notices->running_root( (array) $change ),
 		];
 		return new WP_REST_Response( $this->pairs->page( $collected, (int) $request['page'], (int) $request['per_page'] ) + $shown );
 	}
@@ -182,6 +183,8 @@ final class Changes_Controller {
 			if ( current_user_can( Settings_Page::CAPABILITY ) ) {
 				/* translators: "them" are the redirects the user asked for. */
 				$message .= ' ' . __( 'Find them on the Redirects tab.', 'kiln-hierarchy-guard' );
+				/* translators: "It" is the Redirects tab. */
+				$message .= ' ' . __( 'It has no CSV download.', 'kiln-hierarchy-guard' );
 			}
 			return self::gone( $message );
 		}

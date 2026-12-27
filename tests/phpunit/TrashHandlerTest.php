@@ -815,7 +815,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 		$this->assertFalse( $about['job'] );
 		$this->assertSame( 5, $about['counts']['moved'] );
 		$this->assertSame( 1, $change['roots'][ $services ]['counts']['kept'] );
-		$this->assertSame( [ '5 subpages moved up one level.', '1 subpage stayed where it is.' ], $this->notices()->told( $change ), 'Nothing says pages are still moving.' );
+		$this->assertSame( [ '5 subpages moved up one level.', '1 subpage stayed where it is, but its URL changed.', 'Its old URL isn’t recorded.' ], $this->notices()->told( $change ), 'Nothing says pages are still moving.' );
 		$this->assertNull( $this->queue->load( $this->ids['about'] ), 'No job is left that could correct it later.' );
 		$this->assertSame( 6, $this->stored_pair_count() );
 	}
@@ -879,7 +879,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 		$this->assertSame( 4, $change['roots'][ $careers ]['counts']['moved'] );
 		$this->assertArrayHasKey( $services, $change['roots'], 'The cron process’s second run does not drop the root the request wrote.' );
 		$this->assertSame( 1, $change['roots'][ $services ]['counts']['kept'] );
-		$this->assertSame( [ '9 subpages moved up one level.', '1 subpage stayed where it is.' ], $this->notices()->told( $change ) );
+		$this->assertSame( [ '9 subpages moved up one level.', '1 subpage stayed where it is, but its URL changed.', 'Its old URL isn’t recorded.' ], $this->notices()->told( $change ) );
 	}
 
 	public function test_a_bulk_trash_of_999_parents_past_the_budget_writes_its_change_once(): void {

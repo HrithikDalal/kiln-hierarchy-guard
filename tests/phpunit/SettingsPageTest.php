@@ -388,14 +388,16 @@ final class SettingsPageTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'kiln-hierarchy-guard-policy-keep', $html );
 	}
 
-	public function test_under_plain_permalinks_the_redirects_help_says_nothing_about_recording(): void {
+	public function test_under_plain_permalinks_the_redirects_help_says_only_that_they_need_another_structure(): void {
 		$this->set_permalink_structure( '' );
-		update_option( Settings::OPTION, [ 'serve_redirects' => true ] );
-		ob_start();
-		$this->page->render_serve_redirects();
-		$html = (string) ob_get_clean();
+		foreach ( [ false, true ] as $on ) {
+			update_option( Settings::OPTION, [ 'serve_redirects' => $on ] );
+			ob_start();
+			$this->page->render_serve_redirects();
+			$html = (string) ob_get_clean();
 
-		$this->assertStringContainsString( '<p class="description">No redirect plugin was found.</p>', $html, 'Nothing is recorded under plain permalinks.' );
+			$this->assertStringContainsString( '<p class="description">No redirect plugin was found. Built-in redirects need a permalink structure other than Plain.</p>', $html, 'Nothing is recorded, and turning them on has no effect.' );
+		}
 	}
 
 	public function test_the_redirects_help_asks_to_turn_them_on_only_while_they_are_off(): void {

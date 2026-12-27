@@ -17,16 +17,19 @@ import {
 	deniedSentence,
 	dialogTitle,
 	previewError,
+	specialSentence,
 } from '../common/copy';
 import Url from '../common/url';
 import {
 	confirmButton,
 	dialogSentence,
 	exampleOf,
+	frontPlace,
 	openingPolicy,
 	optionView,
 	policyOptions,
 	showsDenied,
+	showsSpecial,
 	singlePage,
 } from './trash-choice';
 
@@ -57,12 +60,13 @@ function Description( { text, policy, page } ) {
  * @param {string}                   props.value    Trash policy.
  * @param {string}                   props.policy   Selected policy.
  * @param {Object|null}              props.single   The only selected page, or null for several.
+ * @param {string}                   props.front    Result of frontPlace().
  * @param {boolean}                  props.busy     Whether the pages are being trashed.
  * @param {(policy: string) => void} props.onChoose Selects the policy.
  * @return {Element} Option.
  */
-function Option( { value, policy, single, busy, onChoose } ) {
-	const option = optionView( value, single, config.cap );
+function Option( { value, policy, single, front, busy, onChoose } ) {
+	const option = optionView( value, single, config.cap, front );
 	return (
 		<div className="kiln-hierarchy-guard-dialog__option">
 			<input
@@ -95,11 +99,12 @@ function Option( { value, policy, single, busy, onChoose } ) {
  * @param {Object}                   props          Props.
  * @param {string}                   props.policy   Selected policy.
  * @param {Object|null}              props.single   The only selected page, or null for several.
+ * @param {string}                   props.front    Result of frontPlace().
  * @param {boolean}                  props.busy     Whether the pages are being trashed.
  * @param {(policy: string) => void} props.onChoose Selects a policy.
  * @return {Element} Options.
  */
-function Options( { policy, single, busy, onChoose } ) {
+function Options( { policy, single, front, busy, onChoose } ) {
 	const [ expanded, setExpanded ] = useState( false );
 	return (
 		<>
@@ -134,6 +139,7 @@ function Options( { policy, single, busy, onChoose } ) {
 						value={ value }
 						policy={ policy }
 						single={ single }
+						front={ front }
 						busy={ busy }
 						onChoose={ onChoose }
 					/>
@@ -175,7 +181,7 @@ function Status( { preview, failed, policy, capped } ) {
  * @param {number[]}                  ids      IDs of the selected pages with subpages.
  * @param {number[]}                  selected IDs of all selected pages.
  * @param {(preview: Object) => void} onArrive Receives the preview.
- * @param {() => void}                onGone   Called when no subpage is affected.
+ * @param {() => void}                onGone   Called when none of the pages has a subpage that isn't selected.
  * @return {{preview: (Object|null), failed: boolean}} Preview, and whether it failed.
  */
 function usePreview( ids, selected, onArrive, onGone ) {
@@ -188,12 +194,13 @@ function usePreview( ids, selected, onArrive, onGone ) {
 				if ( ! live ) {
 					return;
 				}
-				if ( ! result.pages.length || ! result.total.count ) {
-					onGone();
-					return;
+				if ( result.pages.length || result.total.count ) {
+					onArrive( result );
+					setPreview( result );
 				}
-				onArrive( result );
-				setPreview( result );
+				if ( ! result.total.count ) {
+					onGone();
+				}
 			} )
 			.catch( () => {
 				if ( live ) {
@@ -257,8 +264,11 @@ export default function TrashDialog( {
 		setBusy( true );
 		onConfirm( chosen );
 	};
-	const deniedOf = ( result, chosen ) =>
-		showsDenied( result, chosen ) ? deniedSentence( chosen ) : '';
+	const notesOf = ( result, chosen ) =>
+		[
+			showsSpecial( result, chosen, selected ) && specialSentence(),
+			showsDenied( result, chosen ) && deniedSentence( chosen ),
+		].filter( Boolean );
 	const { preview, failed } = usePreview(
 		ids,
 		selectedIds,
@@ -266,9 +276,9 @@ export default function TrashDialog( {
 			const own = openingPolicy( result, selected );
 			setPolicy( own );
 			speak(
-				[ sentenceOf( result, own ), deniedOf( result, own ) ]
-					.filter( Boolean )
-					.join( ' ' ),
+				[ sentenceOf( result, own ), ...notesOf( result, own ) ].join(
+					' '
+				),
 				'polite'
 			);
 		},
@@ -276,7 +286,6 @@ export default function TrashDialog( {
 		() => confirm( stated )
 	);
 	const sentence = sentenceOf( preview, policy );
-	const denied = deniedOf( preview, policy );
 	const closable = ! busy;
 
 	return (
@@ -292,7 +301,9 @@ export default function TrashDialog( {
 		>
 			<div id="kiln-hierarchy-guard-trash-sentence">
 				{ sentence && <p>{ sentence }</p> }
-				{ denied && <p>{ denied }</p> }
+				{ notesOf( preview, policy ).map( ( note ) => (
+					<p key={ note }>{ note }</p>
+				) ) }
 			</div>
 			<Status
 				preview={ preview }
@@ -300,10 +311,11 @@ export default function TrashDialog( {
 				policy={ policy }
 				capped={ capped }
 			/>
-			{ preview && (
+			{ preview && preview.total.count > 0 && (
 				<Options
 					policy={ policy }
 					single={ singlePage( preview, selected ) }
+					front={ frontPlace( preview ) }
 					busy={ busy }
 					onChoose={ ( chosen ) => {
 						setPolicy( chosen );
@@ -315,7 +327,7 @@ export default function TrashDialog( {
 									chosen,
 									config.cap
 								),
-							deniedOf( preview, chosen ),
+							...notesOf( preview, chosen ),
 						].filter( Boolean );
 						if ( notes.length ) {
 							speak( notes.join( ' ' ), 'polite' );

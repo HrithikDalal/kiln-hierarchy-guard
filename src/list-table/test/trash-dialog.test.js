@@ -17,8 +17,9 @@ const about = {
 	denied: true,
 	denied_trash: true,
 };
+const answer = { policy: 'keep', more: 0, total, pages: [ about ] };
 vi.mock( '../../common/api', () => ( {
-	trashPreview: () => Promise.resolve( { more: 0, total, pages: [ about ] } ),
+	trashPreview: () => Promise.resolve( { ...answer } ),
 } ) );
 
 const { createElement, createRoot, flushSync } =
@@ -180,7 +181,50 @@ describe( 'the trash dialog’s Move to Trash', () => {
 		}
 	);
 
-	it( 'trashes without asking when every subpage is selected too', async () => {
+	it( 'displays and announces why some subpages stay out of the Trash', async () => {
+		Object.assign( about, {
+			policy: 'trash_children',
+			staying: 1,
+			denied: false,
+			denied_trash: false,
+		} );
+		const host = window.document.createElement( 'div' );
+		window.document.body.appendChild( host );
+		const root = createRoot( host );
+		speak.mockClear();
+		flushSync( () =>
+			root.render(
+				createElement( TrashDialog, {
+					ids: [ 7 ],
+					selectedIds: [ 7 ],
+					selected: 1,
+					withChildren: 1,
+					title: 'About',
+					children: 2,
+					capped: false,
+					policy: 'trash_children',
+					onCancel: () => {},
+					onConfirm: () => {},
+				} )
+			)
+		);
+		await settle();
+
+		const shown = Array.from(
+			window.document.querySelectorAll(
+				'#kiln-hierarchy-guard-trash-sentence p'
+			)
+		).map( ( line ) => line.textContent );
+		expect( shown ).toEqual( [
+			'“About” has 2 subpages. 1 of them goes to the Trash too. Restoring “About” restores it with its original status.',
+			'The front page, posts page and privacy policy page don’t go to the Trash with their parent.',
+		] );
+		expect( speak ).toHaveBeenLastCalledWith( shown.join( ' ' ), 'polite' );
+		root.unmount();
+		Object.assign( about, { policy: 'reparent', staying: 0 } );
+	} );
+
+	it( 'trashes without asking when every subpage is selected too, and says so', async () => {
 		total.count = 0;
 		const onConfirm = vi.fn();
 		const root = createRoot( window.document.createElement( 'div' ) );
@@ -202,8 +246,56 @@ describe( 'the trash dialog’s Move to Trash', () => {
 		);
 		await settle();
 
+		expect( onConfirm ).toHaveBeenCalledTimes( 1 );
 		expect( onConfirm ).toHaveBeenCalledWith( 'keep' );
+		expect(
+			window.document.getElementById(
+				'kiln-hierarchy-guard-trash-sentence'
+			).textContent
+		).toBe(
+			'1 of the selected pages has subpages. All of their subpages are selected too.'
+		);
+		expect( window.document.querySelector( 'input' ) ).toBeNull();
 		root.unmount();
 		total.count = 2;
+	} );
+
+	it( 'asks when only pages past the preview’s limit have subpages that aren’t selected', async () => {
+		Object.assign( answer, { more: 1, pages: [] } );
+		const onConfirm = vi.fn();
+		const host = window.document.createElement( 'div' );
+		window.document.body.appendChild( host );
+		const root = createRoot( host );
+		flushSync( () =>
+			root.render(
+				createElement( TrashDialog, {
+					ids: [ 7, 8 ],
+					selectedIds: [ 7, 8 ],
+					selected: 2,
+					withChildren: 2,
+					title: '',
+					children: 0,
+					capped: false,
+					policy: 'reparent',
+					onCancel: () => {},
+					onConfirm,
+				} )
+			)
+		);
+		await settle();
+
+		expect( onConfirm ).not.toHaveBeenCalled();
+		expect(
+			window.document.getElementById(
+				'kiln-hierarchy-guard-trash-sentence'
+			).textContent
+		).toBe(
+			'2 of the selected pages have subpages. Apart from the selected pages, that’s 2 subpages. The subpages stay where they are, and their URLs will contain “__trashed” until you move them.'
+		);
+		expect(
+			window.document.querySelector( 'input[value="keep"]' ).checked
+		).toBe( true );
+		root.unmount();
+		Object.assign( answer, { more: 0, pages: [ about ] } );
 	} );
 } );

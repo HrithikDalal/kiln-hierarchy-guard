@@ -248,10 +248,17 @@ export function initialSentence(
  * @return {string} Sentence.
  */
 export function trashSentence( page, policy, cap, urlsChange ) {
+	// The front page's URL never changes.
+	const urls = urlsChange && 'front' !== page.only;
+	const front = urlsChange && page.front && page.descendants.count > 1;
 	const tails = {
-		[ contract.POLICY_REPARENT ]: () => movedUpTail( page, urlsChange ),
+		[ contract.POLICY_REPARENT ]: () =>
+			front ? [ frontMovedSentence( page ) ] : movedUpTail( page, urls ),
 		[ contract.POLICY_TRASH_CHILDREN ]: () => trashedTail( page, cap ),
-		[ contract.POLICY_KEEP ]: () => keptTail( page.children, urlsChange ),
+		[ contract.POLICY_KEEP ]: () =>
+			front
+				? [ frontKeptSentence( page ) ]
+				: keptTail( page.children, urls ),
 	};
 	return [ trashHead( page ), ...byPolicy( tails, policy )() ].join( ' ' );
 }
@@ -315,20 +322,67 @@ function trashedTail( page, cap ) {
 	if ( true === page.fallback ) {
 		return [ fallbackSentence( cap ) ];
 	}
-	if ( 0 === trashedCount( page ) ) {
-		return [];
+	const count = trashedCount( page );
+	if ( 0 === count ) {
+		return page.only ? [ onlySentence( page.only ) ] : [];
 	}
 	return [
-		// "It" would mean the page itself when only one of several subpages is trashed.
-		/* translators: "It" or "They" are the subpages of the page being trashed. */
-		_n(
-			'It goes to the Trash too.',
-			'They go to the Trash too.',
-			page.descendants.count,
-			'kiln-hierarchy-guard'
-		),
-		restoreSentence( page, page.descendants.count ),
+		count < page.descendants.count
+			? sprintf(
+					/* translators: %s: number of subpages that are trashed; "them" are all subpages of the page being trashed. */
+					_n(
+						'%s of them goes to the Trash too.',
+						'%s of them go to the Trash too.',
+						count,
+						'kiln-hierarchy-guard'
+					),
+					formatCount( count, page.descendants.capped )
+				)
+			: /* translators: "It" or "They" are the subpages of the page being trashed. */
+				_n(
+					'It goes to the Trash too.',
+					'They go to the Trash too.',
+					count,
+					'kiln-hierarchy-guard'
+				),
+		restoreSentence( page, count ),
 	];
+}
+
+/**
+ * Returns the sentence saying why the only subpage stays out of the Trash.
+ *
+ * @param {string} only Which page it is: front, posts or privacy.
+ * @return {string} Sentence.
+ */
+function onlySentence( only ) {
+	if ( 'front' === only ) {
+		return __(
+			'That subpage is the front page, so it stays out of the Trash.',
+			'kiln-hierarchy-guard'
+		);
+	}
+	return 'posts' === only
+		? __(
+				'That subpage is the posts page, so it stays out of the Trash.',
+				'kiln-hierarchy-guard'
+			)
+		: __(
+				'That subpage is the privacy policy page, so it stays out of the Trash.',
+				'kiln-hierarchy-guard'
+			);
+}
+
+/**
+ * Returns the note that some subpages stay out of the Trash for every user.
+ *
+ * @return {string} Sentence.
+ */
+export function specialSentence() {
+	return __(
+		'The front page, posts page and privacy policy page don’t go to the Trash with their parent.',
+		'kiln-hierarchy-guard'
+	);
 }
 
 /**
@@ -436,6 +490,68 @@ function movedUpTail( page, urlsChange ) {
 }
 
 /**
+ * Returns the sentence for subpages that stay where they are when the front
+ * page is one of them.
+ *
+ * @param {Object} page Page from the trash preview.
+ * @return {string} Sentence.
+ */
+function frontKeptSentence( page ) {
+	return 1 === page.children
+		? /* translators: "It" is the front page, the only subpage of the page being trashed. */
+			__(
+				'It stays where it is, but the URLs of its subpages change until you move it.',
+				'kiln-hierarchy-guard'
+			)
+		: /* translators: "They" are the subpages of the page being trashed. */
+			__(
+				'They stay where they are. Their URLs change until you move them, except the front page’s.',
+				'kiln-hierarchy-guard'
+			);
+}
+
+/**
+ * Returns the sentence for subpages that move up when the front page is one of
+ * them.
+ *
+ * @param {Object} page Page from the trash preview.
+ * @return {string} Sentence.
+ */
+function frontMovedSentence( page ) {
+	if ( ! page.to ) {
+		return 1 === page.children
+			? /* translators: "It" is the front page, the only subpage of the page being trashed. */
+				__(
+					'It’ll become a top-level page, and its subpages get new URLs.',
+					'kiln-hierarchy-guard'
+				)
+			: /* translators: "They" are the subpages of the page being trashed. */
+				__(
+					'They’ll become top-level pages and get new URLs, except the front page.',
+					'kiln-hierarchy-guard'
+				);
+	}
+	if ( 1 === page.children ) {
+		return sprintf(
+			/* translators: %s: title of the page that the front page, the only subpage, moves under. */
+			__(
+				'It’ll move up under “%s”, and its subpages get new URLs.',
+				'kiln-hierarchy-guard'
+			),
+			page.to.title
+		);
+	}
+	return sprintf(
+		/* translators: %s: title of the page the subpages move under; "They" are the subpages. */
+		__(
+			'They’ll move up under “%s” and get new URLs, except the front page.',
+			'kiln-hierarchy-guard'
+		),
+		page.to.title
+	);
+}
+
+/**
  * Returns what trashing several pages does to their subpages.
  *
  * @param {Object}  preview      Trash preview.
@@ -447,26 +563,74 @@ function movedUpTail( page, urlsChange ) {
  */
 export function bulkSentence( preview, policy, withChildren, cap, urlsChange ) {
 	const parents = Math.max( withChildren, preview.pages.length );
-	return [
-		sprintf(
-			/* translators: 1: number of selected pages with subpages, 2: number of subpages at every level, such as 19 or 1,000+. */
-			_n(
-				'%1$s of the selected pages has subpages, %2$s in all.',
-				'%1$s of the selected pages have subpages, %2$s in all.',
-				parents,
-				'kiln-hierarchy-guard'
-			),
-			formatCount( parents ),
-			formatCount(
-				preview.total.count,
-				preview.total.capped || preview.more > 0
-			)
+	const head = sprintf(
+		/* translators: %s: number of selected pages with subpages. */
+		_n(
+			'%s of the selected pages has subpages.',
+			'%s of the selected pages have subpages.',
+			parents,
+			'kiln-hierarchy-guard'
 		),
-		genericTail( policy, urlsChange ),
+		formatCount( parents )
+	);
+	const { count, capped } = preview.total;
+	if ( 0 === count ) {
+		return (
+			head +
+			' ' +
+			/* translators: "their" are the selected pages with subpages. */
+			__(
+				'All of their subpages are selected too.',
+				'kiln-hierarchy-guard'
+			)
+		);
+	}
+	return [
+		head,
+		othersSentence( count, capped ),
+		! allStay( preview, policy ) && genericTail( policy, urlsChange ),
 		bulkFallbackSentence( preview, policy, cap ),
 	]
 		.filter( Boolean )
 		.join( ' ' );
+}
+
+/**
+ * Checks whether every counted subpage stays out of the Trash although the
+ * policy trashes subpages.
+ *
+ * @param {Object} preview Trash preview.
+ * @param {string} policy  Trash policy.
+ * @return {boolean} Whether none is trashed or moved.
+ */
+function allStay( preview, policy ) {
+	return (
+		contract.POLICY_TRASH_CHILDREN === policy &&
+		! preview.total.capped &&
+		preview.total.staying === preview.total.count &&
+		preview.pages.every( ( page ) => false === page.fallback )
+	);
+}
+
+/**
+ * Returns the sentence with the number of subpages that aren't selected
+ * themselves.
+ *
+ * @param {number}  count  Number of subpages at every level.
+ * @param {boolean} capped Whether there are more than counted.
+ * @return {string} Sentence.
+ */
+function othersSentence( count, capped ) {
+	return sprintf(
+		/* translators: %s: number of subpages of the selected pages, without the selected ones, such as 19 or 1,000+. */
+		_n(
+			'Apart from the selected pages, that’s %s subpage.',
+			'Apart from the selected pages, that’s %s subpages.',
+			count,
+			'kiln-hierarchy-guard'
+		),
+		formatCount( count, capped )
+	);
 }
 
 /**
@@ -478,10 +642,11 @@ export function bulkSentence( preview, policy, withChildren, cap, urlsChange ) {
  * @return {string} Sentence, or an empty string when it doesn't apply.
  */
 export function bulkFallbackSentence( preview, policy, cap ) {
-	if (
-		contract.POLICY_TRASH_CHILDREN !== policy ||
-		preview.pages.every( ( page ) => false === page.fallback )
-	) {
+	// Pages past the preview's limit aren't described, so any of them can have too many.
+	const possible =
+		preview.more > 0 ||
+		preview.pages.some( ( page ) => false !== page.fallback );
+	if ( contract.POLICY_TRASH_CHILDREN !== policy || ! possible ) {
 		return '';
 	}
 	return sprintf(
@@ -550,12 +715,29 @@ export function optionLabel( policy, page ) {
  * @param {string}      policy Trash policy.
  * @param {Object|null} page   The page, or null for several pages.
  * @param {number}      cap    Count cap.
+ * @param {string}      front  Result of frontPlace().
  * @return {string} Description, or an empty string.
  */
-export function optionDescription( policy, page, cap ) {
-	return page
+export function optionDescription( policy, page, cap, front = '' ) {
+	const urls = contract.POLICY_TRASH_CHILDREN !== policy;
+	if ( urls && 'alone' === front ) {
+		return '';
+	}
+	const description = page
 		? byPolicy( pageDescriptions( page, cap ), policy )()
 		: printed( policy ).description;
+	return urls && 'beside' === front
+		? description + ' ' + frontUrlSentence()
+		: description;
+}
+
+/**
+ * Returns the sentence saying that the front page keeps its URL.
+ *
+ * @return {string} Sentence.
+ */
+function frontUrlSentence() {
+	return __( 'The front page’s URL stays the same.', 'kiln-hierarchy-guard' );
 }
 
 /**
@@ -578,7 +760,7 @@ function pageDescriptions( page, cap ) {
 						'Their URLs change, for example <from /> becomes <to />.',
 						'kiln-hierarchy-guard'
 					)
-				: printed( contract.POLICY_REPARENT ).description,
+				: withoutExample( page, contract.POLICY_REPARENT ),
 		[ contract.POLICY_TRASH_CHILDREN ]: () => {
 			if ( true === page.fallback ) {
 				return sprintf(
@@ -600,8 +782,22 @@ function pageDescriptions( page, cap ) {
 						'Their URLs change until you move them, for example <from /> becomes <to />.',
 						'kiln-hierarchy-guard'
 					)
-				: printed( contract.POLICY_KEEP ).description,
+				: withoutExample( page, contract.POLICY_KEEP ),
 	};
+}
+
+/**
+ * Returns the Settings tab's description of a policy, which is about URLs, or
+ * an empty string when the front page is the only subpage.
+ *
+ * @param {Object} page   Page from the trash preview.
+ * @param {string} policy Trash policy.
+ * @return {string} Description.
+ */
+function withoutExample( page, policy ) {
+	return 'front' === page.only && 1 === page.descendants.count
+		? ''
+		: printed( policy ).description;
 }
 
 /**
@@ -666,16 +862,56 @@ export function previewError( policy, capped, cap ) {
 }
 
 /**
- * Returns the block editor's warning before a save changes subpage URLs.
+ * Returns whether a new slug or parent of a page changes the URL of a subpage.
+ *
+ * @param {number}           count  Number of subpages at all levels.
+ * @param {boolean}          capped Whether there are more than counted.
+ * @param {string|undefined} front  Whether the page is the front page or above it; see saveWarning().
+ * @return {boolean} False without subpages, or when the front page is the only one.
+ */
+export function subpageUrlsChange( count, capped, front ) {
+	return count > ( contract.FRONT_BELOW === front && ! capped ? 1 : 0 );
+}
+
+/**
+ * Returns the warning before a save changes subpage URLs.
  *
  * @param {number}  count  Number of subpages at all levels.
  * @param {boolean} capped Whether there are more than counted.
  * @param {boolean} served Whether old URLs are redirected.
+ * @param {string}  front  Whether the page is the front page or above it: a FRONT_ value of the contract, or an empty string.
+ * @return {string} Sentences.
+ */
+export function saveWarning( count, capped, served, front = '' ) {
+	return [
+		contract.FRONT_SELF === front
+			? frontPageWarning( count, capped )
+			: quickEditWarning( count, capped ),
+		afterSaveSentence( served ),
+		contract.FRONT_BELOW === front && frontUrlSentence(),
+	]
+		.filter( Boolean )
+		.join( ' ' );
+}
+
+/**
+ * Returns the warning that a save of the front page changes the URLs of its
+ * subpages.
+ *
+ * @param {number}  count  Number of subpages at all levels.
+ * @param {boolean} capped Whether there are more than counted.
  * @return {string} Sentence.
  */
-export function saveWarning( count, capped, served ) {
-	return (
-		quickEditWarning( count, capped ) + ' ' + afterSaveSentence( served )
+function frontPageWarning( count, capped ) {
+	return sprintf(
+		/* translators: %s: number of subpages of the front page, such as 12 or 1,000+. */
+		_n(
+			'Saving will change the URL of its %s subpage.',
+			'Saving will change the URLs of its %s subpages.',
+			count,
+			'kiln-hierarchy-guard'
+		),
+		formatCount( count, capped )
 	);
 }
 
@@ -703,11 +939,12 @@ export function afterSaveSentence( served ) {
  * @param {number}  count  Number of subpages at all levels.
  * @param {boolean} capped Whether there are more than counted.
  * @param {boolean} served Whether old URLs are redirected.
+ * @param {string}  front  Whether the page is the front page or above it; see saveWarning().
  * @return {string} Question.
  */
-export function classicConfirm( count, capped, served ) {
+export function classicConfirm( count, capped, served, front = '' ) {
 	return (
-		saveWarning( count, capped, served ) +
+		saveWarning( count, capped, served, front ) +
 		' ' +
 		__( 'Continue?', 'kiln-hierarchy-guard' )
 	);
@@ -738,9 +975,10 @@ export function quickEditWarning( count, capped ) {
  *
  * @param {number}  pages  Number of published pages with subpages that are moved.
  * @param {boolean} served Whether old URLs are redirected.
+ * @param {boolean} front  Whether the front page is one of the moved pages or below one.
  * @return {string} Warning.
  */
-export function bulkEditWarning( pages, served ) {
+export function bulkEditWarning( pages, served, front = false ) {
 	const change = sprintf(
 		/* translators: %s: number of the pages it moves that have subpages. */
 		_n(
@@ -751,7 +989,9 @@ export function bulkEditWarning( pages, served ) {
 		),
 		formatCount( pages )
 	);
-	return change + ' ' + afterSaveSentence( served );
+	return [ change, afterSaveSentence( served ), front && frontUrlSentence() ]
+		.filter( Boolean )
+		.join( ' ' );
 }
 
 /**
@@ -1100,7 +1340,8 @@ export function commentLabels( approved, pending ) {
 }
 
 /**
- * Returns the label of a count link, such as "View the 3 subpages of “About”".
+ * Returns the label of a count link, such as "3 subpages: view all pages under
+ * “About”". It starts with the link's text.
  *
  * @param {number}  count  Number of subpages.
  * @param {boolean} capped Whether there are more than counted.
@@ -1111,8 +1352,8 @@ export function viewSubpagesLabel( count, capped, title ) {
 	return sprintf(
 		/* translators: 1: number of subpages, such as 3 or 1,000+, 2: page title. */
 		_n(
-			'View the %1$s subpage of “%2$s”',
-			'View the %1$s subpages of “%2$s”',
+			'%1$s subpage: view all pages under “%2$s”',
+			'%1$s subpages: view all pages under “%2$s”',
 			count,
 			'kiln-hierarchy-guard'
 		),

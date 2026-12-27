@@ -23,6 +23,7 @@ import {
 	quickEditWarning,
 	saveWarning,
 	shownImportNotes,
+	specialSentence,
 	subpagesLabel,
 	trashSentence,
 	treeCappedSentence,
@@ -207,13 +208,52 @@ describe( 'the trash dialog', () => {
 		expect( optionDescription( 'trash_children', none, 1000 ) ).toBe( '' );
 	} );
 
-	it( 'never says that the page itself goes to the Trash with one of its subpages', () => {
+	it( 'says how many of the subpages go to the Trash when some stay', () => {
 		const one = { ...team, staying: 2 };
 		expect( trashSentence( one, 'trash_children', 1000, true ) ).toBe(
-			'“Team” has 2 subpages directly under it, 3 in all. They go to the Trash too. Restoring “Team” restores them with their original status.'
+			'“Team” has 2 subpages directly under it, 3 in all. 1 of them goes to the Trash too. Restoring “Team” restores it with its original status.'
+		);
+		expect(
+			trashSentence(
+				{ ...team, staying: 1 },
+				'trash_children',
+				1000,
+				true
+			)
+		).toBe(
+			'“Team” has 2 subpages directly under it, 3 in all. 2 of them go to the Trash too. Restoring “Team” restores them with their original status.'
 		);
 		expect( optionDescription( 'trash_children', one, 1000 ) ).toBe(
 			'Restoring “Team” restores it with its original status.'
+		);
+	} );
+
+	it.each( [
+		[ 'front', 'the front page' ],
+		[ 'posts', 'the posts page' ],
+		[ 'privacy', 'the privacy policy page' ],
+	] )(
+		'says why the only subpage stays out of the Trash: %s',
+		( only, name ) => {
+			const page = {
+				...team,
+				children: 1,
+				descendants: { count: 1, capped: false },
+				staying: 1,
+				only,
+			};
+			expect( trashSentence( page, 'trash_children', 1000, true ) ).toBe(
+				`“Team” has 1 subpage. That subpage is ${ name }, so it stays out of the Trash.`
+			);
+			expect( trashSentence( page, 'keep', 1000, false ) ).toBe(
+				'“Team” has 1 subpage. It stays where it is.'
+			);
+		}
+	);
+
+	it( 'names the pages that never go to the Trash with their parent', () => {
+		expect( specialSentence() ).toBe(
+			'The front page, posts page and privacy policy page don’t go to the Trash with their parent.'
 		);
 	} );
 
@@ -262,7 +302,7 @@ describe( 'the trash dialog', () => {
 				true
 			)
 		).toBe(
-			'3 of the selected pages have subpages, 19 in all. The subpages move up one level and get new URLs.'
+			'3 of the selected pages have subpages. Apart from the selected pages, that’s 19 subpages. The subpages move up one level and get new URLs.'
 		);
 		expect(
 			bulkSentence(
@@ -277,7 +317,7 @@ describe( 'the trash dialog', () => {
 				true
 			)
 		).toBe(
-			'2 of the selected pages have subpages, 1,000+ in all. The subpages go to the Trash too. Restoring their parent restores them with their original status. A page with more than 1,000 subpages has them moved up instead.'
+			'2 of the selected pages have subpages. Apart from the selected pages, that’s 1,000+ subpages. The subpages go to the Trash too. Restoring their parent restores them with their original status. A page with more than 1,000 subpages has them moved up instead.'
 		);
 		// The noun agrees with the cap, which can be filtered.
 		expect(
@@ -295,6 +335,210 @@ describe( 'the trash dialog', () => {
 		).toContain(
 			'A page with more than 1 subpage has them moved up instead.'
 		);
+	} );
+
+	it( 'counts the subpages of a bulk selection that aren’t selected themselves', () => {
+		const sentence = ( count ) =>
+			bulkSentence(
+				{
+					pages: [ team, { ...team, fallback: null } ],
+					total: { count, capped: false },
+					more: 0,
+				},
+				'trash_children',
+				2,
+				1000,
+				true
+			);
+		expect( sentence( 1 ) ).toContain(
+			'2 of the selected pages have subpages. Apart from the selected pages, that’s 1 subpage. The subpages go to the Trash too.'
+		);
+		expect( sentence( 0 ) ).toBe(
+			'2 of the selected pages have subpages. All of their subpages are selected too.'
+		);
+	} );
+
+	it( 'counts the subpages of pages past the preview’s limit', () => {
+		const sentence = ( total, pages = [ team ] ) =>
+			bulkSentence(
+				{ pages, total, more: 10 },
+				'trash_children',
+				60,
+				1000,
+				true
+			);
+		const moved =
+			'A page with more than 1,000 subpages has them moved up instead.';
+		expect( sentence( { count: 5, capped: false } ) ).toBe(
+			'60 of the selected pages have subpages. Apart from the selected pages, that’s 5 subpages. The subpages go to the Trash too. Restoring their parent restores them with their original status. ' +
+				moved,
+			'The total doesn’t count selected subpages, but the limit does.'
+		);
+		expect( sentence( { count: 0, capped: false }, [] ) ).toBe(
+			'60 of the selected pages have subpages. All of their subpages are selected too.'
+		);
+		const many = sentence( { count: 1000, capped: true } );
+		expect( many ).toContain( 'that’s 1,000+ subpages.' );
+		expect(
+			many,
+			'One of the pages past the limit can have too many.'
+		).toContain( moved );
+	} );
+
+	it( 'doesn’t say that a bulk selection’s subpages go to the Trash when all of them stay', () => {
+		const sentence = ( total, fields = {}, policy = 'trash_children' ) =>
+			bulkSentence(
+				{
+					pages: [ team, { ...team, ...fields } ],
+					total: { count: 2, capped: false, ...total },
+					more: 0,
+				},
+				policy,
+				2,
+				1000,
+				true
+			);
+		const head =
+			'2 of the selected pages have subpages. Apart from the selected pages, that’s 2 subpages.';
+		const trashed = head + ' The subpages go to the Trash too.';
+		expect( sentence( { staying: 2 } ) ).toBe( head );
+		expect( sentence( { staying: 1 } ) ).toContain( trashed );
+		expect( sentence( { staying: 2, capped: true } ) ).toContain(
+			'The subpages go to the Trash too.'
+		);
+		expect(
+			sentence( { staying: 2 }, { fallback: true } ),
+			'Too many to trash, so they move up.'
+		).toContain( trashed );
+		expect( sentence( { staying: 2 }, {}, 'keep' ) ).toContain(
+			'The subpages stay where they are'
+		);
+	} );
+
+	it( 'doesn’t say that the front page’s URL changes', () => {
+		const front = {
+			...team,
+			children: 1,
+			descendants: { count: 1, capped: false },
+			example: null,
+			only: 'front',
+			front: true,
+		};
+		expect( trashSentence( front, 'keep', 1000, true ) ).toBe(
+			'“Team” has 1 subpage. It stays where it is.'
+		);
+		expect( trashSentence( front, 'reparent', 1000, true ) ).toBe(
+			'“Team” has 1 subpage. It’ll move up under “Studio”.'
+		);
+		expect(
+			trashSentence( { ...front, to: null }, 'reparent', 1000, true )
+		).toBe( '“Team” has 1 subpage. It’ll become a top-level page.' );
+		expect( optionDescription( 'keep', front, 1000 ) ).toBe( '' );
+		expect( optionDescription( 'reparent', front, 1000 ) ).toBe( '' );
+
+		const posts = { ...front, only: 'posts' };
+		expect( trashSentence( posts, 'keep', 1000, true ) ).toBe(
+			'“Team” has 1 subpage. It stays where it is, and its URL changes until you move it.'
+		);
+	} );
+
+	it( 'adds to the options’ descriptions that the front page keeps its URL', () => {
+		const kept = ' The front page’s URL stays the same.';
+		const beside = ( policy, page ) =>
+			optionDescription( policy, page, 1000, 'beside' );
+		expect( beside( 'reparent', team ) ).toBe(
+			'Their URLs change, for example <from /> becomes <to />.' + kept
+		);
+		expect( beside( 'keep', team ) ).toBe(
+			'Their URLs change until you move them, for example <from /> becomes <to />.' +
+				kept
+		);
+		expect( beside( 'reparent', { ...team, example: null } ) ).toBe(
+			'Their URLs change.' + kept
+		);
+		expect( beside( 'keep', null ), 'Several pages.' ).toBe(
+			'Their URLs will contain “__trashed” until you move them.' + kept
+		);
+		expect( beside( 'trash_children', team ), 'Not about URLs.' ).toBe(
+			optionDescription( 'trash_children', team, 1000 )
+		);
+	} );
+
+	it( 'has no description about URLs when the front page is the only subpage', () => {
+		const alone = ( policy, page ) =>
+			optionDescription( policy, page, 1000, 'alone' );
+		const above = { ...team, children: 1, only: 'front', example: null };
+		expect( alone( 'reparent', above ) ).toBe( '' );
+		expect( alone( 'keep', above ) ).toBe( '' );
+		expect( alone( 'reparent', null ), 'Several pages.' ).toBe( '' );
+		expect( alone( 'trash_children', team ) ).toBe(
+			optionDescription( 'trash_children', team, 1000 )
+		);
+		expect(
+			optionDescription( 'reparent', above, 1000 ),
+			'The front page is a draft with subpages.'
+		).toBe( 'Their URLs change.' );
+	} );
+
+	it( 'says that the front page keeps its URL next to other subpages', () => {
+		const page = { ...team, front: true, only: null };
+		const head = '“Team” has 2 subpages directly under it, 3 in all. ';
+		expect( trashSentence( page, 'keep', 1000, true ) ).toBe(
+			head +
+				'They stay where they are. Their URLs change until you move them, except the front page’s.'
+		);
+		expect( trashSentence( page, 'reparent', 1000, true ) ).toBe(
+			head +
+				'They’ll move up under “Studio” and get new URLs, except the front page.'
+		);
+		expect(
+			trashSentence( { ...page, to: null }, 'reparent', 1000, true )
+		).toBe(
+			head +
+				'They’ll become top-level pages and get new URLs, except the front page.'
+		);
+		expect(
+			trashSentence( page, 'keep', 1000, false ),
+			'With Plain permalinks.'
+		).toBe( head + 'They stay where they are.' );
+		expect( trashSentence( page, 'reparent', 1000, false ) ).toBe(
+			head + 'They’ll move up under “Studio”.'
+		);
+	} );
+
+	it( 'says that the URLs below the front page change when it is the only subpage', () => {
+		const page = {
+			...team,
+			children: 1,
+			front: true,
+			only: 'front',
+			example: null,
+		};
+		const head = '“Team” has 1 subpage directly under it, 3 in all. ';
+		expect( trashSentence( page, 'keep', 1000, true ) ).toBe(
+			head +
+				'It stays where it is, but the URLs of its subpages change until you move it.'
+		);
+		expect( trashSentence( page, 'reparent', 1000, true ) ).toBe(
+			head +
+				'It’ll move up under “Studio”, and its subpages get new URLs.'
+		);
+		expect(
+			trashSentence( { ...page, to: null }, 'reparent', 1000, true )
+		).toBe(
+			head +
+				'It’ll become a top-level page, and its subpages get new URLs.'
+		);
+		expect( trashSentence( page, 'keep', 1000, false ) ).toBe(
+			head + 'It stays where it is.'
+		);
+		expect( trashSentence( page, 'reparent', 1000, false ) ).toBe(
+			head + 'It’ll move up under “Studio”.'
+		);
+		expect(
+			trashSentence( { ...page, front: false }, 'keep', 1000, true ),
+			'The front page is a draft.'
+		).toBe( head + 'It stays where it is.' );
 	} );
 
 	it( 'has words for every policy the contract lists, in every sentence', () => {
@@ -375,7 +619,7 @@ describe( 'the trash dialog', () => {
 					true
 				)
 			).toBe(
-				'1 of the selected pages has subpages, 3 in all. The subpages go to the Trash too. Printed restore words.'
+				'1 of the selected pages has subpages. Apart from the selected pages, that’s 3 subpages. The subpages go to the Trash too. Printed restore words.'
 			);
 		} finally {
 			config.policyCopy = printedCopy( true );
@@ -492,7 +736,7 @@ describe( 'the trash dialog', () => {
 				false
 			)
 		).toBe(
-			'3 of the selected pages have subpages, 19 in all. The subpages stay where they are.'
+			'3 of the selected pages have subpages. Apart from the selected pages, that’s 19 subpages. The subpages stay where they are.'
 		);
 		try {
 			config.policyCopy = printedCopy( false );
@@ -576,6 +820,30 @@ describe( 'warnings and outcomes', () => {
 		);
 		expect( classicConfirm( 1, false, true ) ).toBe(
 			'Saving will change the URL of this page and of its 1 subpage. The old URLs will redirect to the new ones. Continue?'
+		);
+	} );
+
+	it( 'says that the front page below the page keeps its URL', () => {
+		expect( saveWarning( 12, false, true, 'below' ) ).toBe(
+			'Saving will change the URLs of this page and of its 12 subpages. The old URLs will redirect to the new ones. The front page’s URL stays the same.'
+		);
+		expect( classicConfirm( 12, false, false, 'below' ) ).toBe(
+			'Saving will change the URLs of this page and of its 12 subpages. After you save, you’ll see the redirects to add. The front page’s URL stays the same. Continue?'
+		);
+		expect( bulkEditWarning( 2, true, true ) ).toBe(
+			bulkEditWarning( 2, true ) + ' The front page’s URL stays the same.'
+		);
+	} );
+
+	it( 'says for the front page itself that only the URLs of its subpages change', () => {
+		expect( saveWarning( 1200, true, false, 'self' ) ).toBe(
+			'Saving will change the URLs of its 1,200+ subpages. After you save, you’ll see the redirects to add.'
+		);
+		expect( saveWarning( 1, false, true, 'self' ) ).toBe(
+			'Saving will change the URL of its 1 subpage. The old URLs will redirect to the new ones.'
+		);
+		expect( classicConfirm( 3, false, true, 'self' ) ).toBe(
+			'Saving will change the URLs of its 3 subpages. The old URLs will redirect to the new ones. Continue?'
 		);
 	} );
 
@@ -729,7 +997,10 @@ describe( 'the Tree view', () => {
 			'View subpages of “About”',
 		] );
 		expect( viewSubpagesLabel( 1, false, 'About' ) ).toBe(
-			'View the 1 subpage of “About”'
+			'1 subpage: view all pages under “About”'
+		);
+		expect( viewSubpagesLabel( 1000, true, 'About' ) ).toBe(
+			'1,000+ subpages: view all pages under “About”'
 		);
 	} );
 } );

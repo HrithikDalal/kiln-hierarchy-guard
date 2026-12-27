@@ -304,16 +304,17 @@ final class Subtree {
 			return [];
 		}
 
+		// Each subquery stops at the first child.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WordPress has no function that finds which of several posts have children.
 		$answered = $wpdb->query(
 			$wpdb->prepare(
-				"SELECT DISTINCT post_parent FROM {$wpdb->posts} WHERE post_parent IN ( " . implode( ', ', array_fill( 0, count( $ids ), '%d' ) ) . ' ) AND post_type = %s AND post_status NOT IN ( ' . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' )',
+				"SELECT p.ID FROM {$wpdb->posts} p WHERE p.ID IN ( " . implode( ', ', array_fill( 0, count( $ids ), '%d' ) ) . " ) AND ( SELECT 1 FROM {$wpdb->posts} c WHERE c.post_parent = p.ID AND c.post_type = %s AND c.post_status NOT IN ( " . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' ) LIMIT 1 ) = 1',
 				array_merge( $ids, [ $post_type ], self::NOT_LIVE )
 			)
 		);
 
-		$parents = Ledger::looked_up( $answered, static fn( array $rows ): array => array_map( 'intval', array_column( $rows, 'post_parent' ) ) );
-		return array_values( array_filter( $ids, static fn( int $id ): bool => in_array( $id, $parents, true ) ) );
+		$parents = Ledger::looked_up( $answered, static fn( array $rows ): array => array_map( 'intval', array_column( $rows, 'ID' ) ) );
+		return array_values( array_intersect( $ids, $parents ) );
 	}
 
 	/**

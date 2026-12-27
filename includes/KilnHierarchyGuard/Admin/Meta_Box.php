@@ -80,6 +80,7 @@ final class Meta_Box {
 			Contract::DATA_DESCENDANTS => (int) $data['descendants']['count'],
 			Contract::DATA_CAPPED      => $data['descendants']['capped'] ? 1 : 0,
 			Contract::DATA_URLS_CHANGE => $data['urls_change'] ? 1 : 0,
+			Contract::DATA_FRONT       => $data['front'],
 			Contract::DATA_SERVED      => $data['redirects']['served'] ? 1 : 0,
 			// The slug as displayed in core's Slug field.
 			/** This filter is documented in wp-admin/edit-tag-form.php */

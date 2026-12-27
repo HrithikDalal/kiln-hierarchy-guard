@@ -99,6 +99,27 @@ final class OverridesTest extends WP_UnitTestCase {
 			'javascript'                 => [ 'javascript:alert(1)', '' ],
 			'ftp'                        => [ 'ftp://example.org/', '' ],
 			'empty'                      => [ '', '' ],
+			'a space in the host'        => [ 'https://a b.example/', '' ],
+			'an encoded space in it'     => [ 'https://a%20b.example/', '' ],
+			'a no-break space in it'     => [ "https://a\u{A0}b.example/", '' ],
+			'a pipe in the host'         => [ 'https://a|b.example/', '' ],
+			'an encoded pipe in it'      => [ 'https://a%7Cb.example/', '' ],
+			'an encoded slash in it'     => [ 'https://a%2Fb.example/', '' ],
+			'an encoded percent sign'    => [ 'https://a%250ab.example/', '' ],
+			'an asterisk in the host'    => [ 'https://*.example/', '' ],
+			'bytes that aren’t UTF-8'    => [ 'https://m%FCller.example/', '' ],
+			'an umlaut in the host'      => [ 'https://müller.example/', 'https://müller.example/' ],
+			'an encoded umlaut in it'    => [ 'https://m%C3%BCller.example/', 'https://m%C3%BCller.example/' ],
+			'a punycode host'            => [ 'https://xn--mller-kva.example/', 'https://xn--mller-kva.example/' ],
+			'a host in Japanese'         => [ 'https://例え.テスト/', 'https://例え.テスト/' ],
+			'a combining vowel sign'     => [ 'https://हिन्दी.example/', 'https://हिन्दी.example/' ],
+			'an emoji in the host'       => [ 'https://☕.example/', 'https://☕.example/' ],
+			'an underscore in the host'  => [ 'https://my_site.example/', 'https://my_site.example/' ],
+			'a port'                     => [ 'https://jobs.example:8443/x', 'https://jobs.example:8443/x' ],
+			'an IPv4 address'            => [ 'http://127.0.0.1:8080/x', 'http://127.0.0.1:8080/x' ],
+			'a host without a dot'       => [ 'http://localhost/x', 'http://localhost/x' ],
+			'upper case in the host'     => [ 'https://JOBS.example/X', 'https://JOBS.example/X' ],
+			'encoded characters after'   => [ 'https://jobs.example/a%20b%7Cc/', 'https://jobs.example/a%20b%7Cc/' ],
 		];
 	}
 
@@ -191,6 +212,7 @@ final class OverridesTest extends WP_UnitTestCase {
 				],
 			],
 			'protocol-relative'              => [ [ 'url' => '//evil.example/x' ], null ],
+			'a space in the host'            => [ [ 'url' => 'https://a%20b.example/' ], null ],
 			'no host'                        => [ [ 'url' => 'http:/path' ], null ],
 			'a URL that is not a string'     => [
 				[

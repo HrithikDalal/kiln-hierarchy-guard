@@ -2,7 +2,7 @@
  * Screen reader announcements for spinners.
  */
 import { speak } from '@wordpress/a11y';
-import { useEffect } from '@wordpress/element';
+import { useEffect, useRef } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 
 /**
@@ -25,13 +25,18 @@ export function speakLoading() {
  * Announces a spinner to screen readers each time it is displayed.
  *
  * @param {boolean} spinning Whether the spinner is displayed.
+ * @param {string}  done     Text to announce when the spinner disappears, or an empty string.
  */
-export function useSpokenLoading( spinning ) {
+export function useSpokenLoading( spinning, done = '' ) {
+	const spun = useRef( false );
 	useEffect( () => {
 		if ( spinning ) {
 			speakLoading();
+		} else if ( spun.current && done ) {
+			speak( done, 'polite' );
 		}
-	}, [ spinning ] );
+		spun.current = spinning;
+	}, [ spinning, done ] );
 }
 
 /**

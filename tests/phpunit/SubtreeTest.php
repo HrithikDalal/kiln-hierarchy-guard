@@ -75,6 +75,35 @@ final class SubtreeTest extends WP_UnitTestCase {
 		$this->assertSame( [], Subtree::with_live_children( [], 'page' ) );
 	}
 
+	public function test_with_live_children_reads_no_more_rows_for_more_subpages(): void {
+		global $wpdb;
+		$parent = $this->page( 'parent' );
+		$ids    = [ $parent, $this->ids['team'] ];
+		$reads  = static function () use ( $wpdb, $ids ): int {
+			$sum    = static fn(): int => (int) array_sum( array_column( $wpdb->get_results( "SHOW SESSION STATUS LIKE 'Handler_read%'", ARRAY_A ), 'Value' ) );
+			$before = $sum();
+			self::assertSame( $ids, Subtree::with_live_children( $ids, 'page' ) );
+			return $sum() - $before;
+		};
+		self::factory()->post->create_many(
+			5,
+			[
+				'post_type'   => 'page',
+				'post_parent' => $parent,
+			]
+		);
+		$few = $reads();
+		self::factory()->post->create_many(
+			60,
+			[
+				'post_type'   => 'page',
+				'post_parent' => $parent,
+			]
+		);
+
+		$this->assertLessThan( $few + 10, $reads(), 'It stops at the first subpage of each page.' );
+	}
+
 	public function test_status_reads_past_the_object_cache(): void {
 		global $wpdb;
 		$this->assertSame( 'publish', get_post_status( $this->ids['team'] ), 'Precondition: the post is cached.' );

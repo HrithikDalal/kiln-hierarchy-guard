@@ -337,6 +337,9 @@ function hierarchyContent( doc, child, context, labels ) {
 	if ( undefined !== context.setsize && null !== context.setsize ) {
 		data[ contract.DATA_SETSIZE ] = context.setsize;
 	}
+	if ( child.front ) {
+		data[ contract.DATA_FRONT ] = child.front;
+	}
 	Object.entries( data ).forEach( ( [ name, value ] ) => {
 		cell.setAttribute( name, String( value ) );
 	} );

@@ -32,6 +32,35 @@ describe( 'the warning before a save', () => {
 		);
 	} );
 
+	it( 'says that the front page keeps its URL', () => {
+		expect( warningOf( page( { front: 'below' } ), true ) ).toBe(
+			'Saving will change the URLs of this page and of its 3 subpages. After you save, you’ll see the redirects to add. The front page’s URL stays the same.'
+		);
+		expect( warningOf( page( { front: 'self' } ), true ) ).toBe(
+			'Saving will change the URLs of its 3 subpages. After you save, you’ll see the redirects to add.'
+		);
+		expect(
+			warningOf(
+				page( {
+					front: 'self',
+					descendants: { count: 0, capped: false },
+				} ),
+				true
+			),
+			'The front page without subpages.'
+		).toBe( '' );
+	} );
+
+	it( 'says nothing where the front page is the only subpage', () => {
+		const one = { count: 1, capped: false };
+		expect(
+			warningOf( page( { front: 'below', descendants: one } ), true )
+		).toBe( '' );
+		expect(
+			warningOf( page( { front: '', descendants: one } ), true )
+		).not.toBe( '' );
+	} );
+
 	it( 'says nothing where the server says no URL changes, as under plain permalinks', () => {
 		expect( warningOf( page( { urls_change: false } ), true ) ).toBe( '' );
 	} );

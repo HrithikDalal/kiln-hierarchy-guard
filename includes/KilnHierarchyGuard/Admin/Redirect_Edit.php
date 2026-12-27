@@ -307,7 +307,7 @@ final class Redirect_Edit {
 		}
 		echo '</p><p class="description">';
 		/* translators: %s: the old URL, such as /about/team/. */
-		printf( esc_html__( 'If you enter a page on this site, the redirect follows that page when it moves, and URLs under %s go to the matching URLs under that page.', 'kiln-hierarchy-guard' ), '<code>' . esc_html( (string) $record['old'] ) . '</code>' );
+		printf( esc_html__( 'If you enter a page on this site in the same language, the redirect follows that page when it moves, and URLs under %s go to the matching URLs under that page.', 'kiln-hierarchy-guard' ), '<code>' . esc_html( (string) $record['old'] ) . '</code>' );
 		echo '</p><p class="description">';
 		/* translators: %s: the old URL, such as /about/team/. */
 		printf( esc_html__( 'If you enter any other URL, only %s itself redirects there, and this redirect no longer covers the URLs under it.', 'kiln-hierarchy-guard' ), '<code>' . esc_html( (string) $record['old'] ) . '</code>' );
@@ -365,7 +365,7 @@ final class Redirect_Edit {
 		// Null, for a missing or invalid code, keeps the record's current code.
 		$code = isset( $_POST['code'] ) ? Overrides::code( sanitize_text_field( wp_unslash( $_POST['code'] ) ) ) : null;
 
-		return $this->saved( $this->records->save( $id, $refuse ? '' : sanitize_url( $typed, [ 'http', 'https' ] ), $code, $refuse ), $id, $typed, $code );
+		return $this->saved( $this->records->save( $id, $refuse ? '' : sanitize_url( $typed, [ 'http', 'https' ] ), $code, $refuse ? $typed : null ), $id, $typed, $code );
 	}
 
 	/**

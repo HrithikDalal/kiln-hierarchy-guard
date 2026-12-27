@@ -25,6 +25,7 @@ use KilnHierarchyGuard\Subtree;
 use KilnHierarchyGuard\Trash\Change_Log;
 use KilnHierarchyGuard\Trash\Guard;
 use KilnHierarchyGuard\Trash\Operations;
+use KilnHierarchyGuard\Trash\Special_Pages;
 use WP_Post;
 use WP_Screen;
 
@@ -884,20 +885,33 @@ final class Notices {
 	 * @return string[] Escaped HTML.
 	 */
 	private function rest_sentences( array $change ): array {
-		foreach ( (array) $change['roots'] as $root ) {
-			// Failed jobs are reported in the progress notice.
-			if ( ! empty( $root['failed'] ) || null === $this->telling_job( $change, $root ) ) {
-				continue;
-			}
-			return [
-				Settings::POLICY_TRASH_CHILDREN === $root['policy']
-					? /* translators: "The rest" are the subpages not yet moved to the Trash. */
-					esc_html__( 'The rest are still going to the Trash in the background.', 'kiln-hierarchy-guard' )
-					: /* translators: "The rest" are the subpages not yet moved. */
-					esc_html__( 'The rest are still moving in the background.', 'kiln-hierarchy-guard' ),
-			];
+		$root = $this->running_root( $change );
+		if ( null === $root ) {
+			return [];
 		}
-		return [];
+		return [
+			Settings::POLICY_TRASH_CHILDREN === $root['policy']
+				? /* translators: "The rest" are the subpages not yet moved to the Trash. */
+				esc_html__( 'The rest are still going to the Trash in the background.', 'kiln-hierarchy-guard' )
+				: /* translators: "The rest" are the subpages not yet moved. */
+				esc_html__( 'The rest are still moving in the background.', 'kiln-hierarchy-guard' ),
+		];
+	}
+
+	/**
+	 * Returns the first root page of a change whose job is still running. Failed
+	 * jobs are left out; the progress notice reports them.
+	 *
+	 * @param array<string,mixed> $change A change from Change_Log.
+	 * @return array<string,mixed>|null
+	 */
+	public function running_root( array $change ): ?array {
+		foreach ( (array) $change['roots'] as $root ) {
+			if ( empty( $root['failed'] ) && null !== $this->telling_job( $change, $root ) ) {
+				return $root;
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -917,19 +931,7 @@ final class Notices {
 			$out[] = esc_html( sprintf( _n( '%s subpage moved to the Trash too.', '%s subpages moved to the Trash too.', $counts['trashed'], 'kiln-hierarchy-guard' ), number_format_i18n( $counts['trashed'] ) ) );
 		}
 
-		$stayed = $counts['kept'] - $counts['denied'];
-		if ( $stayed > 0 ) {
-			if ( $alone && $single['new_urls'] ) {
-				/* translators: %s: number of subpages; "Its" is the trashed page's. */
-				$out[] = esc_html( sprintf( _n( 'Its %s subpage stayed where it is, but its URL changed.', 'Its %s subpages stayed where they are, but their URLs changed.', $stayed, 'kiln-hierarchy-guard' ), number_format_i18n( $stayed ) ) );
-			} elseif ( $alone && Settings::POLICY_KEEP === $single['policy'] ) {
-				/* translators: %s: number of subpages; "Its" is the trashed page's. */
-				$out[] = esc_html( sprintf( _n( 'Its %s subpage stayed where it is.', 'Its %s subpages stayed where they are.', $stayed, 'kiln-hierarchy-guard' ), number_format_i18n( $stayed ) ) );
-			} else {
-				/* translators: %s: number of subpages. */
-				$out[] = esc_html( sprintf( _n( '%s subpage stayed where it is.', '%s subpages stayed where they are.', $stayed, 'kiln-hierarchy-guard' ), number_format_i18n( $stayed ) ) );
-			}
-		}
+		$out = array_merge( $out, self::stayed_sentences( $roots, $alone ) );
 
 		if ( $counts['denied'] > 0 ) {
 			/* translators: %s: number of subpages. */
@@ -943,6 +945,149 @@ final class Notices {
 		}
 
 		return $out;
+	}
+
+	/**
+	 * Returns the sentences for subpages that stayed where they are, without those
+	 * that the user can't change. The front page, posts page and privacy policy page
+	 * are named, and pages with a changed URL come last.
+	 *
+	 * @param array<int,array<string,mixed>> $roots All root pages.
+	 * @param bool                           $alone Whether core's message is about the single root page only.
+	 * @return string[] Escaped HTML.
+	 */
+	private static function stayed_sentences( array $roots, bool $alone ): array {
+		$named     = [];
+		$counts    = [
+			'same'    => 0,
+			'changed' => 0,
+		];
+		$no_record = 0;
+		foreach ( $roots as $root ) {
+			$left  = Special_Pages::left( $root );
+			$keep  = Settings::POLICY_KEEP === $root['policy'];
+			$rest  = max( 0, $root['counts']['kept'] - $root['counts']['denied'] - count( $left ) );
+			$urls  = $root['new_urls'] && ( $keep || [] === $left ) ? 'changed' : 'same';
+			$named = array_merge( $named, $left );
+
+			$counts[ $urls ] += $rest;
+			$no_record       += $keep ? self::changed_urls( 'changed' === $urls ? $rest : 0, $left ) : 0;
+		}
+		$its = $alone && [] === $named && ( $roots[0]['new_urls'] || Settings::POLICY_KEEP === $roots[0]['policy'] );
+
+		return array_merge(
+			$counts['same'] > 0 ? [ self::same_sentence( $counts['same'], $its ) ] : [],
+			self::named_sentences( array_filter( $named, static fn( bool $changed ): bool => ! $changed ) ),
+			$counts['changed'] > 0 ? [ self::changed_sentence( $counts['changed'], $its ) ] : [],
+			self::named_sentences( array_filter( $named ) ),
+			$no_record > 0 ? [ self::no_record_sentence( $no_record ) ] : []
+		);
+	}
+
+	/**
+	 * Returns the number of changed URLs, to choose between singular and plural. The
+	 * front page counts as two, because its sentence is about all its subpages.
+	 *
+	 * @param int                $rest Number of other subpages with a changed URL.
+	 * @param array<string,bool> $left Result of Special_Pages::left().
+	 * @return int
+	 */
+	private static function changed_urls( int $rest, array $left ): int {
+		return $rest + count( array_filter( $left ) ) + ( $left[ Special_Pages::FRONT ] ?? false ? 1 : 0 );
+	}
+
+	/**
+	 * Returns the sentence for subpages that stayed where they are.
+	 *
+	 * @param int  $count Number of subpages.
+	 * @param bool $its   Whether they are all the subpages of the page in core's message.
+	 * @return string Escaped HTML.
+	 */
+	private static function same_sentence( int $count, bool $its ): string {
+		$text = $its
+			? /* translators: %s: number of subpages; "Its" is the trashed page's. */
+			_n( 'Its %s subpage stayed where it is.', 'Its %s subpages stayed where they are.', $count, 'kiln-hierarchy-guard' )
+			: /* translators: %s: number of subpages. */
+			_n( '%s subpage stayed where it is.', '%s subpages stayed where they are.', $count, 'kiln-hierarchy-guard' );
+		return esc_html( sprintf( $text, number_format_i18n( $count ) ) );
+	}
+
+	/**
+	 * Returns the sentence for subpages that stayed where they are and got a new
+	 * URL.
+	 *
+	 * @param int  $count Number of subpages.
+	 * @param bool $its   Whether they are all the subpages of the page in core's message.
+	 * @return string Escaped HTML.
+	 */
+	private static function changed_sentence( int $count, bool $its ): string {
+		$text = $its
+			? /* translators: %s: number of subpages; "Its" is the trashed page's. */
+			_n( 'Its %s subpage stayed where it is, but its URL changed.', 'Its %s subpages stayed where they are, but their URLs changed.', $count, 'kiln-hierarchy-guard' )
+			: /* translators: %s: number of subpages. */
+			_n( '%s subpage stayed where it is, but its URL changed.', '%s subpages stayed where they are, but their URLs changed.', $count, 'kiln-hierarchy-guard' );
+		return esc_html( sprintf( $text, number_format_i18n( $count ) ) );
+	}
+
+	/**
+	 * Returns the sentence saying that old URLs aren't recorded.
+	 *
+	 * @param int $count Number of old URLs.
+	 * @return string Escaped HTML.
+	 */
+	private static function no_record_sentence( int $count ): string {
+		return 1 === $count
+			? /* translators: "Its" is the subpage's whose URL changed. */
+			esc_html__( 'Its old URL isn’t recorded.', 'kiln-hierarchy-guard' )
+			: /* translators: "Their" are the subpages whose URLs changed. */
+			esc_html__( 'Their old URLs aren’t recorded.', 'kiln-hierarchy-guard' );
+	}
+
+	/**
+	 * Returns the sentences naming the front page, posts page and privacy policy
+	 * page that stayed where they are.
+	 *
+	 * @param array<string,bool> $left Pages from Special_Pages::left().
+	 * @return string[] Escaped HTML.
+	 */
+	private static function named_sentences( array $left ): array {
+		$out = [];
+		if ( [ false, false ] === [ $left[ Special_Pages::FRONT ] ?? null, $left[ Special_Pages::POSTS ] ?? null ] ) {
+			$out[] = esc_html__( 'The front page and the posts page stayed where they are.', 'kiln-hierarchy-guard' );
+			unset( $left[ Special_Pages::FRONT ], $left[ Special_Pages::POSTS ] );
+		}
+		foreach ( $left as $name => $changed ) {
+			$out[] = $changed ? self::named_changed( $name ) : self::named_same( $name );
+		}
+		return $out;
+	}
+
+	/**
+	 * Returns the sentence naming a page that stayed where it is.
+	 *
+	 * @param string $name A Special_Pages constant.
+	 * @return string Escaped HTML.
+	 */
+	private static function named_same( string $name ): string {
+		return match ( $name ) {
+			Special_Pages::FRONT   => esc_html__( 'The front page stayed where it is.', 'kiln-hierarchy-guard' ),
+			Special_Pages::POSTS   => esc_html__( 'The posts page stayed where it is.', 'kiln-hierarchy-guard' ),
+			Special_Pages::PRIVACY => esc_html__( 'The privacy policy page stayed where it is.', 'kiln-hierarchy-guard' ),
+		};
+	}
+
+	/**
+	 * Returns the sentence naming a page that stayed where it is while URLs changed.
+	 *
+	 * @param string $name A Special_Pages constant.
+	 * @return string Escaped HTML.
+	 */
+	private static function named_changed( string $name ): string {
+		return match ( $name ) {
+			Special_Pages::FRONT   => esc_html__( 'The front page stayed where it is, but the URLs of its subpages changed.', 'kiln-hierarchy-guard' ),
+			Special_Pages::POSTS   => esc_html__( 'The posts page stayed where it is, but its URL changed.', 'kiln-hierarchy-guard' ),
+			Special_Pages::PRIVACY => esc_html__( 'The privacy policy page stayed where it is, but its URL changed.', 'kiln-hierarchy-guard' ),
+		};
 	}
 
 	/**

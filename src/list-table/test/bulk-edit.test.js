@@ -13,7 +13,7 @@ const { default: bindBulkEdit, updateBulkWarning } =
 /**
  * Renders a list table with an open Bulk Edit form.
  *
- * @param {Array<{id: number, children: number, status: string, checked: boolean, parent: number}>} rows Rows.
+ * @param {Array<{id: number, children: number, status: string, checked: boolean, parent: number, front?: string}>} rows Rows.
  */
 function render( rows ) {
 	window.document.body.innerHTML = `
@@ -32,7 +32,7 @@ function render( rows ) {
 			${ rows
 				.map(
 					( row ) =>
-						`<tr id="post-${ row.id }"><th><input type="checkbox" name="post[]" value="${ row.id }"${ row.checked ? ' checked' : '' }></th><td><span class="kiln-hierarchy-guard-cell" data-children="${ row.children }" data-capped="0" data-urls-change="${ 'publish' === row.status ? 1 : 0 }" data-parent="${ row.parent }"></span></td></tr>`
+						`<tr id="post-${ row.id }"><th><input type="checkbox" name="post[]" value="${ row.id }"${ row.checked ? ' checked' : '' }></th><td><span class="kiln-hierarchy-guard-cell" data-children="${ row.children }" data-capped="0" data-urls-change="${ 'publish' === row.status ? 1 : 0 }" data-parent="${ row.parent }"${ row.front ? ` data-front="${ row.front }"` : '' }></span></td></tr>`
 				)
 				.join( '' ) }
 		</tbody></table>`;
@@ -117,6 +117,32 @@ function pageshow( persisted ) {
 	Object.defineProperty( event, 'persisted', { value: persisted } );
 	window.dispatchEvent( event );
 }
+
+describe( 'the Bulk Edit warning about the front page', () => {
+	const row = ( id, fields = {} ) => ( {
+		id,
+		children: 0,
+		status: 'publish',
+		checked: true,
+		parent: 12,
+		...fields,
+	} );
+	const kept = 'The front page’s URL stays the same.';
+
+	it.each( [
+		[ 'is below a moved page', { children: 2, front: 'below' }, true ],
+		[ 'is a moved page', { front: 'self' }, true ],
+		[ 'isn’t selected', { front: 'self', checked: false }, false ],
+		[ 'is there already', { front: 'self', parent: 7 }, false ],
+		[ 'is the chosen parent', { id: 7, front: 'self' }, false ],
+	] )( 'says that it keeps its URL when it %s', ( name, fields, says ) => {
+		render( [ row( 1, { children: 3 } ), row( 2, fields ) ] );
+		choose( '7' );
+
+		expect( box().hidden ).toBe( false );
+		expect( box().textContent.endsWith( kept ) ).toBe( says );
+	} );
+} );
 
 describe( 'the Bulk Edit warning', () => {
 	beforeEach( () => {

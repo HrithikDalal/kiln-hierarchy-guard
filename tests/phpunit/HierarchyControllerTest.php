@@ -1395,8 +1395,10 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertSame( [ $this->ids['team'] ], array_column( $data['pages'], 'id' ), 'Trashing about again moves nothing.' );
 		$this->assertSame(
 			[
-				'count'  => 1,
-				'capped' => false,
+				'count'   => 1,
+				'staying' => 0,
+				'capped'  => false,
+				'front'   => false,
 			],
 			$data['total']
 		);
@@ -1424,8 +1426,10 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertFalse( $about['fallback'] );
 		$this->assertSame(
 			[
-				'count'  => 1,
-				'capped' => false,
+				'count'   => 1,
+				'staying' => 0,
+				'capped'  => false,
+				'front'   => false,
 			],
 			$data['total']
 		);
@@ -1445,7 +1449,8 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$page = $previewed();
 		$this->assertSame( 3, $page['descendants']['count'] );
 		$this->assertSame( 3, $page['staying'], 'The page below the posts page stays too.' );
-		$this->assertTrue( $page['denied_trash'] );
+		$this->assertFalse( $page['denied_trash'], 'Not because of the user’s permissions.' );
+		$this->assertNull( $page['only'], 'There are two subpages.' );
 		$this->assertFalse( $page['denied'], 'They can be moved up.' );
 		$this->assertSame( '/root/news/', $page['example']['from'], 'The URL of the front page never changes.' );
 
@@ -1469,15 +1474,154 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		update_option( 'page_for_posts', $news );
 		$previewed = fn( array $ids ): array => array_column( $this->preview( [ 'ids' => $ids ] )->get_data()['pages'], null, 'id' )[ $root ];
 
-		$this->assertSame( [ 6, true ], [ $previewed( [ $root ] )['staying'], $previewed( [ $root ] )['denied_trash'] ] );
+		$alone = $previewed( [ $root ] );
+		$this->assertSame( [ 6, false, 'posts' ], [ $alone['staying'], $alone['denied_trash'], $alone['only'] ] );
 		$both = $previewed( [ $root, $news ] );
-		$this->assertSame( [ 0, false ], [ $both['staying'], $both['denied_trash'] ], 'The posts page is trashed because it is selected.' );
+		$this->assertSame( [ 0, false, null ], [ $both['staying'], $both['denied_trash'], $both['only'] ], 'The posts page is trashed because it is selected.' );
 
 		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 3 );
 		$capped = $previewed( [ $root ] );
 		$this->assertSame( [ 3, 3 ], [ $capped['descendants']['count'], $capped['staying'] ], 'Not more pages stay than are counted.' );
 		$this->assertTrue( $capped['fallback'] );
 		$this->assertFalse( $capped['denied_trash'], 'All of them move up.' );
+	}
+
+	public function test_the_preview_names_the_only_subpage_when_it_stays_out_of_the_trash(): void {
+		$root = $this->page( 'root' );
+		$kid  = $this->page( 'kid', $root );
+		$only = fn(): ?string => $this->preview( [ 'ids' => [ $root ] ] )->get_data()['pages'][0]['only'];
+		$this->assertNull( $only() );
+
+		update_option( 'wp_page_for_privacy_policy', $kid );
+		$this->assertSame( 'privacy', $only() );
+
+		update_option( 'page_on_front', $kid );
+		$this->assertSame( 'privacy', $only(), 'The front page shows the latest posts.' );
+
+		update_option( 'show_on_front', 'page' );
+		$this->assertSame( 'front', $only() );
+
+		$this->page( 'other', $root );
+		$this->assertNull( $only() );
+	}
+
+	public function test_the_preview_says_when_the_published_front_page_is_directly_below_a_page(): void {
+		$root  = $this->page( 'root' );
+		$home  = $this->page( 'home', $root );
+		$front = fn( int $id ): bool => $this->preview( [ 'ids' => [ $id ] ] )->get_data()['pages'][0]['front'];
+		update_option( 'page_on_front', $home );
+		$this->assertFalse( $front( $root ), 'The front page shows the latest posts.' );
+
+		update_option( 'show_on_front', 'page' );
+		$this->assertTrue( $front( $root ) );
+		$this->page( 'other', $root );
+		$this->assertTrue( $front( $root ), 'Next to another subpage.' );
+		$this->assertFalse( $front( $this->ids['about'] ) );
+
+		wp_update_post(
+			[
+				'ID'          => $home,
+				'post_status' => 'draft',
+			]
+		);
+		$this->assertFalse( $front( $root ), 'A draft.' );
+
+		update_option( 'page_on_front', $this->ids['leadership'] );
+		$this->assertFalse( $front( $this->ids['about'] ), 'Two levels below.' );
+		$this->assertTrue( $front( $this->ids['team'] ) );
+		$this->set_permalink_structure( '' );
+		$this->assertFalse( $front( $this->ids['team'] ), 'With Plain permalinks no URL changes.' );
+	}
+
+	public function test_the_total_says_when_the_front_page_is_directly_below_a_selected_page(): void {
+		$front = fn( array $ids, array $selected = [] ): bool => $this->preview(
+			[
+				'ids'      => $ids,
+				'selected' => $selected,
+			]
+		)->get_data()['total']['front'];
+		$about = $this->ids['about'];
+		$team  = $this->ids['team'];
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $this->ids['leadership'] );
+
+		$this->assertTrue( $front( [ $about, $team ] ) );
+		$this->assertTrue( $front( array_merge( range( 900000, 900049 ), [ $team ] ) ), 'Past the limit.' );
+		$this->assertFalse( $front( [ $about ] ), 'Two levels below.' );
+		$this->assertFalse( $front( [ $about, $team ], [ $this->ids['leadership'] ] ), 'It is selected itself.' );
+	}
+
+	public function test_the_front_page_below_a_trashed_subpage_is_not_below_the_pages_above_it(): void {
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $this->ids['leadership'] );
+		$this->trash_raw( $this->ids['team'] );
+
+		$about = $this->get( '/posts/' . $this->ids['about'] . '/hierarchy' )->get_data();
+
+		$this->assertSame( 1, $about['descendants']['count'], 'Only History, whose URL changes.' );
+		$this->assertSame( '', $about['front'] );
+		$this->assertSame( '', $this->get( '/posts/' . $this->ids['company'] . '/hierarchy' )->get_data()['children'][0]['front'] );
+	}
+
+	public function test_the_hierarchy_says_whether_the_page_is_the_front_page_or_above_it(): void {
+		$front = fn( string $slug ): string => $this->get( '/posts/' . $this->ids[ $slug ] . '/hierarchy' )->get_data()['front'];
+		$rows  = fn(): array => array_column( $this->get( '/posts/' . $this->ids['about'] . '/hierarchy' )->get_data()['children'], 'front', 'id' );
+		update_option( 'page_on_front', $this->ids['leadership'] );
+		$this->assertSame( '', $front( 'team' ), 'The front page shows the latest posts.' );
+
+		update_option( 'show_on_front', 'page' );
+		$this->assertSame( [ 'self', 'below', 'below', '' ], array_map( $front, [ 'leadership', 'team', 'company', 'history' ] ) );
+		$this->assertEquals(
+			[
+				$this->ids['history'] => '',
+				$this->ids['team']    => 'below',
+			],
+			$rows()
+		);
+
+		$this->set_permalink_structure( '' );
+		$this->assertSame( '', $front( 'team' ), 'With Plain permalinks no URL changes.' );
+		$this->set_permalink_structure( '/%postname%/' );
+		wp_update_post(
+			[
+				'ID'          => $this->ids['leadership'],
+				'post_status' => 'draft',
+			]
+		);
+		$this->assertSame( [ '', '' ], [ $front( 'team' ), $front( 'leadership' ) ], 'A draft.' );
+	}
+
+	public function test_the_total_of_the_preview_counts_the_subpages_that_stay_out_of_the_trash_once(): void {
+		$first  = $this->page( 'first' );
+		$second = $this->page( 'second', $first );
+		$home   = $this->page( 'home', $first );
+		$news   = $this->page( 'news', $second );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $home );
+		update_option( 'page_for_posts', $news );
+		$total = fn( int ...$selected ): array => $this->preview(
+			[
+				'ids'      => [ $first, $second ],
+				'selected' => $selected,
+			]
+		)->get_data()['total'];
+
+		$this->assertSame( [ 2, 2 ], [ $total()['count'], $total()['staying'] ] );
+		$this->assertSame( [ 1, 1 ], [ $total( $news )['count'], $total( $news )['staying'] ], 'The posts page is selected itself.' );
+
+		$this->page( 'other', $second );
+		$this->assertSame( [ 3, 2 ], [ $total()['count'], $total()['staying'] ] );
+	}
+
+	public function test_an_editor_s_preview_doesn_t_blame_permissions_for_the_posts_page(): void {
+		$root = $this->page( 'root' );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_for_posts', $this->page( 'news', $root ) );
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+
+		$page = $this->preview( [ 'ids' => [ $root ] ] )->get_data()['pages'][0];
+
+		$this->assertSame( [ 1, false ], [ $page['staying'], $page['denied_trash'] ] );
 	}
 
 	public function test_the_kept_example_follows_core_s_trashed_slug(): void {
@@ -1534,8 +1678,10 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 			)->get_data();
 			$this->assertSame(
 				[
-					'count'  => $count,
-					'capped' => false,
+					'count'   => $count,
+					'staying' => 0,
+					'capped'  => false,
+					'front'   => false,
 				],
 				$data['total'],
 				$label
@@ -1551,8 +1697,10 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertTrue( $data['pages'][0]['fallback'], 'Company has more subpages than the cap.' );
 		$this->assertSame(
 			[
-				'count'  => 2,
-				'capped' => true,
+				'count'   => 2,
+				'staying' => 0,
+				'capped'  => true,
+				'front'   => false,
 			],
 			$data['total']
 		);
@@ -1629,7 +1777,116 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$data = $this->preview( [ 'ids' => $ids ] )->get_data();
 
 		$this->assertSame( 2, $data['more'] );
-		$this->assertTrue( $data['total']['capped'] );
+		$this->assertSame( [ 3, false ], [ $data['total']['count'], $data['total']['capped'] ], 'The pages past the limit were checked too.' );
+	}
+
+	public function test_the_total_counts_the_subpages_of_pages_past_the_limit(): void {
+		$ids      = array_merge( range( 900000, 900049 ), [ $this->ids['about'], $this->ids['team'] ] );
+		$selected = fn( string ...$slugs ): array => $this->preview(
+			[
+				'ids'      => $ids,
+				'selected' => array_map( fn( string $slug ): int => $this->ids[ $slug ], $slugs ),
+			]
+		)->get_data();
+
+		$data = $selected();
+		$this->assertSame( [ [], 2 ], [ $data['pages'], $data['more'] ] );
+		$this->assertSame(
+			[
+				'count'   => 2,
+				'staying' => 0,
+				'capped'  => false,
+				'front'   => false,
+			],
+			$data['total'],
+			'History and Leadership aren’t selected.'
+		);
+		$this->assertSame( 0, $selected( 'history', 'leadership' )['total']['count'] );
+
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 1 );
+		$capped = $selected()['total'];
+		$this->assertSame( [ 1, true ], [ $capped['count'], $capped['capped'] ] );
+	}
+
+	public function test_the_total_counts_the_posts_page_below_a_page_past_the_limit_as_staying(): void {
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_for_posts', $this->ids['history'] );
+
+		$total = $this->preview( [ 'ids' => array_merge( range( 900000, 900049 ), [ $this->ids['about'] ] ) ] )->get_data()['total'];
+
+		$this->assertSame( [ 3, 1 ], [ $total['count'], $total['staying'] ] );
+	}
+
+	public function test_a_count_that_stops_still_says_that_a_page_stays_out_of_the_trash(): void {
+		$first = $this->page( 'first' );
+		$news  = $this->page( 'news', $first );
+		$this->page( 'one', $first );
+		$this->page( 'two', $first );
+		$this->page( 'three', $first );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_for_posts', $news );
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 3 );
+		$total = fn( array $ids ): array => $this->preview( [ 'ids' => array_merge( range( 900000, 900049 ), $ids ) ] )->get_data()['total'];
+		$stays = [
+			'count'   => 3,
+			'staying' => 1,
+			'capped'  => true,
+			'front'   => false,
+		];
+
+		$this->assertSame( $stays, $total( [ $first ] ) );
+
+		$pages = $this->preview( [ 'ids' => [ $this->ids['team'], $first ] ] )->get_data()['pages'];
+		$this->assertSame( [ null, 1 ], [ $pages[1]['fallback'], $pages[1]['staying'] ], 'The pages share one count.' );
+
+		$other = $this->page( 'other' );
+		$this->page( 'four', $other );
+		wp_update_post(
+			[
+				'ID'          => $news,
+				'post_parent' => $other,
+			]
+		);
+		$this->page( 'five', $first );
+		add_filter( 'map_meta_cap', static fn( array $caps, string $cap, int $user, array $args ): array => 'delete_post' === $cap && $other === (int) $args[0] ? [ 'do_not_allow' ] : $caps, 10, 4 );
+		$this->assertSame( array_merge( $stays, [ 'staying' => 0 ] ), $total( [ $first, $other ] ), 'The user can’t trash the parent of the posts page.' );
+	}
+
+	public function test_a_special_page_in_the_trash_is_not_told_as_staying(): void {
+		$first = $this->page( 'first' );
+		$news  = $this->page( 'news', $first );
+		$this->page( 'one', $first );
+		$this->page( 'two', $first );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_for_posts', $news );
+		$this->trash_raw( $news );
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 1 );
+
+		$total = $this->preview( [ 'ids' => [ $first ] ] )->get_data()['total'];
+
+		$this->assertSame( [ 1, 0, true ], [ $total['count'], $total['staying'], $total['capped'] ] );
+	}
+
+	public function test_the_total_leaves_out_pages_past_the_limit_that_are_not_trashed(): void {
+		$ids = array_merge( range( 900000, 900049 ), [ $this->ids['about'] ] );
+		$this->trash_raw( $this->ids['about'] );
+		$this->assertSame( 0, $this->preview( [ 'ids' => $ids ] )->get_data()['total']['count'], 'About is in the Trash already.' );
+
+		$ids[50] = $this->ids['team'];
+		$this->assertSame( 1, $this->preview( [ 'ids' => $ids ] )->get_data()['total']['count'] );
+		add_filter( 'map_meta_cap', static fn( array $caps, string $cap ): array => 'delete_post' === $cap ? [ 'do_not_allow' ] : $caps, 10, 2 );
+		$this->assertSame( 0, $this->preview( [ 'ids' => $ids ] )->get_data()['total']['count'], 'The user can’t trash Team.' );
+	}
+
+	public function test_the_number_of_pages_past_the_limit_does_not_change_the_number_of_queries(): void {
+		$queries = function ( array $past ): int {
+			$before = get_num_queries();
+			$this->preview( [ 'ids' => array_merge( range( 900000, 900049 ), [ $this->ids['about'] ], $past ) ] );
+			return get_num_queries() - $before;
+		};
+		$queries( [] );
+
+		$this->assertSame( $queries( [] ), $queries( range( 900050, 900997 ) ) );
 	}
 
 	public function test_the_trash_preview_takes_a_whole_selection_in_the_body_of_a_post(): void {
@@ -1724,5 +1981,12 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 'kiln_hierarchy_guard_unreadable', $failed->get_data()['code'] );
 		$this->assertSame( '', $failed->get_data()['message'], 'The script has its own message.' );
 		$this->assertSame( 200, $this->preview( [ 'ids' => [ $this->ids['about'] ] ] )->get_status() );
+	}
+
+	public function test_a_page_whose_subpages_could_not_be_counted_is_still_in_the_total(): void {
+		$failed = Harness::while_failing( static fn( string $query ): bool => str_starts_with( $query, 'SELECT COUNT(*) FROM ( SELECT ID' ), fn(): WP_REST_Response => $this->preview( [ 'ids' => [ $this->ids['about'] ] ] ) );
+
+		$this->assertSame( 200, $failed->get_status() );
+		$this->assertSame( 3, $failed->get_data()['total']['count'], 'A total of 0 would trash the page without a question.' );
 	}
 }

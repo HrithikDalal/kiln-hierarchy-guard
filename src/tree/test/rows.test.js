@@ -219,7 +219,7 @@ describe( 'a loaded subpage’s row', () => {
 			row
 				.querySelector( '.kiln-hierarchy-guard-cell a' )
 				.getAttribute( 'aria-label' )
-		).toBe( 'View the 2 subpages of “About & Co”' );
+		).toBe( '2 subpages: view all pages under “About & Co”' );
 		expect(
 			row.querySelector( '.edit a' ).getAttribute( 'aria-label' )
 		).toBe( 'Edit “<em>About</em> & Co”' );
@@ -275,7 +275,7 @@ describe( 'a loaded subpage’s row', () => {
 		const cell = row.querySelector( '.kiln-hierarchy-guard-cell' );
 		expect( cell.textContent ).toBe( '1,000+ subpages' );
 		expect( cell.querySelector( 'a' ).getAttribute( 'aria-label' ) ).toBe(
-			'View the 1,000+ subpages of “About”'
+			'1,000+ subpages: view all pages under “About”'
 		);
 		expect( { ...cell.dataset } ).toEqual( {
 			children: '1000',
@@ -287,6 +287,15 @@ describe( 'a loaded subpage’s row', () => {
 			parent: '4',
 			page: '1',
 		} );
+	} );
+
+	it( 'marks the front page and the pages above it, as the server does', () => {
+		const front = ( fields ) =>
+			childRow( template, child( 5, 'About', fields ), context() )
+				.querySelector( '.kiln-hierarchy-guard-cell' )
+				.getAttribute( 'data-front' );
+		expect( front( { front: 'below' } ) ).toBe( 'below' );
+		expect( front( { front: '' } ) ).toBeNull();
 	} );
 
 	it( 'shows a draft’s status as text and a page the user may not edit as plain text', () => {

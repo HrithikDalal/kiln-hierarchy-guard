@@ -163,7 +163,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<form method="post" action="' . esc_url( Settings_Page::url( Settings_Page::SLUG_REDIRECTS ) ) . '">', $html );
 		$this->assertStringContainsString( '<tr><th scope="row">Old URL</th><td><code>/old-about/</code> and the URLs under it</td></tr>', $html );
 		$this->assertStringContainsString( '<td><p id="kiln-hierarchy-guard-target-now">This redirect now points to <code>http://example.org/company/about/</code>.</p><input type="text" class="regular-text code" id="kiln-hierarchy-guard-target" name="target" value="" dir="ltr" aria-describedby="kiln-hierarchy-guard-target-now kiln-hierarchy-guard-target-description">', $html, 'Where it points now, as text; the field starts empty. A text field, so a path is not stopped by the browser; not marked invalid before a save.' );
-		$this->assertStringContainsString( '<div id="kiln-hierarchy-guard-target-description"><p class="description">Leave this empty to keep where it points now.</p><p class="description">If you enter a page on this site, the redirect follows that page when it moves, and URLs under <code>/old-about/</code> go to the matching URLs under that page.</p><p class="description">If you enter any other URL, only <code>/old-about/</code> itself redirects there, and this redirect no longer covers the URLs under it.</p><p class="description">You can enter a path on this site, such as <code>/about/team/</code>, instead of a full URL.</p></div>', $html, 'One sentence a line, for each kind of target.' );
+		$this->assertStringContainsString( '<div id="kiln-hierarchy-guard-target-description"><p class="description">Leave this empty to keep where it points now.</p><p class="description">If you enter a page on this site in the same language, the redirect follows that page when it moves, and URLs under <code>/old-about/</code> go to the matching URLs under that page.</p><p class="description">If you enter any other URL, only <code>/old-about/</code> itself redirects there, and this redirect no longer covers the URLs under it.</p><p class="description">You can enter a path on this site, such as <code>/about/team/</code>, instead of a full URL.</p></div>', $html, 'One sentence a line, for each kind of target.' );
 		$this->assertStringContainsString( 'URLs under <code>/old-about/</code> go to', $html, 'The old URL prints in <code> in the help, so it reads left to right in a right-to-left admin.' );
 		$this->assertMatchesRegularExpression( '#<input type="radio" name="code" value="0" aria-describedby="kiln-hierarchy-guard-code-automatic-description"\s+checked=\'checked\'> Automatic</label><p class="description" id="kiln-hierarchy-guard-code-automatic-description">Uses 301 \(permanent\), or 302 \(temporary\) while a restore from the Trash can still undo the move.</p>#', $html );
 		$this->assertStringContainsString( '301 (permanent)', $html );
@@ -721,7 +721,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 		$html = $this->view();
 
 		$this->assertStringContainsString( '<td><p id="kiln-hierarchy-guard-target-now">URLs under <code>/archive/</code> now go to the same page at the top level, for example <code>/archive/example/</code> to <code>/example/</code>.</p><input type="text" class="regular-text code" id="kiln-hierarchy-guard-target" name="target" value="" dir="ltr" aria-describedby="kiln-hierarchy-guard-target-now kiln-hierarchy-guard-target-description">', $html, 'The field starts empty, and is described by where it leads now too, with an example from its own old URL.' );
-		$this->assertStringContainsString( 'id="kiln-hierarchy-guard-target-description"><p class="description">Leave this empty to keep sending them to the same page at the top level.</p><p class="description">Or enter a URL to send them somewhere else.</p><p class="description">If you enter a page on this site,', $html );
+		$this->assertStringContainsString( 'id="kiln-hierarchy-guard-target-description"><p class="description">Leave this empty to keep sending them to the same page at the top level.</p><p class="description">Or enter a URL to send them somewhere else.</p><p class="description">If you enter a page on this site in the same language,', $html );
 		$this->assertStringContainsString( '<tr><th scope="row">Old URL</th><td>The URLs under <code>/archive/</code></td></tr>', $html, 'Its old URL itself is a 404: only the URLs under it redirect.' );
 
 		$this->submit( '', '302' );
@@ -1051,6 +1051,12 @@ final class RedirectEditTest extends WP_UnitTestCase {
 			'/x/?a=%0Db',
 			'https://jobs.example/?a=b;//c',
 			'https://[::1]/x',
+			'http://example.org:99999/x',
+			// Characters that a host name can't contain.
+			'https://a b.example/',
+			'https://a%20b.example/x/',
+			'https://a|b.example/',
+			'HTTPS://me:pw@a b.example:8443/',
 		];
 		$targets  = array_fill_keys( $as_typed, true ) + array_fill_keys( $refused, null ) + [
 			// Brackets and spaces are encoded.
@@ -1115,7 +1121,10 @@ final class RedirectEditTest extends WP_UnitTestCase {
 
 		if ( null === $stored ) {
 			$this->assertNull( $back, 'Refused, not kept as an empty field would be.' );
-			$this->assertSame( [ Records::ERROR_NOT_HTTP ], array_column( get_settings_errors( Settings::GROUP ), 'code' ) );
+			$message = ! in_array( $typed, [ 'https://[::1]/x', 'http://example.org:99999/x' ], true ) && 1 === preg_match( '#^(https?:/)?/[^/]#i', trim( wp_strip_all_tags( $typed ) ) )
+				? 'That URL contains characters that can’t be used in a URL.'
+				: 'Enter a URL that starts with http:// or https://, or a path on this site that starts with /.';
+			$this->assertSame( [ $message ], array_column( get_settings_errors( Settings::GROUP ), 'message' ) );
 			$this->assertNull( $this->ledger->target( 'page', 'old-about', $this->ids['about'] ), 'Nothing is saved.' );
 			$shown = [
 				'/careers/<b>web</b>/'            => '/careers/web/',

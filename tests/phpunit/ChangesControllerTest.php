@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace KilnHierarchyGuard\Tests;
 
 use KilnHierarchyGuard\Admin\Csv_Download;
+use KilnHierarchyGuard\Batch\Queue;
 use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Root_List;
@@ -87,6 +88,31 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 			$data['notice'],
 			'The notice the list screen prints for this change, for the scripts to show.'
 		);
+	}
+
+	public function test_the_pairs_say_whether_a_background_job_still_moves_subpages(): void {
+		$this->assertFalse( $this->get( '/changes/' . $this->change_id . '/pairs' )->get_data()['moving'] );
+
+		Harness::new_request();
+		wp_untrash_post( $this->ids['about'] );
+		wp_update_post(
+			[
+				'ID'          => $this->ids['about'],
+				'post_status' => 'publish',
+			]
+		);
+		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 1 );
+		Harness::new_request();
+		wp_trash_post( $this->ids['about'] );
+		$log    = new Change_Log();
+		$change = $log->latest( $this->admin );
+		$job    = ( new Queue() )->load( $this->ids['about'] );
+		$this->assertNotNull( $job, 'Precondition: one of two subpages is left for the job.' );
+
+		$this->assertTrue( $this->get( '/changes/' . $change['id'] . '/pairs' )->get_data()['moving'] );
+
+		$log->failed( $job );
+		$this->assertFalse( $this->get( '/changes/' . $change['id'] . '/pairs' )->get_data()['moving'], 'The job stopped because of an error.' );
 	}
 
 	public function test_pairs_whose_ledger_read_fails_answer_an_error_the_scripts_word_and_are_not_kept(): void {
@@ -456,7 +482,7 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 	public function test_the_gone_message_says_a_later_change_replaced_them_and_how_long_they_are_kept(): void {
 		$response = $this->get( '/changes/' . wp_generate_uuid4() . '/pairs' );
 
-		$this->assertSame( 'These redirects are no longer available. A later change replaced them. Each change’s redirects are listed for 30 minutes. Find them on the Redirects tab.', $response->get_data()['message'] );
+		$this->assertSame( 'These redirects are no longer available. A later change replaced them. Each change’s redirects are listed for 30 minutes. Find them on the Redirects tab. It has no CSV download.', $response->get_data()['message'] );
 
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
 		$response = $this->get( '/changes/' . $this->change_id . '/pairs' );
@@ -471,7 +497,7 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 		$response = $this->get( '/changes/' . $this->change_id . '/pairs' );
 
 		$this->assertSame( 404, $response->get_status() );
-		$this->assertSame( 'These redirects are no longer available. Each change’s redirects are listed for 30 minutes. Find them on the Redirects tab.', $response->get_data()['message'], 'Nothing replaced them.' );
+		$this->assertSame( 'These redirects are no longer available. Each change’s redirects are listed for 30 minutes. Find them on the Redirects tab. It has no CSV download.', $response->get_data()['message'], 'Nothing replaced them.' );
 	}
 
 	public function test_the_pairs_route_reads_the_change_once(): void {

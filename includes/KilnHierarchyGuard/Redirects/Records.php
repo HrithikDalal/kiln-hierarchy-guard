@@ -66,6 +66,7 @@ final class Records {
 	 * the submitted value caused the error.
 	 */
 	public const ERROR_NOT_HTTP    = 'kiln_hierarchy_guard_not_http';
+	public const ERROR_CHARACTERS  = 'kiln_hierarchy_guard_characters';
 	public const ERROR_OWN_URL     = 'kiln_hierarchy_guard_own_url';
 	public const ERROR_REDIRECTED  = 'kiln_hierarchy_guard_redirected';
 	public const ERROR_SAME_PATH   = 'kiln_hierarchy_guard_same_path';
@@ -331,26 +332,41 @@ final class Records {
 	 * post type moves the record to that page; any other http(s) URL is stored as a
 	 * custom URL.
 	 *
-	 * @param string   $id      Record ID.
-	 * @param string   $url     URL or path, or an empty string to keep the target.
-	 * @param int|null $code    One of Overrides::CODES, or null to keep the code.
-	 * @param bool     $emptied Whether $url is empty because sanitizing removed its content.
+	 * @param string      $id      Record ID.
+	 * @param string      $url     URL or path, or an empty string to keep the target.
+	 * @param int|null    $code    One of Overrides::CODES, or null to keep the code.
+	 * @param string|null $changed Submitted text if sanitizing changed it, which refuses the save. $url is empty then.
 	 * @return true|WP_Error|null Null when the record doesn't exist.
 	 */
-	public function save( string $id, string $url, ?int $code, bool $emptied = false ) {
+	public function save( string $id, string $url, ?int $code, ?string $changed = null ) {
 		$record = $this->find( $id );
 		if ( null === $record ) {
 			return null;
 		}
 		$code ??= null !== $record['target'] ? $record['target']['code'] : Overrides::CODE_AUTOMATIC;
-		if ( '' === Overrides::entered( $url ) && ! $emptied ) {
+		if ( '' === Overrides::entered( $url ) && null === $changed ) {
 			return $this->ledger->set_target( $record['post_type'], $record['path'], $record['holder'], null !== $record['target'] ? $record['target']['url'] : '', $code ) ? true : self::not_saved();
 		}
 		$clean = Overrides::url( self::without_home_path( $url ) );
 		if ( '' === $clean ) {
-			return self::refused( self::ERROR_NOT_HTTP, __( 'Enter a URL that starts with http:// or https://, or a path on this site that starts with /.', 'kiln-hierarchy-guard' ) );
+			return self::invalid( Overrides::entered( $changed ?? $url ), null !== $changed );
 		}
 		return $this->retarget( $record, $clean, $code );
+	}
+
+	/**
+	 * Returns the error for an invalid target. A target with a valid start is
+	 * refused because of its characters when sanitizing changed it or its host can't
+	 * contain them.
+	 *
+	 * @param string $target  Submitted URL or path.
+	 * @param bool   $changed Whether sanitizing changed it.
+	 * @return WP_Error
+	 */
+	private static function invalid( string $target, bool $changed ): WP_Error {
+		return ( $changed || Overrides::has_invalid_host( $target ) ) && 1 === preg_match( '#^(?:https?:/)?/[^/]#i', $target )
+			? self::refused( self::ERROR_CHARACTERS, __( 'That URL contains characters that can’t be used in a URL.', 'kiln-hierarchy-guard' ) )
+			: self::refused( self::ERROR_NOT_HTTP, __( 'Enter a URL that starts with http:// or https://, or a path on this site that starts with /.', 'kiln-hierarchy-guard' ) );
 	}
 
 	/**

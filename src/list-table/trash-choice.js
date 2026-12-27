@@ -37,7 +37,7 @@ export function singlePage( preview, selected ) {
  * Returns the policy that is selected when the dialog opens: the page's own
  * policy, the policy that all selected pages share, or the default policy.
  *
- * @param {Object} preview  Trash preview with at least one page.
+ * @param {Object} preview  Trash preview.
  * @param {number} selected Number of selected pages.
  * @return {string} Policy.
  */
@@ -46,9 +46,9 @@ export function openingPolicy( preview, selected ) {
 	if ( single ) {
 		return single.policy;
 	}
-	const first = preview.pages[ 0 ].policy;
-	const shared = preview.pages.every( ( page ) => page.policy === first );
-	return shared && 0 === preview.more ? first : preview.policy;
+	const [ first, ...others ] = preview.pages.map( ( page ) => page.policy );
+	const shared = others.every( ( policy ) => policy === first );
+	return first && shared && 0 === preview.more ? first : preview.policy;
 }
 
 /**
@@ -103,17 +103,35 @@ export function exampleOf( policy, page ) {
 }
 
 /**
+ * Returns whether the front page is the only subpage of the selected pages,
+ * apart from the selected pages themselves.
+ *
+ * @param {Object|null} preview Trash preview, or null.
+ * @return {string} `alone`, `beside` when there are other subpages, or an empty string when it isn't directly below a selected page.
+ */
+export function frontPlace( preview ) {
+	if ( ! preview || ! preview.total.front ) {
+		return '';
+	}
+	const [ first, ...others ] = preview.pages;
+	const onlyChild =
+		first && ! others.length && 0 === preview.more && 1 === first.children;
+	return onlyChild || 1 === preview.total.count ? 'alone' : 'beside';
+}
+
+/**
  * Returns the props of an option in the dialog. Trashing the subpages is
  * unavailable when there are more than the cap.
  *
  * @param {string}      value  Trash policy.
  * @param {Object|null} single The only selected page, or null for several.
  * @param {number}      cap    Count cap.
+ * @param {string}      front  Result of frontPlace().
  * @return {{id: string, label: string, description: string, describedBy: (string|undefined), unavailable: boolean}} Option.
  */
-export function optionView( value, single, cap ) {
+export function optionView( value, single, cap, front = '' ) {
 	const id = `kiln-hierarchy-guard-policy-${ value }`;
-	const description = optionDescription( value, single, cap );
+	const description = optionDescription( value, single, cap, front );
 	return {
 		id,
 		label: optionLabel( value, single ),
@@ -192,6 +210,29 @@ export function showsDenied( preview, policy ) {
 				? page.denied_trash
 				: page.denied
 		)
+	);
+}
+
+/**
+ * Checks whether to display the note about the front page, posts page and
+ * privacy policy page, which stay out of the Trash. It isn't displayed when the
+ * sentence already names the only subpage as one of them.
+ *
+ * @param {Object|null} preview  Trash preview, or null.
+ * @param {string}      policy   Selected policy.
+ * @param {number}      selected Number of selected pages.
+ * @return {boolean} Whether to display the note.
+ */
+export function showsSpecial( preview, policy, selected ) {
+	const single = singlePage( preview, selected );
+	return (
+		!! preview &&
+		contract.POLICY_TRASH_CHILDREN === policy &&
+		! ( single && single.only ) &&
+		( preview.pages.some(
+			( page ) => ! page.fallback && page.staying > 0
+		) ||
+			( preview.more > 0 && preview.total.staying > 0 ) )
 	);
 }
 
