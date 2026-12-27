@@ -77,16 +77,22 @@ export function cellDescendants( cell ) {
 /**
  * Checks whether to display the warning.
  *
- * @param {boolean}          edited      Whether the slug or parent was changed.
- * @param {Object|null}      descendants Number of subpages, or null while it loads.
- * @param {string|undefined} front       Whether the page is the front page or above it; see saveWarning().
+ * @param {boolean}          edited       Whether the slug or parent was changed.
+ * @param {Object|null}      descendants  Number of subpages, or null while it loads.
+ * @param {string|undefined} front        Whether the page is the front page or above it; see saveWarning().
+ * @param {boolean}          subpagesOnly Whether only the URLs of its published subpages change.
  * @return {boolean} Whether to display the warning.
  */
-export function warningShown( edited, descendants, front ) {
+export function warningShown( edited, descendants, front, subpagesOnly ) {
 	return (
 		edited &&
 		!! descendants &&
-		subpageUrlsChange( descendants.count, descendants.capped, front )
+		subpageUrlsChange(
+			descendants.count,
+			descendants.capped,
+			front,
+			subpagesOnly
+		)
 	);
 }
 
@@ -249,7 +255,13 @@ export default function bindQuickEdit( win, view ) {
 						update();
 					} );
 			}
-			const show = warningShown( edited, descendants, front );
+			const subpagesOnly = '1' === cell.dataset.subpagesOnly;
+			const show = warningShown(
+				edited,
+				descendants,
+				front,
+				subpagesOnly
+			);
 			box.hidden = ! show;
 			watchedFields.forEach( ( field ) =>
 				show
@@ -260,7 +272,7 @@ export default function bindQuickEdit( win, view ) {
 				box.firstChild.textContent = warningText(
 					descendants,
 					front,
-					'1' === cell.dataset.subpagesOnly
+					subpagesOnly
 				);
 				if ( ! spoken ) {
 					spoken = true;

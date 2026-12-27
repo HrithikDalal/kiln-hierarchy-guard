@@ -661,7 +661,25 @@ final class UnpublishedParentTest extends WP_UnitTestCase {
 		}
 
 		$this->page( 'offers', $front );
-		$this->assertSame( [ $above ], $facts( [ $above, $front, $empty ] ), 'A page below the front page.' );
+		$this->assertSame( [ $above, $front ], $facts( [ $above, $front, $empty ] ), 'A page below the front page.' );
+	}
+
+	public function test_the_front_page_counts_only_with_a_published_page_below_it(): void {
+		$front = $this->page( 'home' );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $front );
+		$only    = static fn(): bool => Subpage_Urls::only_these_change( get_post( $front ) );
+		$this->assertFalse( $only() );
+		$drafted = $this->page( 'drafted', $front, 'draft' );
+		$this->page( 'secret', $front, 'private' );
+		$this->assertFalse( $only(), 'Its subpages have no public URL.' );
+
+		$this->page( 'offers', $drafted );
+
+		$this->assertTrue( $only(), 'A page below its draft is published.' );
+		$this->assertFalse( Records::works_below( get_post( $front ) ), 'Its own redirects are for its own URL.' );
+		$this->set_permalink_structure( '' );
+		$this->assertFalse( $only(), 'Plain permalinks never change.' );
 	}
 
 	public function test_the_summary_says_which_urls_change(): void {

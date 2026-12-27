@@ -59,18 +59,14 @@ describe( 'the warning before a save', () => {
 		expect( warningOf( page( { front: 'below' } ), true ) ).toBe(
 			'Saving will change the URLs of this page and of its 3 subpages. After you save, you’ll get a list of the redirects to add. The front page’s URL stays the same.'
 		);
-		expect( warningOf( page( { front: 'self' } ), true ) ).toBe(
-			'Saving will change the URLs of its 3 subpages. After you save, you’ll get a list of the redirects to add.'
+		expect(
+			warningOf( page( { front: 'self', subpages_only: true } ), true )
+		).toBe(
+			'Saving will change the URLs of its published subpages. After you save, you’ll get a list of the redirects to add.'
 		);
 		expect(
-			warningOf(
-				page( {
-					front: 'self',
-					descendants: { count: 0, capped: false },
-				} ),
-				true
-			),
-			'The front page without subpages.'
+			warningOf( page( { front: 'self', subpages_only: false } ), true ),
+			'The front page without published subpages.'
 		).toBe( '' );
 	} );
 

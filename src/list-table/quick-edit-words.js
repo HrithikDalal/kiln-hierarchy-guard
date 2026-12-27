@@ -12,7 +12,7 @@ import { saveWarning } from '../common/copy';
  *
  * @param {{count: number, capped: boolean}} descendants  Number of subpages at all levels.
  * @param {string|undefined}                 front        Whether the page is the front page or above it; see saveWarning().
- * @param {boolean}                          subpagesOnly Whether the page itself has no public URL.
+ * @param {boolean}                          subpagesOnly Whether only the URLs of its published subpages change.
  * @return {string} Warning.
  */
 export function warningText( descendants, front, subpagesOnly = false ) {

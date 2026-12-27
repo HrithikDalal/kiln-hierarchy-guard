@@ -14,7 +14,7 @@ const { default: bindBulkEdit, updateBulkWarning } =
 /**
  * Renders a list table with an open Bulk Edit form.
  *
- * @param {Array<{id: number, children: number, status: string, checked: boolean, parent: number, front?: string, frontOnly?: boolean}>} rows Rows.
+ * @param {Array<{id: number, children: number, status: string, checked: boolean, parent: number, front?: string, frontOnly?: boolean, subpagesOnly?: boolean}>} rows Rows.
  */
 function render( rows ) {
 	window.document.body.innerHTML = `
@@ -33,7 +33,7 @@ function render( rows ) {
 			${ rows
 				.map(
 					( row ) =>
-						`<tr id="post-${ row.id }"><th><input type="checkbox" name="post[]" value="${ row.id }"${ row.checked ? ' checked' : '' }></th><td><span class="kiln-hierarchy-guard-cell" data-children="${ row.children }" data-capped="0" data-urls-change="${ 'publish' === row.status ? 1 : 0 }" data-subpages-only="${ 'private' === row.status ? 1 : 0 }" data-parent="${ row.parent }"${ row.front ? ` data-front="${ row.front }"` : '' }${ row.frontOnly ? ' data-front-only="1"' : '' }></span></td></tr>`
+						`<tr id="post-${ row.id }"><th><input type="checkbox" name="post[]" value="${ row.id }"${ row.checked ? ' checked' : '' }></th><td><span class="kiln-hierarchy-guard-cell" data-children="${ row.children }" data-capped="0" data-urls-change="${ 'publish' === row.status ? 1 : 0 }" data-subpages-only="${ 'private' === row.status || row.subpagesOnly ? 1 : 0 }" data-parent="${ row.parent }"${ row.front ? ` data-front="${ row.front }"` : '' }${ row.frontOnly ? ' data-front-only="1"' : '' }></span></td></tr>`
 				)
 				.join( '' ) }
 		</tbody></table>`;
@@ -189,11 +189,26 @@ describe( 'the Bulk Edit warning about the front page', () => {
 	} );
 
 	it( 'names only the subpages when the front page is the only moved page', () => {
-		render( [ row( 1, { children: 3, front: 'self' } ) ] );
+		render( [
+			row( 1, { children: 3, front: 'self', subpagesOnly: true } ),
+		] );
 		choose( '7' );
 
 		expect( box().textContent ).toMatch(
 			/^Saving will change the URLs of the subpages under 1 of the pages you’re moving\. .* The front page’s URL stays the same\.$/
+		);
+	} );
+
+	it( 'leaves out the front page without published subpages', () => {
+		const front = { children: 3, front: 'self' };
+		render( [ row( 1, front ) ] );
+		choose( '7' );
+		expect( box() ).toBe( null );
+
+		render( [ row( 1, front ), row( 2, { children: 3 } ) ] );
+		choose( '7' );
+		expect( box().textContent ).toContain(
+			'the URLs of the pages you’re moving, and of the subpages under 1 of them.'
 		);
 	} );
 

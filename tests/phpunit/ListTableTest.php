@@ -305,6 +305,20 @@ final class ListTableTest extends WP_UnitTestCase {
 		$this->set_permalink_structure( '' );
 	}
 
+	public function test_the_front_page_s_cell_says_whether_a_subpage_is_published(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $this->ids['leadership'] );
+		$this->page( 'office', $this->ids['leadership'], 'draft' );
+		$this->table = new List_Table();
+		$this->assertStringContainsString( 'data-subpages-only="0"', $this->cell( $this->ids['leadership'] ) );
+
+		$this->page( 'board', $this->ids['leadership'] );
+		$this->table = new List_Table();
+		$this->assertStringContainsString( 'data-subpages-only="1"', $this->cell( $this->ids['leadership'] ) );
+		$this->set_permalink_structure( '' );
+	}
+
 	public function test_a_cell_says_when_the_front_page_is_the_only_page_below(): void {
 		$this->set_permalink_structure( '/%postname%/' );
 		update_option( 'show_on_front', 'page' );

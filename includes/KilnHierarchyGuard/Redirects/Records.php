@@ -287,7 +287,7 @@ final class Records {
 	 * @return bool
 	 */
 	public static function works_below( WP_Post $page ): bool {
-		return Subpage_Urls::only_these_change( $page ) && ! Paths::has_trashed_segment( Paths::uri( $page ) );
+		return ! Paths::is_recordable( $page ) && Subpage_Urls::only_these_change( $page ) && ! Paths::has_trashed_segment( Paths::uri( $page ) );
 	}
 
 	/**

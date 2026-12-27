@@ -171,10 +171,32 @@ describe( 'the classic confirmation', () => {
 			'Saving will change the URLs of this page and of its 3 subpages. The old URLs will redirect to the new ones. The front page’s URL stays the same. Continue?'
 		);
 
-		( await screen( { ...box, 'data-front': 'self' } ) )();
+		(
+			await screen( {
+				...box,
+				'data-front': 'self',
+				'data-subpages-only': '1',
+			} )
+		)();
 		expect( confirm ).toHaveBeenLastCalledWith(
-			'Saving will change the URLs of its 3 subpages. The old URLs will redirect to the new ones. Continue?'
+			'Saving will change the URLs of its published subpages. The old URLs will redirect to the new ones. Continue?'
 		);
+	} );
+
+	it( 'asks nothing on the front page without published subpages', async () => {
+		const confirm = ( window.confirm = vi.fn( () => false ) );
+		const submit = await screen( {
+			'data-descendants': '3',
+			'data-capped': '0',
+			'data-urls-change': '1',
+			'data-subpages-only': '0',
+			'data-recorded': '1',
+			'data-served': '1',
+			'data-front': 'self',
+		} );
+
+		expect( submit() ).toBe( false );
+		expect( confirm ).not.toHaveBeenCalled();
 	} );
 
 	it( 'says the redirects to add will show where it isn’t served', async () => {

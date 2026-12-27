@@ -34,7 +34,7 @@ domReady( () => {
 	const subpagesOnly = '1' === box.dataset.subpagesOnly;
 	if (
 		( '1' !== box.dataset.urlsChange && ! subpagesOnly ) ||
-		! subpageUrlsChange( count, capped, front )
+		! subpageUrlsChange( count, capped, front, subpagesOnly )
 	) {
 		return;
 	}

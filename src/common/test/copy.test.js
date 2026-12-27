@@ -1,7 +1,6 @@
 /**
  * Tests for the texts.
  */
-import { resetLocaleData, setLocaleData } from '@wordpress/i18n';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import config from '../config';
 import contract from '../contract.json';
@@ -974,19 +973,10 @@ describe( 'warnings and outcomes', () => {
 		);
 	} );
 
-	it( 'says for the front page itself that only the URLs of its subpages change', () => {
-		expect( saveWarning( 1200, true, listed, 'self' ) ).toBe(
-			'Saving will change the URLs of its 1,200+ subpages. After you save, you’ll get a list of the redirects to add.'
+	it( 'names only the subpages of the front page and of pages without a public URL', () => {
+		expect( saveWarning( 1, false, listed, 'self', true ) ).toBe(
+			'Saving will change the URLs of its published subpages. After you save, you’ll get a list of the redirects to add.'
 		);
-		expect( saveWarning( 1, false, redirected, 'self' ) ).toBe(
-			'Saving will change the URL of its 1 subpage. The old URL will redirect to the new one.'
-		);
-		expect( classicConfirm( 3, false, redirected, 'self' ) ).toBe(
-			'Saving will change the URLs of its 3 subpages. The old URLs will redirect to the new ones. Continue?'
-		);
-	} );
-
-	it( 'names only the subpages when the pages have no public URL', () => {
 		expect( classicConfirm( 3, false, redirected, '', true ) ).toBe(
 			'Saving will change the URLs of its published subpages. The old URLs will redirect to the new ones. Continue?'
 		);
@@ -1005,9 +995,6 @@ describe( 'warnings and outcomes', () => {
 		expect( classicConfirm( 12, false, unrecorded, 'below' ) ).toBe(
 			'Saving will change the URLs of this page and of its 12 subpages. Links to the old URLs may stop working. The front page’s URL stays the same. Continue?'
 		);
-		expect( saveWarning( 1, true, unrecorded, 'self' ) ).toBe(
-			'Saving will change the URL of its 1+ subpage. Links to the old URLs may stop working.'
-		);
 		expect( bulkEditWarning( 1, unrecorded ) ).toBe(
 			'Saving will change the URLs of the pages you’re moving, and of the subpages under 1 of them. Links to the old URLs may stop working.'
 		);
@@ -1019,53 +1006,6 @@ describe( 'warnings and outcomes', () => {
 		);
 		expect( bulkEditWarning( 2, { served: false } ) ).toBe(
 			bulkEditWarning( 2, listed )
-		);
-	} );
-
-	it( 'uses the singular only for one URL, in every language', () => {
-		// Russian uses the first form for 21 too.
-		setLocaleData(
-			{
-				'': {
-					plural_forms:
-						'nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);',
-				},
-				'Links to the old URL may stop working.': [
-					'(one)',
-					'(many)',
-					'(many)',
-				],
-				'Links to the old URLs may stop working.': [ '(many)' ],
-				'The old URL will redirect to the new one.': [
-					'(served, one)',
-				],
-				'The old URLs will redirect to the new ones.': [
-					'(served, many)',
-				],
-			},
-			'kiln-hierarchy-guard'
-		);
-		try {
-			expect( saveWarning( 20, false, unrecorded ) ).toMatch(
-				/\(many\)$/
-			);
-			expect( saveWarning( 1, false, unrecorded, 'self' ) ).toMatch(
-				/\(one\)$/
-			);
-			expect( saveWarning( 21, false, redirected, 'self' ) ).toMatch(
-				/\(served, many\)$/
-			);
-			expect( saveWarning( 1, false, redirected, 'self' ) ).toMatch(
-				/\(served, one\)$/
-			);
-		} finally {
-			resetLocaleData( {}, 'kiln-hierarchy-guard' );
-		}
-	} );
-
-	it( 'says it for one URL when only the front page’s one subpage gets a new URL', () => {
-		expect( saveWarning( 1, false, unrecorded, 'self' ) ).toBe(
-			'Saving will change the URL of its 1 subpage. Links to the old URL may stop working.'
 		);
 	} );
 

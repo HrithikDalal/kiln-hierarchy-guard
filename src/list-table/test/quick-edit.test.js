@@ -110,8 +110,16 @@ describe( 'which rows the Quick Edit warning watches', () => {
 			'There may be other subpages.'
 		).toBe( true );
 		expect(
-			warningShown( true, { count: 1, capped: false }, 'self' )
+			warningShown( true, { count: 1, capped: false }, 'self', true )
 		).toBe( true );
+		expect(
+			warningShown( true, { count: 1, capped: false }, 'self', false ),
+			'The front page has no published subpages.'
+		).toBe( false );
+		expect(
+			warningShown( true, { count: 0, capped: false }, 'self', true ),
+			'The front page’s subpages are gone since the list was displayed.'
+		).toBe( false );
 	} );
 } );
 
@@ -213,14 +221,16 @@ describe( 'Quick Edit on the screen', () => {
 		],
 		[
 			'self',
-			'Saving will change the URLs of its 4+ subpages. After you save, you’ll get a list of the redirects to add.',
+			'Saving will change the URLs of its published subpages. After you save, you’ll get a list of the redirects to add.',
 		],
 	] )(
 		'says that the front page keeps its URL: %s',
 		async ( front, warning ) => {
-			window.document.querySelector(
+			const cell = window.document.querySelector(
 				'.kiln-hierarchy-guard-cell'
-			).dataset.front = front;
+			);
+			cell.dataset.front = front;
+			cell.dataset.subpagesOnly = 'self' === front ? '1' : '0';
 			fetchHierarchy.mockRejectedValue( new Error( 'offline' ) );
 			inline.edit( 5 );
 			typeSlug( 'about-us' );
@@ -229,6 +239,25 @@ describe( 'Quick Edit on the screen', () => {
 			expect( box().textContent ).toBe( warning );
 		}
 	);
+
+	it( 'shows nothing on the front page without published subpages', async () => {
+		const cell = window.document.querySelector(
+			'.kiln-hierarchy-guard-cell'
+		);
+		cell.dataset.front = 'self';
+		cell.dataset.subpagesOnly = '0';
+		fetchHierarchy.mockResolvedValue( {
+			descendants: { count: 2, capped: false },
+			front: 'self',
+			latest_change: null,
+		} );
+		inline.edit( 5 );
+		typeSlug( 'home-2' );
+		await settle();
+
+		expect( box().hidden ).toBe( true );
+		expect( speak ).not.toHaveBeenCalled();
+	} );
 
 	it( 'reads from the route where the front page is, before the row is reloaded', async () => {
 		fetchHierarchy.mockResolvedValue( {

@@ -1,6 +1,6 @@
 <?php
 /**
- * URLs of the published pages below a page without a public URL.
+ * URLs of the published pages below the front page or a page without a public URL.
  *
  * @package KilnHierarchyGuard
  */
@@ -17,15 +17,15 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Handles pages without a public URL, such as drafts and private pages. Their slug
- * and parent are part of the URLs of the published pages below them.
+ * Handles the front page and pages without a public URL, such as drafts and private
+ * pages. Their slug and parent are part of the URLs of the published pages below them.
  */
 final class Subpage_Urls {
 
 	/**
 	 * Checks whether a new slug or parent changes only the URLs of pages below a
-	 * page, because the page itself has no public URL. The front page's URL never
-	 * changes.
+	 * page: the page is the front page, whose URL never changes, or has no public
+	 * URL, and a page below it is published.
 	 *
 	 * @param WP_Post $page The page, usually from before the update.
 	 * @return bool False when the subpages could not be read.
@@ -42,33 +42,35 @@ final class Subpage_Urls {
 	 * @return array<int,bool> Results keyed by post ID.
 	 */
 	public static function of( array $pages ): array {
-		$out  = [];
-		$open = [];
+		$out   = [];
+		$open  = [];
+		$front = Special_Pages::fixed_front_page();
 		foreach ( $pages as $page ) {
 			$out[ (int) $page->ID ] = false;
-			if ( self::is_hidden( $page ) ) {
+			if ( self::keeps_url( $page, $front ) ) {
 				$open[ (string) $page->post_type ][] = (int) $page->ID;
 			}
 		}
 		foreach ( $open as $type => $ids ) {
-			$above = Database_Read::twice( static fn(): array => Subtree::above_published( $ids, (string) $type, Special_Pages::fixed_front_page() ), [] );
+			$above = Database_Read::twice( static fn(): array => Subtree::above_published( $ids, (string) $type, $front ), [] );
 			$out   = array_fill_keys( $above, true ) + $out;
 		}
 		return $out;
 	}
 
 	/**
-	 * Checks whether a page is live and has no public URL, but its slug can be part
-	 * of one.
+	 * Checks whether a page is live and is the front page or has no public URL, but
+	 * its slug can be part of one.
 	 *
-	 * @param WP_Post $page The page.
+	 * @param WP_Post $page  The page.
+	 * @param int     $front ID of the front page, or 0.
 	 * @return bool
 	 */
-	private static function is_hidden( WP_Post $page ): bool {
+	private static function keeps_url( WP_Post $page, int $front ): bool {
 		if ( ! Paths::pretty() || ! Post_Types::is_supported( (string) $page->post_type ) || ! Subtree::is_live( (string) $page->post_status ) ) {
 			return false;
 		}
-		return ! Paths::is_recordable( $page ) && ! Paths::is_trashed_slug( (string) $page->post_name );
+		return ( (int) $page->ID === $front || ! Paths::is_recordable( $page ) ) && ! Paths::is_trashed_slug( (string) $page->post_name );
 	}
 
 	/**
