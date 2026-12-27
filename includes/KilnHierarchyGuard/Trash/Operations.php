@@ -461,7 +461,7 @@ final class Operations {
 
 		if ( $plan['renamed'] ) {
 			++$job['counts']['renamed'];
-			if ( $plan['recordable'] ) {
+			if ( $plan['recordable'] || Subtree::only_subpage_urls_change( $post ) ) {
 				// The redirect of the parent's old path doesn't match a renamed slug.
 				$this->ledger->record( $child_id, $plan['old_path'] );
 			}
@@ -944,7 +944,7 @@ final class Operations {
 		if ( ! $post instanceof WP_Post ) {
 			return;
 		}
-		if ( Paths::is_recordable( $post ) && time() - $moved['time'] >= self::INTERIM_AGE ) {
+		if ( ( Paths::is_recordable( $post ) || Subtree::only_subpage_urls_change( $post ) ) && time() - $moved['time'] >= self::INTERIM_AGE ) {
 			$this->ledger->record( $id, $interim );
 		}
 		$this->ledger->prune( $id );
@@ -1188,7 +1188,7 @@ final class Operations {
 	private function keep_original_url( int $post_id, int $root_id, string $original ): void {
 		$post = get_post( $post_id );
 		$root = get_post( $root_id );
-		if ( '' === $original || ! $post instanceof WP_Post || ! $root instanceof WP_Post || ! Paths::is_recordable( $post ) ) {
+		if ( '' === $original || ! $post instanceof WP_Post || ! $root instanceof WP_Post || ( ! Paths::is_recordable( $post ) && ! Subtree::only_subpage_urls_change( $post ) ) ) {
 			return;
 		}
 		$this->ledger->record( $post_id, Paths::normalize( Paths::untrashed_uri( $root ) . '/' . $original ) );

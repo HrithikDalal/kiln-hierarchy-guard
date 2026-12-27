@@ -88,6 +88,16 @@ describe( 'the warning before a save', () => {
 		expect( warningOf( page( { urls_change: false } ), true ) ).toBe( '' );
 	} );
 
+	it( 'names only the subpages of a page without a public URL', () => {
+		const hidden = { urls_change: false, subpages_only: true };
+		expect( warningOf( page( hidden ), true ) ).toBe(
+			'Saving will change the URLs of its 3 subpages. After you save, you’ll see the redirects to add.'
+		);
+		expect( warningOf( page( { ...hidden, front: 'below' } ), true ) ).toBe(
+			'Saving will change the URLs of its 3 subpages. After you save, you’ll see the redirects to add. The front page’s URL stays the same.'
+		);
+	} );
+
 	it( 'says nothing before the slug or parent is edited, before the page loads, or without subpages', () => {
 		expect( warningOf( page(), false ) ).toBe( '' );
 		expect( warningOf( null, true ) ).toBe( '' );

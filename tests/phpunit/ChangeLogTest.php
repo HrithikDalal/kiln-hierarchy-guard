@@ -95,12 +95,12 @@ final class ChangeLogTest extends WP_UnitTestCase {
 
 		$this->assertSame(
 			[
-				'root'     => 12,
-				'to'       => 0,
-				'policy'   => '',
-				'fallback' => false,
-				'path'     => '',
-				'counts'   => [
+				'root'          => 12,
+				'to'            => 0,
+				'policy'        => '',
+				'fallback'      => false,
+				'path'          => '',
+				'counts'        => [
 					'moved'    => 3,
 					'trashed'  => 0,
 					'restored' => 0,
@@ -109,14 +109,15 @@ final class ChangeLogTest extends WP_UnitTestCase {
 					'left'     => 0,
 					'renamed'  => 0,
 				],
-				'kept_ids' => [ 4 ],
-				'urls'     => [
+				'kept_ids'      => [ 4 ],
+				'urls'          => [
 					'count'  => 0,
 					'capped' => false,
 				],
-				'new_urls' => false,
-				'job'      => true,
-				'failed'   => false,
+				'new_urls'      => false,
+				'subpages_only' => false,
+				'job'           => true,
+				'failed'        => false,
 			],
 			$this->log->latest( $this->admin )['roots'][12]
 		);

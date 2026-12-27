@@ -911,15 +911,22 @@ export function subpageUrlsChange( count, capped, front ) {
  * @param {boolean} redirects.served   Whether old URLs are redirected.
  * @param {boolean} redirects.recorded Whether old URLs are recorded.
  * @param {string}  front              Whether the page is the front page or above it: a FRONT_ value of the contract, or an empty string.
+ * @param {boolean} subpagesOnly       Whether the page itself has no public URL.
  * @return {string} Sentences.
  */
-export function saveWarning( count, capped, redirects, front = '' ) {
-	const self = contract.FRONT_SELF === front;
+export function saveWarning(
+	count,
+	capped,
+	redirects,
+	front = '',
+	subpagesOnly = false
+) {
+	const below = subpagesOnly || contract.FRONT_SELF === front;
 	return [
-		self
-			? frontPageWarning( count, capped )
+		below
+			? subpagesWarning( count, capped )
 			: quickEditWarning( count, capped ),
-		afterSaveSentence( redirects, self && ! capped && 1 === count ),
+		afterSaveSentence( redirects, below && ! capped && 1 === count ),
 		contract.FRONT_BELOW === front && frontUrlSentence(),
 	]
 		.filter( Boolean )
@@ -927,16 +934,16 @@ export function saveWarning( count, capped, redirects, front = '' ) {
 }
 
 /**
- * Returns the warning that a save of the front page changes the URLs of its
- * subpages.
+ * Returns the warning that a save changes only the URLs of a page's subpages,
+ * because the page is the front page or has no public URL.
  *
  * @param {number}  count  Number of subpages at all levels.
  * @param {boolean} capped Whether there are more than counted.
  * @return {string} Sentence.
  */
-function frontPageWarning( count, capped ) {
+function subpagesWarning( count, capped ) {
 	return sprintf(
-		/* translators: %s: number of subpages of the front page, such as 12 or 1,000+. */
+		/* translators: %s: number of subpages, such as 12 or 1,000+. "Its" is the page's. */
 		_n(
 			'Saving will change the URL of its %s subpage.',
 			'Saving will change the URLs of its %s subpages.',
@@ -982,15 +989,22 @@ function afterSaveSentence( { served, recorded = true }, one ) {
 /**
  * Returns the classic editor's confirmation before a save changes subpage URLs.
  *
- * @param {number}                               count     Number of subpages at all levels.
- * @param {boolean}                              capped    Whether there are more than counted.
- * @param {{served: boolean, recorded: boolean}} redirects Whether old URLs are redirected and recorded.
- * @param {string}                               front     Whether the page is the front page or above it; see saveWarning().
+ * @param {number}                               count        Number of subpages at all levels.
+ * @param {boolean}                              capped       Whether there are more than counted.
+ * @param {{served: boolean, recorded: boolean}} redirects    Whether old URLs are redirected and recorded.
+ * @param {string}                               front        Whether the page is the front page or above it; see saveWarning().
+ * @param {boolean}                              subpagesOnly Whether the page itself has no public URL.
  * @return {string} Question.
  */
-export function classicConfirm( count, capped, redirects, front = '' ) {
+export function classicConfirm(
+	count,
+	capped,
+	redirects,
+	front = '',
+	subpagesOnly = false
+) {
 	return (
-		saveWarning( count, capped, redirects, front ) +
+		saveWarning( count, capped, redirects, front, subpagesOnly ) +
 		' ' +
 		__( 'Continue?', 'kiln-hierarchy-guard' )
 	);
@@ -1019,24 +1033,40 @@ export function quickEditWarning( count, capped ) {
 /**
  * Returns the Bulk Edit warning for a new parent.
  *
- * @param {number}                               pages     Number of published pages with subpages that are moved.
- * @param {{served: boolean, recorded: boolean}} redirects Whether old URLs are redirected and recorded.
- * @param {boolean}                              front     Whether the front page is one of the moved pages or below one.
+ * @param {number}                               pages        Number of moved pages with subpages whose URLs change.
+ * @param {{served: boolean, recorded: boolean}} redirects    Whether old URLs are redirected and recorded.
+ * @param {boolean}                              front        Whether the front page is one of the moved pages or below one.
+ * @param {boolean}                              subpagesOnly Whether none of the moved pages gets a new public URL itself.
  * @return {string} Warning.
  */
-export function bulkEditWarning( pages, redirects, front = false ) {
-	const change = sprintf(
-		/* translators: %s: number of the pages it moves that have subpages. */
-		_n(
-			'Saving will change the URLs of the pages it moves, and of the subpages under %s of them.',
-			'Saving will change the URLs of the pages it moves, and of the subpages under %s of them.',
-			pages,
-			'kiln-hierarchy-guard'
-		),
-		formatCount( pages )
-	);
+export function bulkEditWarning(
+	pages,
+	redirects,
+	front = false,
+	subpagesOnly = false
+) {
 	return [
-		change,
+		subpagesOnly
+			? sprintf(
+					/* translators: %s: number of the pages it moves that have subpages. */
+					_n(
+						'Saving will change the URLs of the subpages under %s of the pages it moves.',
+						'Saving will change the URLs of the subpages under %s of the pages it moves.',
+						pages,
+						'kiln-hierarchy-guard'
+					),
+					formatCount( pages )
+				)
+			: sprintf(
+					/* translators: %s: number of the pages it moves that have subpages. */
+					_n(
+						'Saving will change the URLs of the pages it moves, and of the subpages under %s of them.',
+						'Saving will change the URLs of the pages it moves, and of the subpages under %s of them.',
+						pages,
+						'kiln-hierarchy-guard'
+					),
+					formatCount( pages )
+				),
 		afterSaveSentence( redirects, false ),
 		front && frontUrlSentence(),
 	]

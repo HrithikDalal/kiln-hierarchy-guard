@@ -1125,8 +1125,9 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		return [
 			'plain permalinks'                => [ '', [], '', 'Trashing this page leaves its 2 subpages where they are.' ],
 			'a draft among them'              => [ '/%postname%/', [ 'history' ], '', 'Trashing this page leaves its 2 subpages where they are, but changes their URLs.' ],
-			'only drafts'                     => [ '/%postname%/', [ 'history', 'team' ], '', 'Trashing this page leaves its 2 subpages where they are.' ],
-			'the front page and a draft'      => [ '/%postname%/', [ 'team' ], 'history', 'Trashing this page leaves its 2 subpages where they are.' ],
+			'only drafts'                     => [ '/%postname%/', [ 'history', 'team', 'leadership' ], '', 'Trashing this page leaves its 2 subpages where they are.' ],
+			'a page below a draft'            => [ '/%postname%/', [ 'history', 'team' ], '', 'Trashing this page leaves its 2 subpages where they are, but changes their URLs.' ],
+			'the front page and a draft'      => [ '/%postname%/', [ 'team', 'leadership' ], 'history', 'Trashing this page leaves its 2 subpages where they are.' ],
 			'the front page is one of them'   => [ '/%postname%/', [], 'history', 'Trashing this page leaves its 2 subpages where they are, but changes their URLs. The front page’s URL stays the same.' ],
 			'the front page is further below' => [ '/%postname%/', [], 'leadership', 'Trashing this page leaves its 2 subpages where they are, but changes their URLs.' ],
 		];

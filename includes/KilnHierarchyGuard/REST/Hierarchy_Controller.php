@@ -438,9 +438,9 @@ final class Hierarchy_Controller {
 	}
 
 	/**
-	 * Returns example URLs for the first published subpage that isn't the front
-	 * page: its current URL, its URL after moving up, and its URL while the page is
-	 * in the Trash.
+	 * Returns example URLs for the closest published page below a page that isn't the
+	 * front page: its current URL, its URL after the subpages move up, and its URL
+	 * while the page is in the Trash.
 	 *
 	 * @param WP_Post $post The page.
 	 * @param int     $to   ID of the page that the subpages would move under, or 0.
@@ -449,16 +449,17 @@ final class Hierarchy_Controller {
 	 */
 	private static function example( WP_Post $post, int $to ): ?array {
 		$type = (string) $post->post_type;
-		foreach ( array_diff( Subtree::published_children( (int) $post->ID, $type, 2 ), [ Operations::front_page_id() ] ) as $candidate ) {
+		$own  = Paths::untrashed_uri( $post );
+		foreach ( Subtree::published_below( (int) $post->ID, $type, 1, [ Operations::front_page_id() ] ) as $candidate ) {
 			$child = get_post( $candidate );
 			if ( $child instanceof WP_Post && '' !== $child->post_name ) {
-				$slug   = (string) $child->post_name;
+				$slug   = ltrim( substr( Paths::untrashed_uri( $child ), strlen( $own ) ), '/' );
 				$base   = $to > 0 ? Paths::uri( get_post( $to ) ) . '/' : '';
 				$parent = get_post( (int) $post->post_parent );
 				$above  = $parent instanceof WP_Post ? Paths::untrashed_uri( $parent ) . '/' : '';
 				$front  = Server::front( $candidate );
 				return [
-					'from' => Paths::relative( Paths::url( $type, Paths::untrashed_uri( $post ) . '/' . $slug, $front ) ),
+					'from' => Paths::relative( Paths::url( $type, $own . '/' . $slug, $front ) ),
 					'to'   => Paths::relative( Paths::url( $type, $base . $slug, $front ) ),
 					'kept' => Paths::relative( Paths::url( $type, $above . Paths::trashed_slug( $post ) . '/' . $slug, $front ) ),
 				];

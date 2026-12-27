@@ -258,7 +258,7 @@ final class PluginTest extends WP_UnitTestCase {
 			$this->assertSame( 0, preg_match( '/\$depth\s*<=?\s*\d/', $code ), $file->getFilename() . ' bounds a walk with a bare number.' );
 			$named += preg_match_all( '/\$depth < (?:Subtree|self)::WALK_DEPTH\b/', $code );
 		}
-		$this->assertSame( 7, $named, 'The subtree counts and walks, the search\'s parent paths, the batch resolver\'s ancestors, the pairs\' levels, and the levels and paths of the list of all redirects.' );
+		$this->assertSame( 8, $named, 'The subtree counts and walks, the published pages below a page, the search\'s parent paths, the batch resolver\'s ancestors, the pairs\' levels, and the levels and paths of the list of all redirects.' );
 		$this->assertSame( 50, Subtree::WALK_DEPTH );
 	}
 

@@ -110,8 +110,9 @@ final class Change_Listener {
 
 	/**
 	 * Records a post's old path when its slug or parent changes, and logs the save
-	 * as the current user's latest change. In Settings::MODE_WARN, only removes
-	 * entries that are out of date.
+	 * as the current user's latest change. A post without a public URL counts when
+	 * there are published pages below it. In Settings::MODE_WARN, only removes entries
+	 * that are out of date.
 	 *
 	 * @param int          $post_id Post ID.
 	 * @param WP_Post|null $after   Post after the update, or null when core could not read it.
@@ -133,7 +134,8 @@ final class Change_Listener {
 			// Remove other entries for the path this page now uses.
 			$this->claim( $after );
 		}
-		if ( ! Paths::is_recordable( $before ) ) {
+		$own = Paths::is_recordable( $before );
+		if ( ! $own && ! Subtree::only_subpage_urls_change( $before ) ) {
 			return;
 		}
 
@@ -142,24 +144,110 @@ final class Change_Listener {
 			return;
 		}
 
-		$path = $bulk_path ?? Paths::uri( $before );
-		$this->ledger->record( $post_id, $path );
+		$this->record_save( $after, $before, $bulk_path ?? Paths::uri( $before ), $own );
+	}
+
+	/**
+	 * Records the old path of a saved page, or those of the pages below it, and logs
+	 * the save.
+	 *
+	 * @param WP_Post $after  Post after the update.
+	 * @param WP_Post $before Post before the update.
+	 * @param string  $path   Its old path.
+	 * @param bool    $own    Whether the page had a public URL.
+	 */
+	private function record_save( WP_Post $after, WP_Post $before, string $path, bool $own ): void {
+		$post_id = (int) $after->ID;
+		$paths   = $own || $this->can_hold( $before, $path ) ? [ $post_id => $path ] : self::subpage_paths( $after, $path );
+		$held    = $this->record_paths( $paths );
 		$this->ledger->prune( $post_id );
 
-		// Log the change only when the ledger holds the old path.
+		// Log the change only when the ledger holds an old path.
+		if ( [] !== $held ) {
+			$this->log_save( $after, $held + [ $post_id => '' ], ! $own );
+		}
+	}
+
+	/**
+	 * Checks whether the old path of a page without a public URL can be recorded on
+	 * it. A page without a slug has no path of its own, and a record on another page
+	 * would stop working.
+	 *
+	 * @param WP_Post $before Post before the update.
+	 * @param string  $path   Its old path.
+	 * @return bool
+	 */
+	private function can_hold( WP_Post $before, string $path ): bool {
+		if ( '' === $before->post_name ) {
+			return false;
+		}
+		$holder = Database_Read::twice( fn(): ?int => $this->ledger->find( (string) $before->post_type, $path ), null );
+		return null === $holder || (int) $before->ID === $holder;
+	}
+
+	/**
+	 * Returns the old paths of the published pages closest to a page.
+	 *
+	 * @param WP_Post $after The page after the update.
+	 * @param string  $path  Its old path.
+	 * @return array<int,string> Paths keyed by post ID.
+	 */
+	private static function subpage_paths( WP_Post $after, string $path ): array {
+		$base  = strlen( Paths::uri( $after ) );
+		$ids   = Database_Read::twice( static fn(): array => Subtree::published_below( (int) $after->ID, (string) $after->post_type, Subtree::count_cap() ), [] );
+		$paths = [];
+		_prime_post_caches( $ids, false, true );
+		foreach ( $ids as $id ) {
+			$post = get_post( $id );
+			if ( $post instanceof WP_Post ) {
+				$paths[ $id ] = Paths::normalize( $path . '/' . substr( Paths::uri( $post ), $base ) );
+			}
+		}
+		return $paths;
+	}
+
+	/**
+	 * Records old paths.
+	 *
+	 * @param array<int,string> $paths Paths keyed by post ID.
+	 * @return array<int,string> The paths that the ledger holds now.
+	 */
+	private function record_paths( array $paths ): array {
+		return Ledger::deferred(
+			function () use ( $paths ): array {
+				foreach ( $paths as $id => $path ) {
+					$this->ledger->record( $id, $path );
+				}
+				return array_filter( $paths, fn( string $path, int $id ): bool => $this->ledger->holds( $id, $path ), ARRAY_FILTER_USE_BOTH );
+			}
+		);
+	}
+
+	/**
+	 * Logs a save as the current user's latest change.
+	 *
+	 * @param WP_Post           $after         The saved page.
+	 * @param array<int,string> $paths         Old paths keyed by post ID.
+	 * @param bool              $subpages_only Whether the page itself had no public URL.
+	 */
+	private function log_save( WP_Post $after, array $paths, bool $subpages_only ): void {
 		$user = get_current_user_id();
-		if ( $user > 0 && $this->ledger->holds( $post_id, $path ) ) {
-			$origin = $this->origin();
+		if ( 0 === $user ) {
+			return;
+		}
+		$origin = $this->origin();
+		foreach ( $paths as $id => $path ) {
 			$this->log->record(
 				$user,
 				Change_Log::ACTION_SAVE,
 				(string) $after->post_type,
 				[
-					'root'   => $post_id,
-					'to'     => (int) $after->post_parent,
-					'path'   => $path,
-					'policy' => '',
-					'counts' => Change_Log::empty_counts(),
+					'root'          => $id,
+					'to'            => (int) wp_get_post_parent_id( $id ),
+					'path'          => $path,
+					'policy'        => '',
+					'counts'        => Change_Log::empty_counts(),
+					'subpages_only' => $subpages_only && (int) $after->ID === $id,
 				],
 				$origin,
 				Change_Log::ORIGIN_EDITOR === $origin || ( Change_Log::ORIGIN_LIST === $origin && wp_doing_ajax() )

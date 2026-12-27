@@ -38,6 +38,7 @@
 	"CLASS_NUDGE": "kiln-hierarchy-guard-nudge",
 	"DATA_CHILDREN": "data-children",
 	"DATA_URLS_CHANGE": "data-urls-change",
+	"DATA_SUBPAGES_ONLY": "data-subpages-only",
 	"DATA_FRONT": "data-front",
 	"DATA_POLICY": "data-policy",
 	"DATA_TITLE": "data-title",

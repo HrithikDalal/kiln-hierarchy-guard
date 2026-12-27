@@ -33,7 +33,7 @@ function render( rows ) {
 			${ rows
 				.map(
 					( row ) =>
-						`<tr id="post-${ row.id }"><th><input type="checkbox" name="post[]" value="${ row.id }"${ row.checked ? ' checked' : '' }></th><td><span class="kiln-hierarchy-guard-cell" data-children="${ row.children }" data-capped="0" data-urls-change="${ 'publish' === row.status ? 1 : 0 }" data-parent="${ row.parent }"${ row.front ? ` data-front="${ row.front }"` : '' }></span></td></tr>`
+						`<tr id="post-${ row.id }"><th><input type="checkbox" name="post[]" value="${ row.id }"${ row.checked ? ' checked' : '' }></th><td><span class="kiln-hierarchy-guard-cell" data-children="${ row.children }" data-capped="0" data-urls-change="${ 'publish' === row.status ? 1 : 0 }" data-subpages-only="${ 'private' === row.status ? 1 : 0 }" data-parent="${ row.parent }"${ row.front ? ` data-front="${ row.front }"` : '' }></span></td></tr>`
 				)
 				.join( '' ) }
 		</tbody></table>`;
@@ -133,6 +133,32 @@ describe( 'the Bulk Edit warning when old URLs aren’t recorded', () => {
 
 		expect( box().textContent ).toBe(
 			'Saving will change the URLs of the pages it moves, and of the subpages under 1 of them. Links to the old URLs may stop working.'
+		);
+	} );
+} );
+
+describe( 'the Bulk Edit warning about private pages', () => {
+	const row = ( id, status, children ) => ( {
+		id,
+		children,
+		status,
+		checked: true,
+		parent: 0,
+	} );
+
+	it( 'names only their subpages', () => {
+		render( [ row( 1, 'private', 3 ), row( 2, 'draft', 0 ) ] );
+		choose( '7' );
+		expect( box().textContent ).toBe(
+			'Saving will change the URLs of the subpages under 1 of the pages it moves. After you save, you’ll see the redirects to add.'
+		);
+	} );
+
+	it( 'names the pages too when a published page is among them', () => {
+		render( [ row( 1, 'private', 3 ), row( 2, 'publish', 0 ) ] );
+		choose( '7' );
+		expect( box().textContent ).toContain(
+			'the URLs of the pages it moves, and of the subpages under 1 of them.'
 		);
 	} );
 } );

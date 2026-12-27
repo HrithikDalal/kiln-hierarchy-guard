@@ -42,7 +42,9 @@ function countParents( moved ) {
 	return moved.filter(
 		( cell ) =>
 			Number( cell.dataset.children || 0 ) > 0 &&
-			'1' === cell.dataset.urlsChange
+			[ cell.dataset.urlsChange, cell.dataset.subpagesOnly ].includes(
+				'1'
+			)
 	).length;
 }
 
@@ -137,7 +139,8 @@ export function updateBulkWarning( doc = window.document, say = 'changed' ) {
 	const text = bulkEditWarning(
 		pages,
 		config,
-		moved.some( ( cell ) => !! cell.dataset.front )
+		moved.some( ( cell ) => !! cell.dataset.front ),
+		! moved.some( ( cell ) => '1' === cell.dataset.urlsChange )
 	);
 	const changed = box.hidden || box.firstChild.textContent !== text;
 	box.firstChild.textContent = text;

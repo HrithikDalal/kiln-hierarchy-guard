@@ -208,7 +208,7 @@ final class Pairs {
 	 * @param array<int,array<string,mixed>>           $open    Blocks keyed by index.
 	 * @param array<string,mixed>                      $listing Result of listing().
 	 * @param array<string,array{id:int,trashed:bool}> $holders Result of Batch_Resolver::holders() for the blocks' old paths.
-	 * @return array<int,string> REASON_ constants keyed by block index.
+	 * @return array<int,string> REASON_ constants keyed by block index. Empty for a page that had no public URL.
 	 */
 	private static function unsent_reasons( array $open, array $listing, array $holders ): array {
 		$out = [];
@@ -272,7 +272,7 @@ final class Pairs {
 				continue;
 			}
 			$dropped[ $i ] = true;
-			if ( $head ) {
+			if ( $head && '' !== $unsent[ $listing['block_of'][ $i ] ] ) {
 				$unresolved[] = [
 					'old'    => $pair['old'],
 					'reason' => 0 === $target ? $unsent[ $listing['block_of'][ $i ] ] : self::REASON_IN_USE,

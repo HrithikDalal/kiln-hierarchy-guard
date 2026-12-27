@@ -68,6 +68,13 @@ describe( 'which rows the Quick Edit warning watches', () => {
 		expect( quickEditFields( window.document, 6 ) ).toBeNull();
 	} );
 
+	it( 'watches a row whose save changes only the URLs of its subpages', () => {
+		render(
+			'data-children="4" data-capped="0" data-urls-change="0" data-subpages-only="1"'
+		);
+		expect( quickEditFields( window.document, 5 ) ).not.toBeNull();
+	} );
+
 	it( 'reads the direct subpages from the Hierarchy cell as a lower bound of those at every level', () => {
 		render();
 		expect(

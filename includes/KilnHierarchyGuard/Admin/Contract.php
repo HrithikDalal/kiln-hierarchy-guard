@@ -77,29 +77,30 @@ final class Contract {
 	/**
 	 * Data attributes.
 	 */
-	public const DATA_CHILDREN    = 'data-children';
-	public const DATA_URLS_CHANGE = 'data-urls-change';
-	public const DATA_FRONT       = 'data-front';
-	public const DATA_POLICY      = 'data-policy';
-	public const DATA_TITLE       = 'data-title';
-	public const DATA_LEVEL       = 'data-level';
-	public const DATA_PARENT      = 'data-parent';
-	public const DATA_SLUG        = 'data-slug';
-	public const DATA_PAGE        = 'data-page';
-	public const DATA_POSITION    = 'data-position';
-	public const DATA_SETSIZE     = 'data-setsize';
-	public const DATA_OPEN        = 'data-open';
-	public const DATA_TYPE        = 'data-type';
-	public const DATA_PLACE       = 'data-place';
-	public const DATA_DESCENDANTS = 'data-descendants';
-	public const DATA_CAPPED      = 'data-capped';
-	public const DATA_SERVED      = 'data-served';
-	public const DATA_RECORDED    = 'data-recorded';
-	public const DATA_CHANGE      = 'data-change';
-	public const DATA_LABEL       = 'data-label';
-	public const DATA_CONFIRM     = 'data-kiln-hierarchy-guard-confirm';
-	public const DATA_CONFIRM_ONE = 'data-kiln-hierarchy-guard-confirm-one';
-	public const DATA_NONCE       = 'data-kiln-hierarchy-guard-nonce';
+	public const DATA_CHILDREN      = 'data-children';
+	public const DATA_URLS_CHANGE   = 'data-urls-change';
+	public const DATA_SUBPAGES_ONLY = 'data-subpages-only';
+	public const DATA_FRONT         = 'data-front';
+	public const DATA_POLICY        = 'data-policy';
+	public const DATA_TITLE         = 'data-title';
+	public const DATA_LEVEL         = 'data-level';
+	public const DATA_PARENT        = 'data-parent';
+	public const DATA_SLUG          = 'data-slug';
+	public const DATA_PAGE          = 'data-page';
+	public const DATA_POSITION      = 'data-position';
+	public const DATA_SETSIZE       = 'data-setsize';
+	public const DATA_OPEN          = 'data-open';
+	public const DATA_TYPE          = 'data-type';
+	public const DATA_PLACE         = 'data-place';
+	public const DATA_DESCENDANTS   = 'data-descendants';
+	public const DATA_CAPPED        = 'data-capped';
+	public const DATA_SERVED        = 'data-served';
+	public const DATA_RECORDED      = 'data-recorded';
+	public const DATA_CHANGE        = 'data-change';
+	public const DATA_LABEL         = 'data-label';
+	public const DATA_CONFIRM       = 'data-kiln-hierarchy-guard-confirm';
+	public const DATA_CONFIRM_ONE   = 'data-kiln-hierarchy-guard-confirm-one';
+	public const DATA_NONCE         = 'data-kiln-hierarchy-guard-nonce';
 
 	/**
 	 * Values of DATA_FRONT: the page is the front page, or the front page is at any

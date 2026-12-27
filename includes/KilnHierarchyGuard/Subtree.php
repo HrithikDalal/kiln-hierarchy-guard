@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard;
 
+use KilnHierarchyGuard\Trash\Special_Pages;
 use WP_Post;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -123,6 +124,58 @@ final class Subtree {
 		$answered = $wpdb->query( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_parent = %d AND post_type = %s AND post_status = 'publish' ORDER BY ID ASC LIMIT %d", $parent_id, $post_type, $limit ) );
 
 		return Ledger::looked_up( $answered, static fn( array $rows ): array => array_map( 'intval', array_column( $rows, 'ID' ) ) );
+	}
+
+	/**
+	 * Returns the published pages below a post that are closest to it: its published
+	 * direct children, and the published pages below its other live children.
+	 *
+	 * @param int    $root_id   Root post ID.
+	 * @param string $post_type Post type name.
+	 * @param int    $limit     Maximum IDs to return.
+	 * @param int[]  $left_out  IDs of posts that aren't returned.
+	 * @param bool   $below     Whether to return the published pages below the posts in $left_out.
+	 * @return int[]
+	 * @throws Read_Failed When a query failed.
+	 */
+	public static function published_below( int $root_id, string $post_type, int $limit, array $left_out = [], bool $below = true ): array {
+		$found = array_values( array_diff( self::published_children( $root_id, $post_type, $limit + count( $left_out ) ), $left_out ) );
+		if ( count( $found ) >= $limit ) {
+			return array_slice( $found, 0, $limit );
+		}
+
+		$found = [];
+		$level = [ $root_id ];
+		$seen  = [ $root_id => true ];
+		$depth = 0;
+		while ( [] !== $level && ! isset( $found[ $limit - 1 ] ) && $depth < self::WALK_DEPTH ) {
+			++$depth;
+			$rows  = array_diff_key( array_column( self::lookup_children( $level, $post_type, self::count_cap() ), 'post_status', 'ID' ), $seen );
+			$skip  = array_intersect_key( $rows, array_flip( $left_out ) );
+			$live  = array_keys( array_diff_key( $rows, $skip ), 'publish', true );
+			$found = array_merge( $found, $live );
+			$level = array_keys( array_diff_key( $rows, array_flip( $live ), $below ? [] : $skip ) );
+			$seen += $rows;
+		}
+		return array_slice( $found, 0, $limit );
+	}
+
+	/**
+	 * Checks whether a new slug or parent changes only the URLs of pages below a
+	 * page, because the page itself has no public URL. The front page's URL never
+	 * changes.
+	 *
+	 * @param WP_Post $post Post object, usually from before the update.
+	 * @return bool False when the subpages could not be read.
+	 */
+	public static function only_subpage_urls_change( WP_Post $post ): bool {
+		if ( ! Paths::pretty() || ! Post_Types::is_supported( (string) $post->post_type ) || ! self::is_live( (string) $post->post_status ) ) {
+			return false;
+		}
+		if ( Paths::is_recordable( $post ) || Paths::is_trashed_slug( (string) $post->post_name ) ) {
+			return false;
+		}
+		return Database_Read::twice( static fn(): bool => [] !== self::published_below( (int) $post->ID, (string) $post->post_type, 1, [ Special_Pages::fixed_front_page() ] ), false );
 	}
 
 	/**

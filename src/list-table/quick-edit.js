@@ -38,7 +38,11 @@ export function quickEditFields( doc, postId ) {
 	const form = doc.getElementById(
 		`${ contract.CORE_QUICK_EDIT_ROW }${ postId }`
 	);
-	if ( ! cell || ! form || '1' !== cell.dataset.urlsChange ) {
+	if (
+		! cell ||
+		! form ||
+		! [ cell.dataset.urlsChange, cell.dataset.subpagesOnly ].includes( '1' )
+	) {
 		return null;
 	}
 	const slug = form.querySelector(
@@ -91,7 +95,7 @@ export function warningShown( edited, descendants, front ) {
  *
  * @param {string|Object|undefined}                                                    data    Body of the request.
  * @param {Map<number, {slug: string, parent: string, latest: string|null|undefined}>} watched Rows with an open Quick Edit form, and their values from before the save.
- * @return {{id: number, changed: boolean, latest: string|null|undefined}|null} Post ID, whether the slug or parent was changed, and the ID of the latest change before the save.
+ * @return {{id: number, changed: boolean, latest: string|null|undefined}|null} Post ID, whether the save changed the slug or parent, and the ID of the latest change before it.
  */
 export function savedRow( data, watched ) {
 	if ( 'string' !== typeof data ) {
@@ -248,7 +252,11 @@ export default function bindQuickEdit( win, view ) {
 					: field.removeAttribute( 'aria-describedby' )
 			);
 			if ( show ) {
-				box.firstChild.textContent = warningText( descendants, front );
+				box.firstChild.textContent = warningText(
+					descendants,
+					front,
+					'1' === cell.dataset.subpagesOnly
+				);
 				if ( ! spoken ) {
 					spoken = true;
 					speak( box.firstChild.textContent, 'polite' );

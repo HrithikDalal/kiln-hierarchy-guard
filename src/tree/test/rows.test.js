@@ -280,6 +280,7 @@ describe( 'a loaded subpage’s row', () => {
 		expect( { ...cell.dataset } ).toEqual( {
 			children: '1000',
 			capped: '1',
+			subpagesOnly: '0',
 			urlsChange: '1',
 			policy: 'keep',
 			title: 'About',

@@ -325,6 +325,7 @@ function hierarchyContent( doc, child, context, labels ) {
 		[ contract.DATA_CHILDREN ]: count,
 		[ contract.DATA_CAPPED ]: child.children_capped ? 1 : 0,
 		[ contract.DATA_URLS_CHANGE ]: child.urls_change ? 1 : 0,
+		[ contract.DATA_SUBPAGES_ONLY ]: Number( !! child.subpages_only ),
 		[ contract.DATA_POLICY ]: child.policy,
 		[ contract.DATA_TITLE ]: child.plain_title,
 		[ contract.DATA_LEVEL ]: context.level,

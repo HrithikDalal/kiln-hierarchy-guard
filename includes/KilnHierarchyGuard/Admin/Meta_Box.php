@@ -77,16 +77,17 @@ final class Meta_Box {
 		$data = $this->overview->describe( $post );
 
 		$facts = [
-			Contract::DATA_DESCENDANTS => (int) $data['descendants']['count'],
-			Contract::DATA_CAPPED      => $data['descendants']['capped'] ? 1 : 0,
-			Contract::DATA_URLS_CHANGE => $data['urls_change'] ? 1 : 0,
-			Contract::DATA_FRONT       => $data['front'],
-			Contract::DATA_SERVED      => $data['redirects']['served'] ? 1 : 0,
-			Contract::DATA_RECORDED    => $data['redirects']['recorded'] ? 1 : 0,
+			Contract::DATA_DESCENDANTS   => (int) $data['descendants']['count'],
+			Contract::DATA_CAPPED        => $data['descendants']['capped'] ? 1 : 0,
+			Contract::DATA_URLS_CHANGE   => $data['urls_change'] ? 1 : 0,
+			Contract::DATA_SUBPAGES_ONLY => $data['subpages_only'] ? 1 : 0,
+			Contract::DATA_FRONT         => $data['front'],
+			Contract::DATA_SERVED        => $data['redirects']['served'] ? 1 : 0,
+			Contract::DATA_RECORDED      => $data['redirects']['recorded'] ? 1 : 0,
 			// The slug as displayed in core's Slug field.
 			/** This filter is documented in wp-admin/edit-tag-form.php */
-			Contract::DATA_SLUG        => (string) apply_filters( 'editable_slug', $post->post_name, $post ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's own filter.
-			Contract::DATA_PARENT      => (int) $post->post_parent,
+			Contract::DATA_SLUG          => (string) apply_filters( 'editable_slug', $post->post_name, $post ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's own filter.
+			Contract::DATA_PARENT        => (int) $post->post_parent,
 		];
 		printf( '<div class="%s"', esc_attr( Contract::CLASS_BOX ) );
 		Contract::print_attributes( $facts );

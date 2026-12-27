@@ -202,8 +202,8 @@ final class List_Table {
 		$mode  = null !== $this->tree ? $this->tree->mode() : Tree_View::MODE_NONE;
 		$parts = array_merge( $this->parent_parts( $post, $mode ), $this->count_parts( $post, $count ) );
 		$data  = $this->cell_data( $post, $count );
-		if ( 1 === $data[ Contract::DATA_URLS_CHANGE ] ) {
-			// Quick Edit shows a notice when saving this row changes its URL.
+		if ( 1 === $data[ Contract::DATA_URLS_CHANGE ] || 1 === $data[ Contract::DATA_SUBPAGES_ONLY ] ) {
+			// Quick Edit shows a notice when saving this row changes URLs.
 			$this->request_list_script();
 		}
 
@@ -281,11 +281,12 @@ final class List_Table {
 		$cap   = Subtree::count_cap();
 		$front = Special_Pages::front_from( (int) $post->ID, $this->front_path );
 		return [
-			Contract::DATA_CHILDREN    => min( $count, $cap ),
-			Contract::DATA_CAPPED      => $count > $cap ? 1 : 0,
-			Contract::DATA_URLS_CHANGE => Paths::is_recordable( $post ) ? 1 : 0,
-			Contract::DATA_POLICY      => Trash_Handler::policy_for( $post ),
-			Contract::DATA_TITLE       => Overview::title_html( (int) $post->ID ),
+			Contract::DATA_CHILDREN      => min( $count, $cap ),
+			Contract::DATA_CAPPED        => $count > $cap ? 1 : 0,
+			Contract::DATA_URLS_CHANGE   => Paths::is_recordable( $post ) ? 1 : 0,
+			Contract::DATA_SUBPAGES_ONLY => $count > 0 && Subtree::only_subpage_urls_change( $post ) ? 1 : 0,
+			Contract::DATA_POLICY        => Trash_Handler::policy_for( $post ),
+			Contract::DATA_TITLE         => Overview::title_html( (int) $post->ID ),
 		] + ( '' !== $front ? [ Contract::DATA_FRONT => $front ] : [] );
 	}
 

@@ -79,13 +79,15 @@ final class Overview {
 		];
 
 		return [
-			'id'          => $id,
-			'status'      => (string) $post->post_status,
-			// Whether changing the slug or parent changes the page's URL.
-			'urls_change' => Paths::is_recordable( $post ),
+			'id'            => $id,
+			'status'        => (string) $post->post_status,
+			// Whether changing the slug or parent changes the page's public URL.
+			'urls_change'   => Paths::is_recordable( $post ),
+			// Whether it changes only the URLs of pages below it.
+			'subpages_only' => $subpages['children_total'] > 0 && Subtree::only_subpage_urls_change( $post ),
 			// Whether the page is the front page or above it, one of the Contract::FRONT_ constants or an empty string.
-			'front'       => Special_Pages::front_from( $id, Special_Pages::front_path() ),
-			'ancestors'   => $this->ancestors( $post ),
+			'front'         => Special_Pages::front_from( $id, Special_Pages::front_path() ),
+			'ancestors'     => $this->ancestors( $post ),
 		] + $subpages + [
 			'descendants'   => $all,
 			// Whether there are more subpages than the ones listed here.
@@ -551,6 +553,7 @@ final class Overview {
 			'status'          => $status,
 			'status_label'    => null !== $object ? (string) $object->label : $status,
 			'urls_change'     => Paths::is_recordable( $child ),
+			'subpages_only'   => $count > 0 && Subtree::only_subpage_urls_change( $child ),
 			'front'           => Special_Pages::front_from( $child_id, $front ),
 			// The policy selected by default in the trash dialog.
 			'policy'          => Trash_Handler::policy_for( $child ),

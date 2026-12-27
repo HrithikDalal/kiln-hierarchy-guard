@@ -109,6 +109,22 @@ describe( 'the classic confirmation', () => {
 		expect( confirm ).not.toHaveBeenCalled();
 	} );
 
+	it( 'names only the subpages of a page without a public URL', async () => {
+		const confirm = ( window.confirm = vi.fn( () => false ) );
+		const submit = await screen( {
+			'data-descendants': '3',
+			'data-capped': '0',
+			'data-urls-change': '0',
+			'data-subpages-only': '1',
+			'data-served': '1',
+		} );
+
+		expect( submit() ).toBe( true );
+		expect( confirm ).toHaveBeenCalledWith(
+			'Saving will change the URLs of its 3 subpages. The old URLs will redirect to the new ones. Continue?'
+		);
+	} );
+
 	it( 'says the old URLs will redirect where the server serves the type', async () => {
 		const confirm = ( window.confirm = vi.fn( () => false ) );
 		const submit = await screen( {
