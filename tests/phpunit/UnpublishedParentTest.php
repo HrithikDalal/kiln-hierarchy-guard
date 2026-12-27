@@ -476,6 +476,58 @@ final class UnpublishedParentTest extends WP_UnitTestCase {
 		$this->assertSame( [], $this->ledger->paths_for( $members ) );
 	}
 
+	public function test_a_published_page_after_many_drafts_on_its_level_redirects(): void {
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 3 );
+		$section = $this->slugless();
+		$drafted = [];
+		foreach ( range( 1, 5 ) as $n ) {
+			$drafted[] = $this->page( "draft-{$n}", $section, 'draft' );
+		}
+		$this->page( 'live', $section );
+		foreach ( range( 6, 9 ) as $n ) {
+			$this->page( "draft-{$n}", $drafted[0], 'draft' );
+		}
+		$this->page( 'deep', $drafted[0] );
+
+		$this->save( $section, [ 'post_status' => 'publish' ] );
+
+		$this->assertSame( '/new-section/live/', $this->visit( '/live/' ) );
+		$this->assertSame( '/new-section/draft-1/deep/', $this->visit( '/draft-1/deep/' ) );
+	}
+
+	public function test_a_save_with_more_subpages_than_the_cap_says_so(): void {
+		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 3 );
+		$sentence = function ( int $subpages ): string {
+			$members = $this->page( 'members', 0, 'private' );
+			foreach ( range( 1, $subpages ) as $n ) {
+				$this->page( "guide-{$n}", $members );
+			}
+			$this->save( $members, [ 'post_name' => 'club' ] );
+			$change = (array) ( new Change_Log() )->latest( $this->user );
+			return ( new Notices( new Change_Log(), new Queue(), new Pairs(), new Providers() ) )->change_notice( $change )['sentence'];
+		};
+
+		$this->assertSame( '3 old URLs now redirect to their new pages.', $sentence( 3 ) );
+		$this->assertSame( '3+ old URLs now redirect to their new pages.', $sentence( 5 ) );
+	}
+
+	public function test_a_deleted_subpage_leaves_the_other_redirects_of_its_save(): void {
+		$members = $this->page( 'members', 0, 'private' );
+		$first   = $this->page( 'first', $members );
+		$second  = $this->page( 'second', $members );
+		$this->save( $members, [ 'post_name' => 'club' ] );
+
+		wp_delete_post( $second, true );
+		Harness::new_request();
+		$this->assertSame( [ '/members/first/' => '/club/first/' ], $this->window()['pairs'] );
+		$collect = fn(): array => ( new Pairs() )->collect_change( (array) ( new Change_Log() )->latest( $this->user ) );
+		$this->assertFalse( $collect()['gone'] );
+
+		wp_delete_post( $first, true );
+		Harness::new_request();
+		$this->assertTrue( $collect()['gone'], 'No page is left.' );
+	}
+
 	public function test_the_summary_says_which_urls_change(): void {
 		$overview = new Overview( new Providers(), new Change_Log() );
 		$facts    = static fn( int $id ): array => array_intersect_key( $overview->describe( get_post( $id ) ), array_flip( [ 'urls_change', 'subpages_only' ] ) );

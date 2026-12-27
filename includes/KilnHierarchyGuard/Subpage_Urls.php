@@ -43,6 +43,7 @@ final class Subpage_Urls {
 	/**
 	 * Returns the old paths to record when a page's path changes: its own, or those
 	 * of the published pages closest to it when the page has no public URL itself.
+	 * With more of them than the count cap, one page above the cap is included.
 	 *
 	 * @param WP_Post $page The page, usually from before the update.
 	 * @param string  $path Its old path.
@@ -58,7 +59,7 @@ final class Subpage_Urls {
 			return [];
 		}
 		$base  = strlen( Paths::uri( $now ) );
-		$ids   = Database_Read::twice( static fn(): array => Subtree::published_below( $id, (string) $page->post_type, Subtree::count_cap() ), [] );
+		$ids   = Database_Read::twice( static fn(): array => Subtree::published_below( $id, (string) $page->post_type, Subtree::count_cap() + 1 ), [] );
 		$paths = [];
 		_prime_post_caches( $ids, false, true );
 		foreach ( $ids as $below ) {

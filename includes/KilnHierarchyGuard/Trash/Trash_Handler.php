@@ -392,8 +392,9 @@ final class Trash_Handler {
 
 	/**
 	 * Checks whether trashing a page would change the URL of a published page below
-	 * it, apart from the front page and the pages below that. It contains the page's slug, which core changes unless it ends in
-	 * "__trashed". The front page's URL has no slug.
+	 * it, apart from the front page and the pages below that. It contains the page's
+	 * slug, which core changes unless it ends in "__trashed". The front page's URL
+	 * has no slug.
 	 *
 	 * @param WP_Post $post A live page with subpages.
 	 * @return bool False when the subpages could not be read.
@@ -415,7 +416,7 @@ final class Trash_Handler {
 	 */
 	public static function front_page_has_subpages(): bool {
 		$id = Operations::front_page_id();
-		return $id > 0 && [] !== Subtree::published_children( $id, 'page', 1 );
+		return $id > 0 && [] !== Subtree::published_children( [ $id ], 'page', 1 );
 	}
 
 	/**

@@ -48,7 +48,7 @@ final class Pairs_Blocks {
 	 * Returns the blocks of a change. A restore has none.
 	 *
 	 * @param array<string,mixed> $change Change from Change_Log.
-	 * @param bool                $gone   Set to true when one of its pages was permanently deleted; no blocks are returned then.
+	 * @param bool                $gone   Set to true when pages it needs were permanently deleted; no blocks are returned then.
 	 * @return array<int,array<string,mixed>> Blocks.
 	 */
 	public static function change_blocks( array $change, bool &$gone = false ): array {
@@ -61,18 +61,19 @@ final class Pairs_Blocks {
 	}
 
 	/**
-	 * Returns the blocks of a save: one for each saved page, with its current
-	 * subpages.
+	 * Returns the blocks of a save: one for each page with an old path, with its
+	 * current subpages. Permanently deleted pages are left out.
 	 *
 	 * @param array<string,mixed> $change Save change from Change_Log.
-	 * @param bool                $gone   Set to true when a saved page was permanently deleted.
+	 * @param bool                $gone   Set to true when only permanently deleted pages had an old path.
 	 * @return array<int,array<string,mixed>> Blocks.
 	 */
 	private static function save_blocks( array $change, bool &$gone ): array {
 		$ids = array_map( 'intval', array_keys( (array) $change['roots'] ) );
 		Batch_Resolver::prime_with_ancestors( $ids );
 
-		$blocks = [];
+		$blocks  = [];
+		$deleted = false;
 		foreach ( (array) $change['roots'] as $root ) {
 			$id   = (int) $root['root'];
 			$post = get_post( $id );
@@ -80,8 +81,8 @@ final class Pairs_Blocks {
 				continue;
 			}
 			if ( ! $post instanceof WP_Post ) {
-				$gone = true;
-				return [];
+				$deleted = true;
+				continue;
 			}
 			$blocks[] = [
 				'old'      => Paths::normalize( (string) $root['path'] ),
@@ -94,6 +95,7 @@ final class Pairs_Blocks {
 				'capped'   => false,
 			];
 		}
+		$gone = $deleted && [] === $blocks;
 		return $blocks;
 	}
 

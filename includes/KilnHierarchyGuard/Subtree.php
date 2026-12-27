@@ -110,24 +110,48 @@ final class Subtree {
 	/**
 	 * Returns the IDs of published direct children, lowest first.
 	 *
-	 * @param int    $parent_id Parent post ID.
-	 * @param string $post_type Post type name.
-	 * @param int    $limit     Maximum IDs to return.
+	 * @param int[]  $parent_ids Parent post IDs, at least one.
+	 * @param string $post_type  Post type name.
+	 * @param int    $limit      Maximum IDs to return.
 	 * @return int[]
 	 * @throws Read_Failed When the query failed.
 	 */
-	public static function published_children( int $parent_id, string $post_type, int $limit ): array {
+	public static function published_children( array $parent_ids, string $post_type, int $limit ): array {
 		global $wpdb;
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query doesn't report a failed query.
-		$answered = $wpdb->query( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_parent = %d AND post_type = %s AND post_status = 'publish' ORDER BY ID ASC LIMIT %d", $parent_id, $post_type, $limit ) );
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_parent IN ( " . implode( ', ', array_fill( 0, count( $parent_ids ), '%d' ) ) . " ) AND post_type = %s AND post_status = 'publish' ORDER BY ID ASC LIMIT %d", array_merge( $parent_ids, [ $post_type, $limit ] ) ) );
 
 		return Ledger::looked_up( $answered, static fn( array $rows ): array => array_map( 'intval', array_column( $rows, 'ID' ) ) );
 	}
 
 	/**
+	 * Returns the live direct children that aren't published.
+	 *
+	 * @param int[]  $parent_ids Parent post IDs, at least one.
+	 * @param string $post_type  Post type name.
+	 * @param int    $limit      Maximum number of children to read.
+	 * @return array<int,int> Parent IDs keyed by post ID.
+	 * @throws Read_Failed When the query failed.
+	 */
+	private static function unpublished_children( array $parent_ids, string $post_type, int $limit ): array {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query doesn't report a failed query.
+		$answered = $wpdb->query(
+			$wpdb->prepare(
+				"SELECT ID, post_parent FROM {$wpdb->posts} WHERE post_parent IN ( " . implode( ', ', array_fill( 0, count( $parent_ids ), '%d' ) ) . " ) AND post_type = %s AND post_status <> 'publish' AND post_status NOT IN ( " . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' ) ORDER BY ID ASC LIMIT %d',
+				array_merge( $parent_ids, [ $post_type ], self::NOT_LIVE, [ $limit ] )
+			)
+		);
+
+		return Ledger::looked_up( $answered, static fn( array $rows ): array => array_map( 'intval', array_column( $rows, 'post_parent', 'ID' ) ) );
+	}
+
+	/**
 	 * Returns the published pages below a post that are closest to it: its published
-	 * direct children, and the published pages below its other live children.
+	 * direct children, and the published pages below its other live children. Reads
+	 * at most count_cap() unpublished children per level.
 	 *
 	 * @param int    $root_id   Root post ID.
 	 * @param string $post_type Post type name.
@@ -138,23 +162,21 @@ final class Subtree {
 	 * @throws Read_Failed When a query failed.
 	 */
 	public static function published_below( int $root_id, string $post_type, int $limit, array $left_out = [], bool $below = true ): array {
-		$found = array_values( array_diff( self::published_children( $root_id, $post_type, $limit + count( $left_out ) ), $left_out ) );
-		if ( count( $found ) >= $limit ) {
-			return array_slice( $found, 0, $limit );
-		}
-
 		$found = [];
 		$level = [ $root_id ];
 		$seen  = [ $root_id => true ];
 		$depth = 0;
-		while ( [] !== $level && ! isset( $found[ $limit - 1 ] ) && $depth < self::WALK_DEPTH ) {
+		while ( [] !== $level && $depth < self::WALK_DEPTH ) {
 			++$depth;
-			$rows  = array_diff_key( array_column( self::lookup_children( $level, $post_type, self::count_cap() ), 'post_status', 'ID' ), $seen );
-			$skip  = array_intersect_key( $rows, array_flip( $left_out ) );
-			$live  = array_keys( array_diff_key( $rows, $skip ), 'publish', true );
-			$found = array_merge( $found, $live );
-			$level = array_keys( array_diff_key( $rows, array_flip( $live ), $below ? [] : $skip ) );
-			$seen += $rows;
+			$published = self::published_children( $level, $post_type, $limit - count( $found ) + count( $left_out ) );
+			$found     = array_merge( $found, array_diff( $published, $left_out ) );
+			if ( count( $found ) >= $limit ) {
+				break;
+			}
+			$next  = array_keys( self::unpublished_children( $level, $post_type, self::count_cap() ) );
+			$next  = $below ? array_merge( $next, array_intersect( $published, $left_out ) ) : array_diff( $next, $left_out );
+			$level = array_values( array_filter( $next, static fn( int $id ): bool => ! isset( $seen[ $id ] ) ) );
+			$seen += array_fill_keys( $level, true );
 		}
 		return array_slice( $found, 0, $limit );
 	}

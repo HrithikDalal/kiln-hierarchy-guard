@@ -40,7 +40,7 @@ final class Pairs {
 
 	/**
 	 * Returns all redirects of a change. The list is empty and `gone` is true when
-	 * one of its pages was permanently deleted.
+	 * pages it needs were permanently deleted.
 	 *
 	 * @param array<string,mixed> $change Change from Change_Log.
 	 * @return array{post_type:string,pairs:array<int,array{old:string,id:int,temporary:bool,url:string}>,unresolved:array<int,array{old:string,reason:string}>,capped:bool,gone:bool,roots:array<string,int>}

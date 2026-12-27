@@ -350,6 +350,7 @@ final class PluginTest extends WP_UnitTestCase {
 				"Subtree::NOT_LIVE 'auto-draft'",
 				"Subtree::NOT_LIVE 'inherit'",
 				// Queries for posts that are neither in the Trash nor in an internal status, in file order.
+				"Subtree::unpublished_children \" ) AND post_type = %s AND post_status <> 'publish' AND post_status NOT IN ( \"",
 				'Subtree::live_children  WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( ',
 				"Subtree::without_live_parent ' ) ) AND p.post_type = %s AND p.post_status NOT IN ( '",
 				'Subtree::children_to_trash  WHERE post_parent = %d AND post_type = %s AND ID > %d AND ( post_status NOT IN ( ',
