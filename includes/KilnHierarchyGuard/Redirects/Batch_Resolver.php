@@ -53,6 +53,12 @@ final class Batch_Resolver {
 	public const FALLBACKS = 20;
 
 	/**
+	 * Maximum average number of posts per slug that are read with one query. Above
+	 * it, only the posts that can be on one of the paths are read.
+	 */
+	private const POSTS_PER_SLUG = 10;
+
+	/**
 	 * Post type for each kind of route that displays a post.
 	 */
 	private const KIND_TYPES = [
@@ -569,8 +575,9 @@ final class Batch_Resolver {
 
 	/**
 	 * Looks up many paths like get_page_by_path(), using one query for posts and
-	 * one for terms. When several posts share a path, the result depends on the
-	 * WordPress version, so get_page_by_path() itself is called.
+	 * one for terms, or a few more for posts when many of them share the slugs. When
+	 * several posts share a path, the result depends on the WordPress version, so
+	 * get_page_by_path() itself is called.
 	 *
 	 * @param string[] $paths      Normalized paths to look up as requests, which also match attachments and archives.
 	 * @param string[] $candidates Normalized paths to look up for the post type only.
@@ -585,18 +592,22 @@ final class Batch_Resolver {
 			return [ [], [], $routes, [] ];
 		}
 
-		$rows  = self::named_rows( $names, self::types_read( $paths, $asked, $post_type ) );
-		$named = [];
-		foreach ( $rows as $id => $row ) {
-			$named[ (string) $row->post_name ][ (int) $id ] = $row;
+		$max  = self::POSTS_PER_SLUG * count( $names );
+		$rows = self::named_rows( $names, self::types_read( $paths, $asked, $post_type ), $max + 1 );
+		if ( count( $rows ) > $max ) {
+			$rows = array_merge( self::routed_rows( $asked ), self::rows_by_level( array_merge( $paths, $candidates ), [] !== $paths ? [ $post_type, 'attachment' ] : [ $post_type ] ) );
 		}
-		[ $at, $unsure_at ]       = self::match( $paths, $rows, $named, $post_type, true );
-		[ $there, $unsure_there ] = self::match( $candidates, $rows, $named, $post_type, false );
+		$tree = [];
+		foreach ( $rows as $row ) {
+			$tree[ (int) $row['post_parent'] ][ $row['post_name'] ][ (int) $row['ID'] ] = $row['post_type'];
+		}
 		// Requests also match attachments; candidates match only the post type.
+		[ $at, $unsure_at ]       = self::match( $paths, $tree, [ $post_type, 'attachment' ] );
+		[ $there, $unsure_there ] = self::match( $candidates, $tree, [ $post_type ] );
+
 		$at    = self::ask_core( $unsure_at, $at, $post_type, $budget );
 		$there = self::ask_core( $unsure_there, $there, [ $post_type ], $budget );
-
-		$shown = self::shown_posts( $asked, $named );
+		$shown = self::shown_posts( $asked, $rows );
 		self::prime_found( array_merge( array_values( $at ), array_values( $there ) ), $shown );
 		return [ $at, $there, $routes, self::viewable( $shown ) + self::terms( $asked ) ];
 	}
@@ -663,23 +674,72 @@ final class Batch_Resolver {
 	 *
 	 * @param string[] $names Slugs.
 	 * @param string[] $types Post types.
-	 * @return array<int,object> Rows keyed by post ID, in ascending order.
+	 * @param int      $limit Maximum number of rows.
+	 * @return array<int,array<string,string>> Rows.
 	 * @throws Read_Failed When the query failed.
 	 */
-	private static function named_rows( array $names, array $types ): array {
+	private static function named_rows( array $names, array $types, int $limit = PHP_INT_MAX ): array {
 		global $wpdb;
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_page_by_path() takes only one path; this query reads all of them.
 		$answered = $wpdb->query(
 			$wpdb->prepare(
-				"SELECT ID, post_name, post_parent, post_type FROM {$wpdb->posts} WHERE post_name IN ( " . implode( ', ', array_fill( 0, count( $names ), '%s' ) ) . ' ) AND post_type IN ( ' . implode( ', ', array_fill( 0, count( $types ), '%s' ) ) . ' )',
-				array_merge( $names, $types )
+				"SELECT ID, post_name, post_parent, post_type FROM {$wpdb->posts} WHERE post_name IN ( " . implode( ', ', array_fill( 0, count( $names ), '%s' ) ) . ' ) AND post_type IN ( ' . implode( ', ', array_fill( 0, count( $types ), '%s' ) ) . ' ) LIMIT %d',
+				array_merge( $names, $types, [ $limit ] )
 			)
 		);
-		$rows     = Ledger::looked_up( $answered, static fn( array $rows ): array => array_combine( array_map( 'intval', array_column( $rows, 'ID' ) ), array_map( static fn( array $row ): object => (object) $row, $rows ) ) );
-		// match() needs the same order as core's query.
-		ksort( $rows );
-		return $rows;
+		return Ledger::looked_up( $answered, static fn( array $rows ): array => $rows );
+	}
+
+	/**
+	 * Queries the posts and attachments that the routes need.
+	 *
+	 * @param array<string,array<string,true>> $asked Slugs by kind.
+	 * @return array<int,array<string,string>> Rows.
+	 * @throws Read_Failed When the query failed.
+	 */
+	private static function routed_rows( array $asked ): array {
+		$names = self::names( [], $asked );
+		return [] !== $names ? self::named_rows( $names, array_values( array_intersect_key( self::KIND_TYPES, $asked ) ) ) : [];
+	}
+
+	/**
+	 * Queries the posts that can be at one of the paths or above it, with one query
+	 * per level from the top. Each reads only posts below those of the level above.
+	 *
+	 * @param string[] $paths Normalized paths.
+	 * @param string[] $types Post types.
+	 * @return array<int,array<string,string>> Rows.
+	 * @throws Read_Failed When a query failed.
+	 */
+	private static function rows_by_level( array $paths, array $types ): array {
+		global $wpdb;
+
+		$levels = [];
+		foreach ( $paths as $path ) {
+			foreach ( explode( '/', (string) $path ) as $depth => $name ) {
+				$levels[ $depth ][ $name ] = true;
+			}
+		}
+		unset( $levels[0][''] );
+		$out     = [];
+		$parents = [ 0 ];
+		foreach ( $levels as $names ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_page_by_path() takes only one path; this query reads one level of all of them.
+			$answered = $wpdb->query(
+				$wpdb->prepare(
+					"SELECT ID, post_name, post_parent, post_type FROM {$wpdb->posts} WHERE post_parent IN ( " . implode( ', ', array_fill( 0, count( $parents ), '%d' ) ) . ' ) AND post_name IN ( ' . implode( ', ', array_fill( 0, count( $names ), '%s' ) ) . ' ) AND post_type IN ( ' . implode( ', ', array_fill( 0, count( $types ), '%s' ) ) . ' )',
+					array_merge( $parents, array_keys( $names ), $types )
+				)
+			);
+			$rows     = Ledger::looked_up( $answered, static fn( array $rows ): array => $rows );
+			$parents  = array_column( $rows, 'ID' );
+			$out      = array_merge( $out, $rows );
+			if ( [] === $parents ) {
+				break;
+			}
+		}
+		return $out;
 	}
 
 	/**
@@ -710,19 +770,19 @@ final class Batch_Resolver {
 	/**
 	 * Returns the IDs of the posts and attachments that the routes need.
 	 *
-	 * @param array<string,array<string,true>>  $asked Slugs by kind.
-	 * @param array<string,array<int,object>>   $named Rows keyed by slug, then by post ID.
+	 * @param array<string,array<string,true>> $asked Slugs by kind.
+	 * @param array<int,array<string,string>>  $rows  Rows of the posts.
 	 * @return array<string,array<string,int[]>> Post IDs by kind and slug.
 	 */
-	private static function shown_posts( array $asked, array $named ): array {
+	private static function shown_posts( array $asked, array $rows ): array {
 		$shown = [];
 		foreach ( self::KIND_TYPES as $kind => $type ) {
 			foreach ( array_keys( $asked[ $kind ] ?? [] ) as $slug ) {
 				$shown[ $kind ][ (string) $slug ] = [];
-				foreach ( $named[ (string) $slug ] ?? [] as $id => $row ) {
-					if ( $type === (string) $row->post_type ) {
-						$shown[ $kind ][ (string) $slug ][] = (int) $id;
-					}
+			}
+			foreach ( $rows as $row ) {
+				if ( $type === $row['post_type'] && isset( $asked[ $kind ][ $row['post_name'] ] ) ) {
+					$shown[ $kind ][ $row['post_name'] ][] = (int) $row['ID'];
 				}
 			}
 		}
@@ -807,26 +867,25 @@ final class Batch_Resolver {
 	}
 
 	/**
-	 * Matches paths to rows in the same way as get_page_by_path().
+	 * Matches paths to posts in the same way as get_page_by_path(). A post of the
+	 * first type is preferred over the others.
 	 *
-	 * @param string[]                        $paths       Normalized paths.
-	 * @param array<int,object>               $rows        Rows keyed by post ID.
-	 * @param array<string,array<int,object>> $named       Rows keyed by slug, then by post ID.
-	 * @param string                          $post_type   Post type name.
-	 * @param bool                            $attachments Whether to match attachments too.
+	 * @param string[]                                           $paths Normalized paths.
+	 * @param array<int,array<string,array<int,string>>>         $tree  Post types keyed by parent ID, slug and post ID.
+	 * @param string[]                                           $types Post types to match.
 	 * @return array{0:array<string,int>,1:string[]} Post IDs by path, and the paths shared by several posts.
 	 */
-	private static function match( array $paths, array $rows, array $named, string $post_type, bool $attachments ): array {
+	private static function match( array $paths, array $tree, array $types ): array {
 		$out    = [];
 		$unsure = [];
-		$types  = $attachments ? [ $post_type, 'attachment' ] : [ $post_type ];
 		foreach ( array_unique( array_map( 'strval', $paths ) ) as $path ) {
-			[ $found, $several ] = self::decide( self::full_matches( $path, $rows, $named, $types ), $post_type, $attachments );
-			if ( $several ) {
+			$found = self::full_matches( $path, $tree, $types );
+			$first = array_keys( $found, $types[0], true );
+			$ids   = [] !== $first ? $first : array_keys( $found );
+			if ( count( $ids ) > 1 ) {
 				$unsure[] = $path;
-			}
-			if ( $found > 0 ) {
-				$out[ $path ] = $found;
+			} elseif ( [] !== $ids ) {
+				$out[ $path ] = $ids[0];
 			}
 		}
 		return [ $out, $unsure ];
@@ -835,69 +894,21 @@ final class Batch_Resolver {
 	/**
 	 * Returns the posts whose full path matches.
 	 *
-	 * @param string                          $path  Normalized path.
-	 * @param array<int,object>               $rows  Rows keyed by post ID.
-	 * @param array<string,array<int,object>> $named Rows keyed by slug, then by post ID.
-	 * @param string[]                        $types Post types to match.
-	 * @return array<string,int[]> Post IDs by post type.
+	 * @param string                                     $path  Normalized path.
+	 * @param array<int,array<string,array<int,string>>> $tree  Post types keyed by parent ID, slug and post ID.
+	 * @param string[]                                   $types Post types to match, also for the posts above.
+	 * @return array<int,string> Post types by ID.
 	 */
-	private static function full_matches( string $path, array $rows, array $named, array $types ): array {
-		$segments = explode( '/', $path );
-		$matches  = [];
-		foreach ( $named[ (string) end( $segments ) ] ?? [] as $page ) {
-			if ( in_array( (string) $page->post_type, $types, true ) && self::climbs_to_top( $page, $rows, $segments, $types ) ) {
-				$matches[ (string) $page->post_type ][] = (int) $page->ID;
+	private static function full_matches( string $path, array $tree, array $types ): array {
+		$found = [ 0 => '' ];
+		foreach ( explode( '/', $path ) as $slug ) {
+			$below = [];
+			foreach ( array_keys( $found ) as $parent ) {
+				$below += array_intersect( $tree[ $parent ][ $slug ] ?? [], $types );
 			}
+			$found = $below;
 		}
-		return $matches;
-	}
-
-	/**
-	 * Checks whether the parents of a post match the rest of the path, up to the
-	 * top level.
-	 *
-	 * @param object            $page     Row whose slug is the last segment.
-	 * @param array<int,object> $rows     Rows keyed by post ID.
-	 * @param string[]          $segments Segments of the path.
-	 * @param string[]          $types    Post types to match.
-	 * @return bool
-	 */
-	private static function climbs_to_top( object $page, array $rows, array $segments, array $types ): bool {
-		$reversed = array_reverse( $segments );
-		$count    = 0;
-		$up       = $page;
-		while ( 0 !== (int) $up->post_parent ) {
-			$parent = $rows[ (int) $up->post_parent ] ?? null;
-			// get_page_by_path() reads only posts with the path's slugs and types.
-			if ( null === $parent || ! in_array( (string) $parent->post_name, $segments, true ) || ! in_array( (string) $parent->post_type, $types, true ) ) {
-				break;
-			}
-			++$count;
-			if ( ! isset( $reversed[ $count ] ) || (string) $parent->post_name !== $reversed[ $count ] ) {
-				break;
-			}
-			$up = $parent;
-		}
-		return 0 === (int) $up->post_parent && count( $reversed ) === $count + 1 && (string) $up->post_name === $reversed[ $count ];
-	}
-
-	/**
-	 * Selects one of the posts that match a path. For requests, a post of the post
-	 * type is preferred over an attachment.
-	 *
-	 * @param array<string,int[]> $matches     Post IDs by post type.
-	 * @param string              $post_type   Post type name.
-	 * @param bool                $attachments Whether the path is looked up as a request.
-	 * @return array{0:int,1:bool} Post ID or 0, and whether several posts are possible.
-	 */
-	private static function decide( array $matches, string $post_type, bool $attachments ): array {
-		$first    = $attachments && isset( $matches[ $post_type ] );
-		$deciding = $first ? $matches[ $post_type ] : array_merge( [], ...array_values( $matches ) );
-		$found    = 0;
-		if ( [] !== $deciding ) {
-			$found = $first ? $deciding[0] : (int) end( $deciding );
-		}
-		return [ $found, count( $deciding ) > 1 ];
+		return $found;
 	}
 
 	/**
