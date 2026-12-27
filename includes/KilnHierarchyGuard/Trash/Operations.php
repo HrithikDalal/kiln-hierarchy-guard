@@ -944,10 +944,11 @@ final class Operations {
 		if ( ! $post instanceof WP_Post ) {
 			return;
 		}
+		$paths = Subpage_Urls::old_paths( $post, $interim );
 		if ( time() - $moved['time'] >= self::INTERIM_AGE ) {
-			$this->ledger->record_all( Subpage_Urls::old_paths( $post, $interim ) );
+			$this->ledger->record_all( $paths );
 		}
-		$this->ledger->prune( $id );
+		$this->ledger->prune_all( $id, $paths );
 		if ( (string) $post->post_name !== $moved['original'] ) {
 			$this->keep_original_url( $id, $root, $moved['original'] );
 		}

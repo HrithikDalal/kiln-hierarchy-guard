@@ -148,7 +148,7 @@ final class Change_Listener {
 		}
 
 		if ( Settings::only_warns() ) {
-			$this->ledger->prune( $post_id );
+			$this->ledger->prune_all( $post_id, $paths );
 			return;
 		}
 
@@ -183,7 +183,7 @@ final class Change_Listener {
 	 */
 	private function record_save( WP_Post $after, array $paths ): void {
 		$held = $this->ledger->record_all( $paths );
-		$this->ledger->prune( (int) $after->ID );
+		$this->ledger->prune_all( (int) $after->ID, $paths );
 
 		// Log the change only when the ledger holds an old path.
 		if ( [] !== $held ) {

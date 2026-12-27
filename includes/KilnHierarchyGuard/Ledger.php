@@ -11,6 +11,7 @@ namespace KilnHierarchyGuard;
 
 use KilnHierarchyGuard\Redirects\Overrides;
 use KilnHierarchyGuard\Trash\Markers;
+use KilnHierarchyGuard\Trash\Request;
 use WP_Post;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -436,6 +437,21 @@ final class Ledger {
 		self::bump();
 
 		return 1;
+	}
+
+	/**
+	 * Runs prune() for a post and for the posts below it whose old paths were
+	 * recorded instead of its own. Leaves out those selected in Bulk Edit or below
+	 * another selected post, because their paths can still change.
+	 *
+	 * @param int               $post_id Post ID.
+	 * @param array<int,string> $paths   Result of Subpage_Urls::old_paths() for the post.
+	 */
+	public function prune_all( int $post_id, array $paths ): void {
+		$selected = array_diff( Request::bulk_edit_ids(), [ $post_id ] );
+		$settled  = static fn( int $id ): bool => $id !== $post_id && [] === array_intersect( [ $id, ...get_post_ancestors( $id ) ], $selected );
+		$below    = array_filter( array_keys( $paths ), $settled );
+		self::deferred( fn(): array => array_map( [ $this, 'prune' ], [ $post_id, ...$below ] ) );
 	}
 
 	/**

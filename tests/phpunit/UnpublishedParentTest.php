@@ -477,6 +477,96 @@ final class UnpublishedParentTest extends WP_UnitTestCase {
 		$this->assertSame( [], $this->ledger->paths_for( $members ) );
 	}
 
+	/**
+	 * Selects a mode.
+	 *
+	 * @param string $mode One of the Settings::MODE_ constants.
+	 */
+	private function use_mode( string $mode ): void {
+		update_option( Settings::OPTION, [ 'mode' => $mode ] );
+	}
+
+	/**
+	 * @testWith ["redirect"]
+	 *           ["warn"]
+	 */
+	public function test_a_private_page_renamed_there_and_back_leaves_no_record_of_a_current_url( string $mode ): void {
+		$members = $this->page( 'members', 0, 'private' );
+		$guide   = $this->page( 'guide', $members );
+		$this->save( $members, [ 'post_name' => 'club' ] );
+		$this->assertSame( [ 'members/guide' ], $this->ledger->paths_for( $guide ), 'Precondition.' );
+
+		$this->use_mode( $mode );
+		$this->save( $members, [ 'post_name' => 'members' ] );
+
+		$this->assertSame( Settings::MODE_WARN === $mode ? [] : [ 'club/guide' ], $this->ledger->paths_for( $guide ) );
+	}
+
+	public function test_an_old_url_leads_to_the_page_that_had_it_last_below_private_pages(): void {
+		$first = $this->page( 'members', 0, 'private' );
+		$this->page( 'guide', $first );
+		$this->save( $first, [ 'post_name' => 'club' ] );
+		$second = $this->page( 'team', 0, 'private' );
+		$this->page( 'guide', $second );
+		$this->save( $second, [ 'post_name' => 'members' ] );
+		$this->save( $second, [ 'post_name' => 'staff' ] );
+		$this->assertSame( '/staff/guide/', $this->visit( '/members/guide/' ), 'Precondition.' );
+
+		$this->save( $first, [ 'post_name' => 'members' ] );
+		$this->save( $first, [ 'post_name' => 'club' ] );
+
+		$this->assertSame( '/club/guide/', $this->visit( '/members/guide/' ) );
+	}
+
+	public function test_a_restored_draft_leaves_no_record_of_the_current_url_below_it(): void {
+		$this->page( 'drafted' );
+		$about   = $this->page( 'about' );
+		$drafted = $this->page( 'drafted', $about, 'draft' );
+		$guide   = $this->page( 'guide', $drafted );
+		$this->trash_and_move_up( $about );
+		$this->assertSame( 'drafted-2/guide', get_page_uri( $guide ), 'Precondition.' );
+		$this->assertSame( [ 'about/drafted/guide' ], $this->ledger->paths_for( $guide ), 'Precondition.' );
+
+		wp_untrash_post( $about );
+		Harness::new_request();
+
+		$this->assertSame( 'about/drafted/guide', get_page_uri( $guide ), 'Precondition.' );
+		$this->assertSame( [], $this->ledger->paths_for( $guide ) );
+	}
+
+	public function test_a_bulk_edit_keeps_the_records_of_a_selected_subpage(): void {
+		$target  = $this->page( 'target' );
+		$members = $this->page( 'members', $target, 'private' );
+		$guide   = $this->page( 'guide', $members );
+		$this->save( $members, [ 'post_parent' => 0 ] );
+		$this->assertSame( '/members/guide/', $this->visit( '/target/members/guide/' ), 'Precondition.' );
+
+		$done = $this->bulk_edit( [ $members, $guide ], $target );
+		Harness::new_request();
+
+		$this->assertSame( [ $members, $guide ], $done['updated'], 'Precondition.' );
+		$this->assertSame( 'target/guide', get_page_uri( $guide ), 'Precondition.' );
+		$this->assertSame( '/target/guide/', $this->visit( '/target/members/guide/' ) );
+		$this->assertSame( '/target/guide/', $this->visit( '/members/guide/' ) );
+	}
+
+	public function test_a_bulk_edit_keeps_the_records_below_two_selected_pages(): void {
+		$target  = $this->page( 'target' );
+		$members = $this->page( 'members', 0, 'private' );
+		$section = $this->page( 'section', $members, 'private' );
+		$guide   = $this->page( 'guide', $section );
+		$this->save( $members, [ 'post_parent' => $target ] );
+		$this->assertSame( '/target/members/section/guide/', $this->visit( '/members/section/guide/' ), 'Precondition.' );
+
+		$done = $this->bulk_edit( [ $members, $section ], 0 );
+		Harness::new_request();
+
+		$this->assertSame( [ $members, $section ], $done['updated'], 'Precondition.' );
+		$this->assertSame( 'section/guide', get_page_uri( $guide ), 'Precondition.' );
+		$this->assertSame( '/section/guide/', $this->visit( '/target/members/section/guide/' ) );
+		$this->assertSame( '/section/guide/', $this->visit( '/members/section/guide/' ) );
+	}
+
 	public function test_a_published_page_after_many_drafts_on_its_level_redirects(): void {
 		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 3 );
 		$section = $this->slugless();
