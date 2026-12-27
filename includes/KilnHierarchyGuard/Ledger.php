@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace KilnHierarchyGuard;
 
 use KilnHierarchyGuard\Redirects\Overrides;
+use KilnHierarchyGuard\Trash\Markers;
 use WP_Post;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -821,7 +822,7 @@ final class Ledger {
 	}
 
 	/**
-	 * Deletes a post's entry for a path, and then its override.
+	 * Deletes a post's entry for a path, and then its override and mark.
 	 *
 	 * @param int    $post_id   Post ID.
 	 * @param string $post_type Post type name.
@@ -836,6 +837,10 @@ final class Ledger {
 		// Another request may have just stored an override that isn't in the cache.
 		wp_cache_delete( $post_id, 'post_meta' );
 		self::delete_target( $post_id, self::target_key( $post_type, $path ) );
+		$mark = Former_Paths::key( Former_Paths::BELOW, $post_type, $path );
+		if ( self::has_meta( $post_id, $mark ) ) {
+			Markers::remove_key( $post_id, $mark );
+		}
 		return true;
 	}
 

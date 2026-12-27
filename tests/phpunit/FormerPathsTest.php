@@ -462,6 +462,27 @@ final class FormerPathsTest extends WP_UnitTestCase {
 		$this->assertSame( [], $this->values( $this->ids['company'], Meta_Guard::PREFIX ) );
 	}
 
+	public function test_a_page_that_takes_the_path_of_a_restored_page_lists_its_subpages(): void {
+		$this->trash( 'about' );
+		$this->restore( 'about' );
+		$this->assertSame( [], $this->values( $this->ids['company'], Former_Paths::BELOW ), 'The restore removes the mark.' );
+
+		$this->save( 'about', [ 'post_parent' => 0 ] );
+		$shell = $this->page( 'company', 0 );
+		$this->save(
+			'company',
+			[
+				'post_name'   => 'about',
+				'post_parent' => $shell,
+			]
+		);
+		$at = get_page_uri( $this->ids['company'] );
+		$this->save( 'company', [ 'post_name' => 'later' ] );
+		$file = $this->file();
+		$this->assertArrayHasKey( "/{$at}/", $file );
+		$this->assertArrayHasKey( "/{$at}/other/", $file );
+	}
+
 	public function test_only_the_ten_newest_paths_of_the_trashed_page_are_kept(): void {
 		for ( $i = 1; $i <= 12; $i++ ) {
 			$this->save( 'about', [ 'post_name' => "about-{$i}" ] );
