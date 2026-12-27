@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace KilnHierarchyGuard\Admin;
 
 use KilnHierarchyGuard\Database_Read;
+use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Subtree;
 use WP_Query;
@@ -57,6 +58,7 @@ final class Unplaced_Pages {
 	 */
 	public function register(): void {
 		add_filter( 'request', [ $this, 'filter_request' ] );
+		add_filter( 'the_posts', [ $this, 'correct_totals' ], 10, 2 );
 		add_action( 'admin_notices', [ $this, 'render' ] );
 		add_action( 'restrict_manage_posts', [ $this, 'controls' ], 10, 2 );
 	}
@@ -82,6 +84,21 @@ final class Unplaced_Pages {
 		$ids              = self::ids( $type );
 		$vars['post__in'] = [] !== $ids ? $ids : [ 0 ];
 		return Tree_View::paginated( $vars, $type );
+	}
+
+	/**
+	 * Corrects the list's totals for a page number that is too high. Core counts
+	 * every page of the post type in that case.
+	 *
+	 * @param mixed $posts Posts of the query, unchanged.
+	 * @param mixed $query The query.
+	 * @return mixed
+	 */
+	public function correct_totals( $posts, $query ) {
+		if ( $this->listed && [] === $posts && $query instanceof WP_Query && $query->is_main_query() && (int) $query->get( 'paged' ) > 1 ) {
+			Tree_View::count_past_the_last_page( $query );
+		}
+		return $posts;
 	}
 
 	/**
@@ -127,7 +144,8 @@ final class Unplaced_Pages {
 	}
 
 	/**
-	 * Counts the pages that the list shows to the current user.
+	 * Counts the pages that the list shows to the current user. Core lists only the
+	 * own pages of a user who can't edit those of others.
 	 *
 	 * @param string $post_type Post type name.
 	 * @return int Number of pages, up to the cap plus one.
@@ -137,14 +155,16 @@ final class Unplaced_Pages {
 		if ( [] === $ids ) {
 			return 0;
 		}
-		$query = new WP_Query(
+		$object = get_post_type_object( $post_type );
+		$own    = null !== $object && ! current_user_can( $object->cap->edit_others_posts );
+		$query  = new WP_Query(
 			[
 				'post_type'      => $post_type,
 				'post__in'       => $ids,
 				'posts_per_page' => count( $ids ),
 				'fields'         => 'ids',
 				'no_found_rows'  => true,
-			]
+			] + ( $own ? [ 'author' => get_current_user_id() ] : [] )
 		);
 		return count( $query->posts );
 	}
@@ -156,6 +176,17 @@ final class Unplaced_Pages {
 	 * @return int[] IDs, up to the cap plus one.
 	 */
 	private static function ids( string $post_type ): array {
-		return Database_Read::twice( static fn(): array => Subtree::without_live_parent( $post_type, Subtree::count_cap() + 1 ), [] );
+		$cap = Subtree::count_cap();
+		$key = "unplaced:{$post_type}:{$cap}:" . wp_cache_get_last_changed( 'posts' );
+		$ids = wp_cache_get( $key, Ledger::CACHE_GROUP );
+		if ( is_array( $ids ) ) {
+			return $ids;
+		}
+		$ids = Database_Read::twice( static fn(): ?array => Subtree::without_live_parent( $post_type, $cap + 1 ), null );
+		if ( null === $ids ) {
+			return [];
+		}
+		wp_cache_set( $key, $ids, Ledger::CACHE_GROUP, HOUR_IN_SECONDS );
+		return $ids;
 	}
 }

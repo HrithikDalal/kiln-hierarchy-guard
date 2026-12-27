@@ -128,6 +128,53 @@ final class UnplacedPagesTest extends WP_UnitTestCase {
 		$this->assertStringStartsWith( '1 page ', $this->line() );
 	}
 
+	public function test_the_line_counts_only_the_own_pages_of_a_user_who_cannot_edit_others(): void {
+		$author = self::factory()->user->create( [ 'role' => 'author' ] );
+		foreach ( [ 'edit_pages', 'edit_published_pages' ] as $cap ) {
+			get_userdata( $author )->add_cap( $cap );
+		}
+		$own = $this->page( 'own', $this->ids['team'], 'draft' );
+		wp_update_post(
+			[
+				'ID'          => $own,
+				'post_author' => $author,
+			]
+		);
+		$this->page( 'other', $this->ids['team'], 'draft' );
+		$this->trash_raw( $this->ids['team'] );
+		$this->assertStringStartsWith( '3 pages', $this->line() );
+
+		wp_set_current_user( $author );
+		$this->assertStringStartsWith( '1 page ', $this->line() );
+	}
+
+	public function test_a_page_with_a_parent_of_another_type_counts(): void {
+		global $wpdb;
+		$wpdb->update( $wpdb->posts, [ 'post_parent' => self::factory()->post->create() ], [ 'ID' => $this->ids['team'] ] );
+		clean_post_cache( $this->ids['team'] );
+
+		$this->assertStringStartsWith( '1 page ', $this->line() );
+	}
+
+	public function test_these_pages_are_read_once_until_a_page_changes(): void {
+		$this->trash_raw( $this->ids['team'] );
+		$reads = 0;
+		add_filter(
+			'query',
+			static function ( $query ) use ( &$reads ) {
+				$reads += (int) str_contains( $query, 'SELECT DISTINCT post_parent AS ID' );
+				return $query;
+			}
+		);
+
+		$this->line();
+		$this->line();
+		$this->assertSame( 1, $reads );
+		$this->trash_raw( $this->ids['about'] );
+		$this->assertStringStartsWith( '2 pages', $this->line() );
+		$this->assertSame( 2, $reads );
+	}
+
 	public function test_only_the_tree_shows_the_line(): void {
 		$this->trash_raw( $this->ids['team'] );
 		foreach ( [ [], [ Tree_View::QUERY_VAR => Unplaced_Pages::VIEW ], [ Tree_View::QUERY_VAR => Tree_View::VIEW ] + [ 's' => 'team' ] ] as $view ) {
@@ -159,7 +206,23 @@ final class UnplacedPagesTest extends WP_UnitTestCase {
 		ob_start();
 		$this->unplaced->controls( 'page' );
 
-		$this->assertSame( '<input type="hidden" name="' . Tree_View::QUERY_VAR . '" value="' . Unplaced_Pages::VIEW . '">', ob_get_clean() );
+		$html = (string) ob_get_clean();
+
+		$this->assertStringContainsString( '<input type="hidden" name="' . Tree_View::QUERY_VAR . '" value="' . Unplaced_Pages::VIEW . '">', $html );
+	}
+
+	public function test_the_linked_list_has_its_own_totals_after_the_last_page(): void {
+		$this->trash_raw( $this->ids['team'] );
+		$this->open( Unplaced_Pages::VIEW );
+		$vars = $this->vars();
+		add_filter( 'the_posts', [ $this->unplaced, 'correct_totals' ], 10, 2 );
+		$query                   = new WP_Query();
+		$GLOBALS['wp_the_query'] = $query;
+		$query->query( [ 'paged' => 2 ] + $vars );
+
+		$this->assertSame( [], $query->posts );
+		$this->assertSame( 1, $query->found_posts );
+		$this->assertSame( 1, $query->max_num_pages );
 	}
 
 	public function test_a_cell_says_that_the_parent_is_missing(): void {

@@ -299,7 +299,7 @@ final class Tree_View {
 	 *
 	 * @param WP_Query $query The list's query.
 	 */
-	private static function count_past_the_last_page( WP_Query $query ): void {
+	public static function count_past_the_last_page( WP_Query $query ): void {
 		$count                = new WP_Query(
 			array_merge(
 				$query->query_vars,

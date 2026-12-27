@@ -266,7 +266,7 @@ final class Subtree {
 	}
 
 	/**
-	 * Returns live posts whose parent is missing or not live.
+	 * Returns live posts whose parent is missing, not live or of another post type.
 	 *
 	 * @param string $post_type Post type name.
 	 * @param int    $limit     Maximum IDs to return.
@@ -279,8 +279,7 @@ final class Subtree {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query can't check the status of a parent.
 		$answered = $wpdb->query(
 			$wpdb->prepare(
-				// DISTINCT reads each parent ID only once from the index, which is fast on large sites.
-				"SELECT p.ID FROM ( SELECT DISTINCT post_parent AS ID FROM {$wpdb->posts} WHERE post_parent > 0 ) AS a LEFT JOIN {$wpdb->posts} AS parent ON parent.ID = a.ID JOIN {$wpdb->posts} AS p ON p.post_parent = a.ID WHERE ( parent.ID IS NULL OR parent.post_status IN ( " . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' ) ) AND p.post_type = %s AND p.post_status NOT IN ( ' . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' ) LIMIT %d',
+				"SELECT p.ID FROM ( SELECT DISTINCT post_parent AS ID FROM {$wpdb->posts} WHERE post_parent > 0 ) AS a LEFT JOIN {$wpdb->posts} AS parent ON parent.ID = a.ID JOIN {$wpdb->posts} AS p ON p.post_parent = a.ID WHERE ( parent.ID IS NULL OR parent.post_type <> p.post_type OR parent.post_status IN ( " . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' ) ) AND p.post_type = %s AND p.post_status NOT IN ( ' . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' ) LIMIT %d',
 				array_merge( self::NOT_LIVE, [ $post_type ], self::NOT_LIVE, [ $limit ] )
 			)
 		);
