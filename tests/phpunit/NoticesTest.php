@@ -1515,6 +1515,17 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->assertSame( '', Notices::setup_url( null ), 'Only a user who can open the settings.' );
 	}
 
+	public function test_under_only_warn_nothing_leads_to_setting_redirects_up(): void {
+		update_option( Settings::OPTION, [ 'mode' => 'warn' ] );
+		$this->record_an_old_url();
+
+		foreach ( [ '/%postname%/', '' ] as $structure ) {
+			$this->set_permalink_structure( $structure );
+			$this->assertSame( '', Notices::setup_url( null ) );
+			$this->assertFalse( $this->notice->wants_nudge(), 'Though an old URL is recorded.' );
+		}
+	}
+
 	public function test_under_plain_permalinks_the_nudge_leads_to_the_redirects_tab(): void {
 		$this->record_an_old_url();
 		update_option( Settings::OPTION, [ 'serve_redirects' => true ] );

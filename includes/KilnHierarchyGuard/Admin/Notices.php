@@ -458,13 +458,13 @@ final class Notices {
 	/**
 	 * Returns the URL of the setting that turns on redirects. Empty when a redirect
 	 * plugin is active, the user can't change settings or redirects are already
-	 * served.
+	 * served, or in Settings::MODE_WARN.
 	 *
 	 * @param array<string,mixed>|null $provider The detected redirect plugin, or null.
 	 * @return string URL, or an empty string.
 	 */
 	public static function setup_url( ?array $provider ): string {
-		if ( null !== $provider || ! current_user_can( Settings_Page::CAPABILITY ) ) {
+		if ( null !== $provider || Settings::only_warns() || ! current_user_can( Settings_Page::CAPABILITY ) ) {
 			return '';
 		}
 		$reasons = Server::switch_refusals();
