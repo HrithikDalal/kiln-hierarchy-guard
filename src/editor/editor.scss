@@ -26,7 +26,18 @@
 	}
 }
 
-.kiln-hierarchy-guard-save-warning .components-notice {
-	margin: 0;
-	width: 100%;
+.components-panel__row.kiln-hierarchy-guard-status-info {
+	flex-direction: column;
+	align-items: stretch;
+	gap: 8px;
+
+	// Empty when the user can't trash the page.
+	&:empty {
+		display: none;
+	}
+
+	.components-notice,
+	p {
+		margin: 0;
+	}
 }

@@ -111,18 +111,19 @@ final class Contract {
 	/**
 	 * Keys of the settings returned by Assets::config().
 	 */
-	public const CONFIG_NAMESPACE   = 'namespace';
-	public const CONFIG_SERVED      = 'served';
-	public const CONFIG_RECORDED    = 'recorded';
-	public const CONFIG_URLS_CHANGE = 'urlsChange';
-	public const CONFIG_PROVIDER    = 'provider';
-	public const CONFIG_SETUP_URL   = 'setupUrl';
-	public const CONFIG_POLICY_URL  = 'policyUrl';
-	public const CONFIG_POLICY      = 'policy';
-	public const CONFIG_POLICY_COPY = 'policyCopy';
-	public const CONFIG_POST_TYPES  = 'postTypes';
-	public const CONFIG_CAP         = 'cap';
-	public const CONFIG_LOCALE      = 'locale';
+	public const CONFIG_NAMESPACE    = 'namespace';
+	public const CONFIG_SERVED       = 'served';
+	public const CONFIG_RECORDED     = 'recorded';
+	public const CONFIG_URLS_CHANGE  = 'urlsChange';
+	public const CONFIG_HAS_SUBPAGES = 'hasSubpages';
+	public const CONFIG_PROVIDER     = 'provider';
+	public const CONFIG_SETUP_URL    = 'setupUrl';
+	public const CONFIG_POLICY_URL   = 'policyUrl';
+	public const CONFIG_POLICY       = 'policy';
+	public const CONFIG_POLICY_COPY  = 'policyCopy';
+	public const CONFIG_POST_TYPES   = 'postTypes';
+	public const CONFIG_CAP          = 'cap';
+	public const CONFIG_LOCALE       = 'locale';
 
 	/**
 	 * Names in core's list table, Quick Edit and Bulk Edit markup.

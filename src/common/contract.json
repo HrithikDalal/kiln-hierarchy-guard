@@ -65,6 +65,7 @@
 	"CONFIG_SERVED": "served",
 	"CONFIG_RECORDED": "recorded",
 	"CONFIG_URLS_CHANGE": "urlsChange",
+	"CONFIG_HAS_SUBPAGES": "hasSubpages",
 	"CONFIG_PROVIDER": "provider",
 	"CONFIG_SETUP_URL": "setupUrl",
 	"CONFIG_POLICY_URL": "policyUrl",

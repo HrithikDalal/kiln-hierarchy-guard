@@ -16,6 +16,11 @@ describe( 'when the hierarchy loads', () => {
 		);
 	} );
 
+	it( 'loads at once for a page with subpages', () => {
+		expect( needsHierarchy( true, page, true ) ).toBe( true );
+		expect( needsHierarchy( false, page, true ) ).toBe( false );
+	} );
+
 	it( 'loads nothing while nothing shows it, for an unsaved page, or an unsupported type', () => {
 		expect( needsHierarchy( true, page ) ).toBe( false );
 		expect(

@@ -1,12 +1,13 @@
 /**
  * Block editor plugin with the Hierarchy panel, the warning before a save
- * changes URLs, and the notice after it.
+ * changes URLs, the notice after it, and the line about trashing the page.
  */
 import { BaseControl, Notice, Spinner } from '@wordpress/components';
 import { useDispatch, useSelect } from '@wordpress/data';
 import {
 	PluginDocumentSettingPanel,
 	PluginPostStatusInfo,
+	PostTrashCheck,
 	store as editorStore,
 } from '@wordpress/editor';
 import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
@@ -181,14 +182,18 @@ function useEditedPost() {
 
 /**
  * Loads the page's hierarchy when it is needed, and again when the saved status
- * changes.
+ * changes. After a failed request, opening the panel or editing the slug or
+ * parent loads it again.
  *
- * @param {number}  postId Post ID.
- * @param {boolean} needed Whether the data is needed.
- * @param {string}  status Saved status of the page.
+ * @param {Object}  edited           Editor data from useEditedPost().
+ * @param {number}  edited.postId    Post ID.
+ * @param {string}  edited.status    Saved status of the page.
+ * @param {boolean} edited.opened    Whether the panel is open.
+ * @param {boolean} edited.urlEdited Whether the slug or parent differs from the saved one.
+ * @param {boolean} needed           Whether the data is needed.
  * @return {{data: Object|null, error: string, load: function(boolean=): Promise, baseline: Object}} Hierarchy, error message, load function, and a ref with the ID of the page's latest change.
  */
-function useHierarchy( postId, needed, status ) {
+function useHierarchy( { postId, status, opened, urlEdited }, needed ) {
 	const [ data, setData ] = useState( null );
 	const [ error, setError ] = useState( '' );
 	const requested = useRef( false );
@@ -239,7 +244,7 @@ function useHierarchy( postId, needed, status ) {
 			loadedStatus.current = status;
 			load();
 		}
-	}, [ needed, status, load ] );
+	}, [ needed, opened, urlEdited, status, load ] );
 
 	useEffect( () => {
 		if ( requested.current && status !== loadedStatus.current ) {
@@ -351,23 +356,33 @@ function useSaveNotice( {
 }
 
 /**
- * Warning before a save changes the URLs of subpages.
+ * Warning before a save changes the URLs of subpages, and what trashing the
+ * page does to them. Both are in one slot, so that the second always comes last,
+ * directly above the "Move to trash" button.
  *
  * @param {Object}      props           Props.
  * @param {Object|null} props.data      The hierarchy, or null.
  * @param {boolean}     props.urlEdited Whether the slug or parent differs from the saved one.
- * @return {Element|null} Warning.
+ * @return {Element|null} Warning and note.
  */
-function SaveWarning( { data, urlEdited } ) {
-	const text = warningOf( data, urlEdited );
-	if ( ! text ) {
+function StatusInfo( { data, urlEdited } ) {
+	const warning = warningOf( data, urlEdited );
+	const note = data?.trash_note;
+	if ( ! warning && ! note ) {
 		return null;
 	}
 	return (
-		<PluginPostStatusInfo className="kiln-hierarchy-guard-save-warning">
-			<Notice status="warning" isDismissible={ false }>
-				{ text }
-			</Notice>
+		<PluginPostStatusInfo className="kiln-hierarchy-guard-status-info">
+			{ warning && (
+				<Notice status="warning" isDismissible={ false }>
+					{ warning }
+				</Notice>
+			) }
+			{ note && (
+				<PostTrashCheck>
+					<p>{ note }</p>
+				</PostTrashCheck>
+			) }
 		</PluginPostStatusInfo>
 	);
 }
@@ -417,12 +432,8 @@ function PanelBody( { data, error } ) {
 export default function HierarchyPlugin() {
 	const edited = useEditedPost();
 	const supported = config.postTypes.includes( edited.postType );
-	const needed = needsHierarchy( supported, edited );
-	const { data, error, load, baseline } = useHierarchy(
-		edited.postId,
-		needed,
-		edited.status
-	);
+	const needed = needsHierarchy( supported, edited, config.hasSubpages );
+	const { data, error, load, baseline } = useHierarchy( edited, needed );
 	const { recorded } = data?.redirects || config;
 	const [ modal, setModal ] = useState( null );
 	useSaveNotice( { ...edited, load, baseline, recorded, setModal } );
@@ -432,7 +443,7 @@ export default function HierarchyPlugin() {
 	}
 	return (
 		<>
-			<SaveWarning data={ data } urlEdited={ edited.urlEdited } />
+			<StatusInfo data={ data } urlEdited={ edited.urlEdited } />
 			<PluginDocumentSettingPanel
 				name="kiln-hierarchy-guard"
 				title={ __( 'Hierarchy', 'kiln-hierarchy-guard' ) }

@@ -3,16 +3,19 @@
  */
 
 /**
- * Checks whether the hierarchy is needed: the panel is open, or the slug or
- * parent was edited.
+ * Checks whether the hierarchy is needed: the page has subpages, the panel is
+ * open, or the slug or parent was edited.
  *
- * @param {boolean} supported Whether the post type is supported.
- * @param {Object}  edited    Editor data from useEditedPost().
+ * @param {boolean} supported   Whether the post type is supported.
+ * @param {Object}  edited      Editor data from useEditedPost().
+ * @param {boolean} hasSubpages Whether the page had subpages when the editor was opened.
  * @return {boolean} Whether to load the hierarchy.
  */
-export function needsHierarchy( supported, edited ) {
+export function needsHierarchy( supported, edited, hasSubpages = false ) {
 	return (
-		supported && !! edited.postId && ( edited.opened || edited.urlEdited )
+		supported &&
+		!! edited.postId &&
+		( hasSubpages || edited.opened || edited.urlEdited )
 	);
 }
 

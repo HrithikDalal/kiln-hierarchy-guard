@@ -61,7 +61,7 @@ final class ContractTest extends WP_UnitTestCase {
 		sort( $sent );
 
 		$this->assertSame( $keys, $sent );
-		$this->assertSame( [ 'cap', 'locale', 'namespace', 'policy', 'policyCopy', 'policyUrl', 'postTypes', 'provider', 'recorded', 'served', 'setupUrl', 'urlsChange' ], $sent );
+		$this->assertSame( [ 'cap', 'hasSubpages', 'locale', 'namespace', 'policy', 'policyCopy', 'policyUrl', 'postTypes', 'provider', 'recorded', 'served', 'setupUrl', 'urlsChange' ], $sent );
 	}
 
 	public function test_core_prints_each_of_its_names_the_scripts_read(): void {

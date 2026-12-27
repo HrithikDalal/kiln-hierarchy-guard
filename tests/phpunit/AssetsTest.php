@@ -187,6 +187,7 @@ final class AssetsTest extends WP_UnitTestCase {
 		$this->assertSame( 'kiln-hierarchy-guard/v1', $config['namespace'] );
 		$this->assertFalse( $config['served'] );
 		$this->assertTrue( $config['recorded'] );
+		$this->assertFalse( $config['hasSubpages'], 'No page is being edited.' );
 		$this->assertFalse( $config['urlsChange'], 'This test site has plain permalinks.' );
 		$this->assertNull( $config['provider'] );
 		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects' ), $config['setupUrl'], 'This test site has plain permalinks and built-in redirects off: the Redirects tab names both.' );
@@ -232,6 +233,36 @@ final class AssetsTest extends WP_UnitTestCase {
 		$this->assertFalse( $config['recorded'] );
 		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-mode' ), $config['policyUrl'], 'The trash row is hidden.' );
 		$this->assertSame( '', $config['setupUrl'], 'Nothing to set up.' );
+	}
+
+	public function test_the_block_editor_reads_whether_the_page_has_subpages(): void {
+		$parent = self::factory()->post->create( [ 'post_type' => 'page' ] );
+		$child  = self::factory()->post->create(
+			[
+				'post_type'   => 'page',
+				'post_parent' => $parent,
+			]
+		);
+		$assets = new Assets( new Providers(), $this->dir );
+		$has    = static function ( int $post_id, bool $block_editor = true ) use ( $assets ): bool {
+			$GLOBALS['post'] = get_post( $post_id );
+			set_current_screen( 'page' );
+			get_current_screen()->is_block_editor( $block_editor );
+			return $assets->config()['hasSubpages'];
+		};
+
+		$this->assertTrue( $has( $parent ) );
+		$this->assertFalse( $has( $child ) );
+		$this->assertFalse( $has( $parent, false ), 'The classic editor doesn’t need it.' );
+		$this->assertFalse( Harness::while_failing( static fn( string $query ): bool => str_contains( $query, 'post_parent = ' . $parent ), static fn(): bool => $has( $parent ) ), 'The query failed.' );
+
+		wp_trash_post( $child );
+		$this->assertFalse( $has( $parent ), 'Its only subpage is in the Trash.' );
+
+		$GLOBALS['post'] = get_post( $parent );
+		set_current_screen( 'edit-page' );
+		$this->assertFalse( $assets->config()['hasSubpages'], 'Not an editor.' );
+		unset( $GLOBALS['post'] );
 	}
 
 	public function test_the_list_screen_gets_the_list_table_bundle_only_when_it_asks(): void {
