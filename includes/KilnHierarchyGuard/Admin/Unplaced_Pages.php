@@ -147,8 +147,8 @@ final class Unplaced_Pages {
 	}
 
 	/**
-	 * Counts the pages that the list shows to the current user. Core lists only the
-	 * own pages of a user who can't edit those of others.
+	 * Counts the pages that the list shows to the current user. Core sets the author
+	 * of the main query to a user who can't edit the pages of others and has own pages.
 	 *
 	 * @param string $post_type Post type name.
 	 * @return int Number of pages, up to the cap plus one.
@@ -158,16 +158,15 @@ final class Unplaced_Pages {
 		if ( [] === $ids ) {
 			return 0;
 		}
-		$object = get_post_type_object( $post_type );
-		$own    = null !== $object && ! current_user_can( $object->cap->edit_others_posts );
-		$query  = new WP_Query(
+		$query = new WP_Query(
 			[
 				'post_type'      => $post_type,
 				'post__in'       => $ids,
 				'posts_per_page' => count( $ids ),
 				'fields'         => 'ids',
 				'no_found_rows'  => true,
-			] + ( $own ? [ 'author' => get_current_user_id() ] : [] )
+				'author'         => get_query_var( 'author' ),
+			]
 		);
 		return count( $query->posts );
 	}

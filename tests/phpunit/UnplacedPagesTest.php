@@ -83,11 +83,14 @@ final class UnplacedPagesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Returns the line above the list, as text.
+	 * Runs the list's query and returns the line above the list, as text.
 	 *
 	 * @return string
 	 */
 	private function line(): string {
+		// Core sets it for a user who can't edit the pages of others and has own pages.
+		unset( $_GET['author'] );
+		Harness::list_totals( 1 );
 		$this->vars();
 		ob_start();
 		$this->unplaced->render();
@@ -147,6 +150,19 @@ final class UnplacedPagesTest extends WP_UnitTestCase {
 
 		wp_set_current_user( $author );
 		$this->assertStringStartsWith( '1 page ', $this->line() );
+	}
+
+	public function test_the_line_counts_all_pages_for_a_user_without_own_pages(): void {
+		$this->trash_raw( $this->ids['team'] );
+		$this->lose( $this->ids['about'] );
+		$author = self::factory()->user->create_and_get( [ 'role' => 'author' ] );
+		$author->add_cap( 'edit_pages' );
+		wp_set_current_user( $author->ID );
+		$this->open( Unplaced_Pages::VIEW );
+		$this->assertSame( 2, Harness::list_totals( 1 )['items'], 'Precondition.' );
+
+		$this->open( Tree_View::VIEW );
+		$this->assertStringStartsWith( '2 pages', $this->line() );
 	}
 
 	public function test_a_page_with_a_parent_of_another_type_counts(): void {
