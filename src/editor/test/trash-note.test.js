@@ -17,6 +17,9 @@ vi.mock( '../../common/api', () => ( {
 	fetchHierarchy: vi.fn(),
 	fetchPairs: vi.fn(),
 } ) );
+vi.mock( '../../common/redirects-modal', () => ( {
+	default: () => 'The redirects.',
+} ) );
 vi.mock( '@wordpress/data', () => ( {
 	useSelect: () => editor.state,
 	useDispatch: () => ( { createNotice, removeNotice: () => {} } ),
@@ -140,6 +143,57 @@ describe( 'the line above “Move to trash”', () => {
 		expect( box.textContent ).toBe( 'After.' );
 	} );
 
+	it( 'is about the page that is open when another page is opened', async () => {
+		fetchHierarchy.mockImplementation( ( id ) =>
+			Promise.resolve(
+				hierarchy( {
+					trash_note: `Page ${ id }.`,
+					descendants: { count: id, capped: false },
+				} )
+			)
+		);
+		await show( { opened: true } );
+		expect( box.textContent ).toBe( 'Page 5.' );
+
+		editor.state = { ...editor.state, postId: 9 };
+		flushSync( () => root.render( createElement( HierarchyPlugin ) ) );
+		expect( box.textContent, 'Nothing while it loads.' ).toBe( '' );
+		await settle();
+
+		expect( fetchHierarchy.mock.calls ).toEqual( [ [ 5 ], [ 9 ] ] );
+		expect( box.textContent ).toBe( 'Page 9.' );
+
+		await show( { postId: 9, opened: true, urlEdited: true } );
+		expect( box.textContent ).toContain( 'of its 9 subpages.' );
+	} );
+
+	it( 'shows when the panel is opened later on a page that had no subpages', async () => {
+		config.hasSubpages = false;
+		fetchHierarchy.mockResolvedValue( hierarchy() );
+		await show();
+		expect( box.textContent ).toBe( '' );
+
+		await show( { opened: true } );
+
+		expect( box.textContent ).toBe( NOTE );
+	} );
+
+	it( 'is left out after a save when the page can’t be loaded again', async () => {
+		fetchHierarchy
+			.mockResolvedValueOnce( hierarchy() )
+			.mockRejectedValueOnce( new Error( 'offline' ) )
+			.mockResolvedValue( hierarchy( { trash_note: 'After.' } ) );
+		await show();
+		await show( { urlEdited: true, saving: true } );
+		await show( { saved: true } );
+		expect( box.textContent ).toBe( '' );
+
+		await show( { saved: true, urlEdited: true } );
+
+		expect( box.querySelector( '.components-notice' ) ).not.toBeNull();
+		expect( box.firstChild.lastChild.textContent ).toBe( 'After.' );
+	} );
+
 	it( 'is loaded again when the panel opens after a failed request', async () => {
 		fetchHierarchy
 			.mockRejectedValueOnce( new Error( 'offline' ) )
@@ -151,6 +205,33 @@ describe( 'the line above “Move to trash”', () => {
 
 		expect( fetchHierarchy ).toHaveBeenCalledTimes( 2 );
 		expect( box.textContent ).toBe( NOTE );
+	} );
+} );
+
+describe( 'the notice after a save', () => {
+	it( 'still opens the redirects when another page is open', async () => {
+		fetchHierarchy
+			.mockResolvedValueOnce( hierarchy() )
+			.mockResolvedValue( hierarchy( { latest_change: 'a' } ) );
+		fetchPairs.mockResolvedValue( {
+			notice: {
+				status: 'warning',
+				sentence: '3 old URLs.',
+				view: 'View redirects (3)',
+				setup_url: '',
+			},
+		} );
+		await show();
+		await show( { urlEdited: true, saving: true } );
+		await show( { saved: true } );
+		expect( createNotice ).toHaveBeenCalledTimes( 1 );
+
+		await show( { postId: 9 } );
+		flushSync( () =>
+			createNotice.mock.calls[ 0 ][ 2 ].actions[ 0 ].onClick()
+		);
+
+		expect( box.textContent ).toContain( 'The redirects.' );
 	} );
 } );
 

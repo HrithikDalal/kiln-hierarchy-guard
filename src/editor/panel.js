@@ -357,17 +357,18 @@ function useSaveNotice( {
 
 /**
  * Warning before a save changes the URLs of subpages, and what trashing the
- * page does to them. Both are in one slot, so that the second always comes last,
- * directly above the "Move to trash" button.
+ * page does to them. The note comes after the warning, and is left out while the
+ * hierarchy can't be loaded.
  *
  * @param {Object}      props           Props.
  * @param {Object|null} props.data      The hierarchy, or null.
+ * @param {string}      props.error     Error message, or an empty string.
  * @param {boolean}     props.urlEdited Whether the slug or parent differs from the saved one.
  * @return {Element|null} Warning and note.
  */
-function StatusInfo( { data, urlEdited } ) {
+function StatusInfo( { data, error, urlEdited } ) {
 	const warning = warningOf( data, urlEdited );
-	const note = data?.trash_note;
+	const note = ! error && data?.trash_note;
 	if ( ! warning && ! note ) {
 		return null;
 	}
@@ -425,17 +426,18 @@ function PanelBody( { data, error } ) {
 }
 
 /**
- * Plugin component.
+ * Status information and Hierarchy panel of one page.
  *
- * @return {Element|null} Plugin, or null for unsupported post types.
+ * @param {Object}                       props          Props.
+ * @param {Object}                       props.edited   Editor data from useEditedPost().
+ * @param {(modal: Object|null) => void} props.setModal Opens the redirects modal.
+ * @return {Element|null} Status information and panel, or null for unsupported post types.
  */
-export default function HierarchyPlugin() {
-	const edited = useEditedPost();
+function PageHierarchy( { edited, setModal } ) {
 	const supported = config.postTypes.includes( edited.postType );
 	const needed = needsHierarchy( supported, edited, config.hasSubpages );
 	const { data, error, load, baseline } = useHierarchy( edited, needed );
 	const { recorded } = data?.redirects || config;
-	const [ modal, setModal ] = useState( null );
 	useSaveNotice( { ...edited, load, baseline, recorded, setModal } );
 
 	if ( ! supported ) {
@@ -443,7 +445,11 @@ export default function HierarchyPlugin() {
 	}
 	return (
 		<>
-			<StatusInfo data={ data } urlEdited={ edited.urlEdited } />
+			<StatusInfo
+				data={ data }
+				error={ error }
+				urlEdited={ edited.urlEdited }
+			/>
 			<PluginDocumentSettingPanel
 				name="kiln-hierarchy-guard"
 				title={ __( 'Hierarchy', 'kiln-hierarchy-guard' ) }
@@ -451,6 +457,27 @@ export default function HierarchyPlugin() {
 			>
 				<PanelBody data={ data } error={ error } />
 			</PluginDocumentSettingPanel>
+		</>
+	);
+}
+
+/**
+ * Plugin component. The state of PageHierarchy starts again when another page is
+ * opened, as in the Site Editor. The modal can still be opened then, from the
+ * notice about the page before.
+ *
+ * @return {Element} Plugin.
+ */
+export default function HierarchyPlugin() {
+	const edited = useEditedPost();
+	const [ modal, setModal ] = useState( null );
+	return (
+		<>
+			<PageHierarchy
+				key={ edited.postId }
+				edited={ edited }
+				setModal={ setModal }
+			/>
 			{ modal && (
 				<RedirectsModal
 					source={ modal.source }
