@@ -155,9 +155,6 @@ final class Csv_Download {
 		$format = isset( $_GET['format'] ) ? sanitize_key( wp_unslash( $_GET['format'] ) ) : '';
 		$layout = self::layout( $format );
 		wp_raise_memory_limit( 'admin' );
-		if ( function_exists( 'set_time_limit' ) ) {
-			set_time_limit( 0 );
-		}
 
 		try {
 			$file = self::all( $layout );
