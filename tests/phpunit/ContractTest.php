@@ -248,8 +248,6 @@ final class ContractTest extends WP_UnitTestCase {
 			'CORE_PREVIEW_FIELD' => [ 'boxes', '/<input type="hidden" name="wp-preview" id="' . preg_quote( Contract::CORE_PREVIEW_FIELD, '/' ) . '" value="" \/>/' ],
 			// Value that Preview Changes writes to the preview field.
 			'CORE_PREVIEW_VALUE' => [ 'post', "/\\\$previewField\\.val\\(\\s*'" . preg_quote( Contract::CORE_PREVIEW_VALUE, '/' ) . "'\\s*\\)/" ],
-			// Button that publishes, schedules or submits a page.
-			'CORE_PUBLISH_ID'    => [ 'boxes', "/submit_button\\( [^;]*'primary large', '" . preg_quote( Contract::CORE_PUBLISH_ID, '/' ) . "', false \\)/" ],
 			// Status fields of Quick Edit.
 			'CORE_STATUS_FIELD'  => [ 'list', '/<select name="' . preg_quote( Contract::CORE_STATUS_FIELD, '/' ) . '">/' ],
 			'CORE_PRIVATE_FIELD' => [ 'list', '/<input type="checkbox" name="' . preg_quote( Contract::CORE_PRIVATE_FIELD, '/' ) . '" value="private" \/>/' ],
@@ -299,7 +297,6 @@ final class ContractTest extends WP_UnitTestCase {
 				'CORE_EDIT_FORM'        => 1,
 				'CORE_PREVIEW_FIELD'    => 1,
 				'CORE_PREVIEW_VALUE'    => 1,
-				'CORE_PUBLISH_ID'       => 3,
 				'CORE_STATUS_FIELD'     => 1,
 				'CORE_PRIVATE_FIELD'    => 1,
 			],

@@ -107,7 +107,6 @@
 	"CORE_POST_ID": "post_ID",
 	"CORE_SLUG_ID": "post_name",
 	"CORE_PARENT_ID": "parent_id",
-	"CORE_PUBLISH_ID": "publish",
 	"CORE_COLUMN": "column-",
 	"CORE_HIDDEN_COLUMN": "hidden",
 	"CORE_LIST_FORM": "posts-filter",

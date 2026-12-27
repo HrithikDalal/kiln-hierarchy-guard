@@ -230,28 +230,6 @@ describe( 'Quick Edit on the screen', () => {
 		}
 	);
 
-	it( 'warns when a draft without a slug is published', async () => {
-		render(
-			'data-children="2" data-capped="0" data-urls-change="0" data-subpages-only="1"',
-			'<select name="_status"><option value="publish">Published</option><option value="draft" selected>Draft</option></select><div class="submit inline-edit-save"></div>'
-		);
-		window.document.querySelector( 'input[name="post_name"]' ).value = '';
-		fetchHierarchy.mockResolvedValue( {
-			descendants: { count: 2, capped: false },
-			latest_change: null,
-		} );
-		inline.edit( 5 );
-		const status = window.document.querySelector( '[name="_status"]' );
-		status.value = 'publish';
-		status.dispatchEvent( new window.Event( 'change' ) );
-		await settle();
-
-		expect( box().hidden ).toBe( false );
-		expect( box().textContent ).toBe(
-			'Saving will change the URLs of its 2 subpages. After you save, you’ll see the redirects to add.'
-		);
-	} );
-
 	it( 'reads from the route where the front page is, before the row is reloaded', async () => {
 		fetchHierarchy.mockResolvedValue( {
 			descendants: { count: 2, capped: false },

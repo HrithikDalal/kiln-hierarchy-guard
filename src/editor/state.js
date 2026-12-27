@@ -21,8 +21,7 @@ export function needsHierarchy( supported, edited, hasSubpages = false ) {
 }
 
 /**
- * Tracks whether a save includes an edited slug or parent. Autosaves are
- * ignored.
+ * Tracks whether a save changes the slug or parent. Autosaves are ignored.
  *
  * @param {boolean} marked Whether such a save is running.
  * @param {Object}  editor Editor data from useEditedPost().
@@ -30,7 +29,10 @@ export function needsHierarchy( supported, edited, hasSubpages = false ) {
  */
 export function saveStep( marked, editor ) {
 	if ( editor.saving && ! editor.autosaving ) {
-		return { marked: marked || editor.urlEdited, announce: false };
+		return {
+			marked: marked || editor.getsSlug || editor.urlEdited,
+			announce: false,
+		};
 	}
 	if ( editor.saving || ! marked ) {
 		return { marked, announce: false };
@@ -39,22 +41,19 @@ export function saveStep( marked, editor ) {
 }
 
 /**
- * Checks whether the draft in the editor gets its first slug, because the
- * publish panel is open or another status is selected.
+ * Checks whether a save gives the draft in the editor its first slug.
  *
  * @param {Object} editor Selectors of the editor store.
  * @return {boolean} Whether it gets a slug.
  */
-export function publishesWithoutSlug( editor ) {
+export function savesFirstSlug( editor ) {
 	return (
 		[ 'draft', 'pending' ].includes(
 			editor.getCurrentPostAttribute( 'status' )
 		) &&
 		getsSlug(
 			editor.getCurrentPostAttribute( 'slug' ),
-			editor.isPublishSidebarOpened?.()
-				? 'publish'
-				: editor.getEditedPostAttribute( 'status' )
+			editor.getEditedPostAttribute( 'status' )
 		)
 	);
 }

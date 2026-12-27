@@ -30,7 +30,7 @@ function siteRedirects() {
  *
  * @param {Document} doc    The list screen.
  * @param {number}   postId Post ID of the row.
- * @return {{cell: HTMLElement, slug: HTMLInputElement, parent: HTMLSelectElement|null, status: HTMLSelectElement|null, private: HTMLInputElement|null, bar: Element}|null} Fields.
+ * @return {{cell: HTMLElement, slug: HTMLInputElement, parent: HTMLSelectElement|null, bar: Element}|null} Fields.
  */
 export function quickEditFields( doc, postId ) {
 	const cell = doc.querySelector(
@@ -56,13 +56,7 @@ export function quickEditFields( doc, postId ) {
 	const parent = form.querySelector(
 		`select[name="${ contract.CORE_PARENT_FIELD }"]`
 	);
-	const status = form.querySelector(
-		`select[name="${ contract.CORE_STATUS_FIELD }"]`
-	);
-	const hidden = form.querySelector(
-		`input[name="${ contract.CORE_PRIVATE_FIELD }"]`
-	);
-	return { cell, slug, parent, status, private: hidden, bar };
+	return { cell, slug, parent, bar };
 }
 
 /**
@@ -214,7 +208,7 @@ export default function bindQuickEdit( win, view ) {
 		if ( ! fields ) {
 			return;
 		}
-		const { cell, slug, parent, status, bar } = fields;
+		const { cell, slug, parent, bar } = fields;
 		const before = { slug: slug.value, parent: parent ? parent.value : '' };
 		watched.set( postId, { ...before, latest: undefined } );
 
@@ -231,15 +225,11 @@ export default function bindQuickEdit( win, view ) {
 		let requested = false;
 		let spoken = false;
 		const watchedFields = [ slug, parent ].filter( Boolean );
-		// The status that the save sets.
-		const chosen = () =>
-			fields.private?.checked ? 'private' : status?.value;
 
 		const update = () => {
 			const edited =
 				slug.value !== before.slug ||
-				( parent ? parent.value : '' ) !== before.parent ||
-				getsSlug( before.slug, chosen() );
+				( parent ? parent.value : '' ) !== before.parent;
 			if ( edited && ! requested ) {
 				// Load the number of subpages on the first change.
 				requested = true;
@@ -279,9 +269,9 @@ export default function bindQuickEdit( win, view ) {
 			}
 		};
 		slug.addEventListener( 'input', update );
-		[ parent, status, fields.private ]
-			.filter( Boolean )
-			.forEach( ( field ) => field.addEventListener( 'change', update ) );
+		if ( parent ) {
+			parent.addEventListener( 'change', update );
+		}
 	};
 
 	const edit = inline[ contract.CORE_QUICK_EDIT ];

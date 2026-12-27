@@ -176,9 +176,8 @@ final class Contract {
 	/**
 	 * IDs of the classic editor's Slug and Parent fields.
 	 */
-	public const CORE_SLUG_ID    = 'post_name';
-	public const CORE_PARENT_ID  = 'parent_id';
-	public const CORE_PUBLISH_ID = 'publish';
+	public const CORE_SLUG_ID   = 'post_name';
+	public const CORE_PARENT_ID = 'parent_id';
 
 	/**
 	 * Prefix of a column's class, and the class of columns hidden in Screen

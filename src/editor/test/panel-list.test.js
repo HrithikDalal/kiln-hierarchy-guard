@@ -59,7 +59,6 @@ vi.mock( '@wordpress/data', () => ( {
 } ) );
 vi.mock( '@wordpress/editor', () => ( {
 	PluginDocumentSettingPanel: ( { children } ) => children,
-	PluginPrePublishPanel: ( { children } ) => children,
 	PluginPostStatusInfo: ( { children } ) => children,
 	store: {},
 } ) );

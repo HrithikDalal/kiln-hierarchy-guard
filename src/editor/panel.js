@@ -7,7 +7,6 @@ import { useDispatch, useSelect } from '@wordpress/data';
 import {
 	PluginDocumentSettingPanel,
 	PluginPostStatusInfo,
-	PluginPrePublishPanel,
 	PostTrashCheck,
 	store as editorStore,
 } from '@wordpress/editor';
@@ -24,7 +23,7 @@ import {
 import config from '../common/config';
 import { countsLine, subpagesLabel, viewAllLabel } from '../common/copy';
 import { loadingText, useSpokenLoading, waiting } from '../common/loading';
-import { needsHierarchy, publishesWithoutSlug, saveStep } from './state';
+import { needsHierarchy, savesFirstSlug, saveStep } from './state';
 import { warningOf } from './warning';
 import RedirectsModal from '../common/redirects-modal';
 
@@ -172,8 +171,8 @@ function useEditedPost() {
 				editor.getEditedPostAttribute( 'slug' ) !==
 					editor.getCurrentPostAttribute( 'slug' ) ||
 				( editor.getEditedPostAttribute( 'parent' ) || 0 ) !==
-					( editor.getCurrentPostAttribute( 'parent' ) || 0 ) ||
-				publishesWithoutSlug( editor ),
+					( editor.getCurrentPostAttribute( 'parent' ) || 0 ),
+			getsSlug: savesFirstSlug( editor ),
 			saving: editor.isSavingPost(),
 			autosaving: editor.isAutosavingPost(),
 			saved: editor.didPostSaveRequestSucceed(),
@@ -191,7 +190,7 @@ function useEditedPost() {
  * @param {number}  edited.postId    Post ID.
  * @param {string}  edited.status    Saved status of the page.
  * @param {boolean} edited.opened    Whether the panel is open.
- * @param {boolean} edited.urlEdited Whether the save changes the slug or parent.
+ * @param {boolean} edited.urlEdited Whether the slug or parent differs from the saved one.
  * @param {boolean} needed           Whether the data is needed.
  * @return {{data: Object|null, error: string, load: function(boolean=): Promise, baseline: Object}} Hierarchy, error message, load function, and a ref with the ID of the page's latest change.
  */
@@ -285,7 +284,8 @@ function changeNoticeOf( notice, createNotice, view ) {
  * @param {boolean}                                                  args.saving     Whether the post is being saved.
  * @param {boolean}                                                  args.autosaving Whether the save is an autosave.
  * @param {boolean}                                                  args.saved      Whether the last save succeeded.
- * @param {boolean}                                                  args.urlEdited  Whether the save changes the slug or parent.
+ * @param {boolean}                                                  args.urlEdited  Whether the slug or parent differs from the saved one.
+ * @param {boolean}                                                  args.getsSlug   Whether the save gives a draft its first slug.
  * @param {(afterSaving: boolean) => Promise<Object|null|undefined>} args.load       Loads the hierarchy.
  * @param {Object}                                                   args.baseline   Ref with the ID of the latest change.
  * @param {boolean}                                                  args.recorded   Whether old URLs are recorded.
@@ -296,6 +296,7 @@ function useSaveNotice( {
 	autosaving,
 	saved,
 	urlEdited,
+	getsSlug,
 	load,
 	baseline,
 	recorded,
@@ -310,6 +311,7 @@ function useSaveNotice( {
 			autosaving,
 			saved,
 			urlEdited,
+			getsSlug,
 		} );
 		savingUrl.current = step.marked;
 		if ( ! step.announce ) {
@@ -352,6 +354,7 @@ function useSaveNotice( {
 		autosaving,
 		saved,
 		urlEdited,
+		getsSlug,
 		load,
 		baseline,
 		recorded,
@@ -364,13 +367,12 @@ function useSaveNotice( {
 /**
  * Warning before a save changes the URLs of subpages, and what trashing the
  * page does to them. The note comes after the warning, and is left out while the
- * hierarchy can't be loaded. The warning is in the publish panel too, which
- * covers the page's settings.
+ * hierarchy can't be loaded.
  *
  * @param {Object}      props           Props.
  * @param {Object|null} props.data      The hierarchy, or null.
  * @param {string}      props.error     Error message, or an empty string.
- * @param {boolean}     props.urlEdited Whether the save changes the slug or parent.
+ * @param {boolean}     props.urlEdited Whether the slug or parent differs from the saved one.
  * @return {Element|null} Warning and note.
  */
 function StatusInfo( { data, error, urlEdited } ) {
@@ -379,23 +381,19 @@ function StatusInfo( { data, error, urlEdited } ) {
 	if ( ! warning && ! note ) {
 		return null;
 	}
-	const box = warning && (
-		<Notice status="warning" isDismissible={ false }>
-			{ warning }
-		</Notice>
-	);
 	return (
-		<>
-			<PluginPostStatusInfo className="kiln-hierarchy-guard-status-info">
-				{ box }
-				{ note && (
-					<PostTrashCheck>
-						<p>{ note }</p>
-					</PostTrashCheck>
-				) }
-			</PluginPostStatusInfo>
-			{ box && <PluginPrePublishPanel>{ box }</PluginPrePublishPanel> }
-		</>
+		<PluginPostStatusInfo className="kiln-hierarchy-guard-status-info">
+			{ warning && (
+				<Notice status="warning" isDismissible={ false }>
+					{ warning }
+				</Notice>
+			) }
+			{ note && (
+				<PostTrashCheck>
+					<p>{ note }</p>
+				</PostTrashCheck>
+			) }
+		</PluginPostStatusInfo>
 	);
 }
 

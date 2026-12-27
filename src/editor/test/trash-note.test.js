@@ -26,7 +26,6 @@ vi.mock( '@wordpress/data', () => ( {
 } ) );
 vi.mock( '@wordpress/editor', () => ( {
 	PluginDocumentSettingPanel: () => null,
-	PluginPrePublishPanel: ( { children } ) => children,
 	PluginPostStatusInfo: ( { className, children } ) => (
 		<div className={ className }>{ children }</div>
 	),
