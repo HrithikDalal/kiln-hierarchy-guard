@@ -12,6 +12,7 @@ namespace KilnHierarchyGuard\Tests;
 use KilnHierarchyGuard\Admin\Csv_Download;
 use KilnHierarchyGuard\Batch\Queue;
 use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Recent_Records;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Root_List;
 use KilnHierarchyGuard\Settings;
@@ -505,6 +506,13 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 		$response = $this->get( '/changes/' . wp_generate_uuid4() . '/pairs' );
 
 		$this->assertStringEndsWith( ' Find them on the Redirects tab.', $response->get_data()['message'], 'With plain permalinks, the file would be empty.' );
+	}
+
+	public function test_the_gone_message_leaves_out_the_download_while_the_first_list_is_built(): void {
+		update_option( Recent_Records::STATE, 'building' );
+		$response = $this->get( '/changes/' . wp_generate_uuid4() . '/pairs' );
+
+		$this->assertStringEndsWith( ' Find them on the Redirects tab.', $response->get_data()['message'], 'The tab has no button yet.' );
 	}
 
 	public function test_the_gone_message_names_the_tab_only_while_it_lists_redirects(): void {

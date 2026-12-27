@@ -15,6 +15,7 @@ use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Read_Failed;
+use KilnHierarchyGuard\Recent_Records;
 use KilnHierarchyGuard\Redirects\Pairs;
 use KilnHierarchyGuard\Subtree;
 use KilnHierarchyGuard\Trash\Change_Log;
@@ -200,8 +201,9 @@ final class Changes_Controller {
 
 	/**
 	 * Returns the sentences that send the user to the Redirects tab. Empty for users
-	 * who can't open it and while it has no redirects. With plain permalinks, its
-	 * CSV file is empty and isn't mentioned.
+	 * who can't open it and while it has no redirects. The CSV file isn't mentioned
+	 * with plain permalinks, when it is empty, and while the tab's first list is
+	 * built, when it has no button.
 	 *
 	 * @return string Starts with a space, unless empty.
 	 */
@@ -211,7 +213,7 @@ final class Changes_Controller {
 		}
 		/* translators: "them" are the redirects the user asked for. */
 		$text = ' ' . __( 'Find them on the Redirects tab.', 'kiln-hierarchy-guard' );
-		if ( Paths::pretty() ) {
+		if ( Paths::pretty() && ! Recent_Records::building() ) {
 			/* translators: "them" are the redirects the user asked for, "there" is the Redirects tab. */
 			$text .= ' ' . __( 'You can download them there as a CSV.', 'kiln-hierarchy-guard' );
 		}
