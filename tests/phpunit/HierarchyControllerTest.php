@@ -1504,11 +1504,12 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 'Company', $about['to']['title'] );
 		$this->assertSame(
 			[
-				'from' => '/company/about/team/',
-				'to'   => '/company/team/',
-				'kept' => '/company/about__trashed/team/',
+				'from' => '/company/about/team/leadership/',
+				'to'   => '/company/team/leadership/',
+				'kept' => '/company/about__trashed/team/leadership/',
 			],
-			$about['example']
+			$about['example'],
+			'The direct subpages are selected themselves.'
 		);
 		$this->assertFalse( $about['denied'] );
 		$this->assertFalse( $about['fallback'] );
@@ -2064,6 +2065,20 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->page( 'four', $parent );
 
 		$this->assertSame( '/parent/four/', $this->preview( [ 'ids' => [ $parent ] ] )->get_data()['pages'][0]['example']['from'] );
+	}
+
+	public function test_the_trash_preview_example_is_not_a_selected_page(): void {
+		$parent = $this->page( 'parent' );
+		$live   = $this->page( 'live', $parent );
+		$this->page( 'draft', $parent, 'draft' );
+		$request = [
+			'ids'      => [ $parent ],
+			'selected' => [ $parent, $live ],
+		];
+		$this->assertNull( $this->preview( $request )->get_data()['pages'][0]['example'] );
+
+		$this->page( 'below', $live );
+		$this->assertSame( '/parent/live/below/', $this->preview( $request )->get_data()['pages'][0]['example']['from'], 'Its own subpage gets a new URL.' );
 	}
 
 	public function test_the_trash_preview_example_is_null_when_only_drafts_lack_a_slug(): void {

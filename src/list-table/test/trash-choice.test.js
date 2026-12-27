@@ -216,9 +216,25 @@ describe( 'an option in the dialog', () => {
 		}
 	} );
 
+	it( 'names no URL for several pages with only drafts below them', () => {
+		const none = frontPlace( {
+			pages: [ studio, studio ],
+			more: 0,
+			total: { front: false, count: 1 },
+		} );
+		expect( optionView( 'keep', null, 1000, none ).description ).toBe( '' );
+		expect( optionView( 'reparent', null, 1000, none ).description ).toBe(
+			''
+		);
+		expect(
+			optionView( 'trash_children', null, 1000, none ).description
+		).not.toBe( '' );
+	} );
+
 	it( 'knows whether the front page is among the subpages', () => {
+		const live = { ...studio, example: { from: '/a/b/' } };
 		const preview = ( fields = {}, total = { front: true } ) => ( {
-			pages: [ { ...studio, children: 1 } ],
+			pages: [ { ...live, children: 1 } ],
 			more: 0,
 			total,
 			...fields,
@@ -227,10 +243,10 @@ describe( 'an option in the dialog', () => {
 		expect( frontPlace( preview( {}, { front: false } ) ) ).toBe( '' );
 		expect( frontPlace( preview() ) ).toBe( 'alone' );
 		expect(
-			frontPlace( preview( { pages: [ { ...studio, children: 2 } ] } ) )
+			frontPlace( preview( { pages: [ { ...live, children: 2 } ] } ) )
 		).toBe( 'beside' );
 		expect(
-			frontPlace( preview( { pages: [ studio, studio ] } ) ),
+			frontPlace( preview( { pages: [ live, live ] } ) ),
 			'Several pages with subpages.'
 		).toBe( 'beside' );
 		expect(
@@ -240,7 +256,7 @@ describe( 'an option in the dialog', () => {
 		expect(
 			frontPlace(
 				preview(
-					{ pages: [ { ...studio, children: 2 }, studio ] },
+					{ pages: [ { ...live, children: 2 }, studio ] },
 					{ front: true, count: 1 }
 				)
 			),

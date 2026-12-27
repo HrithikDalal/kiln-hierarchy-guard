@@ -369,7 +369,7 @@ final class Hierarchy_Controller {
 			'front'       => self::has_front_page( [ $id ], $staying ),
 			'fallback'    => $fallback,
 			'to'          => $to > 0 ? Overview::ref( $to ) : null,
-			'example'     => '' !== $path ? self::example( $post, $to ) : null,
+			'example'     => '' !== $path ? self::example( $post, $to, $selected ) : null,
 		] + $denied;
 	}
 
@@ -439,18 +439,19 @@ final class Hierarchy_Controller {
 
 	/**
 	 * Returns example URLs for the closest published page below a page that isn't the
-	 * front page: its current URL, its URL after the subpages move up, and its URL
-	 * while the page is in the Trash.
+	 * front page or selected itself: its current URL, its URL after the subpages move
+	 * up, and its URL while the page is in the Trash.
 	 *
-	 * @param WP_Post $post The page.
-	 * @param int     $to   ID of the page that the subpages would move under, or 0.
+	 * @param WP_Post $post     The page.
+	 * @param int     $to       ID of the page that the subpages would move under, or 0.
+	 * @param int[]   $selected IDs of all selected pages.
 	 * @return array{from:string,to:string,kept:string}|null Null when there is none.
 	 * @throws Read_Failed When the subpages could not be read.
 	 */
-	private static function example( WP_Post $post, int $to ): ?array {
+	private static function example( WP_Post $post, int $to, array $selected ): ?array {
 		$type = (string) $post->post_type;
 		$own  = Paths::untrashed_uri( $post );
-		foreach ( Subtree::published_below( (int) $post->ID, $type, 1, [ Operations::front_page_id() ] ) as $candidate ) {
+		foreach ( Subtree::published_below( (int) $post->ID, $type, 1, [ Operations::front_page_id(), ...$selected ] ) as $candidate ) {
 			$child = get_post( $candidate );
 			if ( $child instanceof WP_Post && '' !== $child->post_name ) {
 				$slug   = ltrim( substr( Paths::untrashed_uri( $child ), strlen( $own ) ), '/' );

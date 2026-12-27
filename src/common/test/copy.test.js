@@ -477,6 +477,8 @@ describe( 'the trash dialog', () => {
 			),
 			'The front page and a draft.'
 		).toBe( '“Team” has 2 subpages. They stay where they are.' );
+		expect( optionDescription( 'keep', draft, 1000 ) ).toBe( '' );
+		expect( optionDescription( 'reparent', draft, 1000 ) ).toBe( '' );
 	} );
 
 	it( 'names no URL for several pages when none of their subpages is published', () => {
@@ -513,9 +515,10 @@ describe( 'the trash dialog', () => {
 			'Their URLs change until you move them, for example <from /> becomes <to />.' +
 				kept
 		);
-		expect( beside( 'reparent', { ...team, example: null } ) ).toBe(
-			'Their URLs change.' + kept
-		);
+		expect(
+			beside( 'reparent', { ...team, example: null } ),
+			'Only drafts next to it.'
+		).toBe( '' );
 		expect( beside( 'keep', null ), 'Several pages.' ).toBe(
 			'Their URLs will contain “__trashed” until you move them.' + kept
 		);
@@ -537,7 +540,7 @@ describe( 'the trash dialog', () => {
 		expect(
 			optionDescription( 'reparent', above, 1000 ),
 			'The front page is a draft with subpages.'
-		).toBe( 'Their URLs change.' );
+		).toBe( '' );
 	} );
 
 	it( 'says that the front page keeps its URL next to other subpages', () => {
@@ -572,7 +575,6 @@ describe( 'the trash dialog', () => {
 			children: 1,
 			front: true,
 			only: 'front',
-			example: null,
 		};
 		const head = '“Team” has 1 subpage directly under it, 3 in all. ';
 		expect( trashSentence( page, 'keep', 1000, true ) ).toBe(
@@ -598,7 +600,17 @@ describe( 'the trash dialog', () => {
 		expect(
 			trashSentence( { ...page, front: false }, 'keep', 1000, true ),
 			'The front page is a draft.'
+		).toBe(
+			head +
+				'It stays where it is, and its URL changes until you move it.'
+		);
+		expect(
+			trashSentence( { ...page, example: null }, 'keep', 1000, true ),
+			'Only drafts below the front page.'
 		).toBe( head + 'It stays where it is.' );
+		expect(
+			trashSentence( { ...page, example: null }, 'reparent', 1000, true )
+		).toBe( head + 'It’ll move up under “Studio”.' );
 	} );
 
 	it( 'has words for every policy the contract lists, in every sentence', () => {
@@ -816,7 +828,7 @@ describe( 'the trash dialog', () => {
 		);
 		expect(
 			optionDescription( 'reparent', { ...team, example: null }, 1000 )
-		).toBe( 'Their URLs change.' );
+		).toBe( '' );
 	} );
 
 	it( 'says a row past the cap moves its subpages up instead, before the preview and after it fails', () => {

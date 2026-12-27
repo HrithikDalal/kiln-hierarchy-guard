@@ -6,6 +6,7 @@ import contract from '../common/contract.json';
 import {
 	bulkSentence,
 	initialSentence,
+	someUrlChanges,
 	optionDescription,
 	optionLabel,
 	trashSentence,
@@ -116,14 +117,20 @@ export function exampleOf( policy, page ) {
 }
 
 /**
- * Returns whether the front page is the only subpage of the selected pages,
- * apart from the selected pages themselves.
+ * Returns whether a subpage of the selected pages gets a new URL, and whether the
+ * front page is the only subpage, apart from the selected pages themselves.
  *
  * @param {Object|null} preview Trash preview, or null.
- * @return {string} `alone`, `beside` when there are other subpages, or an empty string when it isn't directly below a selected page.
+ * @return {string} `none` when no subpage gets a new URL, `alone`, `beside` when there are other subpages, or an empty string when it isn't directly below a selected page.
  */
 export function frontPlace( preview ) {
-	if ( ! preview || ! preview.total.front ) {
+	if ( ! preview ) {
+		return '';
+	}
+	if ( ! someUrlChanges( preview ) ) {
+		return 'none';
+	}
+	if ( ! preview.total.front ) {
 		return '';
 	}
 	const [ first, ...others ] = preview.pages;

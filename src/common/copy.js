@@ -251,11 +251,7 @@ export function trashSentence( page, policy, cap, urlsChange ) {
 	// There is an example when a subpage gets a new URL. The front page's never
 	// changes.
 	const urls = urlsChange && !! page.example;
-	const front =
-		page.front &&
-		( 1 === page.children
-			? urlsChange && page.descendants.count > 1
-			: urls );
+	const front = page.front && urls;
 	const tails = {
 		[ contract.POLICY_REPARENT ]: () =>
 			front ? [ frontMovedSentence( page ) ] : movedUpTail( page, urls ),
@@ -620,7 +616,7 @@ export function bulkSentence(
  * @param {Object} preview Trash preview.
  * @return {boolean} False when no subpage is published, apart from the front page.
  */
-function someUrlChanges( preview ) {
+export function someUrlChanges( preview ) {
 	return preview.more > 0 || preview.pages.some( ( page ) => page.example );
 }
 
@@ -749,13 +745,13 @@ export function optionLabel( policy, page ) {
  */
 export function optionDescription( policy, page, cap, front = '' ) {
 	const urls = contract.POLICY_TRASH_CHILDREN !== policy;
-	if ( urls && 'alone' === front ) {
+	if ( urls && [ 'alone', 'none' ].includes( front ) ) {
 		return '';
 	}
 	const description = page
 		? byPolicy( pageDescriptions( page, cap ), policy )()
 		: printed( policy ).description;
-	return urls && 'beside' === front
+	return urls && description && 'beside' === front
 		? description + ' ' + frontUrlSentence()
 		: description;
 }
@@ -770,9 +766,9 @@ function frontUrlSentence() {
 }
 
 /**
- * Returns the descriptions of the policies for one page. Without an example,
- * the Settings tab's description applies. The one for trashing the subpages is
- * empty when none of them is trashed.
+ * Returns the descriptions of the policies for one page. Without an example, no
+ * URL changes, and the descriptions about URLs are empty. The one for trashing
+ * the subpages is empty when none of them is trashed.
  *
  * @param {Object} page Page from the trash preview.
  * @param {number} cap  Count cap.
@@ -789,7 +785,7 @@ function pageDescriptions( page, cap ) {
 						'Their URLs change, for example <from /> becomes <to />.',
 						'kiln-hierarchy-guard'
 					)
-				: withoutExample( page, contract.POLICY_REPARENT ),
+				: '',
 		[ contract.POLICY_TRASH_CHILDREN ]: () => {
 			if ( true === page.fallback ) {
 				return sprintf(
@@ -811,22 +807,8 @@ function pageDescriptions( page, cap ) {
 						'Their URLs change until you move them, for example <from /> becomes <to />.',
 						'kiln-hierarchy-guard'
 					)
-				: withoutExample( page, contract.POLICY_KEEP ),
+				: '',
 	};
-}
-
-/**
- * Returns the Settings tab's description of a policy, which is about URLs, or
- * an empty string when the front page is the only subpage.
- *
- * @param {Object} page   Page from the trash preview.
- * @param {string} policy Trash policy.
- * @return {string} Description.
- */
-function withoutExample( page, policy ) {
-	return 'front' === page.only && 1 === page.descendants.count
-		? ''
-		: printed( policy ).description;
 }
 
 /**
