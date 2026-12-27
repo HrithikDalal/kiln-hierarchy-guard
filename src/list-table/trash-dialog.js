@@ -283,7 +283,7 @@ export default function TrashDialog( {
 				'polite'
 			);
 		},
-		// Trash the pages without asking when there is nothing to choose.
+		// Trash the pages without asking when all their subpages are selected too.
 		() => confirm( stated )
 	);
 	const sentence = sentenceOf( preview, policy );

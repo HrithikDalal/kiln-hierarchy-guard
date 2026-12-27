@@ -58,7 +58,7 @@ export function newChange( before, after ) {
  *
  * @param {string|null|undefined} before   ID of the latest change before the save, or undefined when unknown.
  * @param {Object|null|undefined} result   Reloaded hierarchy, null when the request failed, or undefined when a newer request replaced it.
- * @param {boolean}               recorded Whether old URLs are recorded. If not, there is no change to miss when the request failed.
+ * @param {boolean}               recorded Whether old URLs are recorded. If not, a failed request is ignored.
  * @return {{action: string, change: string|null}} `announce` displays a notice for the change, `keep` leaves the current notice, `failed` displays a warning, and `ignore` does nothing.
  */
 export function afterSave( before, result, recorded = true ) {

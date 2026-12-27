@@ -951,7 +951,7 @@ final class Notices {
 	 * Returns the sentences for subpages that stayed where they are, without those
 	 * that the user can't change. The front page, posts page and privacy policy page
 	 * are named, and pages with a changed URL come last. The sentence about old URLs
-	 * that aren't recorded is left out in Settings::MODE_WARN, which records none.
+	 * that aren't recorded is left out in Settings::MODE_WARN.
 	 *
 	 * @param array<int,array<string,mixed>> $roots All root pages.
 	 * @param bool                           $alone Whether core's message is about the single root page only.

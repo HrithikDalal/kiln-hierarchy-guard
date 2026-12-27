@@ -245,7 +245,7 @@ final class Overview {
 
 	/**
 	 * Returns the ID of the current user's latest change if it is a save of this
-	 * post. Returns null in Settings::MODE_WARN, where saves aren't recorded.
+	 * post. Returns null in Settings::MODE_WARN.
 	 *
 	 * @param int $post_id Post ID.
 	 * @return string|null
