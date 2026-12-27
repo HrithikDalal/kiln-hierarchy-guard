@@ -400,10 +400,16 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		}
 	}
 
-	public function test_an_empty_list_says_why_nothing_is_recorded_under_plain_permalinks(): void {
+	public function test_an_empty_list_says_what_will_be_listed_or_why_nothing_is_recorded(): void {
 		$empty = 'No redirects have been recorded yet.';
+		$later = $empty . ' When a page’s URL changes, you can view and download its redirect here.</td>';
 		$plain = $empty . ' Permalinks are set to Plain, so URL changes aren’t recorded.</td>';
-		$this->assertStringContainsString( $empty . '</td>', $this->rendered() );
+		$this->assertStringContainsString( $later, $this->rendered() );
+		update_option( Settings::OPTION, [ 'mode' => 'redirect' ] );
+		$this->assertStringContainsString( $later, $this->rendered() );
+		update_option( Settings::OPTION, [ 'mode' => 'warn' ] );
+		$this->assertStringContainsString( $empty . '</td>', $this->rendered(), 'New URL changes aren’t recorded.' );
+		delete_option( Settings::OPTION );
 
 		$this->set_permalink_structure( '' );
 		$this->assertStringContainsString( $plain, $this->rendered() );

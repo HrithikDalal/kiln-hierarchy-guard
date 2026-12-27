@@ -292,8 +292,14 @@ final class Redirects_Table extends WP_List_Table {
 			return;
 		}
 		esc_html_e( 'No redirects have been recorded yet.', 'kiln-hierarchy-guard' );
-		if ( ! Settings::only_warns() && ! Paths::pretty() ) {
-			echo ' ' . esc_html__( 'Permalinks are set to Plain, so URL changes aren’t recorded.', 'kiln-hierarchy-guard' );
+		if ( Settings::only_warns() ) {
+			return;
+		}
+		echo ' ';
+		if ( Paths::pretty() ) {
+			esc_html_e( 'When a page’s URL changes, you can view and download its redirect here.', 'kiln-hierarchy-guard' );
+		} else {
+			esc_html_e( 'Permalinks are set to Plain, so URL changes aren’t recorded.', 'kiln-hierarchy-guard' );
 		}
 	}
 
