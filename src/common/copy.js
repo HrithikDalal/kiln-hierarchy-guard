@@ -919,7 +919,7 @@ export function saveWarning( count, capped, redirects, front = '' ) {
 		self
 			? frontPageWarning( count, capped )
 			: quickEditWarning( count, capped ),
-		afterSaveSentence( redirects, self && ! capped ? count : count + 1 ),
+		afterSaveSentence( redirects, self && ! capped && 1 === count ),
 		contract.FRONT_BELOW === front && frontUrlSentence(),
 	]
 		.filter( Boolean )
@@ -953,17 +953,20 @@ function frontPageWarning( count, capped ) {
  * @param {Object}  redirects          Redirect settings.
  * @param {boolean} redirects.served   Whether old URLs are redirected.
  * @param {boolean} redirects.recorded Whether old URLs are recorded.
- * @param {number}  urls               Number of URLs that change.
+ * @param {boolean} one                Whether only one URL changes.
  * @return {string} Sentence.
  */
-export function afterSaveSentence( { served, recorded }, urls ) {
+function afterSaveSentence( { served, recorded = true }, one ) {
 	if ( ! recorded ) {
-		return _n(
-			'Links to the old URL may stop working.',
-			'Links to the old URLs may stop working.',
-			urls,
-			'kiln-hierarchy-guard'
-		);
+		return one
+			? __(
+					'Links to the old URL may stop working.',
+					'kiln-hierarchy-guard'
+				)
+			: __(
+					'Links to the old URLs may stop working.',
+					'kiln-hierarchy-guard'
+				);
 	}
 	return served
 		? __(
@@ -1034,8 +1037,7 @@ export function bulkEditWarning( pages, redirects, front = false ) {
 	);
 	return [
 		change,
-		// Each page's own URL changes together with those of its subpages.
-		afterSaveSentence( redirects, 2 * pages ),
+		afterSaveSentence( redirects, false ),
 		front && frontUrlSentence(),
 	]
 		.filter( Boolean )

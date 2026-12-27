@@ -193,6 +193,21 @@ describe( 'the classic confirmation', () => {
 		);
 	} );
 
+	it( 'treats a missing value as recorded', async () => {
+		const confirm = ( window.confirm = vi.fn( () => true ) );
+		const submit = await screen( {
+			'data-descendants': '3',
+			'data-capped': '0',
+			'data-urls-change': '1',
+			'data-served': '1',
+		} );
+
+		submit();
+		expect( confirm ).toHaveBeenCalledWith(
+			'Saving will change the URLs of this page and of its 3 subpages. The old URLs will redirect to the new ones. Continue?'
+		);
+	} );
+
 	it( 'asks nothing for Preview Changes, which saves nothing, though the slug is edited', async () => {
 		const confirm = ( window.confirm = vi.fn( () => false ) );
 		const submit = await screen(

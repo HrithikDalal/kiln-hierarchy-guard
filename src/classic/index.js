@@ -65,7 +65,7 @@ domReady( () => {
 					capped,
 					{
 						served: '1' === box.dataset.served,
-						recorded: '1' === box.dataset.recorded,
+						recorded: '0' !== box.dataset.recorded,
 					},
 					front
 				);
