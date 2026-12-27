@@ -25,6 +25,7 @@ import {
 	dialogSentence,
 	exampleOf,
 	frontPlace,
+	offersPolicies,
 	openingPolicy,
 	optionView,
 	policyOptions,
@@ -311,7 +312,7 @@ export default function TrashDialog( {
 				policy={ policy }
 				capped={ capped }
 			/>
-			{ preview && preview.total.count > 0 && (
+			{ offersPolicies() && preview && preview.total.count > 0 && (
 				<Options
 					policy={ policy }
 					single={ singlePage( preview, selected ) }

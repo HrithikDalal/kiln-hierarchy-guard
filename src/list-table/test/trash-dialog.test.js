@@ -298,4 +298,59 @@ describe( 'the trash dialog’s Move to Trash', () => {
 		root.unmount();
 		Object.assign( answer, { more: 0, pages: [ about ] } );
 	} );
+
+	it.each( [
+		[
+			'one page',
+			[ 7 ],
+			'“About” has 2 subpages. They stay where they are, and their URLs change until you move them.',
+		],
+		[
+			'several pages',
+			[ 7, 8 ],
+			'1 of the selected pages has subpages. Apart from the selected pages, that’s 2 subpages. The subpages stay where they are, and their URLs will contain “__trashed” until you move them.',
+		],
+	] )(
+		'says what happens but offers no options when there is none to choose: %s',
+		async ( name, selectedIds, sentence ) => {
+			config.recorded = false;
+			about.policy = 'keep';
+			const host = window.document.createElement( 'div' );
+			window.document.body.appendChild( host );
+			const root = createRoot( host );
+			flushSync( () =>
+				root.render(
+					createElement( TrashDialog, {
+						ids: [ 7 ],
+						selectedIds,
+						selected: selectedIds.length,
+						withChildren: 1,
+						title: 'About',
+						children: 2,
+						capped: false,
+						policy: 'keep',
+						onCancel: () => {},
+						onConfirm: () => {},
+					} )
+				)
+			);
+			await settle();
+
+			expect(
+				window.document.getElementById(
+					'kiln-hierarchy-guard-trash-sentence'
+				).textContent
+			).toBe( sentence );
+			expect( window.document.querySelector( 'input' ) ).toBeNull();
+			expect(
+				Array.from(
+					window.document.querySelectorAll( 'button' ),
+					( button ) => button.textContent
+				).filter( Boolean )
+			).toEqual( [ 'Cancel', 'Move to Trash' ] );
+			root.unmount();
+			config.recorded = true;
+			about.policy = 'reparent';
+		}
+	);
 } );

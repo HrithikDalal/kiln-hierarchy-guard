@@ -15,12 +15,7 @@ import { saveWarning } from '../common/copy';
  * @return {string} Warning.
  */
 export function warningText( descendants, front ) {
-	return saveWarning(
-		descendants.count,
-		descendants.capped,
-		config.served,
-		front
-	);
+	return saveWarning( descendants.count, descendants.capped, config, front );
 }
 
 /**

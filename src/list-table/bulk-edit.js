@@ -136,7 +136,7 @@ export function updateBulkWarning( doc = window.document, say = 'changed' ) {
 	const box = warningBox( doc, bar );
 	const text = bulkEditWarning(
 		pages,
-		config.served,
+		config,
 		moved.some( ( cell ) => !! cell.dataset.front )
 	);
 	const changed = box.hidden || box.firstChild.textContent !== text;

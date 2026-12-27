@@ -101,6 +101,7 @@ describe( 'the classic confirmation', () => {
 			'data-descendants': '3',
 			'data-capped': '0',
 			'data-urls-change': '0',
+			'data-recorded': '1',
 			'data-served': '1',
 		} );
 
@@ -114,6 +115,7 @@ describe( 'the classic confirmation', () => {
 			'data-descendants': '3',
 			'data-capped': '0',
 			'data-urls-change': '1',
+			'data-recorded': '1',
 			'data-served': '1',
 		} );
 
@@ -129,6 +131,7 @@ describe( 'the classic confirmation', () => {
 			'data-descendants': '1',
 			'data-capped': '0',
 			'data-urls-change': '1',
+			'data-recorded': '1',
 			'data-served': '1',
 			'data-front': 'below',
 		} );
@@ -143,6 +146,7 @@ describe( 'the classic confirmation', () => {
 			'data-descendants': '3',
 			'data-capped': '0',
 			'data-urls-change': '1',
+			'data-recorded': '1',
 			'data-served': '1',
 		};
 
@@ -163,12 +167,29 @@ describe( 'the classic confirmation', () => {
 			'data-descendants': '3',
 			'data-capped': '0',
 			'data-urls-change': '1',
+			'data-recorded': '1',
 			'data-served': '0',
 		} );
 
 		expect( submit() ).toBe( false );
 		expect( confirm ).toHaveBeenCalledWith(
 			'Saving will change the URLs of this page and of its 3 subpages. After you save, you’ll see the redirects to add. Continue?'
+		);
+	} );
+
+	it( 'says that links may stop working where old URLs aren’t recorded', async () => {
+		const confirm = ( window.confirm = vi.fn( () => true ) );
+		const submit = await screen( {
+			'data-descendants': '3',
+			'data-capped': '0',
+			'data-urls-change': '1',
+			'data-recorded': '0',
+			'data-served': '0',
+		} );
+
+		expect( submit() ).toBe( false );
+		expect( confirm ).toHaveBeenCalledWith(
+			'Saving will change the URLs of this page and of its 3 subpages. Links to the old URLs may stop working. Continue?'
 		);
 	} );
 
@@ -179,6 +200,7 @@ describe( 'the classic confirmation', () => {
 				'data-descendants': '3',
 				'data-capped': '0',
 				'data-urls-change': '1',
+				'data-recorded': '1',
 				'data-served': '1',
 			},
 			{ preview: 'dopreview' }
@@ -194,6 +216,7 @@ describe( 'the classic confirmation', () => {
 			'data-descendants': '3',
 			'data-capped': '0',
 			'data-urls-change': '1',
+			'data-recorded': '1',
 			'data-served': '1',
 		} );
 
@@ -208,6 +231,7 @@ describe( 'the classic confirmation', () => {
 				'data-descendants': '3',
 				'data-capped': '0',
 				'data-urls-change': '1',
+				'data-recorded': '1',
 				'data-served': '1',
 			},
 			{ invalidDate: true }
@@ -222,6 +246,7 @@ describe( 'the classic confirmation', () => {
 			'data-descendants': '3',
 			'data-capped': '0',
 			'data-urls-change': '1',
+			'data-recorded': '1',
 			'data-served': '1',
 		};
 		const confirm = ( window.confirm = vi.fn( () => false ) );

@@ -974,6 +974,16 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->assertStringEndsWith( $changed ? ' Its 2 subpages stayed where they are, but their URLs changed. Their old URLs aren’t recorded.' : ' Its 2 subpages stayed where they are.', $this->landed( 'trashed', $this->ids['about'] ) );
 	}
 
+	public function test_under_only_warn_subpages_left_in_place_are_told_without_the_note_about_records(): void {
+		update_option( Settings::OPTION, [ Settings::KEY_MODE => Settings::MODE_WARN ] );
+		$this->set_permalink_structure( '/%postname%/' );
+		Harness::new_request();
+
+		wp_trash_post( $this->ids['about'] );
+
+		$this->assertStringEndsWith( ' Its 2 subpages stayed where they are, but their URLs changed.', $this->landed( 'trashed', $this->ids['about'] ) );
+	}
+
 	public function test_a_front_page_left_in_place_is_told_without_a_changed_url(): void {
 		update_option( Settings::OPTION, [ 'trash_policy' => Settings::POLICY_KEEP ] );
 		$this->set_permalink_structure( '/%postname%/' );

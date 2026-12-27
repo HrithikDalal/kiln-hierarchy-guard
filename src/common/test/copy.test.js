@@ -793,11 +793,15 @@ describe( 'the trash dialog', () => {
 } );
 
 describe( 'warnings and outcomes', () => {
+	const redirected = { served: true, recorded: true };
+	const listed = { served: false, recorded: true };
+	const unrecorded = { served: false, recorded: false };
+
 	it( 'warns before a save changes subpage URLs', () => {
-		expect( saveWarning( 12, false, false ) ).toBe(
+		expect( saveWarning( 12, false, listed ) ).toBe(
 			'Saving will change the URLs of this page and of its 12 subpages. After you save, you’ll see the redirects to add.'
 		);
-		expect( saveWarning( 1, false, true ) ).toBe(
+		expect( saveWarning( 1, false, redirected ) ).toBe(
 			'Saving will change the URL of this page and of its 1 subpage. The old URLs will redirect to the new ones.'
 		);
 		expect( quickEditWarning( 5, false ) ).toBe(
@@ -806,44 +810,66 @@ describe( 'warnings and outcomes', () => {
 	} );
 
 	it( 'warns in Bulk Edit with the same next step', () => {
-		expect( bulkEditWarning( 2, false ) ).toBe(
+		expect( bulkEditWarning( 2, listed ) ).toBe(
 			'Saving will change the URLs of the pages it moves, and of the subpages under 2 of them. After you save, you’ll see the redirects to add.'
 		);
-		expect( bulkEditWarning( 1, true ) ).toBe(
+		expect( bulkEditWarning( 1, redirected ) ).toBe(
 			'Saving will change the URLs of the pages it moves, and of the subpages under 1 of them. The old URLs will redirect to the new ones.'
 		);
 	} );
 
 	it( 'composes the classic confirmation from the save warning', () => {
-		expect( classicConfirm( 12, false, false ) ).toBe(
+		expect( classicConfirm( 12, false, listed ) ).toBe(
 			'Saving will change the URLs of this page and of its 12 subpages. After you save, you’ll see the redirects to add. Continue?'
 		);
-		expect( classicConfirm( 1, false, true ) ).toBe(
+		expect( classicConfirm( 1, false, redirected ) ).toBe(
 			'Saving will change the URL of this page and of its 1 subpage. The old URLs will redirect to the new ones. Continue?'
 		);
 	} );
 
 	it( 'says that the front page below the page keeps its URL', () => {
-		expect( saveWarning( 12, false, true, 'below' ) ).toBe(
+		expect( saveWarning( 12, false, redirected, 'below' ) ).toBe(
 			'Saving will change the URLs of this page and of its 12 subpages. The old URLs will redirect to the new ones. The front page’s URL stays the same.'
 		);
-		expect( classicConfirm( 12, false, false, 'below' ) ).toBe(
+		expect( classicConfirm( 12, false, listed, 'below' ) ).toBe(
 			'Saving will change the URLs of this page and of its 12 subpages. After you save, you’ll see the redirects to add. The front page’s URL stays the same. Continue?'
 		);
-		expect( bulkEditWarning( 2, true, true ) ).toBe(
-			bulkEditWarning( 2, true ) + ' The front page’s URL stays the same.'
+		expect( bulkEditWarning( 2, redirected, true ) ).toBe(
+			bulkEditWarning( 2, redirected ) +
+				' The front page’s URL stays the same.'
 		);
 	} );
 
 	it( 'says for the front page itself that only the URLs of its subpages change', () => {
-		expect( saveWarning( 1200, true, false, 'self' ) ).toBe(
+		expect( saveWarning( 1200, true, listed, 'self' ) ).toBe(
 			'Saving will change the URLs of its 1,200+ subpages. After you save, you’ll see the redirects to add.'
 		);
-		expect( saveWarning( 1, false, true, 'self' ) ).toBe(
+		expect( saveWarning( 1, false, redirected, 'self' ) ).toBe(
 			'Saving will change the URL of its 1 subpage. The old URLs will redirect to the new ones.'
 		);
-		expect( classicConfirm( 3, false, true, 'self' ) ).toBe(
+		expect( classicConfirm( 3, false, redirected, 'self' ) ).toBe(
 			'Saving will change the URLs of its 3 subpages. The old URLs will redirect to the new ones. Continue?'
+		);
+	} );
+
+	it( 'says that links may stop working when old URLs aren’t recorded', () => {
+		expect( saveWarning( 1, false, unrecorded ) ).toBe(
+			'Saving will change the URL of this page and of its 1 subpage. Links to the old URLs may stop working.'
+		);
+		expect( classicConfirm( 12, false, unrecorded, 'below' ) ).toBe(
+			'Saving will change the URLs of this page and of its 12 subpages. Links to the old URLs may stop working. The front page’s URL stays the same. Continue?'
+		);
+		expect( saveWarning( 1, true, unrecorded, 'self' ) ).toBe(
+			'Saving will change the URL of its 1+ subpage. Links to the old URLs may stop working.'
+		);
+		expect( bulkEditWarning( 1, unrecorded ) ).toBe(
+			'Saving will change the URLs of the pages it moves, and of the subpages under 1 of them. Links to the old URLs may stop working.'
+		);
+	} );
+
+	it( 'says it for one URL when only the front page’s one subpage gets a new URL', () => {
+		expect( saveWarning( 1, false, unrecorded, 'self' ) ).toBe(
+			'Saving will change the URL of its 1 subpage. Links to the old URL may stop working.'
 		);
 	} );
 

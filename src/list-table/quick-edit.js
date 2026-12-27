@@ -279,7 +279,7 @@ export default function bindQuickEdit( win, view ) {
 			return;
 		}
 		watched.delete( row.id );
-		if ( ! row.changed ) {
+		if ( ! row.changed || ! config.recorded ) {
 			return;
 		}
 		fetchHierarchy( row.id )

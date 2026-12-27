@@ -82,6 +82,7 @@ final class Meta_Box {
 			Contract::DATA_URLS_CHANGE => $data['urls_change'] ? 1 : 0,
 			Contract::DATA_FRONT       => $data['front'],
 			Contract::DATA_SERVED      => $data['redirects']['served'] ? 1 : 0,
+			Contract::DATA_RECORDED    => $data['redirects']['recorded'] ? 1 : 0,
 			// The slug as displayed in core's Slug field.
 			/** This filter is documented in wp-admin/edit-tag-form.php */
 			Contract::DATA_SLUG        => (string) apply_filters( 'editable_slug', $post->post_name, $post ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's own filter.

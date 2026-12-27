@@ -63,7 +63,10 @@ domReady( () => {
 				const message = classicConfirm(
 					count,
 					capped,
-					'1' === box.dataset.served,
+					{
+						served: '1' === box.dataset.served,
+						recorded: '1' === box.dataset.recorded,
+					},
 					front
 				);
 				// eslint-disable-next-line no-alert

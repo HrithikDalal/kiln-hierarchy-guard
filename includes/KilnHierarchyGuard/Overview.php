@@ -94,6 +94,8 @@ final class Overview {
 			'redirects'     => [
 				// Whether redirects are served for the post type.
 				'served'   => Server::serves( $type ),
+				// Whether old URLs are recorded.
+				'recorded' => ! Settings::only_warns(),
 				'provider' => Providers::described( $provider ),
 			],
 			// One of Settings::POLICIES, or null without subpages.
@@ -243,13 +245,13 @@ final class Overview {
 
 	/**
 	 * Returns the ID of the current user's latest change if it is a save of this
-	 * post.
+	 * post. Returns null in Settings::MODE_WARN, where saves aren't recorded.
 	 *
 	 * @param int $post_id Post ID.
 	 * @return string|null
 	 */
 	private function latest_change( int $post_id ): ?string {
-		$change = $this->log->latest( get_current_user_id() );
+		$change = Settings::only_warns() ? null : $this->log->latest( get_current_user_id() );
 		if ( null === $change || Change_Log::ACTION_SAVE !== $change['action'] || ! isset( $change['roots'][ $post_id ] ) ) {
 			return null;
 		}

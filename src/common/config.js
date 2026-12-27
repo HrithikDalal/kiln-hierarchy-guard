@@ -3,6 +3,7 @@
  */
 const empty = {
 	served: false,
+	recorded: true,
 	urlsChange: false,
 	provider: null,
 	setupUrl: '',

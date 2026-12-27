@@ -21,6 +21,16 @@ export function policyOptions() {
 }
 
 /**
+ * Checks whether the user can choose what happens to the subpages. When old
+ * URLs aren't recorded, the subpages always stay where they are.
+ *
+ * @return {boolean} Whether to offer the policies.
+ */
+export function offersPolicies() {
+	return config.recorded;
+}
+
+/**
  * Returns the page from the trash preview when only one page is selected.
  *
  * @param {Object|null} preview  Trash preview, or null.
@@ -55,12 +65,14 @@ export function openingPolicy( preview, selected ) {
  * Adds the selected policy to a row's Trash link.
  *
  * @param {string} href   URL of the Trash link.
- * @param {string} policy Selected policy.
+ * @param {string} policy Selected policy, or an empty string to add none.
  * @return {string} URL.
  */
 export function linkWithChoice( href, policy ) {
 	const url = new window.URL( href );
-	url.searchParams.set( contract.PARAM_POLICY, policy );
+	if ( policy ) {
+		url.searchParams.set( contract.PARAM_POLICY, policy );
+	}
 	return url.toString();
 }
 

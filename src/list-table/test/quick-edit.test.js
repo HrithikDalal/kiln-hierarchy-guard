@@ -305,6 +305,34 @@ describe( 'Quick Edit on the screen', () => {
 		);
 	} );
 
+	it( 'loads and says nothing after a save when old URLs aren’t recorded', async () => {
+		config.recorded = false;
+		fetchHierarchy
+			.mockResolvedValueOnce( {
+				descendants: { count: 12, capped: false },
+				latest_change: null,
+			} )
+			.mockRejectedValue( new Error( 'offline' ) );
+		inline.edit( 5 );
+		typeSlug( 'about-us' );
+		await settle();
+
+		handlers.ajaxSuccess(
+			{},
+			{},
+			{
+				data: 'post_name=about-us&post_parent=7&action=inline-save&post_ID=5',
+			}
+		);
+		await settle();
+		config.recorded = true;
+
+		expect( fetchHierarchy ).toHaveBeenCalledTimes( 1 );
+		expect(
+			window.document.querySelector( '.kiln-hierarchy-guard-urls' )
+		).toBe( null );
+	} );
+
 	/**
 	 * Saves a new slug for a page without subpages.
 	 *
@@ -367,6 +395,7 @@ describe( 'Quick Edit on the screen', () => {
 describe( 'the Quick Edit warning', () => {
 	afterEach( () => {
 		config.served = false;
+		config.recorded = true;
 	} );
 
 	it( 'says what happens to the old URLs, as the editors do', () => {
@@ -378,6 +407,12 @@ describe( 'the Quick Edit warning', () => {
 		config.served = true;
 		expect( warningText( { count: 1, capped: false } ) ).toBe(
 			'Saving will change the URL of this page and of its 1 subpage. The old URLs will redirect to the new ones.'
+		);
+
+		config.served = false;
+		config.recorded = false;
+		expect( warningText( { count: 3, capped: false } ) ).toBe(
+			'Saving will change the URLs of this page and of its 3 subpages. Links to the old URLs may stop working.'
 		);
 	} );
 } );

@@ -277,6 +277,7 @@ function changeNoticeOf( notice, createNotice, view ) {
  * @param {boolean}                                                  args.urlEdited  Whether the slug or parent differs from the saved one.
  * @param {(afterSaving: boolean) => Promise<Object|null|undefined>} args.load       Loads the hierarchy.
  * @param {Object}                                                   args.baseline   Ref with the ID of the latest change.
+ * @param {boolean}                                                  args.recorded   Whether old URLs are recorded.
  * @param {(modal: Object|null) => void}                             args.setModal   Opens the redirects modal.
  */
 function useSaveNotice( {
@@ -286,6 +287,7 @@ function useSaveNotice( {
 	urlEdited,
 	load,
 	baseline,
+	recorded,
 	setModal,
 } ) {
 	const { createNotice, removeNotice } = useDispatch( noticesStore );
@@ -305,7 +307,7 @@ function useSaveNotice( {
 		// Undefined when the hierarchy wasn't loaded before the save.
 		const before = baseline.current;
 		load( true ).then( ( result ) => {
-			const next = afterSave( before, result );
+			const next = afterSave( before, result, recorded );
 			if ( 'failed' === next.action ) {
 				// Without the hierarchy, the ID of the change is unknown.
 				changeNoticeOf( failureNotice(), createNotice, null );
@@ -341,6 +343,7 @@ function useSaveNotice( {
 		urlEdited,
 		load,
 		baseline,
+		recorded,
 		setModal,
 		createNotice,
 		removeNotice,
@@ -420,8 +423,9 @@ export default function HierarchyPlugin() {
 		needed,
 		edited.status
 	);
+	const { recorded } = data?.redirects || config;
 	const [ modal, setModal ] = useState( null );
-	useSaveNotice( { ...edited, load, baseline, setModal } );
+	useSaveNotice( { ...edited, load, baseline, recorded, setModal } );
 
 	if ( ! supported ) {
 		return null;

@@ -5,7 +5,12 @@ import config from '../common/config';
 import contract from '../common/contract.json';
 import { onFollow, onSubmit } from '../common/follow';
 import { submitAction } from '../common/submit-action';
-import { linkWithChoice, rowFacts, rowTitle } from './trash-choice';
+import {
+	linkWithChoice,
+	offersPolicies,
+	rowFacts,
+	rowTitle,
+} from './trash-choice';
 
 /**
  * Returns the Trash link that was clicked and the props of its dialog, or null
@@ -86,7 +91,7 @@ export function bulkTrash( doc, form, submitter ) {
  * isn't changed, because the browser can restore it with the back button.
  *
  * @param {HTMLFormElement} form   The list's form.
- * @param {string}          policy Selected policy.
+ * @param {string}          policy Selected policy, or an empty string to add none.
  * @return {string} URL.
  */
 export function bulkTrashUrl( form, policy ) {
@@ -97,7 +102,9 @@ export function bulkTrashUrl( form, policy ) {
 		doc.baseURI
 	);
 	const fields = new window.URLSearchParams( new window.FormData( form ) );
-	fields.append( contract.PARAM_POLICY, policy );
+	if ( policy ) {
+		fields.append( contract.PARAM_POLICY, policy );
+	}
 	url.search = fields.toString();
 	return url.toString();
 }
@@ -116,7 +123,10 @@ export default function bindTrashGuard( win, ask ) {
 		event.preventDefault();
 		close = ask( {
 			...dialog,
-			onConfirm: ( policy ) => win.location.assign( address( policy ) ),
+			onConfirm: ( policy ) =>
+				win.location.assign(
+					address( offersPolicies() ? policy : '' )
+				),
 		} );
 	};
 	onFollow( doc, ( event ) => {

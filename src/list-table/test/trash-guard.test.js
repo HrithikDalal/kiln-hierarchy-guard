@@ -342,6 +342,22 @@ describe( 'the guard on the screen', () => {
 		).toHaveLength( 0 );
 	} );
 
+	it( 'trashes without a policy when there is none to choose', () => {
+		config.recorded = false;
+		clickTrash( 5 );
+		ask.mock.calls[ 0 ][ 0 ].onConfirm( 'keep' );
+		expect( win.location.assign ).toHaveBeenLastCalledWith(
+			'http://localhost/wp-admin/post.php?post=5&action=trash&_wpnonce=abc'
+		);
+
+		submit( byId( 'doaction' ) );
+		ask.mock.calls[ 1 ][ 0 ].onConfirm( 'keep' );
+		expect( win.location.assign ).toHaveBeenLastCalledWith(
+			'http://localhost:3000/wp-admin/edit.php?s=&post_status=all&post_type=page&action=trash&post%5B%5D=5&action2=trash'
+		);
+		config.recorded = true;
+	} );
+
 	it( 'closes the dialog when the page comes back from the back/forward cache', () => {
 		submit( byId( 'doaction' ) );
 		pageshow( false );

@@ -16,6 +16,6 @@ export function warningOf( data, urlEdited ) {
 	}
 	const { count, capped } = data.descendants;
 	return subpageUrlsChange( count, capped, data.front )
-		? saveWarning( count, capped, data.redirects.served, data.front )
+		? saveWarning( count, capped, data.redirects, data.front )
 		: '';
 }

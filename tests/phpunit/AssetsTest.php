@@ -186,6 +186,7 @@ final class AssetsTest extends WP_UnitTestCase {
 
 		$this->assertSame( 'kiln-hierarchy-guard/v1', $config['namespace'] );
 		$this->assertFalse( $config['served'] );
+		$this->assertTrue( $config['recorded'] );
 		$this->assertFalse( $config['urlsChange'], 'This test site has plain permalinks.' );
 		$this->assertNull( $config['provider'] );
 		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects' ), $config['setupUrl'], 'This test site has plain permalinks and built-in redirects off: the Redirects tab names both.' );
@@ -228,6 +229,7 @@ final class AssetsTest extends WP_UnitTestCase {
 		delete_option( Settings::OPTION );
 
 		$this->assertSame( Settings::POLICY_KEEP, $config['policy'] );
+		$this->assertFalse( $config['recorded'] );
 		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-mode' ), $config['policyUrl'], 'The trash row is hidden.' );
 		$this->assertSame( '', $config['setupUrl'], 'Nothing to set up.' );
 	}

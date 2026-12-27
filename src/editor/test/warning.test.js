@@ -8,7 +8,7 @@ import { warningOf } from '../warning';
 const page = ( fields = {} ) => ( {
 	urls_change: true,
 	descendants: { count: 3, capped: false },
-	redirects: { served: false, provider: null },
+	redirects: { served: false, recorded: true, provider: null },
 	...fields,
 } );
 
@@ -24,11 +24,34 @@ describe( 'the warning before a save', () => {
 		);
 		expect(
 			warningOf(
-				page( { redirects: { served: true, provider: null } } ),
+				page( {
+					redirects: {
+						served: true,
+						recorded: true,
+						provider: null,
+					},
+				} ),
 				true
 			)
 		).toBe(
 			'Saving will change the URLs of this page and of its 3 subpages. The old URLs will redirect to the new ones.'
+		);
+	} );
+
+	it( 'says that links may stop working when old URLs aren’t recorded', () => {
+		expect(
+			warningOf(
+				page( {
+					redirects: {
+						served: false,
+						recorded: false,
+						provider: null,
+					},
+				} ),
+				true
+			)
+		).toBe(
+			'Saving will change the URLs of this page and of its 3 subpages. Links to the old URLs may stop working.'
 		);
 	} );
 

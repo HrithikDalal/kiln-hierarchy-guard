@@ -132,6 +132,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertSame(
 			[
 				'served'   => false,
+				'recorded' => true,
 				'provider' => null,
 			],
 			$data['redirects']
@@ -1092,6 +1093,27 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 
 		$this->assertSame( $policy, $data['trash_outcome'] );
 		$this->assertSame( $note, $data['trash_note'] );
+	}
+
+	public function test_under_only_warn_nothing_is_recorded_or_announced_and_the_subpages_stay(): void {
+		$this->rename( $this->ids['about'], 'about-us' );
+		$route = '/posts/' . $this->ids['about'] . '/hierarchy';
+		$this->assertNotNull( $this->get( $route )->get_data()['latest_change'], 'Precondition: the save was logged.' );
+		update_option(
+			Settings::OPTION,
+			[
+				Settings::KEY_MODE         => Settings::MODE_WARN,
+				Settings::KEY_TRASH_POLICY => Settings::POLICY_TRASH_CHILDREN,
+			]
+		);
+
+		$data = $this->get( $route )->get_data();
+
+		$this->assertNull( $data['latest_change'], 'A save from before the mode was changed isn’t announced.' );
+		$this->assertFalse( $data['redirects']['recorded'] );
+		$this->assertFalse( $data['redirects']['served'] );
+		$this->assertSame( Settings::POLICY_KEEP, $data['trash_outcome'] );
+		$this->assertSame( 'Trashing this page leaves its 2 subpages where they are, but changes their URLs.', $data['trash_note'] );
 	}
 
 	/**

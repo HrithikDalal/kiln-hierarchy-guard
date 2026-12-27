@@ -52,6 +52,13 @@ describe( 'what a save that edited the URL says once the page is reloaded', () =
 		} );
 	} );
 
+	it( 'says nothing about a failed reload when old URLs aren’t recorded', () => {
+		expect( afterSave( 'a', null, false ) ).toEqual( {
+			action: 'ignore',
+			change: null,
+		} );
+	} );
+
 	it( 'leaves an answer a later request superseded to that request', () => {
 		expect( afterSave( 'a', undefined ) ).toEqual( {
 			action: 'ignore',

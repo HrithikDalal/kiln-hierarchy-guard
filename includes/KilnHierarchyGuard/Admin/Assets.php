@@ -264,6 +264,7 @@ final class Assets {
 		return [
 			Contract::CONFIG_NAMESPACE   => Hierarchy_Controller::NAMESPACE,
 			Contract::CONFIG_SERVED      => Server::serves( self::screen_type() ),
+			Contract::CONFIG_RECORDED    => ! Settings::only_warns(),
 			Contract::CONFIG_URLS_CHANGE => Paths::pretty(),
 			Contract::CONFIG_PROVIDER    => Providers::described( $provider ),
 			Contract::CONFIG_SETUP_URL   => Notices::setup_url( $provider ),

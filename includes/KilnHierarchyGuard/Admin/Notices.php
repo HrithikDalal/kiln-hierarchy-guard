@@ -950,7 +950,8 @@ final class Notices {
 	/**
 	 * Returns the sentences for subpages that stayed where they are, without those
 	 * that the user can't change. The front page, posts page and privacy policy page
-	 * are named, and pages with a changed URL come last.
+	 * are named, and pages with a changed URL come last. The sentence about old URLs
+	 * that aren't recorded is left out in Settings::MODE_WARN, which records none.
 	 *
 	 * @param array<int,array<string,mixed>> $roots All root pages.
 	 * @param bool                           $alone Whether core's message is about the single root page only.
@@ -980,7 +981,7 @@ final class Notices {
 			self::named_sentences( array_filter( $named, static fn( bool $changed ): bool => ! $changed ) ),
 			$counts['changed'] > 0 ? [ self::changed_sentence( $counts['changed'], $its ) ] : [],
 			self::named_sentences( array_filter( $named ) ),
-			$no_record > 0 ? [ self::no_record_sentence( $no_record ) ] : []
+			$no_record > 0 && ! Settings::only_warns() ? [ self::no_record_sentence( $no_record ) ] : []
 		);
 	}
 

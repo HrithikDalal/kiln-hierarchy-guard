@@ -94,6 +94,7 @@ final class Contract {
 	public const DATA_DESCENDANTS = 'data-descendants';
 	public const DATA_CAPPED      = 'data-capped';
 	public const DATA_SERVED      = 'data-served';
+	public const DATA_RECORDED    = 'data-recorded';
 	public const DATA_CHANGE      = 'data-change';
 	public const DATA_LABEL       = 'data-label';
 	public const DATA_CONFIRM     = 'data-kiln-hierarchy-guard-confirm';
@@ -112,6 +113,7 @@ final class Contract {
 	 */
 	public const CONFIG_NAMESPACE   = 'namespace';
 	public const CONFIG_SERVED      = 'served';
+	public const CONFIG_RECORDED    = 'recorded';
 	public const CONFIG_URLS_CHANGE = 'urlsChange';
 	public const CONFIG_PROVIDER    = 'provider';
 	public const CONFIG_SETUP_URL   = 'setupUrl';
