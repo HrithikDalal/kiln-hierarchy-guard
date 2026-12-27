@@ -19,7 +19,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * When a page is trashed or deleted, only its own path is recorded, on the page
  * that its subpages move under. This class also stores the path that each moved
  * subpage had, for the CSV file of all redirects. Nothing else reads it. The
- * paths are left out of WXR exports. A failed read or write is only reported.
+ * paths are left out of WXR exports. A failed query doesn't stop the trash or the
+ * deletion. The file then lacks the paths that weren't stored.
  */
 final class Former_Paths {
 
@@ -105,12 +106,7 @@ final class Former_Paths {
 		if ( [] === $paths ) {
 			return;
 		}
-		try {
-			$children = Subtree::children_in_any_status( (int) $page->ID, (string) $page->post_type, Subtree::count_cap() );
-		} catch ( Read_Failed $e ) {
-			Option_Writer::report( __METHOD__, $e );
-			return;
-		}
+		$children = Subtree::children_in_any_status( (int) $page->ID, (string) $page->post_type, Subtree::count_cap() );
 		_prime_post_caches( $children, false, true );
 		$slugs = [];
 		foreach ( array_filter( array_map( 'get_post', $children ) ) as $child ) {
