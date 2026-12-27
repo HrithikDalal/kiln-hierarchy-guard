@@ -907,11 +907,12 @@ export function saveWarning(
 	subpagesOnly = false
 ) {
 	const below = subpagesOnly || contract.FRONT_SELF === front;
+	const one = below && ! subpagesOnly && ! capped && 1 === count;
 	return [
 		below
-			? subpagesWarning( count, capped )
+			? subpagesWarning( count, capped, subpagesOnly )
 			: quickEditWarning( count, capped ),
-		afterSaveSentence( redirects, below && ! capped && 1 === count ),
+		afterSaveSentence( redirects, one ),
 		contract.FRONT_BELOW === front && frontUrlSentence(),
 	]
 		.filter( Boolean )
@@ -922,11 +923,19 @@ export function saveWarning(
  * Returns the warning that a save changes only the URLs of a page's subpages,
  * because the page is the front page or has no public URL.
  *
- * @param {number}  count  Number of subpages at all levels.
- * @param {boolean} capped Whether there are more than counted.
+ * @param {number}  count        Number of subpages at all levels.
+ * @param {boolean} capped       Whether there are more than counted.
+ * @param {boolean} subpagesOnly Whether the page itself has no public URL.
  * @return {string} Sentence.
  */
-function subpagesWarning( count, capped ) {
+function subpagesWarning( count, capped, subpagesOnly ) {
+	if ( subpagesOnly ) {
+		/* translators: "Its" is the page's. */
+		return __(
+			'Saving will change the URLs of its published subpages.',
+			'kiln-hierarchy-guard'
+		);
+	}
 	return sprintf(
 		/* translators: %s: number of subpages, such as 12 or 1,000+. "Its" is the page's. */
 		_n(

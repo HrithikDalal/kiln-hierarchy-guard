@@ -121,7 +121,7 @@ describe( 'the classic confirmation', () => {
 
 		expect( submit() ).toBe( true );
 		expect( confirm ).toHaveBeenCalledWith(
-			'Saving will change the URLs of its 3 subpages. The old URLs will redirect to the new ones. Continue?'
+			'Saving will change the URLs of its published subpages. The old URLs will redirect to the new ones. Continue?'
 		);
 	} );
 

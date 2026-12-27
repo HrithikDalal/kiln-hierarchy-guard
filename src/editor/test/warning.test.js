@@ -91,10 +91,10 @@ describe( 'the warning before a save', () => {
 	it( 'names only the subpages of a page without a public URL', () => {
 		const hidden = { urls_change: false, subpages_only: true };
 		expect( warningOf( page( hidden ), true ) ).toBe(
-			'Saving will change the URLs of its 3 subpages. After you save, you’ll see the redirects to add.'
+			'Saving will change the URLs of its published subpages. After you save, you’ll see the redirects to add.'
 		);
 		expect( warningOf( page( { ...hidden, front: 'below' } ), true ) ).toBe(
-			'Saving will change the URLs of its 3 subpages. After you save, you’ll see the redirects to add. The front page’s URL stays the same.'
+			'Saving will change the URLs of its published subpages. After you save, you’ll see the redirects to add. The front page’s URL stays the same.'
 		);
 	} );
 

@@ -961,7 +961,10 @@ describe( 'warnings and outcomes', () => {
 
 	it( 'names only the subpages when the pages have no public URL', () => {
 		expect( classicConfirm( 3, false, redirected, '', true ) ).toBe(
-			'Saving will change the URLs of its 3 subpages. The old URLs will redirect to the new ones. Continue?'
+			'Saving will change the URLs of its published subpages. The old URLs will redirect to the new ones. Continue?'
+		);
+		expect( saveWarning( 1, false, unrecorded, 'below', true ) ).toBe(
+			'Saving will change the URLs of its published subpages. Links to the old URLs may stop working. The front page’s URL stays the same.'
 		);
 		expect( bulkEditWarning( 2, listed, false, true ) ).toBe(
 			'Saving will change the URLs of the subpages under 2 of the pages it moves. After you save, you’ll see the redirects to add.'
