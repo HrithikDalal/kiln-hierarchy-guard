@@ -358,7 +358,7 @@ final class Operations {
 					$tried = true;
 					$job   = $this->try_record_aliases( $job );
 				}
-				if ( end( $moved ) === $child_id ) {
+				if ( end( $moved ) === $child_id || in_array( $child_id, $core, true ) ) {
 					Former_Paths::add( [ $child_id => $slug ], $type, $paths );
 				}
 			}

@@ -135,6 +135,21 @@ final class FormerPathsTest extends WP_UnitTestCase {
 		return $out;
 	}
 
+	public function test_a_subpage_trashed_in_the_same_bulk_action_keeps_its_former_paths(): void {
+		$this->save( 'about', [ 'post_name' => 'firm' ] );
+		$this->step(
+			function (): void {
+				$ids = [ $this->ids['about'], $this->ids['team'] ];
+				$this->start_core_bulk( 'trash', $ids );
+				array_map( 'wp_trash_post', $ids );
+				$this->end_core_bulk();
+			}
+		);
+
+		$this->assertSame( $this->ids['about'], wp_get_post_parent_id( $this->ids['team'] ), 'Precondition: it is not moved.' );
+		$this->assertSame( [ 'company/about/team', 'company/firm/team' ], $this->kept( 'team' ) );
+	}
+
 	public function test_a_trashed_page_adds_only_the_urls_that_its_subpages_had(): void {
 		$this->trash( 'about' );
 
