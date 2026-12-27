@@ -294,6 +294,19 @@ final class RedirectEditTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<p id="kiln-hierarchy-guard-target-now">This redirect now points to <code>', $this->view(), 'Published again, it is served.' );
 	}
 
+	public function test_the_view_of_a_draft_below_a_trashed_page_says_that_the_redirect_is_not_served(): void {
+		wp_update_post(
+			[
+				'ID'          => $this->ids['about'],
+				'post_status' => 'draft',
+			]
+		);
+		$this->trash_raw( $this->ids['company'] );
+		$this->open();
+
+		$this->assertStringContainsString( '<p id="kiln-hierarchy-guard-target-now">This redirect points to About, which isn’t published, so it isn’t served.</p>', $this->view() );
+	}
+
 	public function test_the_view_without_its_nonce_is_the_list_and_without_manage_options_is_refused(): void {
 		foreach ( [ null, 'expired', wp_create_nonce( Redirect_Edit::NONCE_EDIT . Records::id( 0, 'page', 'old-about' ) ) ] as $nonce ) {
 			$this->follow( Redirect_Edit::edit_url( $this->id ) );

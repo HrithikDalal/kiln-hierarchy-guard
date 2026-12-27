@@ -455,6 +455,21 @@ final class UnpublishedParentTest extends WP_UnitTestCase {
 		$this->assertSame( [ $about . ' about' => Records::STATUS_UNPUBLISHED ], $this->listed_statuses() );
 	}
 
+	public function test_the_redirects_tab_lists_a_redirect_on_a_draft_below_a_trashed_page_as_not_active(): void {
+		$area  = $this->page( 'area' );
+		$about = $this->page( 'about', $area );
+		$this->page( 'team', $about );
+		$this->save( $about, [ 'post_name' => 'company' ] );
+		$this->save( $about, [ 'post_status' => 'draft' ] );
+		$this->assertSame( '/area/company/team/', $this->visit( '/area/about/team/' ), 'Precondition.' );
+		$this->assertSame( [ $about . ' area/about' => Records::STATUS_ACTIVE ], $this->listed_statuses(), 'Precondition.' );
+
+		$this->trash_raw( $area );
+
+		$this->assertSame( '', $this->visit( '/area/about/team/' ), 'Precondition.' );
+		$this->assertSame( [ $about . ' area/about' => Records::STATUS_UNPUBLISHED ], $this->listed_statuses() );
+	}
+
 	public function test_a_private_subpage_that_gets_a_number_redirects_the_page_below_it(): void {
 		$this->page( 'members' );
 		$about   = $this->page( 'about' );

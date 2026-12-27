@@ -273,11 +273,21 @@ final class Records {
 		if ( Server::shows_post( self::full_old_url( $row ) ) ) {
 			return self::STATUS_IN_USE;
 		}
-		// The redirect of a page without a public URL still works for the published pages below it.
-		if ( null !== $holder && ! self::reachable( $holder, $url ) && ! Subpage_Urls::only_these_change( $holder ) ) {
+		if ( null !== $holder && ! self::reachable( $holder, $url ) && ! self::works_below( $holder ) ) {
 			return self::STATUS_UNPUBLISHED;
 		}
 		return null;
+	}
+
+	/**
+	 * Checks whether the redirects of a page without a public URL work for the
+	 * published pages below it. They don't while a page above it is in the Trash.
+	 *
+	 * @param WP_Post $page The page.
+	 * @return bool
+	 */
+	public static function works_below( WP_Post $page ): bool {
+		return Subpage_Urls::only_these_change( $page ) && ! Paths::has_trashed_segment( Paths::uri( $page ) );
 	}
 
 	/**
