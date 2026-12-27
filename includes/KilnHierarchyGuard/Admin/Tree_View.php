@@ -286,11 +286,20 @@ final class Tree_View {
 		if ( self::MODE_NONE === $this->mode || ! is_string( $type ) ) {
 			return $posts;
 		}
-		if ( [] === $posts && (int) $query->get( 'paged' ) > 1 ) {
-			self::count_past_the_last_page( $query );
-			return $posts;
-		}
+		self::correct_totals( $posts, $query );
 		return self::MODE_TREE === $this->mode ? $this->place_top_level( $posts, $query, $type ) : $posts;
+	}
+
+	/**
+	 * Corrects the totals of the list's main query when its page number is too high.
+	 *
+	 * @param mixed $posts Posts of the query.
+	 * @param mixed $query The query.
+	 */
+	public static function correct_totals( $posts, $query ): void {
+		if ( [] === $posts && $query instanceof WP_Query && $query->is_main_query() && (int) $query->get( 'paged' ) > 1 ) {
+			self::count_past_the_last_page( $query );
+		}
 	}
 
 	/**
@@ -299,7 +308,7 @@ final class Tree_View {
 	 *
 	 * @param WP_Query $query The list's query.
 	 */
-	public static function count_past_the_last_page( WP_Query $query ): void {
+	private static function count_past_the_last_page( WP_Query $query ): void {
 		$count                = new WP_Query(
 			array_merge(
 				$query->query_vars,

@@ -87,16 +87,15 @@ final class Unplaced_Pages {
 	}
 
 	/**
-	 * Corrects the list's totals for a page number that is too high. Core counts
-	 * every page of the post type in that case.
+	 * Corrects the list's totals for a page number that is too high.
 	 *
 	 * @param mixed $posts Posts of the query, unchanged.
 	 * @param mixed $query The query.
 	 * @return mixed
 	 */
 	public function correct_totals( $posts, $query ) {
-		if ( $this->listed && [] === $posts && $query instanceof WP_Query && $query->is_main_query() && (int) $query->get( 'paged' ) > 1 ) {
-			Tree_View::count_past_the_last_page( $query );
+		if ( $this->listed ) {
+			Tree_View::correct_totals( $posts, $query );
 		}
 		return $posts;
 	}

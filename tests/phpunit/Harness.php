@@ -105,6 +105,37 @@ final class Harness {
 	}
 
 	/**
+	 * Opens a page of the list for the request in $_GET with core's list table, and
+	 * returns what it displays.
+	 *
+	 * @param int $paged Page number.
+	 * @return array{rows:int,items:int,pages:int} Number of rows, items and pages.
+	 */
+	public static function list_totals( int $paged ): array {
+		require_once ABSPATH . 'wp-admin/includes/class-wp-posts-list-table.php';
+		$server                 = $_SERVER;
+		$_SERVER['REQUEST_URI'] = '/wp-admin/edit.php';
+		$_SERVER['PHP_SELF']    = '/wp-admin/edit.php';
+		$_GET['paged']          = (string) $paged;
+		$_REQUEST['paged']      = (string) $paged;
+		// Core doesn't redirect to the last page in an Ajax request.
+		add_filter( 'wp_doing_ajax', '__return_true' );
+		try {
+			$table = new \WP_Posts_List_Table( [ 'screen' => 'edit-page' ] );
+			$table->prepare_items();
+			return [
+				'rows'  => count( $GLOBALS['wp_query']->posts ),
+				'items' => (int) $table->get_pagination_arg( 'total_items' ),
+				'pages' => (int) $table->get_pagination_arg( 'total_pages' ),
+			];
+		} finally {
+			remove_filter( 'wp_doing_ajax', '__return_true' );
+			unset( $_GET['paged'], $_REQUEST['paged'] );
+			$_SERVER = $server;
+		}
+	}
+
+	/**
 	 * Returns the trash handler that the plugin hooked.
 	 *
 	 * @return Trash_Handler|null Null when none is hooked.

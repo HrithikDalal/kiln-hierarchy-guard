@@ -126,6 +126,7 @@ final class List_Table {
 		add_filter( 'page_row_actions', [ $this, 'row_actions' ], 10, 2 );
 		add_filter( 'query_vars', [ $this, 'query_vars' ] );
 		add_filter( 'request', [ $this, 'filter_request' ] );
+		add_filter( 'the_posts', [ $this, 'correct_totals' ], 10, 2 );
 		add_action( 'restrict_manage_posts', [ $this, 'filter_controls' ], 10, 2 );
 	}
 
@@ -639,6 +640,20 @@ final class List_Table {
 		}
 
 		return $vars;
+	}
+
+	/**
+	 * Corrects the filtered list's totals for a page number that is too high.
+	 *
+	 * @param mixed $posts Posts of the query, unchanged.
+	 * @param mixed $query The query.
+	 * @return mixed
+	 */
+	public function correct_totals( $posts, $query ) {
+		if ( 0 !== $this->root ) {
+			Tree_View::correct_totals( $posts, $query );
+		}
+		return $posts;
 	}
 
 	/**

@@ -53,7 +53,8 @@ final class ListTableTest extends WP_UnitTestCase {
 	}
 
 	public function tear_down(): void {
-		unset( $_GET[ List_Table::QUERY_VAR ], $_GET[ Tree_View::QUERY_VAR ], $_GET[ Tree_View::OPEN_VAR ], $_GET['s'], $GLOBALS['pagenow'] );
+		$_GET = [];
+		unset( $GLOBALS['pagenow'] );
 		$GLOBALS['wp_query']     = new WP_Query();
 		$GLOBALS['wp_the_query'] = $GLOBALS['wp_query'];
 		if ( isset( $GLOBALS['wp_locale'] ) ) {
@@ -685,6 +686,37 @@ final class ListTableTest extends WP_UnitTestCase {
 		$_GET[ List_Table::QUERY_VAR ] = (string) $this->ids['leadership'];
 
 		$this->assertSame( [ 0 ], $this->filtered( [ 'post_type' => 'page' ] )['post__in'] );
+	}
+
+	/**
+	 * @testWith [{}]
+	 *           [{"orderby":"title","order":"desc"}]
+	 *           [{"s":"sub"}]
+	 *           [{"s":"sub","orderby":"date"}]
+	 *
+	 * @param array<string,string> $args Other arguments of the list.
+	 */
+	public function test_the_filter_has_its_own_totals_after_the_last_page( array $args ): void {
+		update_user_option( get_current_user_id(), 'edit_page_per_page', 2 );
+		foreach ( [ 'sub-one', 'sub-two', 'sub-three' ] as $slug ) {
+			$this->page( $slug, $this->ids['leadership'] );
+		}
+		$_GET = $args + [
+			'post_type'           => 'page',
+			List_Table::QUERY_VAR => (string) $this->ids['leadership'],
+		];
+		// The hooked table keeps the subpages that it loaded in another test.
+		remove_all_filters( 'request' );
+		remove_all_filters( 'the_posts' );
+		$this->table->register();
+
+		$expected = [
+			'items' => 3,
+			'pages' => 2,
+		];
+		$this->assertSame( [ 'rows' => 1 ] + $expected, Harness::list_totals( 2 ), 'The last page.' );
+		$this->assertSame( [ 'rows' => 0 ] + $expected, Harness::list_totals( 3 ) );
+		$this->assertSame( [ 'rows' => 0 ] + $expected, Harness::list_totals( 9 ) );
 	}
 
 	public function test_the_filter_ignores_other_screens_and_types(): void {
