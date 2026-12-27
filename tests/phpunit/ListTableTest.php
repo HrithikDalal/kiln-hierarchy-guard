@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard\Tests;
 
+use KilnHierarchyGuard\Admin\Contract;
 use KilnHierarchyGuard\Admin\List_Table;
 use KilnHierarchyGuard\Admin\Tree_View;
 use KilnHierarchyGuard\Overview;
@@ -39,6 +40,7 @@ final class ListTableTest extends WP_UnitTestCase {
 	public function set_up(): void {
 		parent::set_up();
 		require_once ABSPATH . 'wp-admin/includes/template.php';
+		require_once ABSPATH . 'wp-admin/includes/post.php';
 		delete_option( Settings::OPTION );
 		Post_Types::reset();
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
@@ -761,6 +763,78 @@ final class ListTableTest extends WP_UnitTestCase {
 		$this->assertLessThanOrEqual( 2, get_num_queries() - $queries );
 		$this->assertStringContainsString( 'data-children="2"', $cells[0] );
 		$this->assertStringContainsString( 'data-children="1"', $cells[1] );
+	}
+
+	/**
+	 * Returns the Parent field that core prints in Quick Edit or Bulk Edit.
+	 *
+	 * @param bool $bulk Whether the form is Bulk Edit.
+	 * @return string HTML.
+	 */
+	private function parent_field( bool $bulk ): string {
+		$args = [
+			'post_type' => 'page',
+			'name'      => 'post_parent',
+			'echo'      => 0,
+		];
+		$args = apply_filters( 'quick_edit_dropdown_pages_args', $args, $bulk ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filter.
+		return wp_dropdown_pages( $args ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Returned, not printed.
+	}
+
+	/**
+	 * @dataProvider site_sizes
+	 *
+	 * @param int  $published Number of published pages.
+	 * @param bool $kept      Whether the filtered list keeps the Parent field.
+	 */
+	public function test_the_filter_leaves_out_the_parent_field_on_very_large_sites( int $published, bool $kept ): void {
+		add_filter( 'wp_count_posts', static fn(): object => (object) [ 'publish' => $published ] );
+		$this->filtered( Harness::list_vars() );
+		$this->assertStringContainsString( '<select', $this->parent_field( false ), 'The normal list keeps it.' );
+
+		$_GET[ List_Table::QUERY_VAR ] = (string) $this->ids['company'];
+		$this->filtered( Harness::list_vars() );
+		foreach ( [ false, true ] as $bulk ) {
+			$html = $this->parent_field( $bulk );
+			$this->assertSame( $kept, str_contains( $html, '<select' ) );
+			$this->assertSame( ! $kept, str_contains( $html, Contract::CLASS_NO_PARENT ) );
+		}
+	}
+
+	/**
+	 * @return array<string,array{int,bool}>
+	 */
+	public static function site_sizes(): array {
+		return [
+			'at the limit'    => [ 10000, true ],
+			'above the limit' => [ 10001, false ],
+		];
+	}
+
+	public function test_a_save_without_the_parent_field_keeps_the_parent(): void {
+		bulk_edit_posts(
+			[
+				'post_type' => 'page',
+				'post'      => [ $this->ids['team'], $this->ids['history'] ],
+				'_status'   => 'draft',
+			]
+		);
+		edit_post(
+			[
+				'post_ID'     => $this->ids['about'],
+				'post_type'   => 'page',
+				'post_name'   => 'about-us',
+				'_status'     => 'publish',
+				'post_status' => 'publish',
+			]
+		);
+
+		clean_post_cache( $this->ids['team'] );
+		$this->assertSame( 'draft', get_post_status( $this->ids['team'] ) );
+		$this->assertSame( $this->ids['about'], wp_get_post_parent_id( $this->ids['team'] ) );
+		$this->assertSame( $this->ids['about'], wp_get_post_parent_id( $this->ids['history'] ) );
+		$this->assertSame( 'about-us', get_post( $this->ids['about'] )->post_name );
+		$this->assertSame( $this->ids['company'], wp_get_post_parent_id( $this->ids['about'] ) );
 	}
 
 	public function test_a_page_the_user_cannot_read_is_not_a_filter(): void {

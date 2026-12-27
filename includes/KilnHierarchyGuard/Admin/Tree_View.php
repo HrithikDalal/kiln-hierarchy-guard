@@ -178,7 +178,7 @@ final class Tree_View {
 		add_filter( "bulk_actions-edit-{$type}", [ $this, 'bulk_actions' ] );
 		add_filter( 'quick_edit_enabled_for_post_type', '__return_false' );
 		// Core prints the hidden Quick Edit and Bulk Edit forms even though they are disabled.
-		add_filter( 'quick_edit_dropdown_pages_args', [ $this, 'no_parent_pages' ] );
+		add_filter( 'quick_edit_dropdown_pages_args', [ self::class, 'no_parent_pages' ] );
 		add_action( 'restrict_manage_posts', [ $this, 'controls' ], 10, 2 );
 		add_action( 'manage_posts_extra_tablenav', [ $this, 'collapse_all' ] );
 		if ( self::MODE_TREE === $this->mode ) {
@@ -195,7 +195,7 @@ final class Tree_View {
 	 * @param mixed $args wp_dropdown_pages() arguments.
 	 * @return mixed
 	 */
-	public function no_parent_pages( $args ) {
+	public static function no_parent_pages( $args ) {
 		if ( is_array( $args ) ) {
 			$args['include'] = [ 0 ];
 		}

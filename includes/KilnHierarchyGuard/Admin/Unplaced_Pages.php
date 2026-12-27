@@ -77,6 +77,7 @@ final class Unplaced_Pages {
 		if ( ! is_string( $type ) || ! Post_Types::is_supported( $type ) ) {
 			return $vars;
 		}
+		List_Table::limit_parent_field( $type );
 		$this->listed     = true;
 		$ids              = self::ids( $type );
 		$vars['post__in'] = [] !== $ids ? $ids : [ 0 ];
@@ -119,6 +120,8 @@ final class Unplaced_Pages {
 	 */
 	public function controls( $post_type, $which = 'top' ): void {
 		if ( 'top' === $which && $this->listed ) {
+			/** This action is documented in includes/KilnHierarchyGuard/Admin/List_Table.php */
+			do_action( 'kiln_hierarchy_guard_list_script' );
 			printf( '<input type="hidden" name="%1$s" value="%2$s">', esc_attr( Tree_View::QUERY_VAR ), esc_attr( self::VIEW ) );
 		}
 	}

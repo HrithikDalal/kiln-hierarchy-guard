@@ -73,6 +73,7 @@ final class Contract {
 	public const CLASS_VIEW_REDIRECTS = 'kiln-hierarchy-guard-view-redirects';
 	public const CLASS_DIVIDER        = 'kiln-hierarchy-guard-divider';
 	public const CLASS_NUDGE          = 'kiln-hierarchy-guard-nudge';
+	public const CLASS_NO_PARENT      = 'kiln-hierarchy-guard-no-parent';
 
 	/**
 	 * Data attributes.

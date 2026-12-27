@@ -34,6 +34,11 @@ final class List_Table {
 	public const COLUMN    = 'kiln_hierarchy_guard';
 
 	/**
+	 * Most published pages for which limit_parent_field() keeps the Parent field.
+	 */
+	private const PARENT_FIELD_LIMIT = 10000;
+
+	/**
 	 * Number of live children, keyed by post ID.
 	 *
 	 * @var array<int,int>
@@ -581,6 +586,7 @@ final class List_Table {
 			return $vars;
 		}
 
+		self::limit_parent_field( $type );
 		$walk             = $this->walk( $root, $type );
 		$vars['post__in'] = [] !== $walk['ids'] ? $walk['ids'] : [ 0 ];
 
@@ -591,6 +597,28 @@ final class List_Table {
 		}
 
 		return $vars;
+	}
+
+	/**
+	 * Leaves out the Parent field of Quick Edit and Bulk Edit on very large sites,
+	 * because it loads every published page. Core keeps the parent of a page that is
+	 * saved without the field.
+	 *
+	 * @param string $type Post type name.
+	 */
+	public static function limit_parent_field( string $type ): void {
+		// Core counts with the same arguments for the list's views.
+		if ( (int) ( wp_count_posts( $type, 'readable' )->publish ?? 0 ) <= self::PARENT_FIELD_LIMIT ) {
+			return;
+		}
+		add_filter( 'quick_edit_dropdown_pages_args', [ Tree_View::class, 'no_parent_pages' ] );
+		// The stylesheet hides the label around this element.
+		add_filter(
+			'wp_dropdown_pages',
+			static fn( $html, $args ) => 'post_parent' === ( $args['name'] ?? '' ) ? '<span class="' . esc_attr( Contract::CLASS_NO_PARENT ) . '"></span>' : $html,
+			10,
+			2
+		);
 	}
 
 	/**

@@ -242,7 +242,7 @@ final class PluginTest extends WP_UnitTestCase {
 				'"edit_{$post_type}_per_page"'       => 1,
 				"'edit_posts_per_page'"              => 1,
 				"'editable_slug'"                    => 1,
-				"'kiln_hierarchy_guard_list_script'" => 5,
+				"'kiln_hierarchy_guard_list_script'" => 6,
 				"'kiln_hierarchy_guard_tree_script'" => 1,
 				"'the_title'"                        => 1,
 				"'wp_check_post_lock_window'"        => 1,

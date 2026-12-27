@@ -36,6 +36,7 @@
 	"CLASS_VIEW_REDIRECTS": "kiln-hierarchy-guard-view-redirects",
 	"CLASS_DIVIDER": "kiln-hierarchy-guard-divider",
 	"CLASS_NUDGE": "kiln-hierarchy-guard-nudge",
+	"CLASS_NO_PARENT": "kiln-hierarchy-guard-no-parent",
 	"DATA_CHILDREN": "data-children",
 	"DATA_URLS_CHANGE": "data-urls-change",
 	"DATA_SUBPAGES_ONLY": "data-subpages-only",
