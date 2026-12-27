@@ -67,7 +67,7 @@ Redirects use 301, or 302 while restoring a page from the Trash could still undo
 
 The Redirects tab in Settings › Hierarchy Guard lists the newest 1,000 redirects the plugin recorded, with where each one leads, its code and its status. To find an older one, search for its full old URL. Administrators can point one at another page or URL, change its code or delete it. Redirects can't be added by hand there: that is a redirect plugin's job.
 
-Administrators can also download all recorded redirects there as a CSV, at any time. The file has one line for each old URL, including the URLs of subpages, up to 50,000. It leaves out redirects that aren't needed or can't work right now. It also lacks the old URLs of subpages that moved up when their page was trashed before version 1.1.0.
+Administrators can also download all recorded redirects there as a CSV, at any time. The file has one line for each old URL, including the URLs of subpages, up to 50,000. It leaves out redirects that aren't needed or can't work right now.
 
 = Yoast SEO =
 
@@ -144,7 +144,7 @@ Deleting Hierarchy Guard from the Plugins screen removes its settings, the old U
 1. The Tree view of the Pages list, with one page's subpages open.
 2. The Pages list filtered to one page's subpages, with the Hierarchy column.
 3. The trash dialog for a page with subpages, with the other options shown.
-4. The block editor's warning before a save changes subpage URLs, and the Hierarchy panel.
+4. The block editor's warning before a save changes subpage URLs, the line above "Move to trash", and the Hierarchy panel.
 5. The Quick Edit warning before a slug change.
 6. The notice after a trash, and the list of redirects it opens.
 7. The Redirects tab in Settings › Hierarchy Guard, with the CSV download.
