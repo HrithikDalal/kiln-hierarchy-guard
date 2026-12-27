@@ -182,16 +182,12 @@ final class AllPairsTest extends WP_UnitTestCase {
 		wp_trash_post( $this->ids['about'] );
 		Harness::new_request();
 		$urls = array_merge( $urls, [ '/company/about/', '/company/about/crew/', '/company/about/crew/leadership/', '/company/about/history/' ] );
-		// The record of the trashed page is on its parent, so it applies to all subpages there.
-		$urls = array_merge( $urls, [ '/company/about/rooms/', '/company/about/rooms/garden/' ] );
 
 		$lines = $this->assert_lists_what_is_served( $urls );
 
 		$this->assertSame(
 			[
 				'/company/about/history/ /company/history/ 302',
-				'/company/about/rooms/ /company/rooms/ 302',
-				'/company/about/rooms/garden/ /company/rooms/garden/ 302',
 				'/company/about/crew/ /company/crew/ 302',
 				'/company/about/crew/leadership/ /company/crew/leadership/ 302',
 				'/company/about/team/ /company/history/ 302',
@@ -209,6 +205,7 @@ final class AllPairsTest extends WP_UnitTestCase {
 			$lines,
 			'The newest records come first, and URLs that need two of them come after all records.'
 		);
+		$this->assertNotSame( '', $this->answer( '/company/about/rooms/' ), 'Redirected, but no page had this URL.' );
 	}
 
 	public function test_the_list_is_the_same_in_every_mode(): void {
@@ -258,29 +255,12 @@ final class AllPairsTest extends WP_UnitTestCase {
 		}
 	}
 
-	public function test_a_record_without_a_page_is_combined_with_the_pages_and_comes_last(): void {
+	public function test_a_record_without_a_page_is_not_combined_with_other_pages(): void {
 		$this->ledger->record_root( 'page', 'first' );
-		$this->ledger->record_root( 'page', 'second' );
 		$this->ledger->record( $this->ids['team'], 'crew' );
 
-		$lines = $this->lines();
-
-		$this->assertSame(
-			[
-				'/crew/ /company/about/team/ 301',
-				'/crew/leadership/ /company/about/team/leadership/ 301',
-				'/second/company/ /company/ 301',
-				'/second/company/about/ /company/about/ 301',
-			],
-			array_slice( $lines, 0, 4 )
-		);
-		$this->assertContains( '/first/company/about/team/leadership/ /company/about/team/leadership/ 301', $lines );
-		$this->assertContains( '/first/crew/leadership/ /company/about/team/leadership/ 301', $lines, 'A subpage that became a top-level page and was then moved.' );
-		$this->assertCount( 2 + 2 * 5 + 2 * 2, $lines );
-		foreach ( $lines as $line ) {
-			$this->assertSame( $line, $this->answer( (string) strtok( $line, ' ' ) ) );
-		}
-		$this->assertSame( '', $this->answer( '/first/' ), 'The old URL itself has no redirect.' );
+		$this->assertSame( [ '/crew/ /company/about/team/ 301', '/crew/leadership/ /company/about/team/leadership/ 301' ], $this->lines() );
+		$this->assertNotSame( '', $this->answer( '/first/company/' ), 'Redirected, but no page is known to have had this URL.' );
 	}
 
 	public function test_a_record_without_a_page_but_with_a_custom_url_lists_only_its_own_url(): void {

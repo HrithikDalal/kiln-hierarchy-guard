@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace KilnHierarchyGuard\Redirects;
 
 use Generator;
+use KilnHierarchyGuard\Former_Paths;
 use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Post_Types;
@@ -25,10 +26,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * Builds the list of all exact old URLs that the server redirects in
- * Settings::MODE_REDIRECT, in any mode. Each record gives its own old path, the
- * paths of the current subpages below it, and the same paths below earlier
- * paths of the pages above it. Batch_Resolver then decides which of these
- * paths redirect, and where to.
+ * Settings::MODE_REDIRECT, in any mode. Each recorded or former path of a page
+ * gives that path, the paths of the page's current subpages below it, and the
+ * same paths below earlier paths of the pages above it. Batch_Resolver then
+ * decides which of these paths redirect, and where to.
  */
 final class All_Pairs {
 
@@ -38,14 +39,9 @@ final class All_Pairs {
 	public const MAX = 50000;
 
 	/**
-	 * Number of records read at a time.
+	 * Number of pages read at a time.
 	 */
 	public const BATCH = 200;
-
-	/**
-	 * Number of meta or post IDs read at a time.
-	 */
-	private const IDS = 10000;
 
 	/**
 	 * Number of paths resolved at a time.
@@ -60,16 +56,16 @@ final class All_Pairs {
 	private int $max;
 
 	/**
-	 * Number of records to read at a time.
+	 * Number of pages to read at a time.
 	 *
 	 * @var int
 	 */
 	private int $batch;
 
 	/**
-	 * Paths already resolved, by post type.
+	 * Post types and paths already returned by grouped().
 	 *
-	 * @var array<string,array<string,true>>
+	 * @var array<string,true>
 	 */
 	private array $tried = [];
 
@@ -81,24 +77,10 @@ final class All_Pairs {
 	private array $listed = [];
 
 	/**
-	 * Paths of the root list, newest first, by post type.
-	 *
-	 * @var array<string,string[]>
-	 */
-	private array $roots = [];
-
-	/**
-	 * Old paths of the records of each post type that has a root list.
-	 *
-	 * @var array<string,array<string,true>>
-	 */
-	private array $old = [];
-
-	/**
 	 * Constructor.
 	 *
 	 * @param int $max   Maximum number of redirects to return.
-	 * @param int $batch Number of records to read at a time.
+	 * @param int $batch Number of pages to read at a time.
 	 */
 	public function __construct( int $max = self::MAX, int $batch = self::BATCH ) {
 		$this->max   = $max;
@@ -121,10 +103,10 @@ final class All_Pairs {
 	}
 
 	/**
-	 * Returns all redirects in batches, with URLs relative to the home URL: those
-	 * below the old paths of the records, newest first, then those below their
-	 * earlier paths, and those of the root list last. Clears the runtime cache after
-	 * each batch.
+	 * Returns all redirects in batches, with URLs relative to the home URL. In each
+	 * post type, the pages with the newest paths come first, URLs that need the paths
+	 * of several pages follow, and redirects without a page are last. Clears the
+	 * runtime cache after each batch.
 	 *
 	 * @return Generator<int,array<int,array{old:string,new:string,temporary:bool}>>
 	 * @throws Read_Failed When a query failed.
@@ -132,20 +114,17 @@ final class All_Pairs {
 	public function batches(): Generator {
 		$this->tried  = [];
 		$this->listed = [];
-		$this->roots  = [];
-		$this->old    = [];
-		if ( ! Paths::pretty() ) {
-			return;
-		}
-		$errors = self::query_errors();
-		foreach ( $this->paths() as $paths ) {
-			$pairs = $this->pairs( $paths );
-			self::check_queries( $errors );
-			if ( [] !== $pairs ) {
-				yield $pairs;
-			}
-			if ( count( $this->listed ) >= $this->max ) {
-				return;
+		$errors       = self::query_errors();
+		foreach ( Paths::pretty() ? Post_Types::supported() : [] as $type ) {
+			foreach ( $this->groups( $type ) as $group ) {
+				$pairs = $this->pairs( $group );
+				self::check_queries( $errors );
+				if ( [] !== $pairs ) {
+					yield $pairs;
+				}
+				if ( count( $this->listed ) >= $this->max ) {
+					return;
+				}
 			}
 		}
 		self::check_queries( $errors );
@@ -177,571 +156,290 @@ final class All_Pairs {
 	}
 
 	/**
-	 * Returns the paths to resolve in groups, without duplicates.
+	 * Returns the paths of a post type to resolve, in groups.
 	 *
+	 * @param string $type Post type name.
 	 * @return Generator<int,array<int,array{type:string,path:string,holder:int}>>
 	 * @throws Read_Failed When a query failed.
 	 */
-	private function paths(): Generator {
-		$types = Post_Types::supported();
-		foreach ( $types as $type ) {
-			$this->roots[ $type ] = array_reverse( Root_List::lookup_paths( $type ) );
-		}
-		foreach ( self::batched( $this->batch ) as $ids ) {
-			yield from $this->grouped( $this->below( self::blocks( $ids, $types ) ) );
-			self::flush();
-		}
-		foreach ( self::batched( $this->batch ) as $ids ) {
-			yield from $this->grouped( $this->below( self::earlier( self::blocks( $ids, $types ) ) ) );
-			self::flush();
-		}
-		foreach ( array_keys( array_filter( $this->roots ) ) as $type ) {
-			yield from $this->grouped( $this->below_roots( (string) $type ) );
-		}
-	}
-
-	/**
-	 * Returns the meta IDs of all records in batches, newest first.
-	 *
-	 * @param int $size Number of IDs per batch.
-	 * @return Generator<int,int[]>
-	 * @throws Read_Failed When a query failed.
-	 */
-	private static function batched( int $size ): Generator {
-		foreach ( self::record_ids() as $ids ) {
-			foreach ( array_chunk( $ids, $size ) as $batch ) {
-				yield $batch;
+	private function groups( string $type ): Generator {
+		$pages = array_chunk( $this->pages( $type ), $this->batch );
+		foreach ( [ false, true ] as $earlier ) {
+			foreach ( $pages as $ids ) {
+				$paths = Former_Paths::of( $ids );
+				yield from $this->grouped( $this->with_subpages( $earlier ? self::earlier( $paths, $type ) : $paths, $type ) );
+				if ( wp_cache_supports( 'flush_runtime' ) ) {
+					wp_cache_flush_runtime();
+				}
 			}
 		}
+		$alone = [
+			'type'   => $type,
+			'holder' => 0,
+		];
+		yield from $this->grouped( array_map( static fn( string $path ): array => $alone + [ 'path' => $path ], array_reverse( Root_List::lookup_paths( $type ) ) ) );
 	}
 
 	/**
-	 * Clears the runtime cache.
+	 * Returns the IDs of the pages with recorded or former paths, those with the
+	 * newest first.
+	 *
+	 * @param string $type Post type name.
+	 * @return int[]
+	 * @throws Read_Failed When the query failed.
 	 */
-	private static function flush(): void {
-		if ( wp_cache_supports( 'flush_runtime' ) ) {
-			wp_cache_flush_runtime();
-		}
+	private function pages( string $type ): array {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query can't sort by meta ID.
+		$answered = $wpdb->query(
+			$wpdb->prepare(
+				"SELECT p.ID FROM {$wpdb->postmeta} pm JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE p.post_type = %s AND ( pm.meta_key LIKE %s OR pm.meta_key LIKE %s ) GROUP BY p.ID ORDER BY MAX( pm.meta_id ) DESC LIMIT %d",
+				$type,
+				$wpdb->esc_like( Ledger::KEY_PREFIX ) . '%',
+				$wpdb->esc_like( Former_Paths::PREFIX ) . '%',
+				$this->max
+			)
+		);
+		return self::ids( $answered );
 	}
 
 	/**
-	 * Collects paths into groups of the size to resolve at a time. Paths that were
-	 * returned before are left out.
+	 * Returns the post IDs that a query found.
+	 *
+	 * @param mixed $answered Return value of $wpdb->query().
+	 * @return int[]
+	 * @throws Read_Failed When the query failed.
+	 */
+	private static function ids( $answered ): array {
+		return Ledger::looked_up( $answered, static fn( array $rows ): array => array_map( 'intval', array_column( $rows, 'ID' ) ) );
+	}
+
+	/**
+	 * Groups paths by post type, up to the number to resolve at a time. The post type
+	 * and path are those that the server tries first for the same URL: they differ when
+	 * a page's path starts with the rewrite prefix of another post type. Paths that
+	 * were returned before are left out.
 	 *
 	 * @param iterable<array{type:string,path:string,holder:int}> $paths The paths.
 	 * @return Generator<int,array<int,array{type:string,path:string,holder:int}>>
 	 */
 	private function grouped( iterable $paths ): Generator {
-		$group = [];
+		$groups = [];
 		foreach ( $paths as $path ) {
-			$path = self::first_tried( $path );
-			if ( isset( $this->tried[ $path['type'] ][ $path['path'] ] ) ) {
+			[ $path['type'], $path['path'] ] = Server::candidates( Rules::request_path( $path['type'], $path['path'] ) )[0] ?? [ $path['type'], $path['path'] ];
+
+			$type = $path['type'];
+			$key  = $type . ':' . $path['path'];
+			if ( isset( $this->tried[ $key ] ) ) {
 				continue;
 			}
-			$this->tried[ $path['type'] ][ $path['path'] ] = true;
-			$group[]                                       = $path;
-			if ( count( $group ) >= self::PATHS ) {
-				yield $group;
-				$group = [];
+			$this->tried[ $key ] = true;
+			$groups[ $type ][]   = $path;
+			if ( count( $groups[ $type ] ) >= self::PATHS ) {
+				yield $groups[ $type ];
+				unset( $groups[ $type ] );
 			}
 		}
-		if ( [] !== $group ) {
-			yield $group;
-		}
+		yield from array_values( $groups );
 	}
 
 	/**
-	 * Replaces the post type and path by those that the server tries first for the
-	 * same URL. They differ when a page's path starts with the rewrite prefix of
-	 * another post type.
+	 * Returns the paths that the server first rewrites to one of the given paths. For
+	 * example, when a page moved from `old` to `new`, `new/team` gives `old/team`. The
+	 * server rewrites a path up to Rules::MAX_ROUNDS times.
 	 *
-	 * @param array{type:string,path:string,holder:int} $path The path.
-	 * @return array{type:string,path:string,holder:int}
-	 */
-	private static function first_tried( array $path ): array {
-		$first = Server::candidates( Rules::request_path( $path['type'], $path['path'] ) )[0] ?? null;
-		return null !== $first ? [
-			'type' => $first[0],
-			'path' => $first[1],
-		] + $path : $path;
-	}
-
-	/**
-	 * Returns the meta IDs of all records, newest first.
-	 *
-	 * @return Generator<int,int[]>
+	 * @param array<int,array<string,mixed>> $paths Result of Former_Paths::of().
+	 * @param string                         $type  Post type name.
+	 * @return array<int,array<string,mixed>> In the same format.
 	 * @throws Read_Failed When a query failed.
 	 */
-	private static function record_ids(): Generator {
-		global $wpdb;
-
-		$before = PHP_INT_MAX;
-		do {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query can't sort by meta ID.
-			$answered = $wpdb->query(
-				$wpdb->prepare(
-					"SELECT meta_id FROM {$wpdb->postmeta} FORCE INDEX ( meta_key ) WHERE meta_key LIKE %s AND meta_id < %d ORDER BY meta_id DESC LIMIT %d",
-					$wpdb->esc_like( Ledger::KEY_PREFIX ) . '%',
-					$before,
-					self::IDS
-				)
-			);
-			$ids      = Ledger::looked_up( $answered, static fn( array $rows ): array => array_map( 'intval', array_column( $rows, 'meta_id' ) ) );
-			if ( [] !== $ids ) {
-				$before = end( $ids );
-				yield $ids;
-			}
-		} while ( [] !== $ids );
-	}
-
-	/**
-	 * Returns the old path and the page of each record.
-	 *
-	 * @param int[]    $ids   Meta IDs.
-	 * @param string[] $types Post type names.
-	 * @return array<int,array{type:string,path:string,holder:int}> In the order of the meta IDs.
-	 * @throws Read_Failed When the query failed.
-	 */
-	private static function blocks( array $ids, array $types ): array {
-		global $wpdb;
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_metadata_by_mid() reads one row at a time, without the post type.
-		$answered = $wpdb->query(
-			$wpdb->prepare(
-				"SELECT pm.post_id, pm.meta_key, pm.meta_value, p.post_type FROM {$wpdb->postmeta} pm STRAIGHT_JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_id IN ( " . implode( ', ', array_fill( 0, count( $ids ), '%d' ) ) . ' ) ORDER BY pm.meta_id DESC',
-				$ids
-			)
-		);
-		return self::valid( Ledger::looked_up( $answered, static fn( array $rows ): array => $rows ), $types );
-	}
-
-	/**
-	 * Converts meta rows to blocks. Rows of other post types or with a hash that
-	 * doesn't match are skipped.
-	 *
-	 * @param array<int,array<string,string>> $rows  Rows with post_id, meta_key, meta_value and post_type.
-	 * @param string[]                        $types Post type names.
-	 * @return array<int,array{type:string,path:string,holder:int}>
-	 */
-	private static function valid( array $rows, array $types ): array {
+	private static function earlier( array $paths, string $type ): array {
 		$out = [];
-		foreach ( $rows as $row ) {
-			$type = (string) $row['post_type'];
-			$path = Paths::normalize( (string) $row['meta_value'] );
-			if ( '' !== $path && in_array( $type, $types, true ) && Ledger::key( $type, $path ) === (string) $row['meta_key'] ) {
-				$out[] = [
-					'type'   => $type,
-					'path'   => $path,
-					'holder' => (int) $row['post_id'],
-				];
-			}
-		}
-		return $out;
-	}
+		for ( $round = 1; [] !== $paths && $round < Rules::MAX_ROUNDS; $round++ ) {
+			$parents = array_map( 'dirname', array_column( $paths, 'path' ) );
+			$above   = self::paths_of_pages_at( Batch_Resolver::prefixes( array_diff( $parents, [ '.' ] ) ), $type );
+			$next    = [];
+			foreach ( $paths as $path ) {
+				// A page is never below itself. A path marked `below` isn't its holder's own.
+				$pages = ( $path['below'] ? [] : [ $path['holder'] => true ] ) + ( $path['pages'] ?? [] );
+				foreach ( Batch_Resolver::prefixes( [ dirname( $path['path'] ) ] ) as $prefix ) {
+					foreach ( array_diff_key( $above[ $prefix ] ?? [], $pages ) as $page => $others ) {
+						foreach ( $others as $other ) {
+							$one = $other . substr( $path['path'], strlen( $prefix ) );
 
-	/**
-	 * Returns blocks for the paths that the server first rewrites to the path of one
-	 * of the given blocks. For example, when `old` is recorded on a page that is now
-	 * at `new`, a block for `new/team` gives one for `old/team`. The server rewrites
-	 * a path up to Rules::MAX_ROUNDS times.
-	 *
-	 * The path of a trashed page can be recorded on the page above it, for the
-	 * subpages that moved up. Two such paths of one page aren't combined: `a/b` and
-	 * `a/c` would give `a/b/c` and `a/c/b`.
-	 *
-	 * @param array<int,array{type:string,path:string,holder:int}> $blocks The blocks.
-	 * @return array<int,array{type:string,path:string,holder:int}>
-	 * @throws Read_Failed When a query failed.
-	 */
-	private static function earlier( array $blocks ): array {
-		$seen = [];
-		$out  = [];
-		$next = array_map( static fn( array $block ): array => $block + [ 'used' => [ $block['holder'] ] ], $blocks );
-		for ( $round = 1; [] !== $next && $round < Rules::MAX_ROUNDS; $round++ ) {
-			$added = [];
-			foreach ( $next as $block ) {
-				$key = $block['type'] . ':' . $block['holder'] . ':' . $block['path'];
-				if ( ! isset( $seen[ $key ] ) ) {
-					$seen[ $key ] = true;
-					$added[]      = $block;
+							$next[ $path['holder'] . ':' . $one ] = [
+								'path'  => $one,
+								'pages' => $pages + [ $page => true ],
+							] + $path;
+						}
+					}
 				}
 			}
-			$next = self::one_earlier( $added );
-			$out  = array_merge( $out, $next );
+			$paths = array_diff_key( $next, $out );
+			$out  += $paths;
 		}
-		return $out;
+		return array_values( $out );
 	}
 
 	/**
-	 * Returns the blocks whose path the server rewrites once to the path of one of
-	 * the given blocks.
-	 *
-	 * @param array<int,array{type:string,path:string,holder:int,used:int[]}> $blocks The blocks, with the IDs of the pages whose records for trashed subpages can't be added.
-	 * @return array<int,array{type:string,path:string,holder:int,used:int[]}>
-	 * @throws Read_Failed When a query failed.
-	 */
-	private static function one_earlier( array $blocks ): array {
-		$out = [];
-		foreach ( array_unique( array_column( $blocks, 'type' ) ) as $type ) {
-			$ours    = array_filter( $blocks, static fn( array $block ): bool => $block['type'] === $type );
-			$renamed = self::renamed( Batch_Resolver::prefixes( array_column( $ours, 'path' ) ), $type );
-			foreach ( [] !== $renamed ? $ours : [] as $block ) {
-				foreach ( Batch_Resolver::prefixes( [ $block['path'] ] ) as $prefix ) {
-					$out = array_merge( $out, self::moved_back( $block, $prefix, $renamed[ $prefix ] ?? [] ) );
-				}
-			}
-		}
-		return $out;
-	}
-
-	/**
-	 * Returns a block for each record of a page, with the page's current path at the
-	 * start of the block's path replaced by the recorded one.
-	 *
-	 * @param array{type:string,path:string,holder:int,used:int[]} $block   The block.
-	 * @param string                                               $prefix  Current path of the page.
-	 * @param array<int,array{path:string,holder:int}>             $records Records of the page.
-	 * @return array<int,array{type:string,path:string,holder:int,used:int[]}>
-	 */
-	private static function moved_back( array $block, string $prefix, array $records ): array {
-		$out = [];
-		foreach ( $records as $record ) {
-			$trashed = str_starts_with( $record['path'], $prefix . '/' );
-			$below   = str_starts_with( $block['path'] . '/', $record['path'] . '/' );
-			if ( $trashed && ( $below || in_array( $record['holder'], $block['used'], true ) ) ) {
-				continue;
-			}
-			$out[] = [
-				'path' => $record['path'] . substr( $block['path'], strlen( $prefix ) ),
-				'used' => $trashed ? array_merge( $block['used'], [ $record['holder'] ] ) : $block['used'],
-			] + $block;
-		}
-		return $out;
-	}
-
-	/**
-	 * Returns the records of the pages that are now at the given paths.
+	 * Returns the recorded and former paths of the pages that are or were at the
+	 * given paths, also of pages in the Trash.
 	 *
 	 * @param string[] $paths Normalized paths.
 	 * @param string   $type  Post type name.
-	 * @return array<string,array<int,array{type:string,path:string,holder:int}>> Records by current path.
+	 * @return array<string,array<int,string[]>> Keyed by the given path and by page ID.
 	 * @throws Read_Failed When a query failed.
 	 */
-	private static function renamed( array $paths, string $type ): array {
+	private static function paths_of_pages_at( array $paths, string $type ): array {
 		global $wpdb;
 
-		$at = self::pages_at( $paths, $type );
-		if ( [] === $at ) {
+		if ( [] === $paths ) {
 			return [];
 		}
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The metadata API can't search by key prefix.
+		$slugs = [];
+		$keys  = [];
+		foreach ( $paths as $path ) {
+			array_push( $slugs, basename( $path ), basename( $path ) . '__trashed' );
+			array_push( $keys, Ledger::key( $type, $path ), Former_Paths::key( Former_Paths::PREFIX, $type, $path ) );
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query can't search by several meta keys, and doesn't report a failed query.
 		$answered = $wpdb->query(
 			$wpdb->prepare(
-				"SELECT pm.post_id, pm.meta_key, pm.meta_value, %s AS post_type FROM {$wpdb->postmeta} pm WHERE pm.post_id IN ( " . implode( ', ', array_fill( 0, count( $at ), '%d' ) ) . ' ) AND pm.meta_key LIKE %s ORDER BY pm.meta_id DESC',
-				array_merge( [ $type ], array_keys( $at ), [ $wpdb->esc_like( Ledger::KEY_PREFIX ) . '%' ] )
+				"SELECT ID FROM {$wpdb->posts} WHERE post_type = %s AND post_name IN ( " . implode( ', ', array_fill( 0, count( $slugs ), '%s' ) ) . " ) UNION SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key IN ( " . implode( ', ', array_fill( 0, count( $keys ), '%s' ) ) . ' )',
+				array_merge( [ $type ], $slugs, $keys )
 			)
 		);
-		$out      = [];
-		foreach ( self::valid( Ledger::looked_up( $answered, static fn( array $rows ): array => $rows ), [ $type ] ) as $record ) {
-			$out[ $at[ $record['holder'] ] ][] = $record;
+		$others   = [];
+		foreach ( Former_Paths::of( self::ids( $answered ) ) as $other ) {
+			if ( ! $other['below'] ) {
+				$others[ $other['holder'] ][] = $other['path'];
+			}
 		}
-		return $out;
-	}
-
-	/**
-	 * Returns the live pages at the given paths that have records.
-	 *
-	 * @param string[] $paths Normalized paths.
-	 * @param string   $type  Post type name.
-	 * @return array<int,string> Paths by post ID.
-	 * @throws Read_Failed When the query failed.
-	 */
-	private static function pages_at( array $paths, string $type ): array {
-		global $wpdb;
-
-		$slugs = array_values( array_unique( array_map( static fn( string $path ): string => basename( $path ), $paths ) ) );
-		if ( [] === $slugs ) {
-			return [];
-		}
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query can't search by key prefix, and doesn't report a failed query.
-		$answered = $wpdb->query(
-			$wpdb->prepare(
-				"SELECT p.ID, p.post_status FROM {$wpdb->posts} p WHERE p.post_name IN ( " . implode( ', ', array_fill( 0, count( $slugs ), '%s' ) ) . " ) AND p.post_type = %s AND EXISTS ( SELECT 1 FROM {$wpdb->postmeta} pm WHERE pm.post_id = p.ID AND pm.meta_key LIKE %s )",
-				array_merge( $slugs, [ $type, $wpdb->esc_like( Ledger::KEY_PREFIX ) . '%' ] )
-			)
-		);
-		$rows     = Ledger::looked_up( $answered, static fn( array $rows ): array => $rows );
-		$ids      = array_map( 'intval', array_column( array_filter( $rows, static fn( array $row ): bool => Subtree::is_live( (string) $row['post_status'] ) ), 'ID' ) );
-		return array_intersect( self::uris( $ids ), $paths );
-	}
-
-	/**
-	 * Returns the current paths of pages.
-	 *
-	 * @param int[] $ids Post IDs.
-	 * @return array<int,string> Paths by post ID.
-	 */
-	private static function uris( array $ids ): array {
-		Batch_Resolver::prime_with_ancestors( $ids );
+		Batch_Resolver::prime_with_ancestors( array_keys( $others ) );
 		$out = [];
-		foreach ( $ids as $id ) {
+		foreach ( $others as $id => $list ) {
 			$post = get_post( $id );
-			if ( $post instanceof WP_Post ) {
-				$out[ $id ] = Paths::uri( $post );
+			foreach ( $post instanceof WP_Post ? array_intersect( [ Paths::untrashed_uri( $post ), ...$list ], $paths ) : [] as $path ) {
+				$out[ $path ][ $id ] = $list;
 			}
 		}
 		return $out;
 	}
 
 	/**
-	 * Returns the path of each block and the paths of the live subpages of its page
-	 * below it.
+	 * Returns each path, followed by the paths of the live subpages of its page below
+	 * it. The path of a page that was below its holder is returned alone.
 	 *
-	 * @param array<int,array{type:string,path:string,holder:int}> $blocks The blocks.
-	 * @return Generator<int,array{type:string,path:string,holder:int}>
+	 * @param array<int,array<string,mixed>> $paths Result of Former_Paths::of().
+	 * @param string                         $type  Post type name.
+	 * @return Generator<int,array<string,mixed>>
 	 * @throws Read_Failed When a query failed.
 	 */
-	private function below( array $blocks ): Generator {
-		$kids = [];
-		foreach ( array_unique( array_column( $blocks, 'type' ) ) as $type ) {
-			$holders = array_column( array_filter( $blocks, static fn( array $block ): bool => $block['type'] === $type ), 'holder' );
-			$kids   += $this->kids( array_values( array_unique( $holders ) ), (string) $type );
-		}
-		foreach ( $blocks as $block ) {
-			yield $this->noted( $block );
-			foreach ( self::subpaths( $block['holder'], $kids ) as $path ) {
-				yield $this->noted( [ 'path' => $block['path'] . '/' . $path ] + $block );
-			}
-		}
-	}
-
-	/**
-	 * Adds an old path to $old if its post type has a root list.
-	 *
-	 * @param array{type:string,path:string,holder:int} $path The path.
-	 * @return array{type:string,path:string,holder:int} The same path.
-	 */
-	private function noted( array $path ): array {
-		if ( [] !== $this->roots[ $path['type'] ] ) {
-			$this->old[ $path['type'] ][ $path['path'] ] = true;
-		}
-		return $path;
-	}
-
-	/**
-	 * Returns the live subpages of pages, read level by level.
-	 *
-	 * @param int[]  $ids  Post IDs.
-	 * @param string $type Post type name.
-	 * @return array<int,array<int,string>> Slugs by ID, keyed by parent ID.
-	 * @throws Read_Failed When a query failed.
-	 */
-	private function kids( array $ids, string $type ): array {
+	private function with_subpages( array $paths, string $type ): Generator {
 		$kids  = [];
-		$read  = array_fill_keys( $ids, true );
-		$left  = $this->max;
-		$level = $ids;
-		for ( $depth = 0; [] !== $level && $left > 0 && $depth < Subtree::WALK_DEPTH; $depth++ ) {
-			$rows  = Subtree::lookup_children( $level, $type, $left );
-			$left -= count( $rows );
+		$level = array_column( array_filter( $paths, static fn( array $path ): bool => ! $path['below'] ), 'holder' );
+		for ( $depth = 0; [] !== $level && $depth < Subtree::WALK_DEPTH; $depth++ ) {
+			$rows  = Subtree::lookup_children( $level, $type, $this->max );
 			$level = [];
 			foreach ( $rows as $row ) {
-				$id = (int) $row['ID'];
+				if ( ! isset( $kids[ $row['post_parent'] ][ $row['ID'] ] ) ) {
+					$kids[ $row['post_parent'] ][ $row['ID'] ] = Paths::normalize( (string) $row['post_name'] );
 
-				$kids[ (int) $row['post_parent'] ][ $id ] = Paths::normalize( (string) $row['post_name'] );
-				if ( ! isset( $read[ $id ] ) ) {
-					$read[ $id ] = true;
-					$level[]     = $id;
+					$level[] = (int) $row['ID'];
 				}
 			}
 		}
-		return $kids;
+		foreach ( $paths as $path ) {
+			yield $path;
+			foreach ( $path['below'] ? [] : self::subpaths( $path['holder'], $kids ) as $subpath ) {
+				yield [ 'path' => $path['path'] . $subpath ] + $path;
+			}
+		}
 	}
 
 	/**
-	 * Returns the paths of the subpages of a page, relative to it, depth first.
+	 * Returns the paths of the subpages of a page, relative to it.
 	 *
-	 * @param int                          $id   Post ID.
-	 * @param array<int,array<int,string>> $kids Result of kids().
+	 * @param int                          $id    Post ID.
+	 * @param array<int,array<int,string>> $kids  Slugs by ID, keyed by parent ID.
+	 * @param int                          $depth Number of levels above.
 	 * @return Generator<int,string>
 	 */
-	private static function subpaths( int $id, array $kids ): Generator {
-		$stack = [ [ $id, '', 0 ] ];
-		while ( [] !== $stack ) {
-			[ $page, $path, $depth ] = array_pop( $stack );
-			if ( '' !== $path ) {
-				yield $path;
-			}
-			// A loop in the parent data would never end.
-			foreach ( $depth < Subtree::WALK_DEPTH ? array_reverse( $kids[ $page ] ?? [], true ) : [] as $kid => $slug ) {
-				// WordPress leaves empty slugs out of a path.
-				$stack[] = [ $kid, trim( $path . '/' . $slug, '/' ), $depth + 1 ];
+	private static function subpaths( int $id, array $kids, int $depth = 0 ): Generator {
+		// A loop in the parent data would never end.
+		foreach ( $depth < Subtree::WALK_DEPTH ? $kids[ $id ] ?? [] : [] as $kid => $slug ) {
+			// WordPress leaves empty slugs out of a path.
+			$path = '' !== $slug ? '/' . $slug : '';
+			yield $path;
+			foreach ( self::subpaths( $kid, $kids, $depth + 1 ) as $subpath ) {
+				yield $path . $subpath;
 			}
 		}
 	}
 
 	/**
-	 * Returns the paths below each path of the root list: those of all live pages,
-	 * then the old paths of the records.
+	 * Returns the redirects of the paths that the server redirects, except those that
+	 * were returned before.
 	 *
-	 * @param string $type Post type name.
-	 * @return Generator<int,array{type:string,path:string,holder:int}>
-	 * @throws Read_Failed When a query failed.
-	 */
-	private function below_roots( string $type ): Generator {
-		$roots = array_map(
-			static fn( string $path ): array => [
-				'type'   => $type,
-				'path'   => $path,
-				'holder' => 0,
-			],
-			$this->roots[ $type ]
-		);
-		$roots = array_merge( $roots, self::earlier( $roots ) );
-		foreach ( [ $this->live_paths( $type ), array_map( 'strval', array_keys( $this->old[ $type ] ?? [] ) ) ] as $paths ) {
-			foreach ( $roots as $root ) {
-				yield $root;
-				foreach ( $paths as $path ) {
-					yield [ 'path' => $root['path'] . '/' . $path ] + $root;
-				}
-			}
-		}
-	}
-
-	/**
-	 * Returns the paths of all live pages, up to the maximum number of redirects.
-	 *
-	 * @param string $type Post type name.
-	 * @return string[]
-	 * @throws Read_Failed When a query failed.
-	 */
-	private function live_paths( string $type ): array {
-		global $wpdb;
-
-		$out   = [];
-		$after = 0;
-		do {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query can't page by ID, and doesn't report a failed query.
-			$answered = $wpdb->query( $wpdb->prepare( "SELECT ID, post_status FROM {$wpdb->posts} WHERE post_type = %s AND ID > %d ORDER BY ID ASC LIMIT %d", $type, $after, self::PATHS ) );
-			$rows     = Ledger::looked_up( $answered, static fn( array $rows ): array => $rows );
-			$after    = (int) ( end( $rows )['ID'] ?? 0 );
-			$live     = array_column( array_filter( $rows, static fn( array $row ): bool => Subtree::is_live( (string) $row['post_status'] ) ), 'ID' );
-			$out      = array_merge( $out, array_values( self::uris( array_map( 'intval', $live ) ) ) );
-			self::flush();
-			$enough = count( $out ) >= $this->max;
-		} while ( [] !== $rows && ! $enough );
-		return $out;
-	}
-
-	/**
-	 * Returns the redirects of the paths that the server redirects.
-	 *
-	 * @param array<int,array{type:string,path:string,holder:int}> $paths The paths.
+	 * @param array<int,array{type:string,path:string,holder:int}> $paths Paths of one post type.
 	 * @return array<int,array{old:string,new:string,temporary:bool}>
 	 * @throws Read_Failed When a query failed.
 	 */
 	private function pairs( array $paths ): array {
-		$out = [];
-		foreach ( array_unique( array_column( $paths, 'type' ) ) as $type ) {
-			$out += self::sent( array_filter( $paths, static fn( array $path ): bool => $path['type'] === $type ), (string) $type );
-		}
-		ksort( $out );
+		$type      = $paths[0]['type'];
+		$facts     = [];
+		$temporary = [];
+		$chosen    = [];
+		$served    = Batch_Resolver::served( array_column( $paths, 'path' ), $type, $facts, $temporary, $chosen, PHP_INT_MAX );
+		// Another plugin can read the terms of every post for its permalink.
+		_prime_post_caches( array_values( array_unique( array_filter( $served, static fn( int $target ): bool => $target > 0 ) ) ), Server::links_change(), false );
 
-		$pairs = [];
-		foreach ( $out as $pair ) {
-			if ( isset( $this->listed[ $pair['old'] ] ) || count( $this->listed ) >= $this->max ) {
+		$resolver = new Resolver( new Ledger() );
+		$pairs    = [];
+		foreach ( $paths as $path ) {
+			$old    = $path['path'];
+			$target = $served[ $old ] ?? 0;
+			if ( $target <= 0 && Batch_Resolver::URL !== $target ) {
 				continue;
 			}
-			$this->listed[ $pair['old'] ] = true;
-			$pairs[]                      = $pair;
+			$holder = (int) ( $facts[ $old ]['live'] ?? 0 );
+			$pair   = self::pair( $type, $old, $target > 0 ? get_post( $target ) : null, $holder > 0 ? $holder : $path['holder'], $chosen[ $old ] ?? [], isset( $temporary[ $old ] ), $resolver );
+			if ( null !== $pair && ! isset( $this->listed[ $pair['old'] ] ) && count( $this->listed ) < $this->max ) {
+				$this->listed[ $pair['old'] ] = true;
+				$pairs[]                      = $pair;
+			}
 		}
 		return $pairs;
 	}
 
 	/**
-	 * Returns the redirects of the paths of one post type.
+	 * Returns the redirect of an old path, or null when the server doesn't send it.
 	 *
-	 * @param array<int,array{type:string,path:string,holder:int}> $paths The paths.
-	 * @param string                                               $type  Post type name.
-	 * @return array<int,array{old:string,new:string,temporary:bool}> With the keys of the paths.
-	 * @throws Read_Failed When a query failed.
-	 */
-	private static function sent( array $paths, string $type ): array {
-		$facts     = [];
-		$temporary = [];
-		$chosen    = [];
-		$served    = Batch_Resolver::served( array_column( $paths, 'path' ), $type, $facts, $temporary, $chosen, PHP_INT_MAX );
-		$targets   = array_filter( $served, static fn( int $target ): bool => $target > 0 );
-		// Another plugin can read the terms of every post for its permalink.
-		_prime_post_caches( array_values( array_unique( $targets ) ), Server::links_change(), false );
-
-		$resolver = new Resolver( new Ledger() );
-		$out      = [];
-		foreach ( $paths as $i => $path ) {
-			$old    = $path['path'];
-			$target = $served[ $old ] ?? 0;
-			$pair   = null;
-			if ( $target > 0 ) {
-				$pair = self::to_page( $type, $old, $target, (int) ( $chosen[ $old ]['code'] ?? Overrides::CODE_AUTOMATIC ), isset( $temporary[ $old ] ) );
-			} elseif ( Batch_Resolver::URL === $target ) {
-				$holder = (int) ( $facts[ $old ]['live'] ?? 0 );
-				$pair   = self::to_url( $type, $old, $holder > 0 ? $holder : $path['holder'], $chosen[ $old ], isset( $temporary[ $old ] ), $resolver );
-			}
-			if ( null !== $pair ) {
-				$out[ $i ] = $pair;
-			}
-		}
-		return $out;
-	}
-
-	/**
-	 * Returns the redirect of an old path to a page, or null when the server
-	 * doesn't send it.
-	 *
-	 * @param string $type      Post type name.
-	 * @param string $path      Normalized old path.
-	 * @param int    $target    ID of the page.
-	 * @param int    $code      Status code of the record, or Overrides::CODE_AUTOMATIC.
-	 * @param bool   $temporary Whether a restore could still undo the move.
+	 * @param string                       $type      Post type name.
+	 * @param string                       $path      Normalized old path.
+	 * @param WP_Post|null                 $target    The page, or null for a custom URL.
+	 * @param int                          $holder    ID of the page that the record is on, or 0 for the root list.
+	 * @param array{url?:string,code?:int} $chosen    Custom URL and status code.
+	 * @param bool                         $temporary Whether a restore could still undo the move.
+	 * @param Resolver                     $resolver  Resolver shared by all paths.
 	 * @return array{old:string,new:string,temporary:bool}|null
 	 */
-	private static function to_page( string $type, string $path, int $target, int $code, bool $temporary ): ?array {
-		$post = get_post( $target );
-		$old  = Paths::url( $type, $path, Server::front( $target ) );
-		$new  = (string) get_permalink( $target );
-		if ( '' === $old || '' === wp_validate_redirect( $new, '' ) || Server::same_path( $new, $old ) ) {
-			return null;
-		}
-		return [
-			'old'       => Paths::relative( $old ),
-			'new'       => Server::is_here( $new ) ? Paths::relative( $new ) : $new,
-			'temporary' => Server::is_temporary( Server::status_for( $code, $temporary, $post, Server::request_path( $old ) ) ),
-		];
-	}
-
-	/**
-	 * Returns the redirect of an old path to a custom URL, or null when the server
-	 * doesn't send it.
-	 *
-	 * @param string                     $type      Post type name.
-	 * @param string                     $path      Normalized old path.
-	 * @param int                        $holder    ID of the page that the record is on, or 0 for the root list.
-	 * @param array{url:string,code:int} $chosen    Custom URL and status code.
-	 * @param bool                       $temporary Whether a restore could still undo the move.
-	 * @param Resolver                   $resolver  Resolver shared by all paths.
-	 * @return array{old:string,new:string,temporary:bool}|null
-	 */
-	private static function to_url( string $type, string $path, int $holder, array $chosen, bool $temporary, Resolver $resolver ): ?array {
-		$front = Server::front( $holder );
+	private static function pair( string $type, string $path, ?WP_Post $target, int $holder, array $chosen, bool $temporary, Resolver $resolver ): ?array {
+		$front = Server::front( null !== $target ? (int) $target->ID : $holder );
 		$old   = Paths::url( $type, $path, $front );
-		$new   = Overrides::sendable( $chosen['url'] );
-		if ( '' === $old || '' === $new || null !== Server::url_refusal( $type, $path, $new, $resolver, $front ) ) {
-			return null;
+		if ( null !== $target ) {
+			$url  = (string) get_permalink( $target );
+			$new  = Server::is_here( $url ) ? Paths::relative( $url ) : $url;
+			$sent = '' !== wp_validate_redirect( $url, '' ) && ! Server::same_path( $url, $old );
+		} else {
+			$new  = Overrides::sendable( $chosen['url'] );
+			$sent = '' !== $new && null === Server::url_refusal( $type, $path, $new, $resolver, $front );
 		}
-		return [
+		return '' === $old || ! $sent ? null : [
 			'old'       => Paths::relative( $old ),
 			'new'       => $new,
-			'temporary' => Server::is_temporary( Server::status_for( $chosen['code'], $temporary, null, Server::request_path( $old ) ) ),
+			'temporary' => Server::is_temporary( Server::status_for( (int) ( $chosen['code'] ?? Overrides::CODE_AUTOMATIC ), $temporary, $target, Server::request_path( $old ) ) ),
 		];
 	}
 }

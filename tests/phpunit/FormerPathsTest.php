@@ -1,0 +1,382 @@
+<?php
+/**
+ * Tests for the former paths of moved subpages.
+ *
+ * @package KilnHierarchyGuard
+ */
+
+declare( strict_types=1 );
+
+namespace KilnHierarchyGuard\Tests;
+
+use KilnHierarchyGuard\Former_Paths;
+use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Meta_Guard;
+use KilnHierarchyGuard\Plugin;
+use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Redirects\All_Pairs;
+use KilnHierarchyGuard\Root_List;
+use KilnHierarchyGuard\Settings;
+use KilnHierarchyGuard\Trash\Markers;
+use WP_UnitTestCase;
+
+/**
+ * Checks which paths are kept on the subpages of trashed and deleted pages, and
+ * which lines the CSV file gets from them.
+ *
+ * @covers \KilnHierarchyGuard\Former_Paths
+ * @covers \KilnHierarchyGuard\Redirects\All_Pairs
+ */
+final class FormerPathsTest extends WP_UnitTestCase {
+
+	use Trash_Fixtures;
+
+	/**
+	 * Page IDs, keyed by slug.
+	 *
+	 * @var array<string,int>
+	 */
+	private array $ids;
+
+	public function set_up(): void {
+		parent::set_up();
+		update_option( Settings::OPTION, [ 'mode' => Settings::MODE_REDIRECT ] );
+		delete_option( Root_List::OPTION );
+		Post_Types::reset();
+		Harness::new_request();
+		$this->set_permalink_structure( '/%postname%/' );
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+		add_filter( 'wp_untrash_post_status', 'wp_untrash_post_set_previous_status', 10, 3 );
+		$this->ids = $this->make_tree();
+		// Never below a trashed page.
+		$this->page( 'other', $this->ids['company'] );
+		$this->page( 'top' );
+	}
+
+	public function tear_down(): void {
+		$this->set_permalink_structure( '' );
+		parent::tear_down();
+	}
+
+	/**
+	 * Runs one step of a history in a new request.
+	 *
+	 * @param callable $step The step.
+	 */
+	private function step( callable $step ): void {
+		Harness::new_request();
+		Harness::fresh_budget( Harness::handler() );
+		$step();
+		Harness::new_request();
+	}
+
+	private function trash( string $slug ): void {
+		$this->step( fn() => wp_trash_post( $this->ids[ $slug ] ) );
+	}
+
+	private function restore( string $slug ): void {
+		$this->step( fn() => wp_untrash_post( $this->ids[ $slug ] ) );
+	}
+
+	/**
+	 * Saves a page with new values.
+	 *
+	 * @param string              $slug   Key in $ids.
+	 * @param array<string,mixed> $values Post fields.
+	 */
+	private function save( string $slug, array $values ): void {
+		$this->step( fn() => wp_update_post( [ 'ID' => $this->ids[ $slug ] ] + $values ) );
+	}
+
+	/**
+	 * Returns the old and new URLs in the file, sorted.
+	 *
+	 * @return array<string,string> New URLs by old URL.
+	 */
+	private function file(): array {
+		$out = [];
+		foreach ( ( new All_Pairs() )->batches() as $pairs ) {
+			$out += array_column( $pairs, 'new', 'old' );
+		}
+		ksort( $out );
+		return $out;
+	}
+
+	/**
+	 * Returns the former paths kept on a page.
+	 *
+	 * @param string $slug Key in $ids.
+	 * @return string[]
+	 */
+	private function kept( string $slug ): array {
+		return $this->values( $this->ids[ $slug ], Former_Paths::PREFIX );
+	}
+
+	/**
+	 * Returns the values of a page's meta keys with a prefix.
+	 *
+	 * @param int    $id     Page ID.
+	 * @param string $prefix Prefix.
+	 * @return string[] Sorted.
+	 */
+	private function values( int $id, string $prefix ): array {
+		$out = [];
+		foreach ( (array) get_post_meta( $id ) as $key => $values ) {
+			if ( str_starts_with( (string) $key, $prefix ) ) {
+				$out = array_merge( $out, $values );
+			}
+		}
+		sort( $out );
+		return $out;
+	}
+
+	public function test_a_trashed_page_adds_only_the_urls_that_its_subpages_had(): void {
+		$this->trash( 'about' );
+
+		$this->assertSame( [ 'company/about/team' ], $this->kept( 'team' ) );
+		$this->assertSame( [ 'company/about/history' ], $this->kept( 'history' ) );
+		$this->assertSame( [], $this->kept( 'leadership' ), 'Only the subpages that move have one.' );
+		$this->assertSame(
+			[
+				'/company/about/history/'         => '/company/history/',
+				'/company/about/team/'            => '/company/team/',
+				'/company/about/team/leadership/' => '/company/team/leadership/',
+			],
+			$this->file()
+		);
+	}
+
+	public function test_a_trashed_top_level_page_adds_only_the_urls_that_its_subpages_had(): void {
+		$this->trash( 'company' );
+
+		$this->assertSame(
+			[
+				'/company/about/'                 => '/about/',
+				'/company/about/history/'         => '/about/history/',
+				'/company/about/team/'            => '/about/team/',
+				'/company/about/team/leadership/' => '/about/team/leadership/',
+				'/company/other/'                 => '/other/',
+			],
+			$this->file()
+		);
+	}
+
+	public function test_the_earlier_paths_of_the_trashed_page_count_too(): void {
+		$this->save( 'about', [ 'post_name' => 'info' ] );
+		$this->save( 'company', [ 'post_name' => 'firm' ] );
+		$this->trash( 'about' );
+
+		$this->assertSame( [ 'company/about/team', 'firm/info/team' ], $this->kept( 'team' ) );
+		$file = $this->file();
+		foreach ( [ '/company/about/team/', '/company/info/team/', '/firm/info/team/' ] as $old ) {
+			$this->assertSame( '/firm/team/', $file[ $old ] ?? '', $old );
+			$this->assertSame( '/firm/team/leadership/', $file[ $old . 'leadership/' ] ?? '', $old );
+		}
+		$this->assertSame( [], preg_grep( '#(about|info)/other#', array_keys( $file ) ) );
+	}
+
+	public function test_two_nested_pages_trashed_one_after_the_other(): void {
+		$this->trash( 'about' );
+		$this->trash( 'team' );
+
+		$this->assertSame( [ 'company/about/team/leadership', 'company/team/leadership' ], $this->kept( 'leadership' ) );
+		$this->assertSame(
+			[
+				'/company/about/history/'         => '/company/history/',
+				'/company/about/team/leadership/' => '/company/leadership/',
+				'/company/team/leadership/'       => '/company/leadership/',
+			],
+			$this->file()
+		);
+	}
+
+	public function test_the_page_above_is_trashed_afterwards(): void {
+		$this->trash( 'about' );
+		$this->trash( 'company' );
+
+		$this->assertSame( [ 'company/about/team', 'company/team' ], $this->kept( 'team' ) );
+		$file = $this->file();
+		$this->assertSame( '/team/leadership/', $file['/company/about/team/leadership/'] ?? '' );
+		$this->assertSame( '/team/leadership/', $file['/company/team/leadership/'] ?? '' );
+		$this->assertArrayNotHasKey( '/company/about/other/', $file );
+		$this->assertArrayNotHasKey( '/company/top/', $file );
+	}
+
+	public function test_a_restore_leaves_no_line(): void {
+		$this->trash( 'about' );
+		$this->restore( 'about' );
+		$this->assertSame( [], $this->file() );
+
+		$this->trash( 'about' );
+		$this->assertSame( [ 'company/about/team' ], $this->kept( 'team' ), 'The same path is kept once.' );
+		$this->assertCount( 3, $this->file() );
+	}
+
+	public function test_a_restore_after_a_rename_lists_the_urls_from_before(): void {
+		$this->save( 'about', [ 'post_name' => 'info' ] );
+		$this->trash( 'about' );
+		$this->restore( 'about' );
+
+		$this->assertSame(
+			[
+				'/company/about/'                 => '/company/info/',
+				'/company/about/history/'         => '/company/info/history/',
+				'/company/about/team/'            => '/company/info/team/',
+				'/company/about/team/leadership/' => '/company/info/team/leadership/',
+			],
+			$this->file()
+		);
+	}
+
+	public function test_a_partial_restore_keeps_the_lines_of_the_subpage_that_stays(): void {
+		$this->trash( 'about' );
+		$this->save( 'team', [ 'post_parent' => 0 ] );
+		$this->restore( 'about' );
+
+		$file = $this->file();
+		$this->assertSame( '/team/', $file['/company/about/team/'] ?? '' );
+		$this->assertSame( '/team/leadership/', $file['/company/about/team/leadership/'] ?? '' );
+		$this->assertSame( '/team/leadership/', $file['/company/team/leadership/'] ?? '' );
+		$this->assertArrayNotHasKey( '/company/about/history/', $file );
+		$this->assertArrayNotHasKey( '/company/about/', $file );
+	}
+
+	public function test_a_moved_subpage_is_renamed_and_moved_again(): void {
+		$this->trash( 'about' );
+		$this->save( 'team', [ 'post_name' => 'crew' ] );
+		$this->save(
+			'team',
+			[
+				'post_name'   => 'staff',
+				'post_parent' => 0,
+			]
+		);
+
+		$file = $this->file();
+		foreach ( [ '/company/about/team/', '/company/team/', '/company/crew/' ] as $old ) {
+			$this->assertSame( '/staff/', $file[ $old ] ?? '', $old );
+			$this->assertSame( '/staff/leadership/', $file[ $old . 'leadership/' ] ?? '', $old );
+		}
+		$this->assertCount( 7, $file );
+	}
+
+	public function test_a_subpage_leaves_the_moved_page(): void {
+		$this->trash( 'about' );
+		$this->save( 'leadership', [ 'post_parent' => 0 ] );
+		$this->save( 'team', [ 'post_parent' => 0 ] );
+
+		$file = $this->file();
+		$this->assertSame( '/leadership/', $file['/company/about/team/leadership/'] ?? '' );
+		$this->assertSame( '/leadership/', $file['/company/team/leadership/'] ?? '' );
+	}
+
+	public function test_a_subpage_leaves_the_moved_page_before_that_is_trashed_too(): void {
+		$this->trash( 'about' );
+		$this->save( 'leadership', [ 'post_parent' => 0 ] );
+		$this->trash( 'team' );
+
+		$file = $this->file();
+		$this->assertSame( '/leadership/', $file['/company/about/team/leadership/'] ?? '' );
+		$this->assertSame( '/leadership/', $file['/company/team/leadership/'] ?? '' );
+	}
+
+	public function test_deleted_subpages_and_a_deleted_page_add_no_other_lines(): void {
+		$this->trash( 'about' );
+		foreach ( [ 'about', 'leadership', 'team', 'history' ] as $slug ) {
+			$this->step( fn() => wp_delete_post( $this->ids[ $slug ], true ) );
+		}
+		$this->assertSame( [ '/company/about/' => '/company/' ], $this->file() );
+
+		$this->trash( 'company' );
+		$this->step( fn() => wp_delete_post( $this->ids['company'], true ) );
+		$this->assertSame( [ '/company/other/' => '/other/' ], $this->file() );
+	}
+
+	public function test_the_paths_stay_after_the_trashed_page_is_deleted(): void {
+		$this->trash( 'company' );
+		$before = $this->file();
+		$this->step( fn() => wp_delete_post( $this->ids['company'], true ) );
+
+		$this->assertSame( [ 'company/about' ], $this->kept( 'about' ) );
+		$this->assertSame( $before, $this->file() );
+	}
+
+	public function test_a_page_deleted_without_the_trash(): void {
+		$this->save( 'about', [ 'post_name' => 'info' ] );
+		$this->step( fn() => wp_delete_post( $this->ids['about'], true ) );
+
+		$this->assertSame( [ 'company/about/team', 'company/info/team' ], $this->kept( 'team' ) );
+		$file = $this->file();
+		$this->assertCount( 8, $file );
+		$this->assertSame( '/company/team/leadership/', $file['/company/about/team/leadership/'] );
+		$this->assertArrayNotHasKey( '/company/about/other/', $file );
+	}
+
+	public function test_nothing_is_kept_when_only_warning_or_with_plain_permalinks(): void {
+		update_option( Settings::OPTION, [ 'mode' => Settings::MODE_WARN ] );
+		$this->trash( 'about' );
+		$this->assertSame( [], $this->kept( 'team' ) );
+		$this->step( fn() => wp_delete_post( $this->ids['company'], true ) );
+		$this->assertSame( [], $this->kept( 'about' ) );
+
+		update_option( Settings::OPTION, [ 'mode' => Settings::MODE_REDIRECT ] );
+		$this->set_permalink_structure( '' );
+		$section = $this->page( 'section' );
+		$page    = $this->page( 'page', $section );
+		$this->step( fn() => wp_trash_post( $section ) );
+		$this->assertSame( 0, (int) get_post( $page )->post_parent );
+		$this->assertSame( [], $this->values( $page, Former_Paths::PREFIX ) );
+	}
+
+	public function test_moves_made_by_an_earlier_version_are_read_from_their_markers(): void {
+		$this->trash( 'about' );
+		$this->trash( 'company' );
+		$before = $this->file();
+		foreach ( [ Former_Paths::PREFIX, Former_Paths::BELOW ] as $prefix ) {
+			$GLOBALS['wpdb']->query( $GLOBALS['wpdb']->prepare( "DELETE FROM {$GLOBALS['wpdb']->postmeta} WHERE meta_key LIKE %s", $GLOBALS['wpdb']->esc_like( $prefix ) . '%' ) );
+		}
+		wp_cache_flush();
+
+		update_option( Plugin::VERSION_OPTION, '1.0.0' );
+		Plugin::maybe_upgrade();
+
+		$this->assertSame( $before, $this->file() );
+		$this->assertSame( [ 'company/about/team', 'company/team' ], $this->kept( 'team' ) );
+	}
+
+	public function test_the_paths_change_nothing_else(): void {
+		$this->trash( 'about' );
+		$keys   = [ Former_Paths::key( Former_Paths::PREFIX, 'page', 'company/about/team' ), Former_Paths::key( Former_Paths::BELOW, 'page', 'company/about' ) ];
+		$marker = new Markers();
+		$this->assertTrue( metadata_exists( 'post', $this->ids['team'], $keys[0] ) );
+		$this->assertTrue( metadata_exists( 'post', $this->ids['company'], $keys[1] ) );
+		foreach ( $keys as $key ) {
+			$this->assertTrue( $marker->skip_on_export( false, $key ), $key );
+			$this->assertFalse( Meta_Guard::allowed( $key, true, true ), $key );
+			$this->assertFalse( add_post_meta( $this->ids['history'], $key, 'x' ), 'Another plugin copies the meta.' );
+		}
+		$this->assertSame( [], ( new Ledger() )->paths_for( $this->ids['team'] ) );
+	}
+
+	public function test_a_site_of_a_network_keeps_its_own_paths(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Needs a network.' );
+		}
+		// Subpages move only when the user may edit them on that site.
+		grant_super_admin( get_current_user_id() );
+		$this->trash( 'about' );
+		switch_to_blog( self::factory()->blog->create() );
+		$this->set_permalink_structure( '/%postname%/' );
+		$section = $this->page( 'section' );
+		$page    = $this->page( 'page', $section );
+		$this->step( fn() => wp_trash_post( $section ) );
+		$there = $this->file();
+		$kept  = $this->values( $page, Former_Paths::PREFIX );
+		restore_current_blog();
+		$this->set_permalink_structure( '/%postname%/' );
+
+		$this->assertSame( [ 'section/page' ], $kept );
+		$this->assertSame( [ '/section/page/' => '/page/' ], $there );
+		$this->assertCount( 3, $this->file() );
+	}
+}

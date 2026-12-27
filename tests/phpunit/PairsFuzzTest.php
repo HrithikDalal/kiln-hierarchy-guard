@@ -12,6 +12,7 @@ namespace KilnHierarchyGuard\Tests;
 // phpcs:disable WordPress.WP.AlternativeFunctions.rand_mt_rand,WordPress.WP.AlternativeFunctions.rand_seeding_mt_srand -- The histories need a random generator with a seed.
 
 use KilnHierarchyGuard\Batch\Queue;
+use KilnHierarchyGuard\Former_Paths;
 use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Post_Types;
@@ -87,6 +88,20 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	 * @var array<int,string[]>
 	 */
 	private array $history = [];
+
+	/**
+	 * Paths that each doc has had while it was published, oldest first.
+	 *
+	 * @var array<int,string[]>
+	 */
+	private array $doc_history = [];
+
+	/**
+	 * Paths that each page has had while it was a draft or private, oldest first.
+	 *
+	 * @var array<int,string[]>
+	 */
+	private array $hidden = [];
 
 	/**
 	 * Page that last used each path, and whether its own save, creation, publishing
@@ -523,6 +538,8 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 		$this->start_core_bulk( 'trash', $ids );
 		foreach ( $ids as $id ) {
 			wp_trash_post( $id );
+			// Subpages have a URL in between.
+			$this->remember();
 		}
 		$this->end_core_bulk();
 		return $line;
@@ -1249,23 +1266,41 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 		foreach ( ( new All_Pairs() )->batches() as $pairs ) {
 			$listed = array_merge( $listed, array_column( $pairs, null, 'old' ) );
 		}
+		$had  = $this->had();
+		$live = [ ...$this->live(), ...array_keys( $this->docs ) ];
 		$user = get_current_user_id();
 		wp_set_current_user( 0 );
 		$server = new Server( new Resolver( new Ledger() ) );
 		$out    = [];
 		foreach ( $listed as $pair ) {
 			$out[] = $this->wrong_line( $server, $pair );
+			$out[] = $this->invented_line( $pair, $had );
 		}
-		foreach ( $this->history as $id => $paths ) {
+		foreach ( $this->history + $this->doc_history as $id => $paths ) {
 			$type = isset( $this->docs[ $id ] ) ? self::DOCS : 'page';
-			foreach ( $paths as $path ) {
+			foreach ( array_unique( $paths ) as $path ) {
 				if ( ! isset( $listed[ Paths::relative( Paths::url( $type, $path ) ) ] ) ) {
-					$out[] = $this->missing_line( $server, $path, $type );
+					$out[] = $this->missing_line( $server, $path, $type, in_array( $id, $live, true ) );
 				}
 			}
 		}
 		wp_set_current_user( $user );
 		return array_values( array_filter( $out ) );
+	}
+
+	/**
+	 * Returns all URLs that a page or doc has had.
+	 *
+	 * @return array<string,true> URLs as keys.
+	 */
+	private function had(): array {
+		$had = [];
+		foreach ( $this->history + $this->doc_history as $id => $paths ) {
+			foreach ( $paths as $path ) {
+				$had[ Paths::relative( Paths::url( isset( $this->docs[ $id ] ) ? self::DOCS : 'page', $path ) ) ] = true;
+			}
+		}
+		return $had;
 	}
 
 	/**
@@ -1284,16 +1319,16 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Checks that the server doesn't redirect a former path that isn't listed. The
-	 * list doesn't combine two paths of the root list, or two paths of trashed pages
-	 * that are recorded on the same page above them.
+	 * Checks that the server doesn't redirect a former path that isn't listed, except
+	 * the path of a trashed or deleted page, and one for which unlinked() has a reason.
 	 *
 	 * @param Server $server Server.
 	 * @param string $path   Normalized path.
 	 * @param string $type   Post type of the path.
+	 * @param bool   $live   Whether the page is published.
 	 * @return string Failure, or an empty string.
 	 */
-	private function missing_line( Server $server, string $path, string $type ): string {
+	private function missing_line( Server $server, string $path, string $type, bool $live ): string {
 		++self::$requests;
 		$got = $this->request( $server, $path, $status, $type );
 		$how = '' !== $got ? $this->describe( $path ) : '';
@@ -1301,29 +1336,103 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 			$this->tally( 'former URLs without a redirect' );
 			return '';
 		}
-		if ( substr_count( $how, 'via the root list' ) > 1 || self::uses_two_trashed( $how ) ) {
-			$this->tally( 'former URLs that need two paths of the root list or of trashed pages' );
+		$reason = $live ? $this->unlinked( $path ) : 'of pages that are gone';
+		if ( '' !== $reason ) {
+			$this->tally( 'missing URLs ' . $reason );
 			return '';
 		}
 		return sprintf( 'M: the list of all redirects lacks /%s/, a request for it gets %s [%s]', $path, $got, $how );
 	}
 
 	/**
-	 * Checks whether the server used two records of one page whose paths are below
-	 * that page.
+	 * Returns why the plugin can't know that a page above was at the start of a path:
+	 * the page is deleted, or a page above that one changed its URL.
 	 *
-	 * @param string $how Result of describe().
-	 * @return bool
+	 * @param string $path Normalized path.
+	 * @return string Reason, or an empty string.
 	 */
-	private static function uses_two_trashed( string $how ): bool {
-		preg_match_all( '/(?:^| ; )(\S+) via [^;]*?#(\d+) to /', $how, $hops, PREG_SET_ORDER );
-		$holders = [];
-		foreach ( $hops as [ , $path, $id ] ) {
-			if ( str_starts_with( $path, Paths::uri( get_post( (int) $id ) ) . '/' ) ) {
-				$holders[] = $id;
+	private function unlinked( string $path ): string {
+		foreach ( $this->history as $id => $paths ) {
+			if ( [] === array_filter( $paths, static fn( string $one ): bool => str_starts_with( $path, $one . '/' ) ) ) {
+				continue;
+			}
+			if ( null === get_post( $id ) ) {
+				return 'below a deleted page';
+			}
+			$known = array_column( Former_Paths::of( [ $id ] ), 'path' );
+			if ( [] !== array_diff( $paths, $known, [ Paths::untrashed_uri( get_post( $id ) ) ] ) ) {
+				return 'below a page whose URL another page changed';
 			}
 		}
-		return count( $holders ) > count( array_unique( $holders ) );
+		return '';
+	}
+
+	/**
+	 * Checks that a page has had a listed old URL. A subpage that was added after the
+	 * page above it left the URL counts too, because no date is recorded, and so does
+	 * a page that was a draft at that URL.
+	 *
+	 * @param array{old:string,new:string,temporary:bool} $pair Redirect.
+	 * @param array<string,true>                           $had  Old URLs that a page has had, as keys.
+	 * @return string Failure, or an empty string.
+	 */
+	private function invented_line( array $pair, array $had ): string {
+		if ( isset( $had[ $pair['old'] ] ) ) {
+			return '';
+		}
+		foreach ( array_keys( $this->made + $this->docs ) as $id ) {
+			// The docs' URLs start with the rewrite prefix.
+			$old = substr( trim( $pair['old'], '/' ), isset( $this->docs[ $id ] ) ? strlen( 'studio/' ) : 0 );
+			foreach ( [ $id, ...get_post_ancestors( $id ) ] as $above ) {
+				$below = substr( $this->path( $id ), strlen( $this->path( $above ) ) );
+				if ( str_ends_with( $old, $below ) && $this->was_at( $above, substr( $old, 0, strlen( $old ) - strlen( $below ) ) ) ) {
+					$this->tally( 'lines of subpages added later, or of drafts' );
+					return '';
+				}
+			}
+		}
+		return sprintf( 'N: the list of all redirects has %s -> %s, but no page had that URL', $pair['old'], $pair['new'] );
+	}
+
+	/**
+	 * Checks whether a page has had a path, also as a draft, or one that differs only
+	 * in the paths of a page above it.
+	 *
+	 * @param int    $id     Page ID.
+	 * @param string $path   Normalized path.
+	 * @param int    $rounds Number of pages above that may differ.
+	 * @return bool
+	 */
+	private function was_at( int $id, string $path, int $rounds = 3 ): bool {
+		if ( in_array( $path, [ ...$this->history[ $id ] ?? $this->doc_history[ $id ] ?? [], ...$this->hidden[ $id ] ?? [] ], true ) ) {
+			return true;
+		}
+		foreach ( $rounds > 0 ? $this->swapped( $path ) : [] as $other ) {
+			if ( $this->was_at( $id, $other, $rounds - 1 ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Replaces the start of a path, where it is a path of a page, by each other path
+	 * of that page.
+	 *
+	 * @param string $path Normalized path.
+	 * @return string[]
+	 */
+	private function swapped( string $path ): array {
+		$out = [];
+		foreach ( $this->history + $this->doc_history + $this->hidden as $page => $paths ) {
+			$paths = array_unique( [ ...$paths, ...$this->hidden[ $page ] ?? [] ] );
+			foreach ( $paths as $one ) {
+				foreach ( str_starts_with( $path, $one . '/' ) ? array_diff( $paths, [ $one ] ) : [] as $other ) {
+					$out[] = $other . substr( $path, strlen( $one ) );
+				}
+			}
+		}
+		return $out;
 	}
 
 	/**
@@ -1461,6 +1570,14 @@ final class PairsFuzzTest extends WP_UnitTestCase {
 			}
 			if ( ! isset( $this->last[ $path ] ) || $this->last[ $path ][0] !== $id || in_array( $id, $this->actors, true ) ) {
 				$this->last[ $path ] = [ $id, in_array( $id, $this->actors, true ) ];
+			}
+		}
+		foreach ( array_diff( array_keys( $this->made ), $this->live() ) as $id ) {
+			$this->hidden[ $id ][] = $this->path( $id );
+		}
+		foreach ( array_keys( $this->docs ) as $id ) {
+			if ( 'publish' === get_post_status( $id ) ) {
+				$this->doc_history[ $id ][] = $this->path( $id );
 			}
 		}
 		$this->actors = [];
