@@ -222,9 +222,12 @@ final class List_Table {
 	 * @return callable[] Callbacks that print one part each.
 	 */
 	private function parent_parts( WP_Post $post, string $mode ): array {
-		$above = (int) $post->post_parent > 0 ? get_post( (int) $post->post_parent ) : null;
-		if ( ! $above instanceof WP_Post ) {
+		if ( (int) $post->post_parent <= 0 ) {
 			return [];
+		}
+		$above = get_post( (int) $post->post_parent );
+		if ( ! $above instanceof WP_Post ) {
+			return [ [ self::class, 'missing_parent' ] ];
 		}
 		return match ( $mode ) {
 			Tree_View::MODE_SEARCH => [ fn() => $this->parent_trail( $post ) ],
@@ -334,6 +337,13 @@ final class List_Table {
 	private static function parent_cell( string $type, WP_Post $above ): void {
 		echo '<span class="screen-reader-text">' . esc_html( Post_Types::label( $type, 'parent_item_colon', __( 'Parent page:', 'kiln-hierarchy-guard' ) ) ) . ' </span>';
 		self::parent_name( $above );
+	}
+
+	/**
+	 * Prints the text shown instead of a parent that isn't in the database.
+	 */
+	public static function missing_parent(): void {
+		esc_html_e( 'Parent page missing', 'kiln-hierarchy-guard' );
 	}
 
 	/**
@@ -508,6 +518,10 @@ final class List_Table {
 		foreach ( array_values( array_reverse( $ancestors ) ) as $i => $ancestor_id ) {
 			echo 0 < $i ? '<span aria-hidden="true"> › </span>' : '';
 			$ancestor_id = (int) $ancestor_id;
+			if ( null === get_post( $ancestor_id ) ) {
+				self::missing_parent();
+				continue;
+			}
 			if ( ! Overview::readable( $ancestor_id ) ) {
 				echo esc_html( Overview::private_label() );
 				continue;

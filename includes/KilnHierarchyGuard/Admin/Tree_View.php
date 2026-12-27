@@ -247,6 +247,18 @@ final class Tree_View {
 		if ( self::MODE_TREE === $this->mode ) {
 			$vars['post_parent'] = 0;
 		}
+		return self::paginated( $vars, $type );
+	}
+
+	/**
+	 * Makes core paginate a list that isn't sorted by a column. Core sorts such a list
+	 * by menu_order title and loads every page.
+	 *
+	 * @param array<string,mixed> $vars Query vars.
+	 * @param string              $type Post type name.
+	 * @return array<string,mixed>
+	 */
+	public static function paginated( array $vars, string $type ): array {
 		if ( self::UNSORTED === ( $vars['orderby'] ?? '' ) ) {
 			$vars['orderby'] = [
 				'menu_order' => 'ASC',

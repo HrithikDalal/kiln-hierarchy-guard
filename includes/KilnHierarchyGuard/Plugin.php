@@ -212,6 +212,7 @@ final class Plugin {
 		$notices->register();
 		$tree = $this->keep( new Admin\Tree_View() );
 		$tree->register();
+		$this->keep( new Admin\Unplaced_Pages( $tree ) )->register();
 		$this->keep( new Admin\List_Table( $tree ) )->register();
 		$this->keep( new REST\Hierarchy_Controller( $overview ) )->register();
 		$this->keep( new Admin\Trash_Choice() )->register();
