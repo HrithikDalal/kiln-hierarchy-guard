@@ -457,8 +457,8 @@ final class Notices {
 
 	/**
 	 * Returns the URL of the setting that turns on redirects. Empty when a redirect
-	 * plugin is active, the user can't change settings or built-in redirects are
-	 * already on.
+	 * plugin is active, the user can't change settings or redirects are already
+	 * served.
 	 *
 	 * @param array<string,mixed>|null $provider The detected redirect plugin, or null.
 	 * @return string URL, or an empty string.
@@ -471,7 +471,7 @@ final class Notices {
 		if ( in_array( Server::REFUSAL_PLAIN, $reasons, true ) ) {
 			return Settings_Page::url( Settings_Page::SLUG_REDIRECTS );
 		}
-		return [] === $reasons ? '' : Settings_Page::redirects_url();
+		return [] === $reasons ? '' : Settings_Page::mode_url( Settings::MODE_REDIRECT );
 	}
 
 	/**

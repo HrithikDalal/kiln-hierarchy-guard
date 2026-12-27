@@ -1427,7 +1427,7 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->assertSame( 'warning', $notice['type'] );
 		$this->assertStringStartsWith( '3 old URLs may now show “Page not found”. <a href="', $notice['message'] );
 		$this->assertStringContainsString( 'class="kiln-hierarchy-guard-view-redirects"', $notice['message'] );
-		$this->assertStringEndsWith( 'download>Download redirects (CSV)</a><span class="kiln-hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="' . esc_url( admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-redirects' ) ) . '">Set up redirects</a>', $notice['message'], 'View comes first, as in the other two notices.' );
+		$this->assertStringEndsWith( 'download>Download redirects (CSV)</a><span class="kiln-hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="' . esc_url( admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-mode-redirect' ) ) . '">Set up redirects</a>', $notice['message'], 'View comes first, as in the other two notices.' );
 		$this->assertStringContainsString( 'format=generic', $notice['message'] );
 	}
 
@@ -1440,7 +1440,7 @@ final class NoticesTest extends WP_UnitTestCase {
 				'publicly_queryable' => false,
 			]
 		);
-		$setup = admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-redirects' );
+		$setup = admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-mode-redirect' );
 		$this->trash_about();
 		$change = $this->log->latest( $this->admin );
 
@@ -1494,11 +1494,11 @@ final class NoticesTest extends WP_UnitTestCase {
 	}
 
 	public function test_setting_redirects_up_leads_to_what_stops_the_server_for_a_user_who_can(): void {
-		$switch = admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-redirects' );
+		$switch = admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-mode-redirect' );
 		$tab    = admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects' );
 		$this->set_permalink_structure( '/%postname%/' );
 
-		$this->assertSame( $switch, Notices::setup_url( null ), 'Built-in redirects off: their checkbox.' );
+		$this->assertSame( $switch, Notices::setup_url( null ), 'Redirects off: the mode that turns them on.' );
 		$this->assertSame( '', Notices::setup_url( [ 'name' => 'Redirection' ] ), 'A redirect plugin handles them.' );
 
 		update_option( Settings::OPTION, [ 'serve_redirects' => true ] );
@@ -1931,7 +1931,7 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'kiln-hierarchy-guard-nudge', $html );
 		$this->assertStringContainsString( 'is-dismissible', $html );
 		$this->assertStringContainsString( ' data-kiln-hierarchy-guard-nonce="' . wp_create_nonce( 'kiln_hierarchy_guard_dismiss_nudge' ) . '"', $html, 'What the script sends to dismiss it.' );
-		$this->assertStringContainsString( '<a href="' . esc_url( admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-redirects' ) ) . '">Set up redirects</a>', $html );
+		$this->assertStringContainsString( '<a href="' . esc_url( admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-mode-redirect' ) ) . '">Set up redirects</a>', $html );
 
 		set_current_screen( 'dashboard' );
 		ob_start();

@@ -169,7 +169,7 @@ final class SettingsPageTest extends WP_UnitTestCase {
 		$this->page->add_fields();
 
 		$this->assertSame( '', $wp_settings_sections[ Settings_Page::SLUG ][ Settings_Page::SECTION ]['title'], 'The page’s heading is enough.' );
-		$this->assertSame( [ 'kiln_hierarchy_guard_post_types', 'kiln_hierarchy_guard_trash_policy', 'kiln_hierarchy_guard_serve_redirects' ], array_keys( $wp_settings_fields[ Settings_Page::SLUG ][ Settings_Page::SECTION ] ) );
+		$this->assertSame( [ 'kiln_hierarchy_guard_mode', 'kiln_hierarchy_guard_trash_policy', 'kiln_hierarchy_guard_post_types' ], array_keys( $wp_settings_fields[ Settings_Page::SLUG ][ Settings_Page::SECTION ] ) );
 		$this->assertArrayNotHasKey( 'kiln_hierarchy_guard', $wp_settings_sections['writing'] ?? [] );
 		$this->assertArrayNotHasKey( 'kiln_hierarchy_guard', $wp_settings_fields['writing'] ?? [] );
 	}
@@ -189,6 +189,43 @@ final class SettingsPageTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( "name='option_page' value='kiln_hierarchy_guard'", $html );
 		$this->assertStringContainsString( 'name="kiln_hierarchy_guard_settings[trash_policy]"', $html );
 		$this->assertStringContainsString( 'id="submit"', $html );
+		$this->assertMatchesRegularExpression( '#<th scope="row">When a change affects subpages</th>.*<tr class="kiln-hierarchy-guard-trash-row"><th scope="row">Trashing a page with subpages</th>.*<th scope="row">Post types</th>#s', $html, 'The trash row is right below the modes.' );
+		$this->assertStringNotContainsString( 'serve_redirects', $html, 'The mode decides whether redirects are served.' );
+	}
+
+	public function test_only_warn_still_submits_the_saved_trash_policy(): void {
+		update_option(
+			Settings::OPTION,
+			[
+				'mode'         => 'warn',
+				'trash_policy' => 'trash_children',
+			]
+		);
+		$this->page->add_fields();
+
+		ob_start();
+		$this->page->render();
+		$html = (string) ob_get_clean();
+
+		$this->assertMatchesRegularExpression( '/value="warn"\s+checked/', $html );
+		$this->assertMatchesRegularExpression( '/value="trash_children"\s+checked/', $html );
+		$this->assertStringNotContainsString( 'disabled', $html, 'A disabled option isn’t submitted.' );
+		$this->assertStringNotContainsString( 'hidden="', $html, 'The stylesheet hides the row.' );
+	}
+
+	public function test_the_settings_tab_s_styles_hide_the_trash_row_and_show_the_leaving_message(): void {
+		$GLOBALS['admin_page_hooks']['options-general.php'] = 'settings';
+		$this->page->add_pages();
+		$this->assertTrue( $this->hooked( 'load-settings_page_kiln-hierarchy-guard', fn( $callback ): bool => [ $this->page, 'load_settings' ] === $callback ) );
+		$this->assertFalse( $this->hooked( 'load-settings_page_kiln-hierarchy-guard-redirects', fn( $callback ): bool => [ $this->page, 'load_settings' ] === $callback ), 'Only on the Settings tab.' );
+
+		Settings_Page::enqueue_styles();
+
+		$this->assertTrue( wp_style_is( 'kiln-hierarchy-guard-settings', 'enqueued' ) );
+		$css = implode( '', wp_styles()->get_data( 'kiln-hierarchy-guard-settings', 'after' ) );
+		$this->assertStringContainsString( 'form:has(#kiln-hierarchy-guard-mode-warn:checked) .kiln-hierarchy-guard-trash-row{display:none}', $css );
+		$this->assertStringContainsString( '.kiln-hierarchy-guard-leaving{display:none}form:has(#kiln-hierarchy-guard-mode-warn:checked,#kiln-hierarchy-guard-mode-handle:checked) .kiln-hierarchy-guard-leaving{display:block}', $css );
+		wp_deregister_style( 'kiln-hierarchy-guard-settings' );
 	}
 
 	public function test_without_manage_options_neither_page_prints_anything(): void {
@@ -308,33 +345,128 @@ final class SettingsPageTest extends WP_UnitTestCase {
 		remove_filter( 'kiln_hierarchy_guard_default_trash_policy', $filter );
 
 		$this->assertMatchesRegularExpression( '/value="reparent"\s+checked/', $html, 'The saved choice, so a save never stores the filter\'s answer.' );
-		$this->assertStringContainsString( 'With JavaScript on, the Pages list asks each time. Code on this site changes this setting.</p>', $html );
+		$this->assertStringContainsString( 'this option applies without asking. Code on this site changes this setting.</p>', $html );
 	}
 
-	public function test_serve_redirects_field_names_the_detected_provider_or_says_none_found(): void {
+	/**
+	 * Returns the HTML of the mode field.
+	 *
+	 * @return string
+	 */
+	private function mode_field(): string {
 		ob_start();
-		$this->page->render_serve_redirects();
-		$html = (string) ob_get_clean();
-		$this->assertStringContainsString( '<input type="hidden" name="kiln_hierarchy_guard_settings[serve_redirects]" value="0"><label><input type="checkbox" id="kiln-hierarchy-guard-redirects" name="kiln_hierarchy_guard_settings[serve_redirects]" value="1" >', $html, 'Unticked, the box sends nothing, so the hidden 0 before it says off.' );
-		$this->assertStringNotContainsString( 'checked', $html );
-		$this->assertStringContainsString( 'No redirect plugin was found.', $html );
+		$this->page->render_mode();
+		return (string) ob_get_clean();
+	}
 
-		$filter = static function ( array $providers ): array {
-			$providers['custom'] = [
-				'name'   => 'Custom Redirects',
-				'active' => true,
-				'url'    => admin_url( 'admin.php?page=x' ),
-				'csv'    => 'generic',
-			];
-			return $providers;
-		};
-		add_filter( 'kiln_hierarchy_guard_redirect_providers', $filter );
-		ob_start();
-		$this->page->render_serve_redirects();
-		$html = (string) ob_get_clean();
-		remove_filter( 'kiln_hierarchy_guard_redirect_providers', $filter );
+	/**
+	 * Returns the HTML of one mode with its description.
+	 *
+	 * @param string $mode        One of Settings::MODES.
+	 * @param string $label       Expected label.
+	 * @param string $description Expected description as HTML.
+	 * @param bool   $checked     Whether the mode is selected.
+	 * @return string
+	 */
+	private static function option_html( string $mode, string $label, string $description, bool $checked = false ): string {
+		return '<div style="margin-bottom:12px"><label><input type="radio" id="kiln-hierarchy-guard-mode-' . $mode . '" name="kiln_hierarchy_guard_settings[mode]" value="' . $mode . '" ' . ( $checked ? " checked='checked'" : '' ) . ' aria-describedby="kiln-hierarchy-guard-mode-' . $mode . '-description"> ' . $label . '</label><p class="description" id="kiln-hierarchy-guard-mode-' . $mode . '-description" style="margin-top:0;margin-inline-start:24px">' . $description . '</p></div>';
+	}
 
-		$this->assertStringContainsString( 'Custom Redirects is active and can redirect old URLs to their new pages instead.', $html );
+	/**
+	 * Detects a redirect plugin with the given name.
+	 *
+	 * @param string $name Name of the plugin.
+	 */
+	private function with_provider( string $name ): void {
+		add_filter(
+			'kiln_hierarchy_guard_redirect_providers',
+			static fn(): array => [
+				'custom' => [
+					'name'   => $name,
+					'active' => true,
+				],
+			]
+		);
+	}
+
+	public function test_the_mode_field_offers_three_modes_with_the_default_selected(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+
+		$this->assertSame(
+			'<fieldset id="kiln-hierarchy-guard-mode"><legend class="screen-reader-text"><span>When a change affects subpages</span></legend>'
+			. self::option_html( 'warn', 'Only warn', 'You see a warning, and WordPress does the rest. Old URLs aren’t recorded, so Hierarchy Guard can’t redirect them later.' )
+			. self::option_html( 'handle', 'Warn and list the redirects to add', 'You choose what happens to the subpages of a trashed page. After each URL change, you get a list of the old and new URLs, with a CSV download, to add in your redirect plugin.<br>No redirect plugin was found. If you don’t use one, choose “Warn and redirect automatically”.', true )
+			. self::option_html( 'redirect', 'Warn and redirect automatically', 'You choose what happens to the subpages of a trashed page. Hierarchy Guard redirects old URLs to the new ones, so you don’t need a redirect plugin.' )
+			. '</fieldset>',
+			$this->mode_field()
+		);
+	}
+
+	public function test_the_mode_field_selects_the_saved_mode(): void {
+		foreach ( Settings::MODES as $mode ) {
+			update_option( Settings::OPTION, [ 'mode' => $mode ] );
+			$html = $this->mode_field();
+			$this->assertMatchesRegularExpression( '/value="' . $mode . '"\s+checked/', $html );
+			$this->assertSame( 1, substr_count( $html, "checked='checked'" ), $mode );
+		}
+	}
+
+	public function test_an_updated_site_with_redirects_on_shows_the_third_mode_selected(): void {
+		remove_filter( 'sanitize_option_' . Settings::OPTION, [ Settings::class, 'sanitize' ] );
+		update_option( Settings::OPTION, [ 'serve_redirects' => true ] );
+		add_filter( 'sanitize_option_' . Settings::OPTION, [ Settings::class, 'sanitize' ] );
+
+		$this->assertMatchesRegularExpression( '/value="redirect"\s+checked/', $this->mode_field() );
+	}
+
+	public function test_the_modes_name_the_detected_redirect_plugin(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		$this->with_provider( 'Custom <b>Redirects</b>' );
+		$html = $this->mode_field();
+
+		$this->assertStringContainsString( 'with a CSV download, to add in Custom &lt;b&gt;Redirects&lt;/b&gt;.</p>', $html );
+		$this->assertStringContainsString( 'so you don’t need a redirect plugin.<br>Custom &lt;b&gt;Redirects&lt;/b&gt; is active and can redirect old URLs to their new pages instead.</p>', $html );
+		$this->assertStringNotContainsString( 'No redirect plugin was found', $html );
+	}
+
+	public function test_the_modes_speak_generically_of_a_redirect_plugin_without_a_name(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		$this->with_provider( '' );
+		$html = $this->mode_field();
+
+		$this->assertStringContainsString( 'with a CSV download, to add in your redirect plugin.</p>', $html );
+		$this->assertStringContainsString( '<br>A redirect plugin is active and can redirect old URLs to their new pages instead.</p>', $html );
+	}
+
+	public function test_under_plain_permalinks_the_mode_field_says_urls_do_not_change(): void {
+		$plain = '<p class="description">Permalinks are set to Plain, so renaming or moving a page doesn’t change its URL. Old URLs are listed and redirected only with another permalink structure.</p></fieldset>';
+		$this->set_permalink_structure( '' );
+		$html = $this->mode_field();
+
+		$this->assertStringContainsString( $plain, $html );
+		$this->assertStringNotContainsString( 'No redirect plugin was found', $html, 'Redirecting automatically needs another permalink structure too.' );
+
+		$this->set_permalink_structure( '/%postname%/' );
+		$this->assertStringNotContainsString( 'Permalinks are set to Plain', $this->mode_field() );
+	}
+
+	public function test_the_leaving_message_is_printed_only_while_redirects_are_served_and_urls_are_recorded(): void {
+		$message = '<p>When you save, Hierarchy Guard stops redirecting old URLs. The recorded URLs are kept, and redirect again if you switch back.</p>';
+		$this->set_permalink_structure( '/%postname%/' );
+		update_option( Settings::OPTION, [ 'mode' => 'redirect' ] );
+		$this->assertStringNotContainsString( 'When you save', $this->mode_field(), 'Nothing is recorded.' );
+
+		( new Ledger() )->record( self::factory()->post->create( [ 'post_type' => 'page' ] ), 'old-page' );
+		$html = $this->mode_field();
+		$this->assertMatchesRegularExpression( '#<div role="status"><div class="notice notice-warning inline kiln-hierarchy-guard-leaving">' . preg_quote( $message, '#' ) . '</div>\s*</div></fieldset>$#', $html, 'Inside a status region that is always there, so that screen readers announce it.' );
+
+		$this->set_permalink_structure( '' );
+		$this->assertStringNotContainsString( 'When you save', $this->mode_field(), 'Under Plain permalinks nothing is redirected now.' );
+		$this->set_permalink_structure( '/%postname%/' );
+		foreach ( [ 'warn', 'handle' ] as $mode ) {
+			update_option( Settings::OPTION, [ 'mode' => $mode ] );
+			$this->assertStringNotContainsString( 'When you save', $this->mode_field(), $mode );
+		}
 	}
 
 	public function test_trash_policy_field_renders_three_radios_with_the_stored_choice(): void {
@@ -350,7 +482,7 @@ final class SettingsPageTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Move subpages up one level', $html );
 		$this->assertStringContainsString( 'Trash subpages too', $html );
 		$this->assertStringContainsString( 'Leave subpages where they are', $html );
-		$this->assertStringContainsString( 'Applies whenever there’s no chance to ask, for example in the editor, the REST API or WP-CLI. With JavaScript on, the Pages list asks each time.', $html );
+		$this->assertStringContainsString( '<p class="description">In the Pages list, you can choose another option each time. Everywhere else, for example in the editor, this option applies without asking.</p>', $html );
 		$this->assertStringNotContainsString( 'The Trash is turned off', $html, 'This test site keeps its Trash.' );
 		$this->assertStringNotContainsString( 'Code on this site', $html, 'No filter changes it.' );
 	}
@@ -369,9 +501,9 @@ final class SettingsPageTest extends WP_UnitTestCase {
 			] as $policy => $description
 		) {
 			$this->assertStringContainsString( 'value="' . $policy . '"', $html );
-			$this->assertMatchesRegularExpression( '/value="' . $policy . '"[^>]*aria-describedby="kiln-hierarchy-guard-policy-' . $policy . '"/', $html );
+			$this->assertMatchesRegularExpression( '/value="' . $policy . '"[^>]*aria-describedby="kiln-hierarchy-guard-trash-policy-' . $policy . '-description"/', $html );
 			// The description follows the label of its option.
-			$this->assertMatchesRegularExpression( '#<div style="margin-bottom:12px"><label><input [^>]*value="' . $policy . '"[^>]*>[^<]*</label><p class="description" id="kiln-hierarchy-guard-policy-' . $policy . '" style="margin-top:0;margin-inline-start:24px">' . preg_quote( esc_html( $description ), '#' ) . '</p></div>#', $html );
+			$this->assertMatchesRegularExpression( '#<div style="margin-bottom:12px"><label><input [^>]*value="' . $policy . '"[^>]*>[^<]*</label><p class="description" id="kiln-hierarchy-guard-trash-policy-' . $policy . '-description" style="margin-top:0;margin-inline-start:24px">' . preg_quote( esc_html( $description ), '#' ) . '</p></div>#', $html );
 		}
 		$this->assertMatchesRegularExpression( '#</div><p class="description">[^<]+</p></fieldset>$#', $html, 'The help for the whole field comes after the last option\'s space.' );
 	}
@@ -383,66 +515,27 @@ final class SettingsPageTest extends WP_UnitTestCase {
 		$html = (string) ob_get_clean();
 
 		$this->assertStringNotContainsString( 'URLs', $html );
-		$this->assertStringContainsString( '<p class="description" id="kiln-hierarchy-guard-policy-trash_children" style="margin-top:0;margin-inline-start:24px">Restoring their parent restores them with their original status.</p>', $html );
-		$this->assertMatchesRegularExpression( '#<div style="margin-bottom:12px"><label><input type="radio" name="kiln_hierarchy_guard_settings\[trash_policy\]" value="reparent" [^>]*> Move subpages up one level</label></div>#', $html, 'No description, and nothing describing it.' );
-		$this->assertStringNotContainsString( 'kiln-hierarchy-guard-policy-keep', $html );
+		$this->assertStringContainsString( '<p class="description" id="kiln-hierarchy-guard-trash-policy-trash_children-description" style="margin-top:0;margin-inline-start:24px">Restoring their parent restores them with their original status.</p>', $html );
+		$this->assertMatchesRegularExpression( '#<div style="margin-bottom:12px"><label><input type="radio" id="kiln-hierarchy-guard-trash-policy-reparent" name="kiln_hierarchy_guard_settings\[trash_policy\]" value="reparent" [^>]*> Move subpages up one level</label></div>#', $html, 'No description, and nothing describing it.' );
+		$this->assertStringNotContainsString( 'kiln-hierarchy-guard-trash-policy-keep-description', $html );
 	}
 
-	public function test_under_plain_permalinks_the_redirects_help_says_only_that_they_need_another_structure(): void {
-		$this->set_permalink_structure( '' );
-		foreach ( [ false, true ] as $on ) {
-			update_option( Settings::OPTION, [ 'serve_redirects' => $on ] );
-			ob_start();
-			$this->page->render_serve_redirects();
-			$html = (string) ob_get_clean();
-
-			$this->assertStringContainsString( '<p class="description">No redirect plugin was found. Built-in redirects need a permalink structure other than Plain.</p>', $html, 'Nothing is recorded, and turning them on has no effect.' );
-		}
-	}
-
-	public function test_the_redirects_help_asks_to_turn_them_on_only_while_they_are_off(): void {
-		$this->set_permalink_structure( '/%postname%/' );
-		ob_start();
-		$this->page->render_serve_redirects();
-		$off = (string) ob_get_clean();
-		update_option( Settings::OPTION, [ 'serve_redirects' => true ] );
-		ob_start();
-		$this->page->render_serve_redirects();
-		$on = (string) ob_get_clean();
-
-		$this->assertStringContainsString( 'Turn this on so old URLs reach their new pages.', $off );
-		$this->assertStringNotContainsString( 'Turn this on', $on );
-		$this->assertStringContainsString( 'No redirect plugin was found. URL changes are recorded either way.', $on );
-	}
-
-	public function test_a_provider_without_a_name_gets_a_generic_sentence(): void {
-		$filter = static fn(): array => [
-			'custom' => [
-				'active' => true,
-				'url'    => '',
-				'csv'    => 'generic',
-			],
-		];
-		add_filter( 'kiln_hierarchy_guard_redirect_providers', $filter );
-		ob_start();
-		$this->page->render_serve_redirects();
-		$html = (string) ob_get_clean();
-		remove_filter( 'kiln_hierarchy_guard_redirect_providers', $filter );
-
-		$this->assertStringContainsString( 'A redirect plugin is active and can redirect old URLs to their new pages instead.', $html );
-	}
-
-	public function test_settings_links_open_the_page_at_their_field(): void {
-		ob_start();
-		$this->page->render_serve_redirects();
-		$html = (string) ob_get_clean();
-
-		$this->assertStringContainsString( 'id="kiln-hierarchy-guard-redirects"', $html );
+	public function test_settings_links_open_the_page_at_a_visible_field(): void {
+		$settings = admin_url( 'options-general.php?page=kiln-hierarchy-guard' );
 		ob_start();
 		$this->page->render_trash_policy();
 		$this->assertStringContainsString( '<fieldset id="kiln-hierarchy-guard-trash-policy">', (string) ob_get_clean() );
-		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-redirects' ), Settings_Page::redirects_url() );
-		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-trash-policy' ), Settings_Page::policy_url() );
+		$this->assertStringContainsString( '<fieldset id="kiln-hierarchy-guard-mode">', $this->mode_field() );
+		$this->assertStringContainsString( 'id="kiln-hierarchy-guard-mode-redirect"', $this->mode_field() );
+
+		$this->assertSame( $settings . '#kiln-hierarchy-guard-mode', Settings_Page::mode_url() );
+		$this->assertSame( $settings . '#kiln-hierarchy-guard-mode-redirect', Settings_Page::mode_url( Settings::MODE_REDIRECT ) );
+		foreach ( [ 'handle', 'redirect' ] as $mode ) {
+			update_option( Settings::OPTION, [ 'mode' => $mode ] );
+			$this->assertSame( $settings . '#kiln-hierarchy-guard-trash-policy', Settings_Page::policy_url(), $mode );
+		}
+		update_option( Settings::OPTION, [ 'mode' => 'warn' ] );
+		$this->assertSame( $settings . '#kiln-hierarchy-guard-mode', Settings_Page::policy_url(), 'The trash row is hidden.' );
 	}
 
 	public function test_the_settings_globals_do_not_leak_into_the_next_test(): void {

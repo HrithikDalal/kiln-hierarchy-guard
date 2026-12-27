@@ -83,7 +83,7 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 				'status'   => 'warning',
 				'sentence' => '3 old URLs may now show “Page not found”.',
 				'view'     => 'View redirects (3)',
-				'setup'    => admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-redirects' ),
+				'setup'    => admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-mode-redirect' ),
 			],
 			$data['notice'],
 			'The notice the list screen prints for this change, for the scripts to show.'
