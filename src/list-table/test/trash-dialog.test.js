@@ -58,6 +58,7 @@ beforeEach( () => {
 			from: '/about/team/',
 			to: '/team/',
 			kept: '/about__trashed/team/',
+			direct: true,
 		},
 	} );
 	Object.assign( total, {

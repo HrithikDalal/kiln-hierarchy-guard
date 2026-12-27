@@ -587,9 +587,10 @@ final class UnpublishedParentTest extends WP_UnitTestCase {
 
 		$this->assertSame(
 			[
-				'from' => '/about/members/guide/',
-				'to'   => '/members/guide/',
-				'kept' => '/about__trashed/members/guide/',
+				'from'   => '/about/members/guide/',
+				'to'     => '/members/guide/',
+				'kept'   => '/about__trashed/members/guide/',
+				'direct' => false,
 			],
 			$page['example']
 		);

@@ -1126,7 +1126,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 			'plain permalinks'                => [ '', [], '', 'Trashing this page leaves its 2 subpages where they are.' ],
 			'a draft among them'              => [ '/%postname%/', [ 'history' ], '', 'Trashing this page leaves its 2 subpages where they are, but changes their URLs.' ],
 			'only drafts'                     => [ '/%postname%/', [ 'history', 'team', 'leadership' ], '', 'Trashing this page leaves its 2 subpages where they are.' ],
-			'a page below a draft'            => [ '/%postname%/', [ 'history', 'team' ], '', 'Trashing this page leaves its 2 subpages where they are, but changes their URLs.' ],
+			'a page below a draft'            => [ '/%postname%/', [ 'history', 'team' ], '', 'Trashing this page leaves its 2 subpages where they are.' ],
 			'the front page and a draft'      => [ '/%postname%/', [ 'team', 'leadership' ], 'history', 'Trashing this page leaves its 2 subpages where they are.' ],
 			'the front page is one of them'   => [ '/%postname%/', [], 'history', 'Trashing this page leaves its 2 subpages where they are, but changes their URLs. The front page’s URL stays the same.' ],
 			'the front page is further below' => [ '/%postname%/', [], 'leadership', 'Trashing this page leaves its 2 subpages where they are, but changes their URLs.' ],
@@ -1158,6 +1158,20 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		}
 
 		$this->assertSame( $note, $this->get( '/posts/' . $this->ids['about'] . '/hierarchy' )->get_data()['trash_note'] );
+	}
+
+	public function test_the_note_for_trashed_subpages_leaves_out_the_pages_that_stay(): void {
+		update_option( Settings::OPTION, [ Settings::KEY_TRASH_POLICY => Settings::POLICY_TRASH_CHILDREN ] );
+		update_option( 'show_on_front', 'page' );
+		$note   = fn( string $slug ): string => $this->get( '/posts/' . $this->ids[ $slug ] . '/hierarchy' )->get_data()['trash_note'];
+		$stay   = 'The front page, posts page and privacy policy page don’t go to the Trash with their parent.';
+		$moving = 'Trashing this page moves its 1 subpage to the Trash too.';
+
+		update_option( 'page_for_posts', $this->ids['team'] );
+		$this->assertSame( $moving . ' ' . $stay, $note( 'about' ), 'Leadership stays below the posts page.' );
+		$this->assertSame( $moving, $note( 'team' ), 'The posts page itself.' );
+		update_option( 'page_on_front', $this->ids['leadership'] );
+		$this->assertSame( $stay, $note( 'team' ), 'None is trashed.' );
 	}
 
 	public function test_the_note_says_that_urls_change_for_a_page_whose_slug_ends_like_a_trashed_one(): void {
@@ -1504,9 +1518,10 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 'Company', $about['to']['title'] );
 		$this->assertSame(
 			[
-				'from' => '/company/about/team/leadership/',
-				'to'   => '/company/team/leadership/',
-				'kept' => '/company/about__trashed/team/leadership/',
+				'from'   => '/company/about/team/leadership/',
+				'to'     => '/company/team/leadership/',
+				'kept'   => '/company/about__trashed/team/leadership/',
+				'direct' => false,
 			],
 			$about['example'],
 			'The direct subpages are selected themselves.'
@@ -1542,6 +1557,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertNull( $page['only'], 'There are two subpages.' );
 		$this->assertFalse( $page['denied'], 'They can be moved up.' );
 		$this->assertSame( '/root/news/', $page['example']['from'], 'The URL of the front page never changes.' );
+		$this->assertTrue( $page['example']['direct'] );
 
 		$this->page( 'staff', $this->page( 'people', $root ) );
 		$page = $previewed();

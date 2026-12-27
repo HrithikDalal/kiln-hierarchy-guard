@@ -161,6 +161,7 @@ describe( 'the example URLs under an option', () => {
 			from: '/studio/team/',
 			to: '/team/',
 			kept: '/studio__trashed/team/',
+			direct: true,
 		},
 	};
 
@@ -344,6 +345,7 @@ describe( 'the dialog’s sentence', () => {
 					from: '/studio/team/',
 					to: '/team/',
 					kept: '/studio__trashed/team/',
+					direct: true,
 				},
 			},
 		],
@@ -628,7 +630,12 @@ describe( 'the sentence for several pages above the front page', () => {
 		to: null,
 		example: null,
 	};
-	const example = { from: '/a/b/', to: '/b/', kept: '/a__trashed/b/' };
+	const example = {
+		from: '/a/b/',
+		to: '/b/',
+		kept: '/a__trashed/b/',
+		direct: true,
+	};
 	const sentence = ( policy, count, pages ) =>
 		dialogSentence( {
 			preview: {

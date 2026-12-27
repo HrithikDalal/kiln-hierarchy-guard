@@ -251,15 +251,18 @@ export function trashSentence( page, policy, cap, urlsChange ) {
 	// There is an example when a subpage gets a new URL. The front page's never
 	// changes.
 	const urls = urlsChange && !! page.example;
-	const front = page.front && urls;
+	const direct = urls && page.example.direct;
+	const special = direct ? page.front : urls && 1 === page.children;
 	const tails = {
 		[ contract.POLICY_REPARENT ]: () =>
-			front ? [ frontMovedSentence( page ) ] : movedUpTail( page, urls ),
+			special
+				? [ partlyMovedSentence( page ) ]
+				: movedUpTail( page, direct ),
 		[ contract.POLICY_TRASH_CHILDREN ]: () => trashedTail( page, cap ),
 		[ contract.POLICY_KEEP ]: () =>
-			front
-				? [ frontKeptSentence( page ) ]
-				: keptTail( page.children, urls ),
+			special
+				? [ partlyKeptSentence( page ) ]
+				: keptTail( page.children, direct ),
 	};
 	return [ trashHead( page ), ...byPolicy( tails, policy )() ].join( ' ' );
 }
@@ -491,15 +494,15 @@ function movedUpTail( page, urlsChange ) {
 }
 
 /**
- * Returns the sentence for subpages that stay where they are when the front
- * page is one of them.
+ * Returns the sentence for subpages that stay where they are when the front page
+ * or an unpublished page is the only one, or the front page is one of them.
  *
  * @param {Object} page Page from the trash preview.
  * @return {string} Sentence.
  */
-function frontKeptSentence( page ) {
+function partlyKeptSentence( page ) {
 	return 1 === page.children
-		? /* translators: "It" is the front page, the only subpage of the page being trashed. */
+		? /* translators: "It" is the only subpage of the page being trashed. */
 			__(
 				'It stays where it is, but the URLs of its subpages change until you move it.',
 				'kiln-hierarchy-guard'
@@ -512,16 +515,16 @@ function frontKeptSentence( page ) {
 }
 
 /**
- * Returns the sentence for subpages that move up when the front page is one of
- * them.
+ * Returns the sentence for subpages that move up when the front page or an
+ * unpublished page is the only one, or the front page is one of them.
  *
  * @param {Object} page Page from the trash preview.
  * @return {string} Sentence.
  */
-function frontMovedSentence( page ) {
+function partlyMovedSentence( page ) {
 	if ( ! page.to ) {
 		return 1 === page.children
-			? /* translators: "It" is the front page, the only subpage of the page being trashed. */
+			? /* translators: "It" is the only subpage of the page being trashed. */
 				__(
 					'It’ll become a top-level page, and its subpages get new URLs.',
 					'kiln-hierarchy-guard'
@@ -534,7 +537,7 @@ function frontMovedSentence( page ) {
 	}
 	if ( 1 === page.children ) {
 		return sprintf(
-			/* translators: %s: title of the page that the front page, the only subpage, moves under. */
+			/* translators: %s: title of the page that the only subpage moves under. */
 			__(
 				'It’ll move up under “%s”, and its subpages get new URLs.',
 				'kiln-hierarchy-guard'

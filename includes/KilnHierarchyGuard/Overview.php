@@ -138,11 +138,36 @@ final class Overview {
 		$children = (int) $subpages['children_total'];
 		$direct   = Subtree::format_count( $children, (bool) $subpages['children_capped'] );
 		return match ( $outcome ) {
-			/* translators: %s: number of subpages at every level. */
-			Settings::POLICY_TRASH_CHILDREN => sprintf( _n( 'Trashing this page moves its %s subpage to the Trash too.', 'Trashing this page moves its %s subpages to the Trash too.', $all['count'], 'kiln-hierarchy-guard' ), Subtree::format_count( $all['count'], $all['capped'] ) ),
+			Settings::POLICY_TRASH_CHILDREN => self::trashed_note( $all, $post ),
 			Settings::POLICY_KEEP           => self::kept_note( $children, $direct, $post ),
 			Settings::POLICY_REPARENT       => self::reparent_note( $children, $direct, $post ),
 		};
+	}
+
+	/**
+	 * Returns the note for a page whose subpages are trashed with it. The front page,
+	 * posts page, privacy policy page and the pages below them stay.
+	 *
+	 * @param array{count:int,capped:bool} $all  Count of subpages at all levels.
+	 * @param WP_Post                      $post The page.
+	 * @return string
+	 */
+	private static function trashed_note( array $all, WP_Post $post ): string {
+		$staying = Special_Pages::staying( [ (int) $post->ID ], [] );
+		$count   = $all['count'];
+		if ( [] !== $staying ) {
+			$count = Database_Read::twice( static fn(): int => min( $count, Subtree::count_live_below( [ (int) $post->ID ], [], (string) $post->post_type, Subtree::count_cap(), $staying ) ), $count );
+		}
+		return implode(
+			' ',
+			array_filter(
+				[
+					/* translators: %s: number of subpages at every level. */
+					$count > 0 ? sprintf( _n( 'Trashing this page moves its %s subpage to the Trash too.', 'Trashing this page moves its %s subpages to the Trash too.', $count, 'kiln-hierarchy-guard' ), Subtree::format_count( $count, $all['capped'] ) ) : '',
+					[] !== $staying ? __( 'The front page, posts page and privacy policy page don’t go to the Trash with their parent.', 'kiln-hierarchy-guard' ) : '',
+				]
+			)
+		);
 	}
 
 	/**

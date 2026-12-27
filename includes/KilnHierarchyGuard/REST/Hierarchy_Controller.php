@@ -232,7 +232,7 @@ final class Hierarchy_Controller {
 
 		$total = self::count_below( $roots, $listed, $cap );
 		$found = array_merge( ...array_values( $roots ) );
-		$stay  = self::staying( $found, $listed );
+		$stay  = Special_Pages::staying( $found, $listed );
 		$moved = [] !== $stay ? self::count_below( $roots, $listed, $cap, $stay ) : $total;
 
 		return new WP_REST_Response(
@@ -278,18 +278,6 @@ final class Hierarchy_Controller {
 			$parents[ $type ] = array_values( array_filter( $found, static fn( int $id ): bool => self::trashable( $id )?->post_type === $type ) );
 		}
 		return $parents;
-	}
-
-	/**
-	 * Returns the live special pages below any of the given pages. They stay out of
-	 * the Trash unless they are selected themselves.
-	 *
-	 * @param int[] $ids      IDs of the pages.
-	 * @param int[] $selected IDs of all selected pages.
-	 * @return int[]
-	 */
-	private static function staying( array $ids, array $selected ): array {
-		return array_filter( array_diff( Operations::special_ids(), $selected ), static fn( int $page ): bool => Subtree::is_live( (string) get_post_status( $page ) ) && [] !== array_intersect( $ids, get_post_ancestors( $page ) ) );
 	}
 
 	/**
@@ -345,7 +333,7 @@ final class Hierarchy_Controller {
 		$checks -= count( $checked );
 		_prime_post_caches( $checked, false, false );
 		$count    = min( $descendants, $budget );
-		$staying  = self::staying( [ $id ], $selected );
+		$staying  = Special_Pages::staying( [ $id ], $selected );
 		$trashed  = [] !== $staying ? Subtree::count_live_below( [ $id ], [], $type, $budget, $staying ) : $descendants;
 		$fallback = self::fallback( $descendants, $budget );
 
@@ -445,7 +433,7 @@ final class Hierarchy_Controller {
 	 * @param WP_Post $post     The page.
 	 * @param int     $to       ID of the page that the subpages would move under, or 0.
 	 * @param int[]   $selected IDs of all selected pages.
-	 * @return array{from:string,to:string,kept:string}|null Null when there is none.
+	 * @return array{from:string,to:string,kept:string,direct:bool}|null Null when there is none.
 	 * @throws Read_Failed When the subpages could not be read.
 	 */
 	private static function example( WP_Post $post, int $to, array $selected ): ?array {
@@ -460,9 +448,11 @@ final class Hierarchy_Controller {
 				$above  = $parent instanceof WP_Post ? Paths::untrashed_uri( $parent ) . '/' : '';
 				$front  = Server::front( $candidate );
 				return [
-					'from' => Paths::relative( Paths::url( $type, $own . '/' . $slug, $front ) ),
-					'to'   => Paths::relative( Paths::url( $type, $base . $slug, $front ) ),
-					'kept' => Paths::relative( Paths::url( $type, $above . Paths::trashed_slug( $post ) . '/' . $slug, $front ) ),
+					'from'   => Paths::relative( Paths::url( $type, $own . '/' . $slug, $front ) ),
+					'to'     => Paths::relative( Paths::url( $type, $base . $slug, $front ) ),
+					'kept'   => Paths::relative( Paths::url( $type, $above . Paths::trashed_slug( $post ) . '/' . $slug, $front ) ),
+					// Whether it is a direct subpage.
+					'direct' => (int) $child->post_parent === (int) $post->ID,
 				];
 			}
 		}

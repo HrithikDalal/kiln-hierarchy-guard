@@ -48,6 +48,7 @@ const team = {
 		from: '/studio/team/ada/',
 		to: '/studio/ada/',
 		kept: '/studio/team__trashed/ada/',
+		direct: true,
 	},
 	denied: false,
 	denied_trash: false,
@@ -575,6 +576,7 @@ describe( 'the trash dialog', () => {
 			children: 1,
 			front: true,
 			only: 'front',
+			example: { ...team.example, direct: false },
 		};
 		const head = '“Team” has 1 subpage directly under it, 3 in all. ';
 		expect( trashSentence( page, 'keep', 1000, true ) ).toBe(
@@ -598,7 +600,12 @@ describe( 'the trash dialog', () => {
 			head + 'It’ll move up under “Studio”.'
 		);
 		expect(
-			trashSentence( { ...page, front: false }, 'keep', 1000, true ),
+			trashSentence(
+				{ ...page, front: false, example: team.example },
+				'keep',
+				1000,
+				true
+			),
 			'The front page is a draft.'
 		).toBe(
 			head +
@@ -611,6 +618,34 @@ describe( 'the trash dialog', () => {
 		expect(
 			trashSentence( { ...page, example: null }, 'reparent', 1000, true )
 		).toBe( head + 'It’ll move up under “Studio”.' );
+	} );
+
+	it( 'names the URLs of the pages below when no direct subpage is published', () => {
+		const example = { ...team.example, direct: false };
+		const said = ( page, policy ) =>
+			trashSentence(
+				{ ...team, ...page, example },
+				policy,
+				1000,
+				true
+			).replace( /^.*? in all\. /, '' );
+		expect( said( { children: 1 }, 'keep' ) ).toBe(
+			'It stays where it is, but the URLs of its subpages change until you move it.'
+		);
+		expect( said( { children: 1 }, 'reparent' ) ).toBe(
+			'It’ll move up under “Studio”, and its subpages get new URLs.'
+		);
+		expect( said( { children: 1, to: null }, 'reparent' ) ).toBe(
+			'It’ll become a top-level page, and its subpages get new URLs.'
+		);
+		[ false, true ].forEach( ( front ) => {
+			expect( said( { front }, 'keep' ) ).toBe(
+				'They stay where they are.'
+			);
+			expect( said( { front }, 'reparent' ) ).toBe(
+				'They’ll move up under “Studio”.'
+			);
+		} );
 	} );
 
 	it( 'has words for every policy the contract lists, in every sentence', () => {

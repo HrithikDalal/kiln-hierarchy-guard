@@ -103,6 +103,18 @@ final class Special_Pages {
 	}
 
 	/**
+	 * Returns which of these pages are live and below any of the given pages. They
+	 * stay out of the Trash unless they are selected themselves.
+	 *
+	 * @param int[] $ids      IDs of the pages.
+	 * @param int[] $selected IDs of all selected pages.
+	 * @return int[]
+	 */
+	public static function staying( array $ids, array $selected ): array {
+		return array_filter( array_diff( Operations::special_ids(), $selected ), static fn( int $page ): bool => Subtree::is_live( (string) get_post_status( $page ) ) && [] !== array_intersect( $ids, get_post_ancestors( $page ) ) );
+	}
+
+	/**
 	 * Returns which of these pages stayed where they are when a page was trashed,
 	 * and whether that changed their URL. For the front page, whose URL never
 	 * changes, it is whether the URLs of its subpages changed.
