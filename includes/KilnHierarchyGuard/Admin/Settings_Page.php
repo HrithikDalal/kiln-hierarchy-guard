@@ -45,11 +45,12 @@ final class Settings_Page {
 	public const CAPABILITY = 'manage_options';
 
 	/**
-	 * Element IDs of the settings fields that other screens link to. Each option's
-	 * ID adds a hyphen and its value.
+	 * Element IDs of the settings fields. Each radio button's ID adds a hyphen and
+	 * its value.
 	 */
 	public const ANCHOR_MODE         = 'kiln-hierarchy-guard-mode';
 	public const ANCHOR_TRASH_POLICY = 'kiln-hierarchy-guard-trash-policy';
+	private const ANCHOR_POST_TYPES  = 'kiln-hierarchy-guard-post-types';
 
 	/**
 	 * CSS classes of the trash policy's table row and of the message about leaving
@@ -549,7 +550,7 @@ final class Settings_Page {
 		$selected = Settings::post_types() ?? $types;
 		$name     = Settings::OPTION . '[' . Settings::KEY_POST_TYPES . '][]';
 
-		echo '<fieldset><legend class="screen-reader-text"><span>' . esc_html__( 'Post types', 'kiln-hierarchy-guard' ) . '</span></legend>';
+		self::open_fieldset( self::ANCHOR_POST_TYPES, __( 'Post types', 'kiln-hierarchy-guard' ), true );
 		// Submits the key when no checkbox is selected.
 		printf( '<input type="hidden" name="%s" value="">', esc_attr( $name ) );
 		foreach ( $types as $type ) {
@@ -569,7 +570,7 @@ final class Settings_Page {
 			// The messages aren't adapted to each post type's labels.
 			$help .= ' ' . __( 'Hierarchy Guard’s messages say “page” and “subpage” for every post type.', 'kiln-hierarchy-guard' );
 		}
-		echo '<p class="description">' . esc_html( $help . self::overridden( Settings::KEY_POST_TYPES ) ) . '</p>';
+		self::print_help( self::ANCHOR_POST_TYPES, $help . self::overridden( Settings::KEY_POST_TYPES ) );
 		echo '</fieldset>';
 	}
 
@@ -595,7 +596,7 @@ final class Settings_Page {
 	}
 
 	/**
-	 * Prints the start of a group of radio buttons.
+	 * Prints the start of a group of radio buttons or checkboxes.
 	 *
 	 * @param string $anchor Element ID of the field.
 	 * @param string $legend Name of the group.
@@ -611,7 +612,7 @@ final class Settings_Page {
 	}
 
 	/**
-	 * Prints the help text below a group of radio buttons.
+	 * Prints the help text below a group of radio buttons or checkboxes.
 	 *
 	 * @param string $anchor Element ID of the field.
 	 * @param string $text   Help text.

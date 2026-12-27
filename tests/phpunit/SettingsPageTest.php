@@ -256,7 +256,7 @@ final class SettingsPageTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'value="page"', $html );
 		$this->assertMatchesRegularExpression( '/value="page"[^>]*checked/', $html );
 		$this->assertStringNotContainsString( 'value="post"', $html );
-		$this->assertStringContainsString( '<p class="description">Public hierarchical post types appear here automatically. While every type is ticked, post types added later are included too.</p>', $html, 'Pages is the only type listed: nothing to explain about messages, and nothing overrides the choice.' );
+		$this->assertStringContainsString( '<p class="description" id="kiln-hierarchy-guard-post-types-help">Public hierarchical post types appear here automatically. While every type is ticked, post types added later are included too.</p>', $html, 'Pages is the only type listed: nothing to explain about messages, and nothing overrides the choice.' );
 	}
 
 	public function test_with_another_type_listed_the_field_says_messages_speak_of_pages(): void {
@@ -272,7 +272,7 @@ final class SettingsPageTest extends WP_UnitTestCase {
 		$html = (string) ob_get_clean();
 		unregister_post_type( 'hg_docs' );
 
-		$this->assertStringContainsString( '<p class="description">Public hierarchical post types appear here automatically. While every type is ticked, post types added later are included too. Hierarchy Guard’s messages say “page” and “subpage” for every post type.</p>', $html );
+		$this->assertStringContainsString( '<p class="description" id="kiln-hierarchy-guard-post-types-help">Public hierarchical post types appear here automatically. While every type is ticked, post types added later are included too. Hierarchy Guard’s messages say “page” and “subpage” for every post type.</p>', $html );
 	}
 
 	public function test_the_field_says_later_types_are_included_only_while_no_stored_type_is_missing(): void {
@@ -298,7 +298,16 @@ final class SettingsPageTest extends WP_UnitTestCase {
 		unregister_post_type( 'hg_later' );
 
 		$this->assertStringContainsString( 'While every type is ticked, post types added later are included too.', $partial, 'A partial choice of types all on offer: ticking every one stores "every type".' );
-		$this->assertStringContainsString( '<p class="description">Public hierarchical post types appear here automatically. Hierarchy Guard’s messages say', $missing, 'Documentation is stored but gone, so ticking every type on offer keeps a list: later types would not be included.' );
+		$this->assertStringContainsString( '<p class="description" id="kiln-hierarchy-guard-post-types-help">Public hierarchical post types appear here automatically. Hierarchy Guard’s messages say', $missing, 'Documentation is stored but gone, so ticking every type on offer keeps a list: later types would not be included.' );
+	}
+
+	public function test_the_post_types_help_describes_the_group(): void {
+		ob_start();
+		$this->page->render_post_types();
+		$html = (string) ob_get_clean();
+
+		$this->assertStringContainsString( '<fieldset id="kiln-hierarchy-guard-post-types" aria-describedby="kiln-hierarchy-guard-post-types-help">', $html );
+		$this->assertSame( 1, substr_count( $html, 'id="kiln-hierarchy-guard-post-types-help"' ) );
 	}
 
 	public function test_post_types_field_always_submits_the_key(): void {
