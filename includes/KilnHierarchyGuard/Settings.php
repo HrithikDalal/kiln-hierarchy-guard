@@ -142,7 +142,8 @@ final class Settings {
 		$policy = self::saved_trash_policy();
 
 		/**
-		 * Filters the default trash policy.
+		 * Filters the default trash policy. Has no effect while the setting is "Only
+		 * warn".
 		 *
 		 * @since 1.0.0
 		 *
@@ -151,6 +152,16 @@ final class Settings {
 		$policy = (string) apply_filters( 'kiln_hierarchy_guard_default_trash_policy', $policy );
 
 		return in_array( $policy, self::POLICIES, true ) ? $policy : self::POLICY_REPARENT;
+	}
+
+	/**
+	 * Returns the trash policy that applies when the user hasn't chosen one. In
+	 * MODE_WARN, subpages always stay where they are.
+	 *
+	 * @return string One of Settings::POLICIES.
+	 */
+	public static function applied_trash_policy(): string {
+		return self::only_warns() ? self::POLICY_KEEP : self::trash_policy();
 	}
 
 	/**

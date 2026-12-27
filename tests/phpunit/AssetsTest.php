@@ -210,6 +210,28 @@ final class AssetsTest extends WP_UnitTestCase {
 		$this->assertSame( '', $editor['policyUrl'] );
 	}
 
+	public function test_under_only_warn_the_scripts_read_keep_and_links_to_visible_settings(): void {
+		update_option(
+			Settings::OPTION,
+			[
+				'mode'         => 'warn',
+				'trash_policy' => 'trash_children',
+			]
+		);
+		$this->set_permalink_structure( '/%postname%/' );
+		$filter = static fn(): string => Settings::POLICY_REPARENT;
+		add_filter( 'kiln_hierarchy_guard_default_trash_policy', $filter );
+
+		$config = ( new Assets( new Providers(), $this->dir ) )->config();
+		remove_filter( 'kiln_hierarchy_guard_default_trash_policy', $filter );
+		$this->set_permalink_structure( '' );
+		delete_option( Settings::OPTION );
+
+		$this->assertSame( Settings::POLICY_KEEP, $config['policy'] );
+		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-mode' ), $config['policyUrl'], 'The trash row is hidden.' );
+		$this->assertSame( '', $config['setupUrl'], 'Nothing to set up.' );
+	}
+
 	public function test_the_list_screen_gets_the_list_table_bundle_only_when_it_asks(): void {
 		$this->build( 'list-table', [] );
 		set_current_screen( 'edit-page' );

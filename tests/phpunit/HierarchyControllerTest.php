@@ -1749,6 +1749,18 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertSame( Settings::POLICY_REPARENT, $data['policy'], 'The site default, for a bulk dialog.' );
 	}
 
+	public function test_under_only_warn_the_trash_preview_says_that_subpages_stay(): void {
+		update_option( Settings::OPTION, [ 'mode' => 'warn' ] );
+		$filter = static fn(): string => Settings::POLICY_TRASH_CHILDREN;
+		add_filter( 'kiln_hierarchy_guard_default_trash_policy', $filter );
+		add_filter( 'kiln_hierarchy_guard_trash_policy', $filter );
+
+		$data = $this->preview( [ 'ids' => [ $this->ids['about'], $this->ids['team'] ] ] )->get_data();
+
+		$this->assertSame( [ Settings::POLICY_KEEP, Settings::POLICY_KEEP ], array_column( $data['pages'], 'policy' ) );
+		$this->assertSame( Settings::POLICY_KEEP, $data['policy'] );
+	}
+
 	public function test_the_trash_preview_checks_both_rights(): void {
 		$locked = $this->ids['team'];
 		add_filter(

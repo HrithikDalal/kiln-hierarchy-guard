@@ -124,16 +124,21 @@ final class Trash_Handler {
 	}
 
 	/**
-	 * Returns the trash policy for a page.
+	 * Returns the trash policy for a page. In Settings::MODE_WARN, subpages always
+	 * stay where they are.
 	 *
 	 * @param WP_Post $post The page being trashed.
 	 * @return string One of Settings::POLICIES.
 	 */
 	public static function policy_for( WP_Post $post ): string {
+		if ( Settings::only_warns() ) {
+			return Settings::POLICY_KEEP;
+		}
 		$default = Settings::trash_policy();
 
 		/**
-		 * Filters the trash policy for a page that has subpages.
+		 * Filters the trash policy for a page that has subpages. Isn't applied while
+		 * the setting is "Only warn".
 		 *
 		 * @since 1.0.0
 		 *

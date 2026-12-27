@@ -245,7 +245,7 @@ final class Hierarchy_Controller {
 					'capped'  => $total > $cap,
 					'front'   => self::has_front_page( $found, $stay ),
 				],
-				'policy' => Settings::trash_policy(),
+				'policy' => Settings::applied_trash_policy(),
 				'cap'    => $cap,
 			]
 		);

@@ -269,7 +269,7 @@ final class Assets {
 			Contract::CONFIG_SETUP_URL   => Notices::setup_url( $provider ),
 			// The trash policy has no effect when the Trash is turned off.
 			Contract::CONFIG_POLICY_URL  => current_user_can( Settings_Page::CAPABILITY ) && ! Trash_Handler::trash_is_off() ? Settings_Page::policy_url() : '',
-			Contract::CONFIG_POLICY      => Settings::trash_policy(),
+			Contract::CONFIG_POLICY      => Settings::applied_trash_policy(),
 			Contract::CONFIG_POLICY_COPY => Settings::policy_copy(),
 			Contract::CONFIG_POST_TYPES  => Post_Types::supported(),
 			Contract::CONFIG_CAP         => Subtree::count_cap(),

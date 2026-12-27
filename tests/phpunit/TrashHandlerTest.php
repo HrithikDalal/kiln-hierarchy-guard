@@ -448,6 +448,125 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 		$this->assertSame( 3, $root['urls']['count'] );
 	}
 
+	/**
+	 * Saves the mode.
+	 *
+	 * @param string $mode One of Settings::MODES.
+	 */
+	private function select_mode( string $mode ): void {
+		update_option( Settings::OPTION, [ 'mode' => $mode ] );
+	}
+
+	/**
+	 * Requests that trash a page.
+	 *
+	 * @return array<string,array{0:callable}> Callback that receives the page ID.
+	 */
+	public static function trash_routes(): array {
+		return [
+			'a row link or the editor' => [ static fn( int $id ) => wp_trash_post( $id ) ],
+			'the REST API'             => [ static fn( int $id ) => rest_do_request( new \WP_REST_Request( 'DELETE', '/wp/v2/pages/' . $id ) ) ],
+			'a status update'          => [
+				static fn( int $id ) => wp_update_post(
+					[
+						'ID'          => $id,
+						'post_status' => 'trash',
+					]
+				),
+			],
+		];
+	}
+
+	/**
+	 * @dataProvider trash_routes
+	 *
+	 * @param callable $trash Trashes the page with the given ID.
+	 */
+	public function test_only_warn_leaves_subpages_in_place_on_every_route( callable $trash ): void {
+		$this->select_mode( 'warn' );
+		$filter = static fn(): string => Settings::POLICY_TRASH_CHILDREN;
+		add_filter( 'kiln_hierarchy_guard_default_trash_policy', $filter );
+		add_filter( 'kiln_hierarchy_guard_trash_policy', $filter );
+
+		$trash( $this->ids['about'] );
+
+		$this->assertSame( 'trash', get_post_status( $this->ids['about'] ) );
+		foreach ( [ 'team', 'history' ] as $slug ) {
+			$this->assertSame( $this->ids['about'], (int) get_post( $this->ids[ $slug ] )->post_parent, $slug );
+			$this->assertSame( 'publish', get_post_status( $this->ids[ $slug ] ), $slug );
+			$this->assertSame( [], $this->ledger->paths_for( $this->ids[ $slug ] ), $slug );
+		}
+		$this->assertSame( [], $this->ledger->paths_for( $this->ids['company'] ) );
+		$this->assertSame( [], $this->marked_ids( Markers::moved_key( $this->ids['about'] ) ) );
+		$this->assertFalse( $this->queue->has( $this->ids['about'] ) );
+	}
+
+	public function test_a_bulk_trash_under_only_warn_leaves_subpages_in_place(): void {
+		$this->select_mode( 'warn' );
+		$this->start_core_bulk( 'trash', [ $this->ids['company'], $this->ids['team'] ] );
+		wp_trash_post( $this->ids['company'] );
+		wp_trash_post( $this->ids['team'] );
+
+		$this->assertSame( $this->ids['company'], (int) get_post( $this->ids['about'] )->post_parent );
+		$this->assertSame( $this->ids['team'], (int) get_post( $this->ids['leadership'] )->post_parent );
+		$this->assertSame( 'publish', get_post_status( $this->ids['leadership'] ) );
+	}
+
+	public function test_a_page_trashed_before_a_switch_to_only_warn_gets_its_subpages_back(): void {
+		wp_trash_post( $this->ids['about'] );
+		$this->assertSame( $this->ids['company'], (int) get_post( $this->ids['team'] )->post_parent, 'Precondition: moved up.' );
+		$this->assertSame( [ 'company/about' ], $this->ledger->paths_for( $this->ids['company'] ), 'Precondition: the move is recorded.' );
+		$this->select_mode( 'warn' );
+
+		wp_untrash_post( $this->ids['about'] );
+
+		$this->assertSame( $this->ids['about'], (int) get_post( $this->ids['team'] )->post_parent );
+		$this->assertSame( $this->ids['about'], (int) get_post( $this->ids['history'] )->post_parent );
+		$this->assertSame( 'company/about/team', get_page_uri( $this->ids['team'] ) );
+		$this->assertSame( [], $this->ledger->paths_for( $this->ids['company'] ), 'The record of the move is removed.' );
+	}
+
+	public function test_a_page_trashed_with_its_subpages_before_a_switch_to_only_warn_is_restored_with_them(): void {
+		update_option( Settings::OPTION, [ 'trash_policy' => 'trash_children' ] );
+		wp_trash_post( $this->ids['about'] );
+		$this->assertSame( 'trash', get_post_status( $this->ids['leadership'] ), 'Precondition: trashed too.' );
+		$this->select_mode( 'warn' );
+
+		wp_untrash_post( $this->ids['about'] );
+
+		$this->assertSame( 'publish', get_post_status( $this->ids['leadership'] ) );
+		$this->assertSame( 'company/about/team/leadership', get_page_uri( $this->ids['leadership'] ) );
+	}
+
+	public function test_a_page_trashed_under_only_warn_is_restored_after_a_switch(): void {
+		$this->select_mode( 'warn' );
+		wp_trash_post( $this->ids['about'] );
+		$this->assertSame( 'company/about__trashed/team', get_page_uri( $this->ids['team'] ), 'Precondition: the URL changed.' );
+		$this->select_mode( 'redirect' );
+
+		wp_untrash_post( $this->ids['about'] );
+
+		wp_publish_post( $this->ids['about'] );
+		$this->assertSame( 'company/about/team', get_page_uri( $this->ids['team'] ) );
+	}
+
+	public function test_a_job_queued_before_a_switch_to_only_warn_is_finished(): void {
+		$one = static fn(): int => 1;
+		add_filter( 'kiln_hierarchy_guard_batch_threshold', $one );
+		wp_trash_post( $this->ids['about'] );
+		$this->assertTrue( $this->queue->has( $this->ids['about'] ), 'Precondition: one subpage is left to move.' );
+		$this->select_mode( 'warn' );
+		remove_filter( 'kiln_hierarchy_guard_batch_threshold', $one );
+
+		$this->processor()->run( $this->ids['about'] );
+
+		$this->assertFalse( $this->queue->has( $this->ids['about'] ) );
+		foreach ( [ 'team', 'history' ] as $slug ) {
+			$this->assertSame( $this->ids['company'], (int) get_post( $this->ids[ $slug ] )->post_parent, $slug );
+			$this->assertSame( $this->ids[ $slug ], $this->resolver->resolve( 'page', 'company/about/' . $slug )->ID, 'The job records its URLs.' );
+		}
+	}
+
 	public function test_a_page_without_subpages_is_left_to_core(): void {
 		wp_trash_post( $this->ids['history'] );
 
