@@ -368,7 +368,8 @@ final class Settings {
 
 	/**
 	 * Returns the stored settings merged over the defaults. Invalid values are
-	 * replaced by the default. Without a valid mode, serve_redirects decides it.
+	 * replaced by the default. If mode and serve_redirects disagree, or there is no
+	 * valid mode, serve_redirects decides the mode.
 	 *
 	 * @return array{mode:string,post_types:string[]|null,trash_policy:string,serve_redirects:bool}
 	 */
@@ -378,7 +379,11 @@ final class Settings {
 		$valid  = array_filter( array_intersect_key( $stored, self::defaults() ), static fn( $value, string $key ): bool => self::saved_shape( $key, $value ), ARRAY_FILTER_USE_BOTH );
 		$read   = array_merge( self::defaults(), $valid );
 
-		$read[ self::KEY_MODE ]            = $valid[ self::KEY_MODE ] ?? self::mode_for( $read[ self::KEY_SERVE_REDIRECTS ] );
+		$redirects = self::MODE_REDIRECT === $read[ self::KEY_MODE ];
+		$serve     = $valid[ self::KEY_SERVE_REDIRECTS ] ?? $redirects;
+		if ( $serve !== $redirects ) {
+			$read[ self::KEY_MODE ] = self::mode_for( $serve );
+		}
 		$read[ self::KEY_SERVE_REDIRECTS ] = self::MODE_REDIRECT === $read[ self::KEY_MODE ];
 		return $read;
 	}

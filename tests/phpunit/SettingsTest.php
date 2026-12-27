@@ -47,28 +47,56 @@ final class SettingsTest extends WP_UnitTestCase {
 	 */
 	public static function stored_modes(): array {
 		return [
-			'no mode, redirects on'             => [ [ 'serve_redirects' => true ], 'redirect' ],
-			'no mode, redirects off'            => [ [ 'serve_redirects' => false ], 'handle' ],
-			'no mode, redirects never saved'    => [ [ 'trash_policy' => 'keep' ], 'handle' ],
-			'no array'                          => [ 'garbage', 'handle' ],
-			'warn'                              => [ [ 'mode' => 'warn' ], 'warn' ],
-			'handle'                            => [ [ 'mode' => 'handle' ], 'handle' ],
-			'redirect'                          => [ [ 'mode' => 'redirect' ], 'redirect' ],
-			'warn, though redirects are on'     => [
+			'no mode, redirects on'              => [ [ 'serve_redirects' => true ], 'redirect' ],
+			'no mode, redirects off'             => [ [ 'serve_redirects' => false ], 'handle' ],
+			'no mode, redirects never saved'     => [ [ 'trash_policy' => 'keep' ], 'handle' ],
+			'no array'                           => [ 'garbage', 'handle' ],
+			'warn'                               => [ [ 'mode' => 'warn' ], 'warn' ],
+			'handle'                             => [ [ 'mode' => 'handle' ], 'handle' ],
+			'redirect'                           => [ [ 'mode' => 'redirect' ], 'redirect' ],
+			'warn, redirects off'                => [
+				[
+					'mode'            => 'warn',
+					'serve_redirects' => false,
+				],
+				'warn',
+			],
+			'warn, though redirects are on'      => [
 				[
 					'mode'            => 'warn',
 					'serve_redirects' => true,
 				],
+				'redirect',
+			],
+			'handle, though redirects are on'    => [
+				[
+					'mode'            => 'handle',
+					'serve_redirects' => true,
+				],
+				'redirect',
+			],
+			'redirect, though redirects are off' => [
+				[
+					'mode'            => 'redirect',
+					'serve_redirects' => false,
+				],
+				'handle',
+			],
+			'warn, redirects unreadable'         => [
+				[
+					'mode'            => 'warn',
+					'serve_redirects' => 'yes',
+				],
 				'warn',
 			],
-			'an unknown mode, redirects on'     => [
+			'an unknown mode, redirects on'      => [
 				[
 					'mode'            => 'explode',
 					'serve_redirects' => true,
 				],
 				'redirect',
 			],
-			'a list as the mode, redirects off' => [ [ 'mode' => [ 'redirect' ] ], 'handle' ],
+			'a list as the mode, redirects off'  => [ [ 'mode' => [ 'redirect' ] ], 'handle' ],
 		];
 	}
 
@@ -78,7 +106,7 @@ final class SettingsTest extends WP_UnitTestCase {
 	 * @param mixed  $stored Stored option.
 	 * @param string $mode   Expected mode.
 	 */
-	public function test_the_mode_is_read_from_its_key_or_else_from_the_redirects_setting( $stored, string $mode ): void {
+	public function test_the_mode_is_read_from_its_key_unless_the_redirects_setting_disagrees( $stored, string $mode ): void {
 		$raw = static fn() => $stored;
 		add_filter( 'pre_option_' . Settings::OPTION, $raw );
 
@@ -86,6 +114,63 @@ final class SettingsTest extends WP_UnitTestCase {
 		$this->assertSame( 'redirect' === $mode, Settings::serve_redirects(), 'Follows from the mode.' );
 		$this->assertSame( 'warn' === $mode, Settings::only_warns() );
 		remove_filter( 'pre_option_' . Settings::OPTION, $raw );
+	}
+
+	/**
+	 * Saved mode, the value that other code gives serve_redirects, and the mode
+	 * after it.
+	 *
+	 * @return array<string,array{0:string,1:bool,2:string}>
+	 */
+	public static function changed_redirects(): array {
+		return [
+			'on under handle'    => [ 'handle', true, 'redirect' ],
+			'on under warn'      => [ 'warn', true, 'redirect' ],
+			'off under redirect' => [ 'redirect', false, 'handle' ],
+			'off under warn'     => [ 'warn', false, 'warn' ],
+		];
+	}
+
+	/**
+	 * @dataProvider changed_redirects
+	 *
+	 * @param string $saved Saved mode.
+	 * @param bool   $serve New value of serve_redirects.
+	 * @param string $mode  Expected mode.
+	 */
+	public function test_redirects_changed_by_a_write_that_is_not_sanitized_select_the_mode( string $saved, bool $serve, string $mode ): void {
+		update_option( Settings::OPTION, [ 'mode' => $saved ] );
+		$written = array_merge( get_option( Settings::OPTION ), [ 'serve_redirects' => $serve ] );
+		$this->store_raw( $written );
+
+		$this->assertSame( $mode, Settings::mode() );
+		$this->assertSame( $written, get_option( Settings::OPTION ), 'Reading writes nothing.' );
+
+		update_option( Settings::OPTION, [ 'trash_policy' => 'keep' ] );
+		$this->assertSame( [ $mode, 'redirect' === $mode ], [ get_option( Settings::OPTION )['mode'], get_option( Settings::OPTION )['serve_redirects'] ], 'The next save stores both in agreement.' );
+	}
+
+	/**
+	 * @dataProvider changed_redirects
+	 *
+	 * @param string $saved Saved mode.
+	 * @param bool   $serve Filtered value of serve_redirects.
+	 * @param string $mode  Expected mode.
+	 */
+	public function test_redirects_changed_by_a_filter_on_the_option_select_the_mode( string $saved, bool $serve, string $mode ): void {
+		update_option(
+			Settings::OPTION,
+			[
+				'mode'         => $saved,
+				'trash_policy' => 'keep',
+			]
+		);
+		$filter = static fn( array $value ): array => array_merge( $value, [ 'serve_redirects' => $serve ] );
+		add_filter( 'option_' . Settings::OPTION, $filter );
+
+		$this->assertSame( $mode, Settings::mode() );
+		remove_filter( 'option_' . Settings::OPTION, $filter );
+		$this->assertSame( $saved, Settings::mode() );
 	}
 
 	public function test_reading_the_mode_of_an_updated_site_writes_nothing(): void {
