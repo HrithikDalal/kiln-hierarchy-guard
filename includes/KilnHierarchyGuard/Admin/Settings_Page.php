@@ -553,7 +553,7 @@ final class Settings_Page {
 
 		echo '<fieldset id="' . esc_attr( self::ANCHOR_MODE ) . '"><legend class="screen-reader-text"><span>' . esc_html__( 'When a change affects subpages', 'kiln-hierarchy-guard' ) . '</span></legend>';
 		foreach ( Settings::MODES as $mode ) {
-			self::print_option( self::ANCHOR_MODE, Settings::KEY_MODE, $mode, Settings::mode_label( $mode ), self::mode_lines( $mode, $provider ), Settings::mode() );
+			self::print_option( self::ANCHOR_MODE, Settings::KEY_MODE, $mode, Settings::mode_label( $mode ), implode( '<br>', array_map( 'esc_html', self::mode_lines( $mode, $provider ) ) ), Settings::mode() );
 		}
 		if ( ! Paths::pretty() ) {
 			$plain = __( 'Permalinks are set to Plain, so renaming or moving a page doesn’t change its URL.', 'kiln-hierarchy-guard' ) . ' ' . __( 'Old URLs are listed and redirected only with another permalink structure.', 'kiln-hierarchy-guard' );
@@ -661,14 +661,14 @@ final class Settings_Page {
 	/**
 	 * Prints a radio button with its description below the label.
 	 *
-	 * @param string   $anchor  Element ID of the field.
-	 * @param string   $key     One of the Settings::KEY_ constants.
-	 * @param string   $value   Value of the option.
-	 * @param string   $label   Label.
-	 * @param string[] $lines   Lines of the description, or an empty array for none.
-	 * @param string   $current The saved value.
+	 * @param string $anchor      Element ID of the field.
+	 * @param string $key         One of the Settings::KEY_ constants.
+	 * @param string $value       Value of the option.
+	 * @param string $label       Label.
+	 * @param string $description Description as HTML, or an empty string for none.
+	 * @param string $current     The saved value.
 	 */
-	private static function print_option( string $anchor, string $key, string $value, string $label, array $lines, string $current ): void {
+	private static function print_option( string $anchor, string $key, string $value, string $label, string $description, string $current ): void {
 		$id = self::option_id( $anchor, $value );
 		printf(
 			'<div style="margin-bottom:12px"><label><input type="radio" id="%1$s" name="%2$s" value="%3$s" %4$s%5$s> %6$s</label>',
@@ -676,11 +676,21 @@ final class Settings_Page {
 			esc_attr( Settings::OPTION . '[' . $key . ']' ),
 			esc_attr( $value ),
 			checked( $current, $value, false ),
-			[] !== $lines ? ' aria-describedby="' . esc_attr( $id ) . '-description"' : '',
+			'' !== $description ? ' aria-describedby="' . esc_attr( $id ) . '-description"' : '',
 			esc_html( $label )
 		);
-		if ( [] !== $lines ) {
-			printf( '<p class="description" id="%1$s-description" style="margin-top:0;margin-inline-start:24px">%2$s</p>', esc_attr( $id ), implode( '<br>', array_map( 'esc_html', $lines ) ) );
+		if ( '' !== $description ) {
+			printf(
+				'<p class="description" id="%1$s-description" style="margin-top:0;margin-inline-start:24px">%2$s</p>',
+				esc_attr( $id ),
+				wp_kses(
+					$description,
+					[
+						'br'   => [],
+						'code' => [],
+					]
+				)
+			);
 		}
 		echo '</div>';
 	}
@@ -691,7 +701,7 @@ final class Settings_Page {
 	public function render_trash_policy(): void {
 		echo '<fieldset id="' . esc_attr( self::ANCHOR_TRASH_POLICY ) . '"><legend class="screen-reader-text"><span>' . esc_html__( 'Trashing a page with subpages', 'kiln-hierarchy-guard' ) . '</span></legend>';
 		foreach ( Settings::policy_copy() as $policy => $copy ) {
-			self::print_option( self::ANCHOR_TRASH_POLICY, Settings::KEY_TRASH_POLICY, $policy, $copy['label'], array_filter( [ $copy['description'] ] ), Settings::saved_trash_policy() );
+			self::print_option( self::ANCHOR_TRASH_POLICY, Settings::KEY_TRASH_POLICY, $policy, $copy['label'], self::policy_description( $policy, $copy['description'] ), Settings::saved_trash_policy() );
 		}
 
 		$help = Trash_Handler::trash_is_off()
@@ -699,6 +709,56 @@ final class Settings_Page {
 			: __( 'In the Pages list, you can choose another option each time.', 'kiln-hierarchy-guard' ) . ' ' . __( 'Everywhere else, for example in the editor, this option applies without asking.', 'kiln-hierarchy-guard' );
 		echo '<p class="description">' . esc_html( $help . self::overridden( Settings::KEY_TRASH_POLICY ) ) . '</p>';
 		echo '</fieldset>';
+	}
+
+	/**
+	 * Returns the description of a trash policy, with an example when it changes
+	 * URLs.
+	 *
+	 * @param string $policy One of Settings::POLICIES.
+	 * @param string $short  Description from Settings::policy_copy().
+	 * @return string HTML.
+	 */
+	private static function policy_description( string $policy, string $short ): string {
+		if ( ! Paths::pretty() ) {
+			return esc_html( $short );
+		}
+		return match ( $policy ) {
+			/* translators: "Their" are the subpages of the page being trashed. */
+			Settings::POLICY_REPARENT       => esc_html__( 'Their URLs change.', 'kiln-hierarchy-guard' ) . ' ' . self::url_example( '/about/jane/' ),
+			Settings::POLICY_TRASH_CHILDREN => esc_html( $short ),
+			Settings::POLICY_KEEP           => self::keep_description(),
+		};
+	}
+
+	/**
+	 * Returns the description of POLICY_KEEP with an example.
+	 *
+	 * @return string HTML.
+	 */
+	private static function keep_description(): string {
+		/* translators: "Their" and "them" are the subpages of the page being trashed. */
+		$change = esc_html__( 'Their URLs change until you move them.', 'kiln-hierarchy-guard' );
+		/* translators: "Their" are the subpages whose URLs changed. */
+		$old = esc_html__( 'Their old URLs aren’t recorded.', 'kiln-hierarchy-guard' );
+		return $change . ' ' . self::url_example( '/about/team__trashed/jane/' ) . ' ' . $old;
+	}
+
+	/**
+	 * Returns a sentence with an example of a subpage's URL before and after its
+	 * parent is trashed.
+	 *
+	 * @param string $after The subpage's URL afterwards.
+	 * @return string HTML.
+	 */
+	private static function url_example( string $after ): string {
+		return sprintf(
+			/* translators: 1: a subpage's URL, such as /about/team/jane/; 2: its URL afterwards, such as /about/jane/; 3: the URL of the trashed page, such as /about/team/. */
+			esc_html__( 'For example, %1$s becomes %2$s when you trash %3$s.', 'kiln-hierarchy-guard' ),
+			'<code>/about/team/jane/</code>',
+			'<code>' . esc_html( $after ) . '</code>',
+			'<code>/about/team/</code>'
+		);
 	}
 
 	/**

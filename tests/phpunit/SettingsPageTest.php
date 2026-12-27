@@ -495,15 +495,15 @@ final class SettingsPageTest extends WP_UnitTestCase {
 
 		foreach (
 			[
-				Settings::POLICY_REPARENT       => 'Their URLs change.',
+				Settings::POLICY_REPARENT       => 'Their URLs change. For example, <code>/about/team/jane/</code> becomes <code>/about/jane/</code> when you trash <code>/about/team/</code>.',
 				Settings::POLICY_TRASH_CHILDREN => 'Restoring their parent restores them with their original status.',
-				Settings::POLICY_KEEP           => 'Their URLs will contain “__trashed” until you move them.',
+				Settings::POLICY_KEEP           => 'Their URLs change until you move them. For example, <code>/about/team/jane/</code> becomes <code>/about/team__trashed/jane/</code> when you trash <code>/about/team/</code>. Their old URLs aren’t recorded.',
 			] as $policy => $description
 		) {
 			$this->assertStringContainsString( 'value="' . $policy . '"', $html );
 			$this->assertMatchesRegularExpression( '/value="' . $policy . '"[^>]*aria-describedby="kiln-hierarchy-guard-trash-policy-' . $policy . '-description"/', $html );
 			// The description follows the label of its option.
-			$this->assertMatchesRegularExpression( '#<div style="margin-bottom:12px"><label><input [^>]*value="' . $policy . '"[^>]*>[^<]*</label><p class="description" id="kiln-hierarchy-guard-trash-policy-' . $policy . '-description" style="margin-top:0;margin-inline-start:24px">' . preg_quote( esc_html( $description ), '#' ) . '</p></div>#', $html );
+			$this->assertMatchesRegularExpression( '#<div style="margin-bottom:12px"><label><input [^>]*value="' . $policy . '"[^>]*>[^<]*</label><p class="description" id="kiln-hierarchy-guard-trash-policy-' . $policy . '-description" style="margin-top:0;margin-inline-start:24px">' . preg_quote( $description, '#' ) . '</p></div>#', $html );
 		}
 		$this->assertMatchesRegularExpression( '#</div><p class="description">[^<]+</p></fieldset>$#', $html, 'The help for the whole field comes after the last option\'s space.' );
 	}
@@ -515,6 +515,7 @@ final class SettingsPageTest extends WP_UnitTestCase {
 		$html = (string) ob_get_clean();
 
 		$this->assertStringNotContainsString( 'URLs', $html );
+		$this->assertStringNotContainsString( '<code>', $html, 'No example.' );
 		$this->assertStringContainsString( '<p class="description" id="kiln-hierarchy-guard-trash-policy-trash_children-description" style="margin-top:0;margin-inline-start:24px">Restoring their parent restores them with their original status.</p>', $html );
 		$this->assertMatchesRegularExpression( '#<div style="margin-bottom:12px"><label><input type="radio" id="kiln-hierarchy-guard-trash-policy-reparent" name="kiln_hierarchy_guard_settings\[trash_policy\]" value="reparent" [^>]*> Move subpages up one level</label></div>#', $html, 'No description, and nothing describing it.' );
 		$this->assertStringNotContainsString( 'kiln-hierarchy-guard-trash-policy-keep-description', $html );
