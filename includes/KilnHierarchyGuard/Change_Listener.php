@@ -109,7 +109,8 @@ final class Change_Listener {
 
 	/**
 	 * Records a post's old path when its slug or parent changes, and logs the save
-	 * as the current user's latest change.
+	 * as the current user's latest change. In Settings::MODE_WARN, only removes
+	 * entries that are out of date.
 	 *
 	 * @param int          $post_id Post ID.
 	 * @param WP_Post|null $after   Post after the update, or null when core could not read it.
@@ -132,6 +133,11 @@ final class Change_Listener {
 			$this->claim( $after );
 		}
 		if ( ! Paths::is_recordable( $before ) ) {
+			return;
+		}
+
+		if ( Settings::only_warns() ) {
+			$this->ledger->prune( $post_id );
 			return;
 		}
 
@@ -209,7 +215,8 @@ final class Change_Listener {
 
 	/**
 	 * Records the paths of a post about to be deleted on its parent, or in the root
-	 * list, where core moves its children.
+	 * list, where core moves its children. In Settings::MODE_WARN, only copies the
+	 * paths recorded earlier.
 	 *
 	 * @param int     $post_id Post ID.
 	 * @param WP_Post $post    Post being deleted.
@@ -231,7 +238,8 @@ final class Change_Listener {
 			return;
 		}
 
-		$paths = array_merge( [ Paths::uri( $post ), Paths::untrashed_uri( $post ) ], Database_Read::twice( fn(): array => $this->ledger->paths_for( $post_id ), [] ) );
+		$own   = Settings::only_warns() ? [] : [ Paths::uri( $post ), Paths::untrashed_uri( $post ) ];
+		$paths = array_merge( $own, Database_Read::twice( fn(): array => $this->ledger->paths_for( $post_id ), [] ) );
 		$paths = array_unique(
 			array_filter(
 				$paths,
