@@ -17,6 +17,7 @@ use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Redirects\Providers;
 use KilnHierarchyGuard\Redirects\All_Pairs;
 use KilnHierarchyGuard\Redirects\Pairs;
+use KilnHierarchyGuard\Redirects\Records;
 use KilnHierarchyGuard\Redirects\Resolver;
 use KilnHierarchyGuard\Redirects\Server;
 use KilnHierarchyGuard\Root_List;
@@ -155,6 +156,22 @@ final class UnpublishedParentTest extends WP_UnitTestCase {
 		}
 		$notice = ( new Notices( new Change_Log(), new Queue(), new Pairs(), new Providers() ) )->change_notice( (array) ( new Change_Log() )->latest( $this->user ) );
 		$this->assertSame( Notices::notice_model( count( $expected ), (string) count( $expected ), 'page', null ), $notice, $message );
+	}
+
+	/**
+	 * Returns the statuses in the Redirects tab.
+	 *
+	 * @return array<string,string> Records::STATUS_ constants keyed by page ID and old path.
+	 */
+	private function listed_statuses(): array {
+		$records  = new Records( new Ledger() );
+		$rows     = $records->page( '', '', 1 )['rows'];
+		$statuses = $records->statuses( $rows );
+		$out      = [];
+		foreach ( $rows as $row ) {
+			$out[ $row['holder'] . ' ' . $row['path'] ] = $statuses[ $row['id'] ];
+		}
+		return $out;
 	}
 
 	public static function statuses(): array {
@@ -328,6 +345,135 @@ final class UnpublishedParentTest extends WP_UnitTestCase {
 		$this->assertSame( [ $members, $section ], $done['updated'], 'Precondition.' );
 		$this->save( $section, [ 'post_status' => 'publish' ] );
 		$this->assertSame( '/target/new-section/guide/', $this->visit( '/members/guide/' ) );
+	}
+
+	/**
+	 * Trashes a page in a request of its own and moves its subpages up.
+	 *
+	 * @param int $post_id Page ID.
+	 */
+	private function trash_and_move_up( int $post_id ): void {
+		Harness::new_request();
+		add_filter( 'kiln_hierarchy_guard_trash_policy', static fn(): string => Settings::POLICY_REPARENT, 20 );
+		wp_trash_post( $post_id );
+		Harness::new_request();
+	}
+
+	/**
+	 * Creates a draft with the slug of a published page. Both have a published
+	 * subpage.
+	 *
+	 * @return array{0:int,1:int} IDs of the published page and of the draft.
+	 */
+	private function two_with_the_same_slug(): array {
+		$about = $this->page( 'about' );
+		$this->page( 'team', $about );
+		$draft = $this->page( 'about', 0, 'draft' );
+		$this->page( 'guide', $draft );
+		$this->assertSame( 'about', get_post( $draft )->post_name, 'Precondition.' );
+		return [ $about, $draft ];
+	}
+
+	public function test_trashing_a_page_redirects_its_subpages_after_a_draft_left_the_same_slug(): void {
+		[ $about, $draft ] = $this->two_with_the_same_slug();
+		$this->save( $draft, [ 'post_name' => 'about-new' ] );
+
+		$this->trash_and_move_up( $about );
+
+		$this->assertSame( '/team/', $this->visit( '/about/team/' ) );
+		$this->assertSame( [ '/about/team/' => '/team/' ], $this->window()['pairs'] );
+		$this->assertSame( '/about-new/guide/', $this->visit( '/about/guide/' ) );
+	}
+
+	public function test_trashing_a_page_redirects_its_subpages_after_a_restored_page_had_its_slug(): void {
+		add_filter( 'kiln_hierarchy_guard_trash_policy', static fn(): string => Settings::POLICY_KEEP );
+		$first = $this->page( 'about' );
+		$this->page( 'guide', $first );
+		wp_trash_post( $first );
+		Harness::new_request();
+		$second = $this->page( 'about' );
+		$this->page( 'team', $second );
+		wp_untrash_post( $first );
+		$this->save( $first, [ 'post_status' => 'publish' ] );
+		$this->assertSame( 'about-2', get_post( $first )->post_name, 'Precondition.' );
+
+		$this->trash_and_move_up( $second );
+
+		$this->assertSame( '/team/', $this->visit( '/about/team/' ) );
+		$this->assertSame( [ '/about/team/' => '/team/' ], $this->window()['pairs'] );
+	}
+
+	public function test_renaming_a_page_keeps_the_redirects_below_a_draft_that_had_the_same_slug(): void {
+		[ $about, $draft ] = $this->two_with_the_same_slug();
+		$this->save( $draft, [ 'post_name' => 'about-new' ] );
+		$this->assertSame( '/about-new/guide/', $this->visit( '/about/guide/' ), 'Precondition.' );
+
+		$this->save( $about, [ 'post_name' => 'firm' ] );
+
+		$this->assertSame( '/firm/', $this->visit( '/about/' ) );
+		$this->assertSame( '/firm/team/', $this->visit( '/about/team/' ) );
+		$this->assertSame( '/about-new/guide/', $this->visit( '/about/guide/' ) );
+	}
+
+	public function test_a_draft_published_with_another_slug_lists_only_the_url_of_its_subpage(): void {
+		$members = $this->page( 'members', 0, 'draft' );
+		$this->page( 'guide', $members );
+
+		$this->save(
+			$members,
+			[
+				'post_name'   => 'club',
+				'post_status' => 'publish',
+			]
+		);
+
+		$this->assert_redirects( [ '/members/guide/' => '/club/guide/' ] );
+		$this->assertSame( '', $this->visit( '/members/' ) );
+	}
+
+	public function test_the_redirects_tab_lists_the_redirect_below_a_private_page_as_active(): void {
+		$members = $this->page( 'members', 0, 'private' );
+		$guide   = $this->page( 'guide', $members );
+
+		$this->save( $members, [ 'post_name' => 'club' ] );
+
+		$this->assertSame( [ $guide . ' members/guide' => Records::STATUS_ACTIVE ], $this->listed_statuses() );
+	}
+
+	public function test_the_redirects_tab_lists_a_working_redirect_on_a_draft_as_active(): void {
+		$about = $this->page( 'about' );
+		$team  = $this->page( 'team', $about );
+		$this->save( $about, [ 'post_name' => 'company' ] );
+		$this->save( $about, [ 'post_status' => 'draft' ] );
+		$this->assertSame( '/company/team/', $this->visit( '/about/team/' ), 'Precondition.' );
+		$this->assertSame( [ $about . ' about' => Records::STATUS_ACTIVE ], $this->listed_statuses() );
+
+		$this->save( $team, [ 'post_status' => 'draft' ] );
+
+		$this->assertSame( '', $this->visit( '/about/team/' ), 'Precondition.' );
+		$this->assertSame( [ $about . ' about' => Records::STATUS_UNPUBLISHED ], $this->listed_statuses() );
+	}
+
+	public function test_a_private_subpage_that_gets_a_number_redirects_the_page_below_it(): void {
+		$this->page( 'members' );
+		$about   = $this->page( 'about' );
+		$members = $this->page( 'members', $about, 'private' );
+		$guide   = $this->page( 'guide', $members );
+
+		$this->trash_and_move_up( $about );
+
+		$this->assertSame( 'members-2/guide', get_page_uri( $guide ), 'Precondition.' );
+		$this->assertSame( '/members-2/guide/', $this->visit( '/about/members/guide/' ) );
+		$this->assertSame( [], $this->ledger->paths_for( $members ) );
+		$this->assertSame( [ 'about/members/guide' ], $this->ledger->paths_for( $guide ) );
+
+		$this->age_moved_markers( $about, DAY_IN_SECONDS );
+		wp_untrash_post( $about );
+		$this->save( $about, [ 'post_status' => 'publish' ] );
+
+		$this->assertSame( 'about/members/guide', get_page_uri( $guide ), 'Precondition.' );
+		$this->assertSame( '/about/members/guide/', $this->visit( '/members-2/guide/' ) );
+		$this->assertSame( [], $this->ledger->paths_for( $members ) );
 	}
 
 	public function test_the_summary_says_which_urls_change(): void {

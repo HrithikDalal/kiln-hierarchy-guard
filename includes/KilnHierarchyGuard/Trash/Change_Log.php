@@ -67,18 +67,17 @@ final class Change_Log {
 	 * Default values of a root page's entry.
 	 */
 	private const ENTRY = [
-		'root'          => 0,
-		'to'            => 0,
-		'policy'        => '',
-		'fallback'      => false,
-		'path'          => '',
-		'counts'        => [],
-		'kept_ids'      => [],
-		'urls'          => [],
-		'new_urls'      => false,
-		'subpages_only' => false,
-		'job'           => false,
-		'failed'        => false,
+		'root'     => 0,
+		'to'       => 0,
+		'policy'   => '',
+		'fallback' => false,
+		'path'     => '',
+		'counts'   => [],
+		'kept_ids' => [],
+		'urls'     => [],
+		'new_urls' => false,
+		'job'      => false,
+		'failed'   => false,
 	];
 
 	/**
@@ -142,7 +141,7 @@ final class Change_Log {
 	 * @param int                 $user_id   User ID. Nothing is stored for 0.
 	 * @param string              $action    One of the ACTION_ constants.
 	 * @param string              $post_type Post type of the root page.
-	 * @param array<string,mixed> $entry     Keys: root, to, policy, fallback, path, counts, kept_ids, urls, new_urls, subpages_only, job, failed.
+	 * @param array<string,mixed> $entry     Keys: root, to, policy, fallback, path, counts, kept_ids, urls, new_urls, job, failed.
 	 * @param string              $origin    One of the ORIGIN_ constants. Used only when the change is created.
 	 * @param bool                $shown     Whether the user has already seen the result. Used only when the change is created.
 	 * @return string The change ID, or an empty string when nothing was stored.
@@ -465,21 +464,20 @@ final class Change_Log {
 		);
 
 		return [
-			'root'          => (int) $entry['root'],
-			'to'            => (int) $entry['to'],
-			'policy'        => (string) $entry['policy'],
-			'fallback'      => (bool) $entry['fallback'],
-			'path'          => (string) $entry['path'],
-			'counts'        => array_map( 'intval', array_merge( self::empty_counts(), array_intersect_key( (array) $entry['counts'], self::empty_counts() ) ) ),
-			'kept_ids'      => array_slice( array_map( 'intval', (array) $entry['kept_ids'] ), 0, self::MAX_KEPT ),
-			'urls'          => [
+			'root'     => (int) $entry['root'],
+			'to'       => (int) $entry['to'],
+			'policy'   => (string) $entry['policy'],
+			'fallback' => (bool) $entry['fallback'],
+			'path'     => (string) $entry['path'],
+			'counts'   => array_map( 'intval', array_merge( self::empty_counts(), array_intersect_key( (array) $entry['counts'], self::empty_counts() ) ) ),
+			'kept_ids' => array_slice( array_map( 'intval', (array) $entry['kept_ids'] ), 0, self::MAX_KEPT ),
+			'urls'     => [
 				'count'  => (int) $urls['count'],
 				'capped' => (bool) $urls['capped'],
 			],
-			'new_urls'      => (bool) $entry['new_urls'],
-			'subpages_only' => (bool) $entry['subpages_only'],
-			'job'           => (bool) $entry['job'],
-			'failed'        => (bool) $entry['failed'],
+			'new_urls' => (bool) $entry['new_urls'],
+			'job'      => (bool) $entry['job'],
+			'failed'   => (bool) $entry['failed'],
 		];
 	}
 }

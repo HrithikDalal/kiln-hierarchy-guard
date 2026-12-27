@@ -86,8 +86,8 @@ final class Pairs_Blocks {
 			$blocks[] = [
 				'old'      => Paths::normalize( (string) $root['path'] ),
 				'head'     => $id,
-				// Displayed only when the page isn't published. A page that had no public URL has no reason.
-				'reason'   => empty( $root['subpages_only'] ) ? Pairs::REASON_UNPUBLISHED : '',
+				// Displayed only when the page isn't published.
+				'reason'   => Pairs::REASON_UNPUBLISHED,
 				'base'     => Paths::uri( $post ),
 				'from'     => $id,
 				'children' => [],

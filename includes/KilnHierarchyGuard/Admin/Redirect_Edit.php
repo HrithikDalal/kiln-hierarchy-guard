@@ -13,6 +13,7 @@ use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Redirects\Overrides;
 use KilnHierarchyGuard\Redirects\Records;
 use KilnHierarchyGuard\Settings;
+use KilnHierarchyGuard\Subpage_Urls;
 use WP_Error;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -271,8 +272,12 @@ final class Redirect_Edit {
 	private static function now( array $record ): void {
 		$page = Records::unpublished_page( $record );
 		if ( null !== $page ) {
-			/* translators: %s: the title of the page the redirect points to. */
-			printf( esc_html__( 'This redirect points to %s, which isn’t published, so it isn’t served.', 'kiln-hierarchy-guard' ), esc_html( Redirects_Table::title( $page ) ) );
+			$format = Subpage_Urls::only_these_change( $page )
+				? /* translators: %s: where the redirect points now, a URL such as https://example.org/about/team/. */
+				__( 'This redirect now points to %s.', 'kiln-hierarchy-guard' )
+				: /* translators: %s: the title of the page the redirect points to. */
+				__( 'This redirect points to %s, which isn’t published, so it isn’t served.', 'kiln-hierarchy-guard' );
+			printf( esc_html( $format ), esc_html( Redirects_Table::title( $page ) ) );
 			return;
 		}
 		if ( ! Records::is_top_level( $record ) ) {

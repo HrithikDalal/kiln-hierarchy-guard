@@ -33,7 +33,7 @@ final class Mover {
 	 * @param int    $new_parent_id  ID of the new parent, 0 for the top level.
 	 * @param string $preferred_slug Slug to use instead of the current one, if it is free.
 	 * @param string $reserved_slug  Slug that must not be used under the new parent.
-	 * @return array{moved:bool|null,old_parent:int,old_path:string,old_slug:string,slug:string,renamed:bool,recordable:bool} `moved` is the result of apply(), or false when the post doesn't exist.
+	 * @return array{moved:bool|null,old_parent:int,old_path:string,old_slug:string,slug:string,renamed:bool} `moved` is the result of apply(), or false when the post doesn't exist.
 	 */
 	public function move( int $post_id, int $new_parent_id, string $preferred_slug = '', string $reserved_slug = '' ): array {
 		$plan = $this->plan( $post_id, $new_parent_id, $preferred_slug, $reserved_slug );
@@ -45,7 +45,6 @@ final class Mover {
 				'old_slug'   => '',
 				'slug'       => '',
 				'renamed'    => false,
-				'recordable' => false,
 			];
 		}
 		return array_merge( [ 'moved' => $this->apply( $post_id, $new_parent_id, $plan ) ], $plan );
@@ -59,7 +58,7 @@ final class Mover {
 	 * @param int    $new_parent_id  ID of the new parent, 0 for the top level.
 	 * @param string $preferred_slug Slug to use instead of the current one, if it is free.
 	 * @param string $reserved_slug  Slug that must not be used under the new parent.
-	 * @return array{old_parent:int,old_path:string,old_slug:string,slug:string,renamed:bool,recordable:bool}|null Null when the post doesn't exist.
+	 * @return array{old_parent:int,old_path:string,old_slug:string,slug:string,renamed:bool}|null Null when the post doesn't exist.
 	 */
 	public function plan( int $post_id, int $new_parent_id, string $preferred_slug = '', string $reserved_slug = '' ): ?array {
 		$post = get_post( $post_id );
@@ -93,7 +92,6 @@ final class Mover {
 			'old_slug'   => $old_slug,
 			'slug'       => $slug,
 			'renamed'    => $slug !== $old_slug,
-			'recordable' => Paths::is_recordable( $post ),
 		];
 	}
 

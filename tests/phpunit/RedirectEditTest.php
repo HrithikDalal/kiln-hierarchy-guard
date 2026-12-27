@@ -261,7 +261,16 @@ final class RedirectEditTest extends WP_UnitTestCase {
 			]
 		);
 		$this->open();
+		$this->assertStringContainsString( '<p id="kiln-hierarchy-guard-target-now">This redirect now points to About.</p>', $this->view(), 'A draft with published subpages.' );
 
+		foreach ( [ 'team', 'history', 'leadership' ] as $slug ) {
+			wp_update_post(
+				[
+					'ID'          => $this->ids[ $slug ],
+					'post_status' => 'draft',
+				]
+			);
+		}
 		$this->assertStringContainsString( '<p id="kiln-hierarchy-guard-target-now">This redirect points to About, which isn’t published, so it isn’t served.</p>', $this->view(), 'A draft.' );
 
 		wp_update_post(

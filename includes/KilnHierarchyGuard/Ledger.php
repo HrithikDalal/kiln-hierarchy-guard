@@ -143,6 +143,23 @@ final class Ledger {
 	}
 
 	/**
+	 * Records the old paths of several posts.
+	 *
+	 * @param array<int,string> $paths Normalized old paths keyed by post ID.
+	 * @return array<int,string> The paths that the ledger holds now.
+	 */
+	public function record_all( array $paths ): array {
+		return self::deferred(
+			function () use ( $paths ): array {
+				foreach ( $paths as $id => $path ) {
+					$this->record( $id, $path );
+				}
+				return array_filter( $paths, fn( string $path, int $id ): bool => $this->holds( $id, $path ), ARRAY_FILTER_USE_BOTH );
+			}
+		);
+	}
+
+	/**
 	 * Checks whether a post has an entry for a path.
 	 *
 	 * @param int    $post_id Post ID.

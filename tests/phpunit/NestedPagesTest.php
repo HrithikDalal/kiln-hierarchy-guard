@@ -123,6 +123,32 @@ final class NestedPagesTest extends WP_UnitTestCase {
 		$this->assertSame( '/team/leadership/', $this->visit( '/company/about/team/leadership/' ) );
 	}
 
+	public function test_the_published_pages_below_a_moved_private_page_redirect(): void {
+		wp_update_post(
+			[
+				'ID'          => $this->ids['about'],
+				'post_status' => 'private',
+			]
+		);
+		Harness::new_request();
+		$this->sort(
+			[
+				'services' => [
+					'about' => [
+						'history' => [],
+						'team'    => [ 'leadership' => [] ],
+					],
+				],
+				'company'  => [],
+			]
+		);
+		Harness::new_request();
+
+		$this->assertSame( [], ( new Ledger() )->paths_for( $this->ids['about'] ) );
+		$this->assertSame( '/services/about/history/', $this->visit( '/company/about/history/' ) );
+		$this->assertSame( '/services/about/team/leadership/', $this->visit( '/company/about/team/leadership/' ) );
+	}
+
 	/**
 	 * @dataProvider orders
 	 * @param array<string,array> $tree     Subpages keyed by slug.

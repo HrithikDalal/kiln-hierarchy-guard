@@ -13,6 +13,7 @@ use KilnHierarchyGuard\Overview;
 use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Read_Failed;
+use KilnHierarchyGuard\Subpage_Urls;
 use KilnHierarchyGuard\Subtree;
 use KilnHierarchyGuard\Trash\Markers;
 use KilnHierarchyGuard\Trash\Special_Pages;
@@ -292,7 +293,7 @@ final class List_Table {
 			Contract::DATA_CHILDREN      => min( $count, $cap ),
 			Contract::DATA_CAPPED        => $count > $cap ? 1 : 0,
 			Contract::DATA_URLS_CHANGE   => Paths::is_recordable( $post ) ? 1 : 0,
-			Contract::DATA_SUBPAGES_ONLY => $count > 0 && Subtree::only_subpage_urls_change( $post ) ? 1 : 0,
+			Contract::DATA_SUBPAGES_ONLY => $count > 0 && Subpage_Urls::only_these_change( $post ) ? 1 : 0,
 			Contract::DATA_POLICY        => Trash_Handler::policy_for( $post ),
 			Contract::DATA_TITLE         => Overview::title_html( (int) $post->ID ),
 		] + ( '' !== $front ? [ Contract::DATA_FRONT => $front ] : [] ) + ( self::only_front_below( $post, $front, $count ) ? [ Contract::DATA_FRONT_ONLY => 1 ] : [] );

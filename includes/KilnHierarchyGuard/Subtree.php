@@ -9,7 +9,6 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard;
 
-use KilnHierarchyGuard\Trash\Special_Pages;
 use WP_Post;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -158,24 +157,6 @@ final class Subtree {
 			$seen += $rows;
 		}
 		return array_slice( $found, 0, $limit );
-	}
-
-	/**
-	 * Checks whether a new slug or parent changes only the URLs of pages below a
-	 * page, because the page itself has no public URL. The front page's URL never
-	 * changes.
-	 *
-	 * @param WP_Post $post Post object, usually from before the update.
-	 * @return bool False when the subpages could not be read.
-	 */
-	public static function only_subpage_urls_change( WP_Post $post ): bool {
-		if ( ! Paths::pretty() || ! Post_Types::is_supported( (string) $post->post_type ) || ! self::is_live( (string) $post->post_status ) ) {
-			return false;
-		}
-		if ( Paths::is_recordable( $post ) || Paths::is_trashed_slug( (string) $post->post_name ) ) {
-			return false;
-		}
-		return Database_Read::twice( static fn(): bool => [] !== self::published_below( (int) $post->ID, (string) $post->post_type, 1, [ Special_Pages::fixed_front_page() ] ), false );
 	}
 
 	/**

@@ -15,6 +15,7 @@ use KilnHierarchyGuard\Meta_Guard;
 use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Read_Failed;
 use KilnHierarchyGuard\Settings;
+use KilnHierarchyGuard\Subpage_Urls;
 use KilnHierarchyGuard\Subtree;
 use KilnHierarchyGuard\Write_Failed;
 use WP_Post;
@@ -462,10 +463,8 @@ final class Operations {
 
 		if ( $plan['renamed'] ) {
 			++$job['counts']['renamed'];
-			if ( $plan['recordable'] || Subtree::only_subpage_urls_change( $post ) ) {
-				// The redirect of the parent's old path doesn't match a renamed slug.
-				$this->ledger->record( $child_id, $plan['old_path'] );
-			}
+			// The redirect of the parent's old path doesn't match a renamed slug.
+			$this->ledger->record_all( Subpage_Urls::old_paths( $post, $plan['old_path'] ) );
 		}
 		return $job;
 	}
@@ -476,7 +475,7 @@ final class Operations {
 	 *
 	 * @param array<string,mixed>                                                                                  $job      The job.
 	 * @param int                                                                                                  $child_id Subpage ID.
-	 * @param array{old_parent:int,old_path:string,old_slug:string,slug:string,renamed:bool,recordable:bool} $plan     Result of Mover::plan().
+	 * @param array{old_parent:int,old_path:string,old_slug:string,slug:string,renamed:bool} $plan     Result of Mover::plan().
 	 * @param int[]                                                                                                $moved    IDs of the moved subpages, by reference.
 	 * @return bool Whether the subpage was moved.
 	 * @throws \Throwable When a hook throws, or it can't be checked whether the subpage was moved.
@@ -945,8 +944,8 @@ final class Operations {
 		if ( ! $post instanceof WP_Post ) {
 			return;
 		}
-		if ( ( Paths::is_recordable( $post ) || Subtree::only_subpage_urls_change( $post ) ) && time() - $moved['time'] >= self::INTERIM_AGE ) {
-			$this->ledger->record( $id, $interim );
+		if ( time() - $moved['time'] >= self::INTERIM_AGE ) {
+			$this->ledger->record_all( Subpage_Urls::old_paths( $post, $interim ) );
 		}
 		$this->ledger->prune( $id );
 		if ( (string) $post->post_name !== $moved['original'] ) {
@@ -1189,10 +1188,10 @@ final class Operations {
 	private function keep_original_url( int $post_id, int $root_id, string $original ): void {
 		$post = get_post( $post_id );
 		$root = get_post( $root_id );
-		if ( '' === $original || ! $post instanceof WP_Post || ! $root instanceof WP_Post || ( ! Paths::is_recordable( $post ) && ! Subtree::only_subpage_urls_change( $post ) ) ) {
+		if ( '' === $original || ! $post instanceof WP_Post || ! $root instanceof WP_Post ) {
 			return;
 		}
-		$this->ledger->record( $post_id, Paths::normalize( Paths::untrashed_uri( $root ) . '/' . $original ) );
+		$this->ledger->record_all( Subpage_Urls::old_paths( $post, Paths::normalize( Paths::untrashed_uri( $root ) . '/' . $original ) ) );
 	}
 
 	/**

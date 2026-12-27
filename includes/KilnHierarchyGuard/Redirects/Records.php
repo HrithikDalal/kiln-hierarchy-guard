@@ -16,6 +16,7 @@ use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Read_Failed;
 use KilnHierarchyGuard\Recent_Records;
 use KilnHierarchyGuard\Root_List;
+use KilnHierarchyGuard\Subpage_Urls;
 use KilnHierarchyGuard\Subtree;
 use KilnHierarchyGuard\Write_Failed;
 use WP_Error;
@@ -272,7 +273,8 @@ final class Records {
 		if ( Server::shows_post( self::full_old_url( $row ) ) ) {
 			return self::STATUS_IN_USE;
 		}
-		if ( null !== $holder && ! self::reachable( $holder, $url ) ) {
+		// The redirect of a page without a public URL still works for the published pages below it.
+		if ( null !== $holder && ! self::reachable( $holder, $url ) && ! Subpage_Urls::only_these_change( $holder ) ) {
 			return self::STATUS_UNPUBLISHED;
 		}
 		return null;
