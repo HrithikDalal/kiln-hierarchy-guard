@@ -343,7 +343,7 @@ final class Settings_Page {
 		foreach ( $this->redirects_notices( $table->is_capped() ) as [ $message, $type ] ) {
 			$this->inline_notice( $message, $type );
 		}
-		if ( $table->has_items() ) {
+		if ( $table->has_items() || [] !== Redirects_Table::list_args( 1 ) ) {
 			self::print_download( $this->providers->detect(), $table->is_capped() );
 		}
 

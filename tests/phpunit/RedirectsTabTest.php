@@ -1286,6 +1286,13 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_the_download_button_stays_when_a_search_finds_nothing(): void {
+		$this->recorded( $this->ids['about'], 'old-about' );
+		$this->ask_list( [ 's' => 'no-such-url' ] );
+		$this->assertStringContainsString( 'No redirects match your search.', $this->rendered(), 'Precondition.' );
+		$this->assertStringContainsString( '>Download CSV</a>', $this->download() );
+	}
+
 	public function test_the_download_button_names_the_detected_redirect_plugin(): void {
 		$this->recorded( $this->ids['about'], 'old-about' );
 		foreach ( [
