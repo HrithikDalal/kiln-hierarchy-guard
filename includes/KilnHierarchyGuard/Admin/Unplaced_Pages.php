@@ -130,9 +130,10 @@ final class Unplaced_Pages {
 	}
 
 	/**
-	 * Prints the hidden field that keeps the view when filtering.
+	 * Prints the hidden field that keeps the view when filtering, and a sentence that
+	 * says which pages are listed. The script moves the sentence next to the heading.
 	 *
-	 * @param mixed $post_type Post type of the list. Not used.
+	 * @param mixed $post_type Post type of the list.
 	 * @param mixed $which     Position of the table navigation: top or bottom.
 	 */
 	public function controls( $post_type, $which = 'top' ): void {
@@ -140,6 +141,9 @@ final class Unplaced_Pages {
 			/** This action is documented in includes/KilnHierarchyGuard/Admin/List_Table.php */
 			do_action( 'kiln_hierarchy_guard_list_script' );
 			printf( '<input type="hidden" name="%1$s" value="%2$s">', esc_attr( Tree_View::QUERY_VAR ), esc_attr( self::VIEW ) );
+			printf( '<span class="%1$s">%2$s', esc_attr( Contract::CLASS_UNDER ), esc_html__( 'Pages whose parent is missing or in the Trash', 'kiln-hierarchy-guard' ) );
+			List_Table::print_show_all( (string) $post_type, remove_query_arg( [ Tree_View::QUERY_VAR, 'paged' ] ) );
+			echo '</span>';
 		}
 	}
 

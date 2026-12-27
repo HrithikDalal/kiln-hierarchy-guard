@@ -10,6 +10,7 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard\Tests;
 
+use KilnHierarchyGuard\Admin\Contract;
 use KilnHierarchyGuard\Admin\List_Table;
 use KilnHierarchyGuard\Admin\Tree_View;
 use KilnHierarchyGuard\Admin\Unplaced_Pages;
@@ -209,6 +210,16 @@ final class UnplacedPagesTest extends WP_UnitTestCase {
 		$html = (string) ob_get_clean();
 
 		$this->assertStringContainsString( '<input type="hidden" name="' . Tree_View::QUERY_VAR . '" value="' . Unplaced_Pages::VIEW . '">', $html );
+	}
+
+	public function test_the_linked_list_says_what_it_shows(): void {
+		$_SERVER['REQUEST_URI'] = '/wp-admin/edit.php?post_type=page&' . Tree_View::QUERY_VAR . '=' . Unplaced_Pages::VIEW . '&paged=2';
+		$this->open( Unplaced_Pages::VIEW );
+		$this->vars();
+		ob_start();
+		$this->unplaced->controls( 'page' );
+
+		$this->assertStringContainsString( '<span class="' . Contract::CLASS_UNDER . '">Pages whose parent is missing or in the Trash<span aria-hidden="true"> · </span><a href="/wp-admin/edit.php?post_type=page">All Pages</a></span>', (string) ob_get_clean() );
 	}
 
 	public function test_the_linked_list_has_its_own_totals_after_the_last_page(): void {
