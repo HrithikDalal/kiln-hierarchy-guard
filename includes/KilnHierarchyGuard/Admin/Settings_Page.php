@@ -429,18 +429,21 @@ final class Settings_Page {
 
 	/**
 	 * Returns the notice for MODE_HANDLE, which says where to add the redirects.
+	 * Without a redirect plugin it suggests MODE_REDIRECT, except with plain
+	 * permalinks.
 	 *
 	 * @param array<string,string>|null $provider The detected redirect plugin, or null.
 	 * @return string Escaped HTML.
 	 */
 	private static function list_notice( ?array $provider ): string {
-		if ( null === $provider ) {
+		$name = $provider['name'] ?? '';
+		if ( null === $provider && Paths::pretty() ) {
 			/* translators: "them" are the listed redirects. 1: the option “Warn and redirect automatically”, 2: URL of the Settings tab. */
 			$text = __( 'Add them in your redirect plugin, or choose “%1$s” in the <a href="%2$s">Settings tab</a>.', 'kiln-hierarchy-guard' );
 			$add  = self::with_link( sprintf( $text, esc_html( Settings::mode_label( Settings::MODE_REDIRECT ) ), esc_url( self::mode_url() ) ) );
-		} elseif ( '' !== $provider['name'] ) {
+		} elseif ( '' !== $name ) {
 			/* translators: "them" are the listed redirects. %s: name of the detected redirect plugin. */
-			$add = esc_html( sprintf( __( 'Add them in %s.', 'kiln-hierarchy-guard' ), $provider['name'] ) );
+			$add = esc_html( sprintf( __( 'Add them in %s.', 'kiln-hierarchy-guard' ), $name ) );
 		} else {
 			/* translators: "them" are the listed redirects. */
 			$add = esc_html__( 'Add them in your redirect plugin.', 'kiln-hierarchy-guard' );

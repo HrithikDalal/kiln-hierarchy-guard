@@ -495,6 +495,15 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '>Not active: permalinks are set to Plain<', $this->rendered() );
 
 		update_option( Settings::OPTION, [ 'mode' => 'handle' ] );
+		$this->assertSame(
+			[
+				[ 'info', 'Hierarchy Guard lists these redirects, but doesn’t redirect the old URLs itself. Add them in your redirect plugin.' ],
+				[ 'info', 'Permalinks are set to Plain, so URL changes aren’t recorded.' ],
+			],
+			$this->notices(),
+			'Redirecting automatically needs another permalink structure too.'
+		);
+
 		$this->with_provider( 'Redirection' );
 		$this->assertSame(
 			[
