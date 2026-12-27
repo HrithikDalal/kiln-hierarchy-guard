@@ -43,8 +43,8 @@ final class Server {
 
 	/**
 	 * Reasons for not sending a redirect: too many segments, target is the old URL
-	 * itself, target is another recorded old URL, built-in redirects are off, or
-	 * permalinks are plain.
+	 * itself, target is another recorded old URL, the mode isn't
+	 * Settings::MODE_REDIRECT, or permalinks are plain.
 	 */
 	public const REFUSAL_TOO_DEEP = 'too_deep';
 	public const REFUSAL_LOOP     = 'loop';

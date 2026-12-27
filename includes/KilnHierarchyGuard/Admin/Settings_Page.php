@@ -622,8 +622,7 @@ final class Settings_Page {
 
 	/**
 	 * Prints the message about leaving MODE_REDIRECT. The styles show it while
-	 * another mode is selected. Screen readers announce it because the status
-	 * region around it is always displayed.
+	 * another mode is selected. The status region around it is always displayed.
 	 */
 	private static function print_leaving(): void {
 		echo '<div role="status">';

@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * Builds CSV rows in the import format of the detected redirect plugin. The
- * status code is the one the built-in redirects use.
+ * status code is the one that Redirects\Server sends.
  */
 final class Csv {
 
