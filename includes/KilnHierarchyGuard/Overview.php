@@ -144,7 +144,8 @@ final class Overview {
 	}
 
 	/**
-	 * Returns the note for a page whose direct subpages stay where they are. The
+	 * Returns the note for a page whose direct subpages stay where they are. It
+	 * says that their URLs change when at least one of them gets a new URL. The
 	 * front page keeps its URL when it is one of them.
 	 *
 	 * @param int     $children Number of direct subpages.
@@ -153,15 +154,14 @@ final class Overview {
 	 * @return string
 	 */
 	private static function kept_note( int $children, string $direct, WP_Post $post ): string {
-		$front = Special_Pages::fixed_front_page();
-		$below = $front > 0 && (int) wp_get_post_parent_id( $front ) === (int) $post->ID;
-		if ( ( $below && 1 === $children ) || ! Trash_Handler::would_change_urls( $post ) ) {
+		if ( ! Trash_Handler::would_change_urls( $post ) ) {
 			/* translators: %s: number of direct subpages. */
 			return sprintf( _n( 'Trashing this page leaves its %s subpage where it is.', 'Trashing this page leaves its %s subpages where they are.', $children, 'kiln-hierarchy-guard' ), $direct );
 		}
 		/* translators: %s: number of direct subpages. */
-		$note = sprintf( _n( 'Trashing this page leaves its %s subpage where it is, but changes its URL.', 'Trashing this page leaves its %s subpages where they are, but changes their URLs.', $children, 'kiln-hierarchy-guard' ), $direct );
-		return $below ? $note . ' ' . __( 'The front page’s URL stays the same.', 'kiln-hierarchy-guard' ) : $note;
+		$note  = sprintf( _n( 'Trashing this page leaves its %s subpage where it is, but changes its URL.', 'Trashing this page leaves its %s subpages where they are, but changes their URLs.', $children, 'kiln-hierarchy-guard' ), $direct );
+		$front = Special_Pages::fixed_front_page();
+		return $front > 0 && (int) wp_get_post_parent_id( $front ) === (int) $post->ID ? $note . ' ' . __( 'The front page’s URL stays the same.', 'kiln-hierarchy-guard' ) : $note;
 	}
 
 	/**

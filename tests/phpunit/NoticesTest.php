@@ -928,16 +928,16 @@ final class NoticesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Permalink structure, status of one subpage, and whether the trash changes
-	 * their URLs.
+	 * Permalink structure, status of one subpage, and whether the trash of a page
+	 * with only that subpage, and of one with another subpage, changes URLs.
 	 *
-	 * @return array<string,array{0:string,1:string,2:bool}>
+	 * @return array<string,array{0:string,1:string,2:bool,3:bool}>
 	 */
 	public static function kept_urls(): array {
 		return [
-			'published subpages' => [ '/%postname%/', 'publish', true ],
-			'a draft subpage'    => [ '/%postname%/', 'draft', false ],
-			'plain permalinks'   => [ '', 'publish', false ],
+			'published subpages' => [ '/%postname%/', 'publish', true, true ],
+			'a draft subpage'    => [ '/%postname%/', 'draft', false, true ],
+			'plain permalinks'   => [ '', 'publish', false, false ],
 		];
 	}
 
@@ -946,9 +946,10 @@ final class NoticesTest extends WP_UnitTestCase {
 	 *
 	 * @param string $structure Permalink structure.
 	 * @param string $status    Status of one subpage.
-	 * @param bool   $changed   Whether the sentence says that the URLs changed.
+	 * @param bool   $alone     Whether the sentence about the only subpage says that its URL changed.
+	 * @param bool   $both      Whether the sentence about two subpages says that their URLs changed.
 	 */
-	public function test_subpages_left_in_place_are_told_with_their_changed_urls( string $structure, string $status, bool $changed ): void {
+	public function test_subpages_left_in_place_are_told_with_their_changed_urls( string $structure, string $status, bool $alone, bool $both ): void {
 		update_option( Settings::OPTION, [ 'trash_policy' => Settings::POLICY_KEEP ] );
 		$this->set_permalink_structure( $structure );
 		$parent = $this->page( 'contact' );
@@ -968,10 +969,10 @@ final class NoticesTest extends WP_UnitTestCase {
 		Harness::new_request();
 
 		wp_trash_post( $parent );
-		$this->assertStringEndsWith( $changed ? ' Its 1 subpage stayed where it is, but its URL changed. Its old URL isn’t recorded.' : ' Its 1 subpage stayed where it is.', $this->landed( 'trashed', $parent ) );
+		$this->assertStringEndsWith( $alone ? ' Its 1 subpage stayed where it is, but its URL changed. Its old URL isn’t recorded.' : ' Its 1 subpage stayed where it is.', $this->landed( 'trashed', $parent ) );
 
 		wp_trash_post( $this->ids['about'] );
-		$this->assertStringEndsWith( $changed ? ' Its 2 subpages stayed where they are, but their URLs changed. Their old URLs aren’t recorded.' : ' Its 2 subpages stayed where they are.', $this->landed( 'trashed', $this->ids['about'] ) );
+		$this->assertStringEndsWith( $both ? ' Its 2 subpages stayed where they are, but their URLs changed. Their old URLs aren’t recorded.' : ' Its 2 subpages stayed where they are.', $this->landed( 'trashed', $this->ids['about'] ) );
 	}
 
 	public function test_under_only_warn_subpages_left_in_place_are_told_without_the_note_about_records(): void {
@@ -1041,6 +1042,36 @@ final class NoticesTest extends WP_UnitTestCase {
 		wp_trash_post( $parent );
 
 		$this->assertStringEndsWith( $told, $this->landed( 'trashed', $parent ) );
+	}
+
+	public function test_a_draft_left_next_to_the_posts_page_is_told_without_a_changed_url(): void {
+		update_option( Settings::OPTION, [ 'trash_policy' => Settings::POLICY_KEEP ] );
+		$this->set_permalink_structure( '/%postname%/' );
+		$parent = $this->page( 'root' );
+		$this->page( 'plans', $parent, 'draft' );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_for_posts', $this->page( 'news', $parent ) );
+		Harness::new_request();
+
+		wp_trash_post( $parent );
+
+		$this->assertStringEndsWith( ' Trash. 1 subpage stayed where it is. The posts page stayed where it is, but its URL changed. Its old URL isn’t recorded.', $this->landed( 'trashed', $parent ) );
+	}
+
+	public function test_a_draft_below_the_front_page_doesn_t_hide_the_changed_urls_of_the_others(): void {
+		update_option( Settings::OPTION, [ 'trash_policy' => Settings::POLICY_KEEP ] );
+		$this->set_permalink_structure( '/%postname%/' );
+		$parent = $this->page( 'root' );
+		$home   = $this->page( 'home', $parent );
+		$this->page( 'plans', $home, 'draft' );
+		$this->page( 'below', $home );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $home );
+		Harness::new_request();
+
+		wp_trash_post( $parent );
+
+		$this->assertStringEndsWith( ' Trash. The front page stayed where it is, but the URLs of its subpages changed. Their old URLs aren’t recorded.', $this->landed( 'trashed', $parent ) );
 	}
 
 	public function test_a_draft_that_stays_next_to_the_posts_page_isn_t_told_to_have_a_changed_url(): void {

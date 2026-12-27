@@ -1117,31 +1117,33 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Pages whose trash doesn't change the URLs of all direct subpages.
+	 * Subpages that stay where they are, and whether their URLs change.
 	 *
-	 * @return array<string,array{string,string,string,string}>
+	 * @return array<string,array{string,string[],string,string}>
 	 */
 	public static function kept_urls(): array {
 		return [
-			'plain permalinks'                => [ '', '', '', 'Trashing this page leaves its 2 subpages where they are.' ],
-			'a draft among them'              => [ '/%postname%/', 'history', '', 'Trashing this page leaves its 2 subpages where they are.' ],
-			'the front page is one of them'   => [ '/%postname%/', '', 'history', 'Trashing this page leaves its 2 subpages where they are, but changes their URLs. The front page’s URL stays the same.' ],
-			'the front page is further below' => [ '/%postname%/', '', 'leadership', 'Trashing this page leaves its 2 subpages where they are, but changes their URLs.' ],
+			'plain permalinks'                => [ '', [], '', 'Trashing this page leaves its 2 subpages where they are.' ],
+			'a draft among them'              => [ '/%postname%/', [ 'history' ], '', 'Trashing this page leaves its 2 subpages where they are, but changes their URLs.' ],
+			'only drafts'                     => [ '/%postname%/', [ 'history', 'team' ], '', 'Trashing this page leaves its 2 subpages where they are.' ],
+			'the front page and a draft'      => [ '/%postname%/', [ 'team' ], 'history', 'Trashing this page leaves its 2 subpages where they are.' ],
+			'the front page is one of them'   => [ '/%postname%/', [], 'history', 'Trashing this page leaves its 2 subpages where they are, but changes their URLs. The front page’s URL stays the same.' ],
+			'the front page is further below' => [ '/%postname%/', [], 'leadership', 'Trashing this page leaves its 2 subpages where they are, but changes their URLs.' ],
 		];
 	}
 
 	/**
 	 * @dataProvider kept_urls
 	 *
-	 * @param string $structure Permalink structure.
-	 * @param string $draft     Slug of a page that is a draft, or an empty string.
-	 * @param string $front     Slug of the front page, or an empty string.
-	 * @param string $note      Expected note.
+	 * @param string   $structure Permalink structure.
+	 * @param string[] $drafts    Slugs of the pages that are drafts.
+	 * @param string   $front     Slug of the front page, or an empty string.
+	 * @param string   $note      Expected note.
 	 */
-	public function test_the_note_for_subpages_that_stay_names_only_urls_that_change( string $structure, string $draft, string $front, string $note ): void {
+	public function test_the_note_for_subpages_that_stay_names_only_urls_that_change( string $structure, array $drafts, string $front, string $note ): void {
 		update_option( Settings::OPTION, [ Settings::KEY_TRASH_POLICY => Settings::POLICY_KEEP ] );
 		$this->set_permalink_structure( $structure );
-		if ( '' !== $draft ) {
+		foreach ( $drafts as $draft ) {
 			wp_update_post(
 				[
 					'ID'          => $this->ids[ $draft ],
@@ -1155,6 +1157,20 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		}
 
 		$this->assertSame( $note, $this->get( '/posts/' . $this->ids['about'] . '/hierarchy' )->get_data()['trash_note'] );
+	}
+
+	public function test_the_note_says_that_urls_change_for_a_page_whose_slug_ends_like_a_trashed_one(): void {
+		update_option( Settings::OPTION, [ Settings::KEY_TRASH_POLICY => Settings::POLICY_KEEP ] );
+		foreach (
+			[
+				'about__trashed-2' => 'Trashing this page leaves its 2 subpages where they are, but changes their URLs.',
+				'about__trashed'   => 'Trashing this page leaves its 2 subpages where they are.',
+			] as $slug => $note
+		) {
+			$this->rename( $this->ids['about'], $slug );
+
+			$this->assertSame( $note, $this->get( '/posts/' . $this->ids['about'] . '/hierarchy' )->get_data()['trash_note'], $slug );
+		}
 	}
 
 	public function test_the_note_for_the_front_page_as_the_only_subpage_names_no_changed_url(): void {
@@ -2036,6 +2052,17 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 
 		$this->assertSame( '/parent/live/', $example['from'] );
 		$this->assertNotSame( '/parent/', $example['from'], 'The draft is not the example.' );
+	}
+
+	public function test_the_trash_preview_example_is_a_published_subpage_past_the_ones_it_checks(): void {
+		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 2 );
+		$parent = $this->page( 'parent' );
+		foreach ( [ 'one', 'two', 'three' ] as $slug ) {
+			$this->page( $slug, $parent, 'draft' );
+		}
+		$this->page( 'four', $parent );
+
+		$this->assertSame( '/parent/four/', $this->preview( [ 'ids' => [ $parent ] ] )->get_data()['pages'][0]['example']['from'] );
 	}
 
 	public function test_the_trash_preview_example_is_null_when_only_drafts_lack_a_slug(): void {

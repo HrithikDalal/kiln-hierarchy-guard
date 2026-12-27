@@ -369,7 +369,7 @@ final class Hierarchy_Controller {
 			'front'       => self::has_front_page( [ $id ], $staying ),
 			'fallback'    => $fallback,
 			'to'          => $to > 0 ? Overview::ref( $to ) : null,
-			'example'     => '' !== $path ? self::example( $post, $to, $checked ) : null,
+			'example'     => '' !== $path ? self::example( $post, $to ) : null,
 		] + $denied;
 	}
 
@@ -442,18 +442,16 @@ final class Hierarchy_Controller {
 	 * page: its current URL, its URL after moving up, and its URL while the page is
 	 * in the Trash.
 	 *
-	 * @param WP_Post $post    The page.
-	 * @param int     $to      ID of the page that the subpages would move under, or 0.
-	 * @param int[]   $checked IDs of the subpages to look at. If empty, the first subpage is read.
-	 * @return array{from:string,to:string,kept:string}|null
+	 * @param WP_Post $post The page.
+	 * @param int     $to   ID of the page that the subpages would move under, or 0.
+	 * @return array{from:string,to:string,kept:string}|null Null when there is none.
 	 * @throws Read_Failed When the subpages could not be read.
 	 */
-	private static function example( WP_Post $post, int $to, array $checked ): ?array {
-		$type       = (string) $post->post_type;
-		$candidates = [] !== $checked ? $checked : Subtree::live_children( (int) $post->ID, $type, 1 );
-		foreach ( array_diff( $candidates, [ Operations::front_page_id() ] ) as $candidate ) {
+	private static function example( WP_Post $post, int $to ): ?array {
+		$type = (string) $post->post_type;
+		foreach ( array_diff( Subtree::published_children( (int) $post->ID, $type, 2 ), [ Operations::front_page_id() ] ) as $candidate ) {
 			$child = get_post( $candidate );
-			if ( $child instanceof WP_Post && 'publish' === $child->post_status && '' !== $child->post_name ) {
+			if ( $child instanceof WP_Post && '' !== $child->post_name ) {
 				$slug   = (string) $child->post_name;
 				$base   = $to > 0 ? Paths::uri( get_post( $to ) ) . '/' : '';
 				$parent = get_post( (int) $post->post_parent );

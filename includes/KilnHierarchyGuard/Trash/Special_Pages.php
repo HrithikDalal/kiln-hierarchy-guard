@@ -145,7 +145,7 @@ final class Special_Pages {
 	}
 
 	/**
-	 * Checks whether the front page has subpages and all of them are published.
+	 * Checks whether the front page has a published subpage.
 	 *
 	 * @return bool False when the subpages could not be read.
 	 */

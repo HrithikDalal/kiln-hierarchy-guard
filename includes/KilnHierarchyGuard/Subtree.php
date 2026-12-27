@@ -108,26 +108,21 @@ final class Subtree {
 	}
 
 	/**
-	 * Checks whether a post has a live child of the same type that isn't published.
+	 * Returns the IDs of published direct children, lowest first.
 	 *
 	 * @param int    $parent_id Parent post ID.
 	 * @param string $post_type Post type name.
-	 * @return bool
+	 * @param int    $limit     Maximum IDs to return.
+	 * @return int[]
 	 * @throws Read_Failed When the query failed.
 	 */
-	public static function has_unpublished_children( int $parent_id, string $post_type ): bool {
+	public static function published_children( int $parent_id, string $post_type, int $limit ): array {
 		global $wpdb;
 
-		$not = array_merge( self::NOT_LIVE, [ 'publish' ] );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query can't exclude a list of statuses.
-		$answered = $wpdb->query(
-			$wpdb->prepare(
-				"SELECT ID FROM {$wpdb->posts} WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( " . implode( ', ', array_fill( 0, count( $not ), '%s' ) ) . ' ) LIMIT 1',
-				array_merge( [ $parent_id, $post_type ], $not )
-			)
-		);
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query doesn't report a failed query.
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_parent = %d AND post_type = %s AND post_status = 'publish' ORDER BY ID ASC LIMIT %d", $parent_id, $post_type, $limit ) );
 
-		return Ledger::looked_up( $answered, static fn( array $rows ): bool => [] !== $rows );
+		return Ledger::looked_up( $answered, static fn( array $rows ): array => array_map( 'intval', array_column( $rows, 'ID' ) ) );
 	}
 
 	/**
