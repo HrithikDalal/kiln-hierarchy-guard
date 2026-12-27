@@ -439,11 +439,12 @@ final class SettingsPageTest extends WP_UnitTestCase {
 	}
 
 	public function test_under_plain_permalinks_the_mode_field_says_urls_do_not_change(): void {
-		$plain = '<p class="description">Permalinks are set to Plain, so renaming or moving a page doesn’t change its URL. Old URLs are listed and redirected only with another permalink structure.</p></fieldset>';
+		$plain = '<p class="description" id="kiln-hierarchy-guard-mode-help">Permalinks are set to Plain, so renaming or moving a page doesn’t change its URL. Old URLs are listed and redirected only with another permalink structure.</p></fieldset>';
 		$this->set_permalink_structure( '' );
 		$html = $this->mode_field();
 
 		$this->assertStringContainsString( $plain, $html );
+		$this->assertStringContainsString( '<fieldset id="kiln-hierarchy-guard-mode" aria-describedby="kiln-hierarchy-guard-mode-help">', $html );
 		$this->assertStringNotContainsString( 'No redirect plugin was found', $html, 'Redirecting automatically needs another permalink structure too.' );
 
 		$this->set_permalink_structure( '/%postname%/' );
@@ -477,12 +478,12 @@ final class SettingsPageTest extends WP_UnitTestCase {
 		$html = (string) ob_get_clean();
 
 		$this->assertSame( 3, substr_count( $html, 'type="radio"' ) );
-		$this->assertStringContainsString( '<fieldset id="kiln-hierarchy-guard-trash-policy">', $html, 'The target of the editor panel’s Settings link.' );
+		$this->assertStringContainsString( '<fieldset id="kiln-hierarchy-guard-trash-policy" aria-describedby="kiln-hierarchy-guard-trash-policy-help">', $html, 'The target of the editor panel’s Settings link.' );
 		$this->assertMatchesRegularExpression( '/value="keep"\s+checked/', $html );
 		$this->assertStringContainsString( 'Move subpages up one level', $html );
 		$this->assertStringContainsString( 'Trash subpages too', $html );
 		$this->assertStringContainsString( 'Leave subpages where they are', $html );
-		$this->assertStringContainsString( '<p class="description">In the Pages list, you can choose another option each time. Everywhere else, for example in the editor, this option applies without asking.</p>', $html );
+		$this->assertStringContainsString( '<p class="description" id="kiln-hierarchy-guard-trash-policy-help">In the Pages list, you can choose another option each time. Everywhere else, for example in the editor, this option applies without asking.</p>', $html );
 		$this->assertStringNotContainsString( 'The Trash is turned off', $html, 'This test site keeps its Trash.' );
 		$this->assertStringNotContainsString( 'Code on this site', $html, 'No filter changes it.' );
 	}
@@ -505,7 +506,7 @@ final class SettingsPageTest extends WP_UnitTestCase {
 			// The description follows the label of its option.
 			$this->assertMatchesRegularExpression( '#<div style="margin-bottom:12px"><label><input [^>]*value="' . $policy . '"[^>]*>[^<]*</label><p class="description" id="kiln-hierarchy-guard-trash-policy-' . $policy . '-description" style="margin-top:0;margin-inline-start:24px">' . preg_quote( $description, '#' ) . '</p></div>#', $html );
 		}
-		$this->assertMatchesRegularExpression( '#</div><p class="description">[^<]+</p></fieldset>$#', $html, 'The help for the whole field comes after the last option\'s space.' );
+		$this->assertMatchesRegularExpression( '#</div><p class="description" id="kiln-hierarchy-guard-trash-policy-help">[^<]+</p></fieldset>$#', $html, 'The help for the whole field comes after the last option\'s space.' );
 	}
 
 	public function test_under_plain_permalinks_no_policy_says_the_subpages_urls_change(): void {
@@ -525,8 +526,8 @@ final class SettingsPageTest extends WP_UnitTestCase {
 		$settings = admin_url( 'options-general.php?page=kiln-hierarchy-guard' );
 		ob_start();
 		$this->page->render_trash_policy();
-		$this->assertStringContainsString( '<fieldset id="kiln-hierarchy-guard-trash-policy">', (string) ob_get_clean() );
-		$this->assertStringContainsString( '<fieldset id="kiln-hierarchy-guard-mode">', $this->mode_field() );
+		$this->assertStringContainsString( '<fieldset id="kiln-hierarchy-guard-trash-policy" aria-describedby="kiln-hierarchy-guard-trash-policy-help">', (string) ob_get_clean() );
+		$this->assertStringContainsString( '<fieldset id="kiln-hierarchy-guard-mode"', $this->mode_field() );
 		$this->assertStringContainsString( 'id="kiln-hierarchy-guard-mode-redirect"', $this->mode_field() );
 
 		$this->assertSame( $settings . '#kiln-hierarchy-guard-mode', Settings_Page::mode_url() );

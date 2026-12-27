@@ -226,7 +226,7 @@ final class TrashOffTest extends WP_UnitTestCase {
 		( new Settings_Page( new Providers(), new Records( new Ledger() ) ) )->render_trash_policy();
 		$html = (string) ob_get_clean();
 
-		$this->assertStringContainsString( '<p class="description">The Trash is turned off on this site, so deleted pages skip it and their subpages always move up one level.</p>', $html, 'Not that another option can be chosen each time.' );
+		$this->assertStringContainsString( '<p class="description" id="kiln-hierarchy-guard-trash-policy-help">The Trash is turned off on this site, so deleted pages skip it and their subpages always move up one level.</p>', $html, 'Not that another option can be chosen each time.' );
 	}
 
 	public function test_with_the_trash_off_only_warn_says_that_wordpress_moves_the_subpages_up(): void {

@@ -585,19 +585,46 @@ final class Settings_Page {
 	 */
 	public function render_mode(): void {
 		$provider = $this->providers->detect();
+		$pretty   = Paths::pretty();
 
-		echo '<fieldset id="' . esc_attr( self::ANCHOR_MODE ) . '"><legend class="screen-reader-text"><span>' . esc_html__( 'When a change affects subpages', 'kiln-hierarchy-guard' ) . '</span></legend>';
+		self::open_fieldset( self::ANCHOR_MODE, __( 'When a change affects subpages', 'kiln-hierarchy-guard' ), ! $pretty );
 		foreach ( Settings::MODES as $mode ) {
 			self::print_option( self::ANCHOR_MODE, Settings::KEY_MODE, $mode, Settings::mode_label( $mode ), implode( '<br>', array_map( 'esc_html', self::mode_lines( $mode, $provider ) ) ), Settings::mode() );
 		}
-		if ( ! Paths::pretty() ) {
+		if ( ! $pretty ) {
 			$plain = __( 'Permalinks are set to Plain, so renaming or moving a page doesn’t change its URL.', 'kiln-hierarchy-guard' ) . ' ' . __( 'Old URLs are listed and redirected only with another permalink structure.', 'kiln-hierarchy-guard' );
-			echo '<p class="description">' . esc_html( $plain ) . '</p>';
+			self::print_help( self::ANCHOR_MODE, $plain );
 		}
 		if ( null === Server::switch_refusal() && Ledger::has_any_record() ) {
 			self::print_leaving();
 		}
 		echo '</fieldset>';
+	}
+
+	/**
+	 * Prints the start of a group of radio buttons.
+	 *
+	 * @param string $anchor Element ID of the field.
+	 * @param string $legend Name of the group.
+	 * @param bool   $help   Whether print_help() prints a help text for the group.
+	 */
+	private static function open_fieldset( string $anchor, string $legend, bool $help ): void {
+		printf(
+			'<fieldset id="%1$s"%2$s><legend class="screen-reader-text"><span>%3$s</span></legend>',
+			esc_attr( $anchor ),
+			$help ? ' aria-describedby="' . esc_attr( $anchor ) . '-help"' : '',
+			esc_html( $legend )
+		);
+	}
+
+	/**
+	 * Prints the help text below a group of radio buttons.
+	 *
+	 * @param string $anchor Element ID of the field.
+	 * @param string $text   Help text.
+	 */
+	private static function print_help( string $anchor, string $text ): void {
+		printf( '<p class="description" id="%1$s-help">%2$s</p>', esc_attr( $anchor ), esc_html( $text ) );
 	}
 
 	/**
@@ -738,7 +765,7 @@ final class Settings_Page {
 	 * Prints the radio buttons for the trash policy.
 	 */
 	public function render_trash_policy(): void {
-		echo '<fieldset id="' . esc_attr( self::ANCHOR_TRASH_POLICY ) . '"><legend class="screen-reader-text"><span>' . esc_html__( 'Trashing a page with subpages', 'kiln-hierarchy-guard' ) . '</span></legend>';
+		self::open_fieldset( self::ANCHOR_TRASH_POLICY, __( 'Trashing a page with subpages', 'kiln-hierarchy-guard' ), true );
 		foreach ( Settings::policy_copy() as $policy => $copy ) {
 			self::print_option( self::ANCHOR_TRASH_POLICY, Settings::KEY_TRASH_POLICY, $policy, $copy['label'], self::policy_description( $policy, $copy['description'] ), Settings::saved_trash_policy() );
 		}
@@ -746,7 +773,7 @@ final class Settings_Page {
 		$help = Trash_Handler::trash_is_off()
 			? __( 'The Trash is turned off on this site, so deleted pages skip it and their subpages always move up one level.', 'kiln-hierarchy-guard' )
 			: __( 'In the Pages list, you can choose another option each time.', 'kiln-hierarchy-guard' ) . ' ' . __( 'Everywhere else, for example in the editor, this option applies without asking.', 'kiln-hierarchy-guard' );
-		echo '<p class="description">' . esc_html( $help . self::overridden( Settings::KEY_TRASH_POLICY ) ) . '</p>';
+		self::print_help( self::ANCHOR_TRASH_POLICY, $help . self::overridden( Settings::KEY_TRASH_POLICY ) );
 		echo '</fieldset>';
 	}
 
