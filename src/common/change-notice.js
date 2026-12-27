@@ -13,7 +13,7 @@ export function failureNotice() {
 	return {
 		status: 'warning',
 		sentence: __(
-			'This save changed URLs, but their redirects couldn’t be loaded.',
+			'This save may have changed URLs, but their redirects couldn’t be loaded.',
 			'kiln-hierarchy-guard'
 		),
 		view: __( 'View redirects', 'kiln-hierarchy-guard' ),

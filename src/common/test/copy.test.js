@@ -73,9 +73,7 @@ const printedCopy = ( urls ) => ( {
 	},
 	keep: {
 		label: 'Leave subpages where they are',
-		description: urls
-			? 'Their URLs will contain “__trashed” until you move them.'
-			: '',
+		description: urls ? 'Their URLs change until you move them.' : '',
 	},
 } );
 
@@ -220,7 +218,7 @@ describe( 'the trash dialog', () => {
 				true
 			)
 		).toBe(
-			'“Team” has 2 subpages directly under it, 3 in all. That’s more than 1,000, so they’ll move up one level instead of going to the Trash.'
+			'“Team” has 2 subpages directly under it, 3 in all. There are more than 1,000, so they’ll move up one level instead of going to the Trash.'
 		);
 	} );
 
@@ -347,7 +345,7 @@ describe( 'the trash dialog', () => {
 				true
 			)
 		).toBe(
-			'2 of the selected pages have subpages. Apart from the selected pages, that’s 1,000+ subpages. The subpages go to the Trash too. Restoring their parent restores them with their original status. A page with more than 1,000 subpages has them moved up instead.'
+			'2 of the selected pages have subpages. Apart from the selected pages, that’s 1,000+ subpages. The subpages go to the Trash too. Restoring their parent restores them with their original status. If a page has more than 1,000 subpages, they move up one level instead.'
 		);
 		// The noun agrees with the cap, which can be filtered.
 		expect(
@@ -363,7 +361,7 @@ describe( 'the trash dialog', () => {
 				true
 			)
 		).toContain(
-			'A page with more than 1 subpage has them moved up instead.'
+			'If a page has more than 1 subpage, they move up one level instead.'
 		);
 	} );
 
@@ -398,7 +396,7 @@ describe( 'the trash dialog', () => {
 				true
 			);
 		const moved =
-			'A page with more than 1,000 subpages has them moved up instead.';
+			'If a page has more than 1,000 subpages, they move up one level instead.';
 		expect( sentence( { count: 5, capped: false } ) ).toBe(
 			'60 of the selected pages have subpages. Apart from the selected pages, that’s 5 subpages. The subpages go to the Trash too. Restoring their parent restores them with their original status. ' +
 				moved,
@@ -526,11 +524,13 @@ describe( 'the trash dialog', () => {
 		expect( sentence( [ draft, draft ], 0, 'reparent' ) ).toMatch(
 			/ The subpages move up one level\.$/
 		);
-		expect( sentence( [ draft, team ], 0 ) ).toContain( '__trashed' );
+		expect( sentence( [ draft, team ], 0 ) ).toContain(
+			'their URLs change until you move them'
+		);
 		expect(
 			sentence( [ draft, draft ], 1 ),
 			'Pages past the preview’s limit.'
-		).toContain( '__trashed' );
+		).toContain( 'their URLs change until you move them' );
 	} );
 
 	it( 'adds to the options’ descriptions that the front page keeps its URL', () => {
@@ -549,7 +549,7 @@ describe( 'the trash dialog', () => {
 			'Only drafts next to it.'
 		).toBe( '' );
 		expect( beside( 'keep', null ), 'Several pages.' ).toBe(
-			'Their URLs will contain “__trashed” until you move them.' + kept
+			'Their URLs change until you move them.' + kept
 		);
 		expect( beside( 'trash_children', team ), 'Not about URLs.' ).toBe(
 			optionDescription( 'trash_children', team, 1000 )
@@ -581,13 +581,13 @@ describe( 'the trash dialog', () => {
 		);
 		expect( trashSentence( page, 'reparent', 1000, true ) ).toBe(
 			head +
-				'They’ll move up under “Studio” and get new URLs, except the front page.'
+				'They’ll move up under “Studio”. Their URLs change, except the front page’s.'
 		);
 		expect(
 			trashSentence( { ...page, to: null }, 'reparent', 1000, true )
 		).toBe(
 			head +
-				'They’ll become top-level pages and get new URLs, except the front page.'
+				'They’ll become top-level pages. Their URLs change, except the front page’s.'
 		);
 		expect(
 			trashSentence( page, 'keep', 1000, false ),
@@ -887,7 +887,7 @@ describe( 'the trash dialog', () => {
 			config.policyCopy = printedCopy( true );
 		}
 		expect( optionDescription( 'keep', null, 1000 ) ).toBe(
-			'Their URLs will contain “__trashed” until you move them.'
+			'Their URLs change until you move them.'
 		);
 		expect(
 			optionDescription( 'reparent', { ...team, example: null }, 1000 )
@@ -898,10 +898,10 @@ describe( 'the trash dialog', () => {
 		expect(
 			initialSentence( 'Team', 1000, true, 'trash_children', 1000, true )
 		).toBe(
-			'“Team” has 1,000+ subpages. That’s more than 1,000, so they’ll move up one level instead of going to the Trash.'
+			'“Team” has 1,000+ subpages. There are more than 1,000, so they’ll move up one level instead of going to the Trash.'
 		);
 		expect( previewError( 'trash_children', true, 1000 ) ).toBe(
-			'The subpages couldn’t be checked. That’s more than 1,000, so they’ll move up one level instead of going to the Trash.'
+			'The subpages couldn’t be checked. There are more than 1,000, so they’ll move up one level instead of going to the Trash.'
 		);
 		expect(
 			previewError( 'trash_children', false, 1000 ),
@@ -934,7 +934,7 @@ describe( 'warnings and outcomes', () => {
 
 	it( 'warns before a save changes subpage URLs', () => {
 		expect( saveWarning( 12, false, listed ) ).toBe(
-			'Saving will change the URLs of this page and of its 12 subpages. After you save, you’ll see the redirects to add.'
+			'Saving will change the URLs of this page and of its 12 subpages. After you save, you’ll get a list of the redirects to add.'
 		);
 		expect( saveWarning( 1, false, redirected ) ).toBe(
 			'Saving will change the URL of this page and of its 1 subpage. The old URLs will redirect to the new ones.'
@@ -946,16 +946,16 @@ describe( 'warnings and outcomes', () => {
 
 	it( 'warns in Bulk Edit with the same next step', () => {
 		expect( bulkEditWarning( 2, listed ) ).toBe(
-			'Saving will change the URLs of the pages it moves, and of the subpages under 2 of them. After you save, you’ll see the redirects to add.'
+			'Saving will change the URLs of the pages you’re moving, and of the subpages under 2 of them. After you save, you’ll get a list of the redirects to add.'
 		);
 		expect( bulkEditWarning( 1, redirected ) ).toBe(
-			'Saving will change the URLs of the pages it moves, and of the subpages under 1 of them. The old URLs will redirect to the new ones.'
+			'Saving will change the URLs of the pages you’re moving, and of the subpages under 1 of them. The old URLs will redirect to the new ones.'
 		);
 	} );
 
 	it( 'composes the classic confirmation from the save warning', () => {
 		expect( classicConfirm( 12, false, listed ) ).toBe(
-			'Saving will change the URLs of this page and of its 12 subpages. After you save, you’ll see the redirects to add. Continue?'
+			'Saving will change the URLs of this page and of its 12 subpages. After you save, you’ll get a list of the redirects to add. Continue?'
 		);
 		expect( classicConfirm( 1, false, redirected ) ).toBe(
 			'Saving will change the URL of this page and of its 1 subpage. The old URLs will redirect to the new ones. Continue?'
@@ -967,7 +967,7 @@ describe( 'warnings and outcomes', () => {
 			'Saving will change the URLs of this page and of its 12 subpages. The old URLs will redirect to the new ones. The front page’s URL stays the same.'
 		);
 		expect( classicConfirm( 12, false, listed, 'below' ) ).toBe(
-			'Saving will change the URLs of this page and of its 12 subpages. After you save, you’ll see the redirects to add. The front page’s URL stays the same. Continue?'
+			'Saving will change the URLs of this page and of its 12 subpages. After you save, you’ll get a list of the redirects to add. The front page’s URL stays the same. Continue?'
 		);
 		expect( bulkEditWarning( 2, redirected, true ) ).toBe(
 			bulkEditWarning( 2, redirected ) +
@@ -977,10 +977,10 @@ describe( 'warnings and outcomes', () => {
 
 	it( 'says for the front page itself that only the URLs of its subpages change', () => {
 		expect( saveWarning( 1200, true, listed, 'self' ) ).toBe(
-			'Saving will change the URLs of its 1,200+ subpages. After you save, you’ll see the redirects to add.'
+			'Saving will change the URLs of its 1,200+ subpages. After you save, you’ll get a list of the redirects to add.'
 		);
 		expect( saveWarning( 1, false, redirected, 'self' ) ).toBe(
-			'Saving will change the URL of its 1 subpage. The old URLs will redirect to the new ones.'
+			'Saving will change the URL of its 1 subpage. The old URL will redirect to the new one.'
 		);
 		expect( classicConfirm( 3, false, redirected, 'self' ) ).toBe(
 			'Saving will change the URLs of its 3 subpages. The old URLs will redirect to the new ones. Continue?'
@@ -995,7 +995,7 @@ describe( 'warnings and outcomes', () => {
 			'Saving will change the URLs of its published subpages. Links to the old URLs may stop working. The front page’s URL stays the same.'
 		);
 		expect( bulkEditWarning( 2, listed, false, true ) ).toBe(
-			'Saving will change the URLs of the subpages under 2 of the pages it moves. After you save, you’ll see the redirects to add.'
+			'Saving will change the URLs of the subpages under 2 of the pages you’re moving. After you save, you’ll get a list of the redirects to add.'
 		);
 	} );
 
@@ -1010,7 +1010,7 @@ describe( 'warnings and outcomes', () => {
 			'Saving will change the URL of its 1+ subpage. Links to the old URLs may stop working.'
 		);
 		expect( bulkEditWarning( 1, unrecorded ) ).toBe(
-			'Saving will change the URLs of the pages it moves, and of the subpages under 1 of them. Links to the old URLs may stop working.'
+			'Saving will change the URLs of the pages you’re moving, and of the subpages under 1 of them. Links to the old URLs may stop working.'
 		);
 	} );
 
@@ -1037,6 +1037,12 @@ describe( 'warnings and outcomes', () => {
 					'(many)',
 				],
 				'Links to the old URLs may stop working.': [ '(many)' ],
+				'The old URL will redirect to the new one.': [
+					'(served, one)',
+				],
+				'The old URLs will redirect to the new ones.': [
+					'(served, many)',
+				],
 			},
 			'kiln-hierarchy-guard'
 		);
@@ -1046,6 +1052,12 @@ describe( 'warnings and outcomes', () => {
 			);
 			expect( saveWarning( 1, false, unrecorded, 'self' ) ).toMatch(
 				/\(one\)$/
+			);
+			expect( saveWarning( 21, false, redirected, 'self' ) ).toMatch(
+				/\(served, many\)$/
+			);
+			expect( saveWarning( 1, false, redirected, 'self' ) ).toMatch(
+				/\(served, one\)$/
 			);
 		} finally {
 			resetLocaleData( {}, 'kiln-hierarchy-guard' );

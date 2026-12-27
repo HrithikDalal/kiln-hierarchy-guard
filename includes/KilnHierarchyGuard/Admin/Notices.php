@@ -444,22 +444,35 @@ final class Notices {
 	 * @return string
 	 */
 	private static function unserved_sentence( int $n, string $shown, ?array $provider, int $front ): string {
+		if ( null !== $provider && 1 === $n && 1 === $front ) {
+			return __( 'The front page’s old URL may now show “Page not found”.', 'kiln-hierarchy-guard' ) . ' ' . self::add_sentence( $n, (string) $provider['name'] );
+		}
 		if ( null === $provider || $n === $front ) {
 			/* translators: %s: number of old URLs, such as 12 or 1,000+. */
 			return sprintf( _n( '%s old URL may now show “Page not found”.', '%s old URLs may now show “Page not found”.', $n, 'kiln-hierarchy-guard' ), $shown );
 		}
-		$name = (string) $provider['name'];
 		if ( $front > 0 ) {
 			$n    -= $front;
 			$shown = Subtree::format_count( $n );
 		}
 		/* translators: %s: number of URLs, such as 12 or 1,000+. */
-		$text = sprintf( _n( '%s URL changed.', '%s URLs changed.', $n, 'kiln-hierarchy-guard' ), $shown ) . ' ';
-		return $text . ( '' !== $name
+		$text = sprintf( _n( '%s URL changed.', '%s URLs changed.', $n, 'kiln-hierarchy-guard' ), $shown );
+		return $text . ' ' . self::add_sentence( $n, (string) $provider['name'] );
+	}
+
+	/**
+	 * Returns the sentence saying where to add the redirects.
+	 *
+	 * @param int    $n    Number of redirects.
+	 * @param string $name Name of the redirect plugin, or an empty string when unknown.
+	 * @return string
+	 */
+	private static function add_sentence( int $n, string $name ): string {
+		return '' !== $name
 			? /* translators: %s: name of the redirect plugin; "its" and "their" are the changed URLs'. */
 			sprintf( _n( 'Add its redirect in %s.', 'Add their redirects in %s.', $n, 'kiln-hierarchy-guard' ), $name )
 			: /* translators: "its" and "their" are the changed URLs'. */
-			_n( 'Add its redirect in your redirect plugin.', 'Add their redirects in your redirect plugin.', $n, 'kiln-hierarchy-guard' ) );
+			_n( 'Add its redirect in your redirect plugin.', 'Add their redirects in your redirect plugin.', $n, 'kiln-hierarchy-guard' );
 	}
 
 	/**

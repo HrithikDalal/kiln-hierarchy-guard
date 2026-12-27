@@ -173,7 +173,8 @@ final class Overview {
 	/**
 	 * Returns the note for a page whose direct subpages stay where they are. It
 	 * says that their URLs change when at least one of them gets a new URL. The
-	 * front page keeps its URL when it is one of them.
+	 * front page keeps its URL when it is one of them, and when it is the only one,
+	 * the URLs of its own subpages change.
 	 *
 	 * @param int     $children Number of direct subpages.
 	 * @param string  $direct   The number, formatted.
@@ -181,6 +182,9 @@ final class Overview {
 	 * @return string
 	 */
 	private static function kept_note( int $children, string $direct, WP_Post $post ): string {
+		if ( Trash_Handler::would_change_urls_below_front_page( $post ) ) {
+			return __( 'Trashing this page leaves the front page, its only subpage, where it is, but changes the URLs of the front page’s subpages.', 'kiln-hierarchy-guard' );
+		}
 		if ( ! Trash_Handler::would_change_urls( $post ) ) {
 			/* translators: %s: number of direct subpages. */
 			return sprintf( _n( 'Trashing this page leaves its %s subpage where it is.', 'Trashing this page leaves its %s subpages where they are.', $children, 'kiln-hierarchy-guard' ), $direct );

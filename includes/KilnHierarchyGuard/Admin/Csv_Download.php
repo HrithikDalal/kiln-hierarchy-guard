@@ -150,7 +150,7 @@ final class Csv_Download {
 	public static function send_all(): void {
 		check_admin_referer( self::ACTION_ALL );
 		if ( ! current_user_can( Settings_Page::CAPABILITY ) ) {
-			wp_die( esc_html__( 'Sorry, you are not allowed to change redirects.', 'kiln-hierarchy-guard' ), 403 );
+			wp_die( esc_html__( 'Sorry, you are not allowed to download redirects.', 'kiln-hierarchy-guard' ), 403 );
 		}
 		$format = isset( $_GET['format'] ) ? sanitize_key( wp_unslash( $_GET['format'] ) ) : '';
 		$layout = self::layout( $format );
@@ -165,7 +165,7 @@ final class Csv_Download {
 			self::leave( __( 'The redirects couldn’t be loaded.', 'kiln-hierarchy-guard' ), 'error' );
 		}
 		if ( null === $file ) {
-			self::leave( __( 'No old URL needs a redirect.', 'kiln-hierarchy-guard' ) . ' ' . __( 'There’s nothing to download.', 'kiln-hierarchy-guard' ), 'info' );
+			self::leave( __( 'None of these redirects is needed or possible right now.', 'kiln-hierarchy-guard' ) . ' ' . __( 'There’s nothing to download.', 'kiln-hierarchy-guard' ), 'info' );
 		}
 		self::send_headers( $layout );
 		fpassthru( $file );

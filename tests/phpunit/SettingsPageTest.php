@@ -403,7 +403,7 @@ final class SettingsPageTest extends WP_UnitTestCase {
 
 		$this->assertSame(
 			'<fieldset id="kiln-hierarchy-guard-mode"><legend class="screen-reader-text"><span>When a change affects subpages</span></legend>'
-			. self::option_html( 'warn', 'Only warn', 'You see a warning, and WordPress does the rest. Old URLs aren’t recorded, so Hierarchy Guard can’t redirect them later.' )
+			. self::option_html( 'warn', 'Only warn', 'You see a warning, and WordPress does the rest. Subpages of a trashed page stay where they are. Old URLs aren’t recorded, so Hierarchy Guard can’t redirect them later.' )
 			. self::option_html( 'handle', 'Warn and list the redirects to add', 'You choose what happens to the subpages of a trashed page. After each URL change, you get a list of the old and new URLs, with a CSV download, to add in your redirect plugin.<br>No redirect plugin was found. If you don’t use one, choose “Warn and redirect automatically”.', true )
 			. self::option_html( 'redirect', 'Warn and redirect automatically', 'You choose what happens to the subpages of a trashed page. Hierarchy Guard redirects old URLs to the new ones, so you don’t need a redirect plugin.' )
 			. '</fieldset>',

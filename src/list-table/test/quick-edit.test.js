@@ -209,11 +209,11 @@ describe( 'Quick Edit on the screen', () => {
 	it.each( [
 		[
 			'below',
-			'Saving will change the URLs of this page and of its 4+ subpages. After you save, you’ll see the redirects to add. The front page’s URL stays the same.',
+			'Saving will change the URLs of this page and of its 4+ subpages. After you save, you’ll get a list of the redirects to add. The front page’s URL stays the same.',
 		],
 		[
 			'self',
-			'Saving will change the URLs of its 4+ subpages. After you save, you’ll see the redirects to add.',
+			'Saving will change the URLs of its 4+ subpages. After you save, you’ll get a list of the redirects to add.',
 		],
 	] )(
 		'says that the front page keeps its URL: %s',
@@ -241,7 +241,7 @@ describe( 'Quick Edit on the screen', () => {
 		await settle();
 
 		expect( box().textContent ).toBe(
-			'Saving will change the URLs of this page and of its 2 subpages. After you save, you’ll see the redirects to add. The front page’s URL stays the same.'
+			'Saving will change the URLs of this page and of its 2 subpages. After you save, you’ll get a list of the redirects to add. The front page’s URL stays the same.'
 		);
 	} );
 
@@ -258,7 +258,7 @@ describe( 'Quick Edit on the screen', () => {
 
 		expect( box().hidden ).toBe( false );
 		expect( box().textContent ).toBe(
-			'Saving will change the URLs of this page and of its 12 subpages. After you save, you’ll see the redirects to add.'
+			'Saving will change the URLs of this page and of its 12 subpages. After you save, you’ll get a list of the redirects to add.'
 		);
 		expect( speak ).toHaveBeenCalledTimes( 1 );
 	} );
@@ -274,7 +274,7 @@ describe( 'Quick Edit on the screen', () => {
 
 		expect( box().hidden ).toBe( false );
 		expect( box().textContent ).toBe(
-			'Saving will change the URLs of this page and of its 4+ subpages. After you save, you’ll see the redirects to add.'
+			'Saving will change the URLs of this page and of its 4+ subpages. After you save, you’ll get a list of the redirects to add.'
 		);
 		expect(
 			window.document
@@ -423,7 +423,7 @@ describe( 'the Quick Edit warning', () => {
 	it( 'says what happens to the old URLs, as the editors do', () => {
 		config.served = false;
 		expect( warningText( { count: 3, capped: false } ) ).toBe(
-			'Saving will change the URLs of this page and of its 3 subpages. After you save, you’ll see the redirects to add.'
+			'Saving will change the URLs of this page and of its 3 subpages. After you save, you’ll get a list of the redirects to add.'
 		);
 
 		config.served = true;

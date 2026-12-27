@@ -1196,6 +1196,37 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 'Trashing this page leaves its 1 subpage where it is.', $this->get( '/posts/' . $this->ids['team'] . '/hierarchy' )->get_data()['trash_note'] );
 	}
 
+	public function test_the_note_for_the_front_page_as_the_only_subpage_names_the_urls_below_it(): void {
+		update_option( Settings::OPTION, [ Settings::KEY_TRASH_POLICY => Settings::POLICY_KEEP ] );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $this->ids['leadership'] );
+		$below = $this->page( 'below', $this->ids['leadership'] );
+		$note  = fn(): string => $this->get( '/posts/' . $this->ids['team'] . '/hierarchy' )->get_data()['trash_note'];
+		$stays = 'Trashing this page leaves its 1 subpage where it is.';
+
+		$this->assertSame( 'Trashing this page leaves the front page, its only subpage, where it is, but changes the URLs of the front page’s subpages.', $note() );
+
+		$this->rename( $this->ids['team'], 'team__trashed' );
+		$this->assertSame( $stays, $note(), 'Trashing the page doesn’t change its slug.' );
+		$this->rename( $this->ids['team'], 'team' );
+
+		$this->set_permalink_structure( '' );
+		$this->assertSame( $stays, $note(), 'With Plain permalinks.' );
+		$this->set_permalink_structure( '/%postname%/' );
+
+		$other = $this->page( 'other', $this->ids['team'] );
+		$this->assertSame( 'Trashing this page leaves its 2 subpages where they are, but changes their URLs. The front page’s URL stays the same.', $note(), 'Next to another subpage.' );
+		wp_delete_post( $other, true );
+
+		wp_update_post(
+			[
+				'ID'          => $below,
+				'post_status' => 'draft',
+			]
+		);
+		$this->assertSame( $stays, $note(), 'Only a draft is below the front page.' );
+	}
+
 	public function test_each_child_holds_its_own_trash_policy_for_the_dialog(): void {
 		$team = $this->ids['team'];
 		add_filter( 'kiln_hierarchy_guard_trash_policy', static fn( string $policy, \WP_Post $post ): string => $team === (int) $post->ID ? Settings::POLICY_KEEP : $policy, 10, 2 );

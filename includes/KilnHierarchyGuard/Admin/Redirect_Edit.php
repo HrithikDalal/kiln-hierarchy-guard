@@ -275,7 +275,7 @@ final class Redirect_Edit {
 				? /* translators: %s: where the redirect points now, a URL such as https://example.org/about/team/. */
 				__( 'This redirect now points to %s.', 'kiln-hierarchy-guard' )
 				: /* translators: %s: the title of the page the redirect points to. */
-				__( 'This redirect points to %s, which isn’t published, so it isn’t served.', 'kiln-hierarchy-guard' );
+				__( 'This redirect points to %s, which isn’t published, so it isn’t active.', 'kiln-hierarchy-guard' );
 			printf( esc_html( $format ), esc_html( Redirects_Table::title( $page ) ) );
 			return;
 		}

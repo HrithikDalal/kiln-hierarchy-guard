@@ -561,10 +561,19 @@ final class NoticesTest extends WP_UnitTestCase {
 		$above = $rename( 'about' );
 		$this->assertSame( '3 URLs changed. Add their redirects in Redirection.', $above['sentence'] );
 		$this->assertSame( 'View redirects (4)', $above['view'], 'The front page’s old address redirects too.' );
-		$this->assertSame( '1 old URL may now show “Page not found”.', $rename( 'history' )['sentence'], 'Only the front page’s old address.' );
+		$this->assertSame( 'The front page’s old URL may now show “Page not found”. Add its redirect in Redirection.', $rename( 'history' )['sentence'] );
 
 		update_option( Settings::OPTION, [ 'serve_redirects' => true ] );
 		$this->assertSame( '1 old URL now redirects to its new page.', $this->notice->change_notice( $this->log->latest( $this->admin ) )['sentence'] );
+	}
+
+	public function test_the_front_page_s_old_urls_are_named_by_their_number_and_the_redirect_plugin(): void {
+		$sentence = static fn( int $n, ?string $name ): string => Notices::notice_model( $n, (string) $n, 'page', null === $name ? null : [ 'name' => $name ], $n )['sentence'];
+
+		$this->assertSame( 'The front page’s old URL may now show “Page not found”. Add its redirect in Redirection.', $sentence( 1, 'Redirection' ) );
+		$this->assertSame( 'The front page’s old URL may now show “Page not found”. Add its redirect in your redirect plugin.', $sentence( 1, '' ) );
+		$this->assertSame( '1 old URL may now show “Page not found”.', $sentence( 1, null ), 'Without a redirect plugin.' );
+		$this->assertSame( '2 old URLs may now show “Page not found”.', $sentence( 2, 'Redirection' ) );
 	}
 
 	public function test_a_save_s_urls_notice_says_what_handles_its_redirects(): void {

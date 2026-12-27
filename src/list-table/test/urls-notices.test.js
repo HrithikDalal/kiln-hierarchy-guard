@@ -33,7 +33,7 @@ describe( 'the URLs notices a later change replaced', () => {
 	} );
 
 	it( 'keep the divider of a notice that offers no redirects, and touch nothing outside the notices', () => {
-		window.document.body.innerHTML = `<div class="notice kiln-hierarchy-guard-urls"><p>This save changed URLs, but their redirects couldn’t be loaded.<span class="kiln-hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="${ settings }">Set up redirects</a></p></div>
+		window.document.body.innerHTML = `<div class="notice kiln-hierarchy-guard-urls"><p>This save may have changed URLs, but their redirects couldn’t be loaded.<span class="kiln-hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="${ settings }">Set up redirects</a></p></div>
 			<p><button type="button" class="kiln-hierarchy-guard-view-redirects">View redirects</button><span class="kiln-hierarchy-guard-divider" aria-hidden="true"> ·</span></p>`;
 		const before = window.document.body.innerHTML;
 
@@ -109,14 +109,14 @@ describe( 'a URLs notice built from the server’s model', () => {
 			{
 				status: 'warning',
 				sentence:
-					'This save changed URLs, but their redirects couldn’t be loaded.',
+					'This save may have changed URLs, but their redirects couldn’t be loaded.',
 				view: 'View redirects',
 				setup,
 			},
 			null
 		);
 		expect( box.innerHTML ).toBe(
-			'<p>This save changed URLs, but their redirects couldn’t be loaded.<span class="kiln-hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="' +
+			'<p>This save may have changed URLs, but their redirects couldn’t be loaded.<span class="kiln-hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="' +
 				setup +
 				'">Set up redirects</a></p>'
 		);

@@ -189,7 +189,7 @@ describe( 'the classic confirmation', () => {
 
 		expect( submit() ).toBe( false );
 		expect( confirm ).toHaveBeenCalledWith(
-			'Saving will change the URLs of this page and of its 3 subpages. After you save, you’ll see the redirects to add. Continue?'
+			'Saving will change the URLs of this page and of its 3 subpages. After you save, you’ll get a list of the redirects to add. Continue?'
 		);
 	} );
 

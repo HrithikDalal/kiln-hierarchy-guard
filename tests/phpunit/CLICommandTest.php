@@ -46,7 +46,7 @@ final class CLICommandTest extends WP_UnitTestCase {
 		$this->assertSame( [ 'Trashed 40 subpages of page 12 with it.' ], CLI_Command::describe( $this->job( Operations::TYPE_TRASH, 0, [ 'trashed' => 40 ] ) ) );
 		$this->assertSame( [ 'Moved 4 subpages back under page 12.' ], CLI_Command::describe( $this->job( Operations::TYPE_RESTORE, 0, [ 'moved' => 4 ] ) ) );
 		$this->assertSame(
-			[ 'Moved 4 subpages back under page 12.', 'Restored 3 subpages of page 12 from the trash.' ],
+			[ 'Moved 4 subpages back under page 12.', 'Restored 3 subpages of page 12 from the Trash.' ],
 			CLI_Command::describe(
 				$this->job(
 					Operations::TYPE_RESTORE,
@@ -152,7 +152,7 @@ final class CLICommandTest extends WP_UnitTestCase {
 		$this->assertSame( 'trash', get_post_status( $kept ), 'Precondition: the filter kept it in the Trash.' );
 		$this->assertSame(
 			[
-				"Restored 1 subpage of page {$about} from the trash.",
+				"Restored 1 subpage of page {$about} from the Trash.",
 				"Could not bring back 1 subpage of page {$about}; it is where it was.",
 			],
 			WP_CLI::$lines

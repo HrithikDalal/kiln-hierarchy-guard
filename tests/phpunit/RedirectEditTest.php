@@ -271,7 +271,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 				]
 			);
 		}
-		$this->assertStringContainsString( '<p id="kiln-hierarchy-guard-target-now">This redirect points to About, which isn’t published, so it isn’t served.</p>', $this->view(), 'A draft.' );
+		$this->assertStringContainsString( '<p id="kiln-hierarchy-guard-target-now">This redirect points to About, which isn’t published, so it isn’t active.</p>', $this->view(), 'A draft.' );
 
 		wp_update_post(
 			[
@@ -282,7 +282,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 		);
 		wp_trash_post( $this->ids['about'] );
 
-		$this->assertStringContainsString( '<p id="kiln-hierarchy-guard-target-now">This redirect points to &lt;i&gt;Lab&lt;/i&gt; Co, which isn’t published, so it isn’t served.</p>', $this->view(), 'In the Trash, its title escaped.' );
+		$this->assertStringContainsString( '<p id="kiln-hierarchy-guard-target-now">This redirect points to &lt;i&gt;Lab&lt;/i&gt; Co, which isn’t published, so it isn’t active.</p>', $this->view(), 'In the Trash, its title escaped.' );
 
 		wp_untrash_post( $this->ids['about'] );
 		wp_update_post(
@@ -304,7 +304,7 @@ final class RedirectEditTest extends WP_UnitTestCase {
 		$this->trash_raw( $this->ids['company'] );
 		$this->open();
 
-		$this->assertStringContainsString( '<p id="kiln-hierarchy-guard-target-now">This redirect points to About, which isn’t published, so it isn’t served.</p>', $this->view() );
+		$this->assertStringContainsString( '<p id="kiln-hierarchy-guard-target-now">This redirect points to About, which isn’t published, so it isn’t active.</p>', $this->view() );
 	}
 
 	public function test_the_view_without_its_nonce_is_the_list_and_without_manage_options_is_refused(): void {

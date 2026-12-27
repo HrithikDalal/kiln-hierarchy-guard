@@ -31,7 +31,7 @@ const printed = {
 	},
 	keep: {
 		label: 'Leave subpages where they are',
-		description: 'Their URLs will contain “__trashed” until you move them.',
+		description: 'Their URLs change until you move them.',
 	},
 };
 
@@ -150,7 +150,7 @@ describe( 'what the dialog reads from a row', () => {
 				children: facts.children,
 			} )
 		).toBe(
-			'“Studio” has 2 subpages. The subpages stay where they are, and their URLs will contain “__trashed” until you move them.'
+			'“Studio” has 2 subpages. The subpages stay where they are, and their URLs change until you move them.'
 		);
 	} );
 } );
@@ -581,7 +581,7 @@ describe( 'a row title', () => {
 				capped: true,
 			} )
 		).toBe(
-			'“Team” has 1,000+ subpages. That’s more than 1,000, so they’ll move up one level instead of going to the Trash.'
+			'“Team” has 1,000+ subpages. There are more than 1,000, so they’ll move up one level instead of going to the Trash.'
 		);
 	} );
 } );
@@ -663,14 +663,41 @@ describe( 'the sentence for several pages above the front page', () => {
 	it( 'says that the front page keeps its URL next to other subpages', () => {
 		const pages = [ above, { ...above, example } ];
 		expect( sentence( 'keep', 2, pages ) ).toMatch(
-			/ The subpages stay where they are, and their URLs will contain “__trashed” until you move them\. The front page’s URL stays the same\.$/
+			/ The subpages stay where they are\. Their URLs change until you move them, except the front page’s\.$/
 		);
 		expect( sentence( 'reparent', 2, pages ) ).toMatch(
-			/ The subpages move up one level and get new URLs\. The front page’s URL stays the same\.$/
+			/ The subpages move up one level\. Their URLs change, except the front page’s\.$/
 		);
 		expect( sentence( 'trash_children', 2, pages ) ).not.toContain(
-			'The front page’s URL'
+			'front page’s'
 		);
+	} );
+
+	it( 'says that only the URLs below the front page change when it is the only subpage and has subpages', () => {
+		const pages = [ { ...above, example } ];
+		expect( sentence( 'keep', 3, pages ) ).toMatch(
+			/ that’s 3 subpages\. The front page stays where it is, but the URLs of its subpages change until you move it\.$/
+		);
+		expect( sentence( 'reparent', 3, pages ) ).toMatch(
+			/ that’s 3 subpages\. The front page moves up one level, and its subpages get new URLs\.$/
+		);
+		expect( sentence( 'trash_children', 3, pages ) ).toMatch(
+			/ The subpages go to the Trash too\. /
+		);
+		expect(
+			sentence( 'keep', 1, pages ),
+			'Its subpages are selected.'
+		).toMatch( / The subpages stay where they are\.$/ );
+		expect(
+			sentence( 'reparent', 3, [
+				{ ...above, example: { ...example, to: '/a/b/' } },
+			] ),
+			'Moving up changes no URL.'
+		).toMatch( / The subpages move up one level\.$/ );
+		expect(
+			sentence( 'keep', 3, [ above ] ),
+			'None of its subpages is published.'
+		).toMatch( / The subpages stay where they are\.$/ );
 	} );
 
 	it( 'names no new URL when moving up changes none', () => {

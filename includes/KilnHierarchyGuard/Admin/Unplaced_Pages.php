@@ -119,12 +119,12 @@ final class Unplaced_Pages {
 			esc_html(
 				sprintf(
 					/* translators: %s: number of pages, such as 3 or 1,000+. */
-					_n( '%s page has a parent that is missing or in the Trash, so the Tree doesn’t show it.', '%s pages have a parent that is missing or in the Trash, so the Tree doesn’t show them.', $n, 'kiln-hierarchy-guard' ),
+					_n( '%s page isn’t shown here because its parent is missing or in the Trash.', '%s pages aren’t shown here because their parents are missing or in the Trash.', $n, 'kiln-hierarchy-guard' ),
 					Subtree::format_count( $n, $count > $cap )
 				)
 			),
 			esc_url( add_query_arg( Tree_View::QUERY_VAR, self::VIEW, Tree_View::url( $type ) ) ),
-			esc_html( _n( 'View this page', 'View these pages', $n, 'kiln-hierarchy-guard' ) )
+			esc_html( _n( 'Show this page', 'Show these pages', $n, 'kiln-hierarchy-guard' ) )
 		);
 	}
 

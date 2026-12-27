@@ -163,7 +163,7 @@ function genericTail( policy, urlsChange ) {
 			printed( contract.POLICY_TRASH_CHILDREN ).description,
 		[ contract.POLICY_KEEP ]: urlsChange
 			? __(
-					'The subpages stay where they are, and their URLs will contain “__trashed” until you move them.',
+					'The subpages stay where they are, and their URLs change until you move them.',
 					'kiln-hierarchy-guard'
 				)
 			: __( 'The subpages stay where they are.', 'kiln-hierarchy-guard' ),
@@ -182,7 +182,7 @@ function fallbackSentence( cap ) {
 	return sprintf(
 		/* translators: %s: the most subpages trashed together with a page, such as 1,000; "they" are the page's subpages. */
 		__(
-			'That’s more than %s, so they’ll move up one level instead of going to the Trash.',
+			'There are more than %s, so they’ll move up one level instead of going to the Trash.',
 			'kiln-hierarchy-guard'
 		),
 		formatCount( cap )
@@ -529,7 +529,7 @@ function partlyMovedSentence( page ) {
 				)
 			: /* translators: "They" are the subpages of the page being trashed. */
 				__(
-					'They’ll become top-level pages and get new URLs, except the front page.',
+					'They’ll become top-level pages. Their URLs change, except the front page’s.',
 					'kiln-hierarchy-guard'
 				);
 	}
@@ -546,7 +546,7 @@ function partlyMovedSentence( page ) {
 	return sprintf(
 		/* translators: %s: title of the page the subpages move under; "They" are the subpages. */
 		__(
-			'They’ll move up under “%s” and get new URLs, except the front page.',
+			'They’ll move up under “%s”. Their URLs change, except the front page’s.',
 			'kiln-hierarchy-guard'
 		),
 		page.to.title
@@ -595,20 +595,77 @@ export function bulkSentence(
 			)
 		);
 	}
-	const urls =
-		urlsChange && 'alone' !== front && someUrlChanges( preview, policy );
 	return [
 		head,
 		othersSentence( count, capped ),
-		! allStay( preview, policy ) && genericTail( policy, urls ),
-		urls &&
-			'beside' === front &&
-			contract.POLICY_TRASH_CHILDREN !== policy &&
-			frontUrlSentence(),
+		! allStay( preview, policy ) &&
+			bulkTail( preview, policy, urlsChange, front ),
 		bulkFallbackSentence( preview, policy, cap ),
 	]
 		.filter( Boolean )
 		.join( ' ' );
+}
+
+/**
+ * Returns what a policy does to the subpages of several pages.
+ *
+ * @param {Object}  preview    Trash preview.
+ * @param {string}  policy     Trash policy.
+ * @param {boolean} urlsChange Whether moving a page changes its URL.
+ * @param {string}  front      Result of frontPlace().
+ * @return {string} Sentences.
+ */
+function bulkTail( preview, policy, urlsChange, front ) {
+	const urls = urlsChange && someUrlChanges( preview, policy );
+	if ( ! urls || ! front || contract.POLICY_TRASH_CHILDREN === policy ) {
+		return genericTail( policy, urls );
+	}
+	if ( 'beside' === front ) {
+		return besideFrontTail( policy );
+	}
+	const below =
+		preview.total.count > 1 &&
+		preview.pages.some( ( page ) => givesNewUrl( page, policy ) );
+	return below ? aboveFrontTail( policy ) : genericTail( policy, false );
+}
+
+/**
+ * Returns what a policy does to the subpages of several pages when the front
+ * page is one of them.
+ *
+ * @param {string} policy Trash policy, either reparent or keep.
+ * @return {string} Sentences.
+ */
+function besideFrontTail( policy ) {
+	return contract.POLICY_REPARENT === policy
+		? __(
+				'The subpages move up one level. Their URLs change, except the front page’s.',
+				'kiln-hierarchy-guard'
+			)
+		: __(
+				'The subpages stay where they are. Their URLs change until you move them, except the front page’s.',
+				'kiln-hierarchy-guard'
+			);
+}
+
+/**
+ * Returns what a policy does when the front page is the only subpage of several
+ * pages and has subpages itself.
+ *
+ * @param {string} policy Trash policy, either reparent or keep.
+ * @return {string} Sentence.
+ */
+function aboveFrontTail( policy ) {
+	return contract.POLICY_REPARENT === policy
+		? __(
+				'The front page moves up one level, and its subpages get new URLs.',
+				'kiln-hierarchy-guard'
+			)
+		: /* translators: "it" is the front page. */
+			__(
+				'The front page stays where it is, but the URLs of its subpages change until you move it.',
+				'kiln-hierarchy-guard'
+			);
 }
 
 /**
@@ -698,10 +755,10 @@ export function bulkFallbackSentence( preview, policy, cap ) {
 		return '';
 	}
 	return sprintf(
-		/* translators: %s: the most subpages trashed together with a page, such as 1,000. */
+		/* translators: %s: the most subpages trashed together with a page, such as 1,000; "they" are the page's subpages. */
 		_n(
-			'A page with more than %s subpage has them moved up instead.',
-			'A page with more than %s subpages has them moved up instead.',
+			'If a page has more than %s subpage, they move up one level instead.',
+			'If a page has more than %s subpages, they move up one level instead.',
 			cap,
 			'kiln-hierarchy-guard'
 		),
@@ -989,13 +1046,19 @@ function afterSaveSentence( { served, recorded = true }, one ) {
 					'kiln-hierarchy-guard'
 				);
 	}
-	return served
+	if ( ! served ) {
+		return __(
+			'After you save, you’ll get a list of the redirects to add.',
+			'kiln-hierarchy-guard'
+		);
+	}
+	return one
 		? __(
-				'The old URLs will redirect to the new ones.',
+				'The old URL will redirect to the new one.',
 				'kiln-hierarchy-guard'
 			)
 		: __(
-				'After you save, you’ll see the redirects to add.',
+				'The old URLs will redirect to the new ones.',
 				'kiln-hierarchy-guard'
 			);
 }
@@ -1062,20 +1125,20 @@ export function bulkEditWarning(
 	return [
 		subpagesOnly
 			? sprintf(
-					/* translators: %s: number of the pages it moves that have subpages. */
+					/* translators: %s: number of the moved pages that have subpages. */
 					_n(
-						'Saving will change the URLs of the subpages under %s of the pages it moves.',
-						'Saving will change the URLs of the subpages under %s of the pages it moves.',
+						'Saving will change the URLs of the subpages under %s of the pages you’re moving.',
+						'Saving will change the URLs of the subpages under %s of the pages you’re moving.',
 						pages,
 						'kiln-hierarchy-guard'
 					),
 					formatCount( pages )
 				)
 			: sprintf(
-					/* translators: %s: number of the pages it moves that have subpages. */
+					/* translators: %s: number of the moved pages that have subpages. */
 					_n(
-						'Saving will change the URLs of the pages it moves, and of the subpages under %s of them.',
-						'Saving will change the URLs of the pages it moves, and of the subpages under %s of them.',
+						'Saving will change the URLs of the pages you’re moving, and of the subpages under %s of them.',
+						'Saving will change the URLs of the pages you’re moving, and of the subpages under %s of them.',
 						pages,
 						'kiln-hierarchy-guard'
 					),

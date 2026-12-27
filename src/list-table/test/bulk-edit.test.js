@@ -132,7 +132,7 @@ describe( 'the Bulk Edit warning when old URLs aren’t recorded', () => {
 		choose( '7' );
 
 		expect( box().textContent ).toBe(
-			'Saving will change the URLs of the pages it moves, and of the subpages under 1 of them. Links to the old URLs may stop working.'
+			'Saving will change the URLs of the pages you’re moving, and of the subpages under 1 of them. Links to the old URLs may stop working.'
 		);
 	} );
 } );
@@ -150,7 +150,7 @@ describe( 'the Bulk Edit warning about private pages', () => {
 		render( [ row( 1, 'private', 3 ), row( 2, 'draft', 0 ) ] );
 		choose( '7' );
 		expect( box().textContent ).toBe(
-			'Saving will change the URLs of the subpages under 1 of the pages it moves. After you save, you’ll see the redirects to add.'
+			'Saving will change the URLs of the subpages under 1 of the pages you’re moving. After you save, you’ll get a list of the redirects to add.'
 		);
 	} );
 
@@ -158,7 +158,7 @@ describe( 'the Bulk Edit warning about private pages', () => {
 		render( [ row( 1, 'private', 3 ), row( 2, 'publish', 0 ) ] );
 		choose( '7' );
 		expect( box().textContent ).toContain(
-			'the URLs of the pages it moves, and of the subpages under 1 of them.'
+			'the URLs of the pages you’re moving, and of the subpages under 1 of them.'
 		);
 	} );
 } );
@@ -193,7 +193,7 @@ describe( 'the Bulk Edit warning about the front page', () => {
 		choose( '7' );
 
 		expect( box().textContent ).toMatch(
-			/^Saving will change the URLs of the subpages under 1 of the pages it moves\. .* The front page’s URL stays the same\.$/
+			/^Saving will change the URLs of the subpages under 1 of the pages you’re moving\. .* The front page’s URL stays the same\.$/
 		);
 	} );
 
@@ -206,7 +206,7 @@ describe( 'the Bulk Edit warning about the front page', () => {
 		render( [ row( 1, above ), row( 2, { children: 3 } ) ] );
 		choose( '7' );
 		expect( box().textContent ).toContain(
-			'the URLs of the pages it moves, and of the subpages under 1 of them.'
+			'the URLs of the pages you’re moving, and of the subpages under 1 of them.'
 		);
 	} );
 } );
@@ -252,7 +252,7 @@ describe( 'the Bulk Edit warning', () => {
 
 		expect( box().hidden ).toBe( false );
 		expect( box().textContent ).toBe(
-			'Saving will change the URLs of the pages it moves, and of the subpages under 2 of them. After you save, you’ll see the redirects to add.'
+			'Saving will change the URLs of the pages you’re moving, and of the subpages under 2 of them. After you save, you’ll get a list of the redirects to add.'
 		);
 		expect(
 			window.document

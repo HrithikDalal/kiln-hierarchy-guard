@@ -139,7 +139,7 @@ final class CsvDownloadTest extends WP_UnitTestCase {
 		Harness::new_request();
 		wp_delete_post( $this->ids['about'], true );
 
-		$this->assertSame( 'These redirects are no longer available. A page they belong to was deleted for good.', $this->follow( Csv_Download::url( $this->change_id, 'generic' ) ) );
+		$this->assertSame( 'These redirects are no longer available. A page they belong to was permanently deleted.', $this->follow( Csv_Download::url( $this->change_id, 'generic' ) ) );
 	}
 
 	/**
@@ -265,7 +265,7 @@ final class CsvDownloadTest extends WP_UnitTestCase {
 	public function test_all_redirects_need_the_capability_of_the_settings(): void {
 		foreach ( [ 'editor', 'subscriber' ] as $role ) {
 			wp_set_current_user( self::factory()->user->create( [ 'role' => $role ] ) );
-			$this->assertSame( 'Sorry, you are not allowed to change redirects.', $this->follow_all(), $role );
+			$this->assertSame( 'Sorry, you are not allowed to download redirects.', $this->follow_all(), $role );
 		}
 	}
 
@@ -285,7 +285,7 @@ final class CsvDownloadTest extends WP_UnitTestCase {
 
 	public function test_without_a_redirect_there_is_a_notice_instead_of_an_empty_file(): void {
 		$this->set_permalink_structure( '' );
-		$this->assert_left_with( 'No old URL needs a redirect. There’s nothing to download.', 'info', $this->follow_all() );
+		$this->assert_left_with( 'None of these redirects is needed or possible right now. There’s nothing to download.', 'info', $this->follow_all() );
 	}
 
 	public function test_a_failed_query_gives_a_notice_instead_of_a_shortened_file(): void {

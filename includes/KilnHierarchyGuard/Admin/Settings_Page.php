@@ -356,10 +356,10 @@ final class Settings_Page {
 		$table->search_box( __( 'Search Redirects', 'kiln-hierarchy-guard' ), 'kiln-hierarchy-guard-search' );
 		$table->display();
 		echo '</form>';
-		$checks = __( 'At each old URL, the Status column checks only for a post or page.', 'kiln-hierarchy-guard' );
+		$checks = __( 'The Status column notices when a post or page uses an old URL.', 'kiln-hierarchy-guard' );
 		/* translators: "It" is the Status column. */
 		$others = __( 'It doesn’t check archives or other plugins’ redirect rules.', 'kiln-hierarchy-guard' );
-		$shared = Settings::serve_redirects() ? ' ' . __( 'If two recorded redirects have the same old URL, only one is served, though both may show Active.', 'kiln-hierarchy-guard' ) : '';
+		$shared = Settings::serve_redirects() ? ' ' . __( 'If two recorded redirects have the same old URL, only one works, though both may show Active.', 'kiln-hierarchy-guard' ) : '';
 		printf( '<p class="description">%s</p>', esc_html( $checks . ' ' . $others . $shared ) );
 	}
 
@@ -451,7 +451,7 @@ final class Settings_Page {
 	 */
 	private static function warn_notice(): string {
 		/* translators: 1: the option “Only warn”, 2: URL of the Settings tab. */
-		$text = __( '“%1$s” is selected in the <a href="%2$s">Settings tab</a>, so Hierarchy Guard doesn’t record old URLs or redirect the ones listed here.', 'kiln-hierarchy-guard' );
+		$text = __( '“%1$s” is selected on the <a href="%2$s">Settings tab</a>, so Hierarchy Guard doesn’t record old URLs or redirect the ones listed here.', 'kiln-hierarchy-guard' );
 		return self::with_link( sprintf( $text, esc_html( Settings::mode_label( Settings::MODE_WARN ) ), esc_url( self::mode_url() ) ) );
 	}
 
@@ -467,7 +467,7 @@ final class Settings_Page {
 		$name = $provider['name'] ?? '';
 		if ( null === $provider && Paths::pretty() ) {
 			/* translators: "them" are the listed redirects. 1: the option “Warn and redirect automatically”, 2: URL of the Settings tab. */
-			$text = __( 'Add them in your redirect plugin, or choose “%1$s” in the <a href="%2$s">Settings tab</a>.', 'kiln-hierarchy-guard' );
+			$text = __( 'Add them in your redirect plugin, or choose “%1$s” on the <a href="%2$s">Settings tab</a>.', 'kiln-hierarchy-guard' );
 			$add  = self::with_link( sprintf( $text, esc_html( Settings::mode_label( Settings::MODE_REDIRECT ) ), esc_url( self::mode_url() ) ) );
 		} elseif ( '' !== $name ) {
 			/* translators: "them" are the listed redirects. %s: name of the detected redirect plugin. */
@@ -486,7 +486,10 @@ final class Settings_Page {
 	 */
 	private static function plain_notice(): array {
 		if ( ! Settings::serve_redirects() ) {
-			return [ esc_html__( 'Permalinks are set to Plain, so URL changes aren’t recorded.', 'kiln-hierarchy-guard' ), 'info' ];
+			$plain = esc_html__( 'Permalinks are set to Plain, so URL changes aren’t recorded.', 'kiln-hierarchy-guard' );
+			/* translators: "them" are the URL changes. %s: URL of Settings › Permalinks. */
+			$choose = sprintf( __( 'To record them, choose another structure in <a href="%s">Permalink settings</a>.', 'kiln-hierarchy-guard' ), esc_url( admin_url( 'options-permalink.php' ) ) );
+			return [ $plain . ' ' . self::with_link( $choose ), 'info' ];
 		}
 		/* translators: "these" are the listed redirects. */
 		$plain = esc_html__( 'Redirects need a permalink structure other than Plain, so these aren’t active.', 'kiln-hierarchy-guard' );
@@ -514,8 +517,8 @@ final class Settings_Page {
 	private static function provider_note( string $name ): string {
 		return '' !== $name
 			? /* translators: %s: name of the detected redirect plugin. */
-			sprintf( __( '%s is active.', 'kiln-hierarchy-guard' ), $name )
-			: __( 'A redirect plugin is active.', 'kiln-hierarchy-guard' );
+			sprintf( __( '%s is active and can redirect old URLs to their new pages instead.', 'kiln-hierarchy-guard' ), $name )
+			: __( 'A redirect plugin is active and can redirect old URLs to their new pages instead.', 'kiln-hierarchy-guard' );
 	}
 
 	/**
@@ -692,11 +695,14 @@ final class Settings_Page {
 	 * @return string
 	 */
 	private static function warn_line(): string {
-		$line = __( 'You see a warning, and WordPress does the rest.', 'kiln-hierarchy-guard' ) . ' ' . __( 'Old URLs aren’t recorded, so Hierarchy Guard can’t redirect them later.', 'kiln-hierarchy-guard' );
-		if ( Trash_Handler::trash_is_off() ) {
-			$line .= ' ' . __( 'The Trash is turned off on this site, so when a page is deleted, WordPress moves its subpages up one level.', 'kiln-hierarchy-guard' );
-		}
-		return $line;
+		$warning    = __( 'You see a warning, and WordPress does the rest.', 'kiln-hierarchy-guard' );
+		$unrecorded = __( 'Old URLs aren’t recorded, so Hierarchy Guard can’t redirect them later.', 'kiln-hierarchy-guard' );
+		return implode(
+			' ',
+			Trash_Handler::trash_is_off()
+				? [ $warning, $unrecorded, __( 'The Trash is turned off on this site, so when a page is deleted, WordPress moves its subpages up one level.', 'kiln-hierarchy-guard' ) ]
+				: [ $warning, __( 'Subpages of a trashed page stay where they are.', 'kiln-hierarchy-guard' ), $unrecorded ]
+		);
 	}
 
 	/**
@@ -732,10 +738,7 @@ final class Settings_Page {
 	private static function redirect_lines( ?array $provider ): array {
 		$lines = [ self::with_choice( __( 'Hierarchy Guard redirects old URLs to the new ones, so you don’t need a redirect plugin.', 'kiln-hierarchy-guard' ) ) ];
 		if ( null !== $provider ) {
-			$lines[] = '' !== $provider['name']
-				? /* translators: %s: name of the detected redirect plugin. */
-				sprintf( __( '%s is active and can redirect old URLs to their new pages instead.', 'kiln-hierarchy-guard' ), $provider['name'] )
-				: __( 'A redirect plugin is active and can redirect old URLs to their new pages instead.', 'kiln-hierarchy-guard' );
+			$lines[] = self::provider_note( $provider['name'] );
 		}
 		return $lines;
 	}

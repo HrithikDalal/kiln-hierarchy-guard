@@ -1760,7 +1760,7 @@ final class TrashHandlerTest extends WP_UnitTestCase {
 		$restore                       = Operations::new_job( Operations::TYPE_RESTORE, 12, 'page', 0 );
 		$restore['counts']['moved']    = 1;
 		$restore['counts']['restored'] = 3;
-		$this->assertSame( [ 'Moved 1 subpage back under page 12.', 'Restored 3 subpages of page 12 from the trash.' ], Trash_Handler::cli_lines( $restore, false ) );
+		$this->assertSame( [ 'Moved 1 subpage back under page 12.', 'Restored 3 subpages of page 12 from the Trash.' ], Trash_Handler::cli_lines( $restore, false ) );
 
 		$job['to']              = 7;
 		$job['counts']['moved'] = 899;

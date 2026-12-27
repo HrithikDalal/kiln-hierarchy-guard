@@ -201,7 +201,7 @@ final class Settings {
 			self::POLICY_KEEP           => [
 				'label'       => __( 'Leave subpages where they are', 'kiln-hierarchy-guard' ),
 				/* translators: "Their" and "them" are the subpages of the page being trashed. */
-				'description' => $urls ? __( 'Their URLs will contain “__trashed” until you move them.', 'kiln-hierarchy-guard' ) : '',
+				'description' => $urls ? __( 'Their URLs change until you move them.', 'kiln-hierarchy-guard' ) : '',
 			],
 		};
 	}

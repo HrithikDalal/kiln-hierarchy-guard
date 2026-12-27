@@ -291,10 +291,12 @@ final class Redirects_Table extends WP_List_Table {
 			esc_html_e( 'No redirects are listed yet.', 'kiln-hierarchy-guard' );
 			return;
 		}
-		esc_html_e( 'No redirects have been recorded yet.', 'kiln-hierarchy-guard' );
 		if ( Settings::only_warns() ) {
+			/* translators: %s: the option “Only warn”. */
+			printf( esc_html__( 'No redirects have been recorded. While “%s” is selected, Hierarchy Guard doesn’t record old URLs.', 'kiln-hierarchy-guard' ), esc_html( Settings::mode_label( Settings::MODE_WARN ) ) );
 			return;
 		}
+		esc_html_e( 'No redirects have been recorded yet.', 'kiln-hierarchy-guard' );
 		echo ' ';
 		if ( Paths::pretty() ) {
 			esc_html_e( 'When a page’s URL changes, you can view and download its redirect here.', 'kiln-hierarchy-guard' );

@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Kiln Hierarchy Guard
  * Plugin URI:        https://hrithikdalal.com/kiln/hierarchy-guard/
- * Description:       Shows page hierarchy in wp-admin, warns before a change breaks subpage URLs, and records old URLs so they can be redirected.
+ * Description:       Shows page hierarchy in wp-admin, warns before a change breaks subpage URLs, and lists or redirects the old URLs.
  * Version:           1.0.1
  * Requires at least: 6.6
  * Requires PHP:      8.0

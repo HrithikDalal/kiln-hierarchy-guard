@@ -20,7 +20,7 @@ beforeAll( () => {
 describe( 'the warning before a save', () => {
 	it( 'says the URLs change and what happens to the old ones, by whether the type is served', () => {
 		expect( warningOf( page(), true ) ).toBe(
-			'Saving will change the URLs of this page and of its 3 subpages. After you save, you’ll see the redirects to add.'
+			'Saving will change the URLs of this page and of its 3 subpages. After you save, you’ll get a list of the redirects to add.'
 		);
 		expect(
 			warningOf(
@@ -57,10 +57,10 @@ describe( 'the warning before a save', () => {
 
 	it( 'says that the front page keeps its URL', () => {
 		expect( warningOf( page( { front: 'below' } ), true ) ).toBe(
-			'Saving will change the URLs of this page and of its 3 subpages. After you save, you’ll see the redirects to add. The front page’s URL stays the same.'
+			'Saving will change the URLs of this page and of its 3 subpages. After you save, you’ll get a list of the redirects to add. The front page’s URL stays the same.'
 		);
 		expect( warningOf( page( { front: 'self' } ), true ) ).toBe(
-			'Saving will change the URLs of its 3 subpages. After you save, you’ll see the redirects to add.'
+			'Saving will change the URLs of its 3 subpages. After you save, you’ll get a list of the redirects to add.'
 		);
 		expect(
 			warningOf(
@@ -91,10 +91,10 @@ describe( 'the warning before a save', () => {
 	it( 'names only the subpages of a page without a public URL', () => {
 		const hidden = { urls_change: false, subpages_only: true };
 		expect( warningOf( page( hidden ), true ) ).toBe(
-			'Saving will change the URLs of its published subpages. After you save, you’ll see the redirects to add.'
+			'Saving will change the URLs of its published subpages. After you save, you’ll get a list of the redirects to add.'
 		);
 		expect( warningOf( page( { ...hidden, front: 'below' } ), true ) ).toBe(
-			'Saving will change the URLs of its published subpages. After you save, you’ll see the redirects to add. The front page’s URL stays the same.'
+			'Saving will change the URLs of its published subpages. After you save, you’ll get a list of the redirects to add. The front page’s URL stays the same.'
 		);
 	} );
 

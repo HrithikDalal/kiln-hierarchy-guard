@@ -138,7 +138,7 @@ describe( 'the notice when a save’s redirects can’t be loaded', () => {
 		expect( failureNotice() ).toEqual( {
 			status: 'warning',
 			sentence:
-				'This save changed URLs, but their redirects couldn’t be loaded.',
+				'This save may have changed URLs, but their redirects couldn’t be loaded.',
 			view: 'View redirects',
 			setup,
 		} );

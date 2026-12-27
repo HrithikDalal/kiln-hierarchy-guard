@@ -399,11 +399,36 @@ final class Trash_Handler {
 	 * @return bool False when the subpages could not be read.
 	 */
 	public static function would_change_urls( WP_Post $post ): bool {
-		$type = (string) $post->post_type;
-		if ( '' === Paths::url( $type, Paths::uri( $post ) ) || str_ends_with( (string) $post->post_name, '__trashed' ) ) {
+		if ( ! self::would_change_slug( $post ) ) {
 			return false;
 		}
-		return Database_Read::twice( static fn(): bool => [] !== array_diff( Subtree::published_children( [ (int) $post->ID ], $type, 2 ), [ Operations::front_page_id() ] ), false );
+		return Database_Read::twice( static fn(): bool => [] !== array_diff( Subtree::published_children( [ (int) $post->ID ], (string) $post->post_type, 2 ), [ Operations::front_page_id() ] ), false );
+	}
+
+	/**
+	 * Checks whether the published front page is the only subpage of a page, and
+	 * trashing the page would change the URLs of the front page's subpages.
+	 *
+	 * @param WP_Post $post A live page.
+	 * @return bool False when the subpages could not be read.
+	 */
+	public static function would_change_urls_below_front_page( WP_Post $post ): bool {
+		$front = Special_Pages::fixed_front_page();
+		if ( 0 === $front || (int) wp_get_post_parent_id( $front ) !== (int) $post->ID || ! self::would_change_slug( $post ) ) {
+			return false;
+		}
+		return Database_Read::twice( static fn(): bool => Subtree::live_children( (int) $post->ID, (string) $post->post_type, 2 ) === [ $front ] && self::front_page_has_subpages(), false );
+	}
+
+	/**
+	 * Checks whether trashing a page changes a slug that is part of its subpages'
+	 * URLs.
+	 *
+	 * @param WP_Post $post A live page.
+	 * @return bool
+	 */
+	private static function would_change_slug( WP_Post $post ): bool {
+		return '' !== Paths::url( (string) $post->post_type, Paths::uri( $post ) ) && ! str_ends_with( (string) $post->post_name, '__trashed' );
 	}
 
 	/**
@@ -616,7 +641,7 @@ final class Trash_Handler {
 			$lines[] = sprintf( 'Moved %s back under page %d.', CLI_Command::subpages( (int) $counts['moved'] ), $root );
 		}
 		if ( (int) $counts['restored'] > 0 ) {
-			$lines[] = sprintf( 'Restored %s of page %d from the trash.', CLI_Command::subpages( (int) $counts['restored'] ), $root );
+			$lines[] = sprintf( 'Restored %s of page %d from the Trash.', CLI_Command::subpages( (int) $counts['restored'] ), $root );
 		}
 		if ( (int) $counts['left'] > 0 ) {
 			$left    = (int) $counts['left'];

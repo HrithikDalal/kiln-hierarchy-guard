@@ -209,7 +209,7 @@ describe( 'the trash dialog’s Move to Trash', () => {
 
 			expect( speak.mock.calls ).toEqual( [
 				[
-					'A page with more than 1,000 subpages has them moved up instead. You can’t move some of the subpages to the Trash. They’ll stay where they are.',
+					'If a page has more than 1,000 subpages, they move up one level instead. You can’t move some of the subpages to the Trash. They’ll stay where they are.',
 					'polite',
 				],
 			] );
@@ -325,7 +325,7 @@ describe( 'the trash dialog’s Move to Trash', () => {
 				'kiln-hierarchy-guard-trash-sentence'
 			).textContent
 		).toBe(
-			'2 of the selected pages have subpages. Apart from the selected pages, that’s 2 subpages. The subpages stay where they are, and their URLs will contain “__trashed” until you move them.'
+			'2 of the selected pages have subpages. Apart from the selected pages, that’s 2 subpages. The subpages stay where they are, and their URLs change until you move them.'
 		);
 		expect(
 			window.document.querySelector( 'input[value="keep"]' ).checked
@@ -398,7 +398,7 @@ describe( 'the trash dialog without options', () => {
 			[ 7, 8 ],
 			() => {},
 			several +
-				' The subpages stay where they are, and their URLs will contain “__trashed” until you move them.',
+				' The subpages stay where they are, and their URLs change until you move them.',
 		],
 		[
 			'one page, Plain permalinks',
@@ -435,7 +435,7 @@ describe( 'the trash dialog without options', () => {
 				total.front = true;
 			},
 			several +
-				' The subpages stay where they are, and their URLs will contain “__trashed” until you move them. The front page’s URL stays the same.',
+				' The subpages stay where they are. Their URLs change until you move them, except the front page’s.',
 		],
 		[
 			'more pages than the preview describes',
@@ -445,7 +445,7 @@ describe( 'the trash dialog without options', () => {
 				about.example = null;
 			},
 			several +
-				' The subpages stay where they are, and their URLs will contain “__trashed” until you move them.',
+				' The subpages stay where they are, and their URLs change until you move them.',
 		],
 	] )(
 		'says what happens: %s',

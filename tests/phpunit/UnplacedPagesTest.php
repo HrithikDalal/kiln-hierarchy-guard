@@ -115,10 +115,10 @@ final class UnplacedPagesTest extends WP_UnitTestCase {
 
 	public function test_the_line_counts_live_pages_whose_parent_is_missing_or_in_the_trash(): void {
 		$this->trash_raw( $this->ids['team'] );
-		$this->assertSame( '1 page has a parent that is missing or in the Trash, so the Tree doesn’t show it. View this page', $this->line() );
+		$this->assertSame( '1 page isn’t shown here because its parent is missing or in the Trash. Show this page', $this->line() );
 
 		$this->lose( $this->ids['about'] );
-		$this->assertSame( '2 pages have a parent that is missing or in the Trash, so the Tree doesn’t show them. View these pages', $this->line() );
+		$this->assertSame( '2 pages aren’t shown here because their parents are missing or in the Trash. Show these pages', $this->line() );
 	}
 
 	public function test_the_line_leaves_out_pages_that_the_list_hides_from_the_user(): void {

@@ -673,7 +673,7 @@ final class SettingsTest extends WP_UnitTestCase {
 				],
 				'keep'           => [
 					'label'       => 'Leave subpages where they are',
-					'description' => 'Their URLs will contain “__trashed” until you move them.',
+					'description' => 'Their URLs change until you move them.',
 				],
 			],
 			Settings::policy_copy()

@@ -194,7 +194,7 @@ final class Changes_Controller {
 		}
 		if ( ! empty( $collected['gone'] ) ) {
 			/* translators: Follows "These redirects are no longer available."; "they" are those redirects. */
-			return self::gone( __( 'A page they belong to was deleted for good.', 'kiln-hierarchy-guard' ) );
+			return self::gone( __( 'A page they belong to was permanently deleted.', 'kiln-hierarchy-guard' ) );
 		}
 		return $collected;
 	}
@@ -212,7 +212,7 @@ final class Changes_Controller {
 			return '';
 		}
 		/* translators: "them" are the redirects the user asked for. */
-		$text = ' ' . __( 'Find them on the Redirects tab.', 'kiln-hierarchy-guard' );
+		$text = ' ' . __( 'Find them in Settings › Hierarchy Guard, on the Redirects tab.', 'kiln-hierarchy-guard' );
 		if ( Paths::pretty() && ! Recent_Records::building() ) {
 			/* translators: "them" are the redirects the user asked for, "there" is the Redirects tab. */
 			$text .= ' ' . __( 'You can download them there as a CSV.', 'kiln-hierarchy-guard' );

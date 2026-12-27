@@ -244,6 +244,7 @@ final class TrashOffTest extends WP_UnitTestCase {
 		( new Settings_Page( new Providers(), new Records( new Ledger() ) ) )->render_mode();
 		$html = (string) ob_get_clean();
 
+		$this->assertStringNotContainsString( 'stay where they are', $html );
 		$this->assertStringContainsString( 'so Hierarchy Guard can’t redirect them later. The Trash is turned off on this site, so when a page is deleted, WordPress moves its subpages up one level.</p>', $html );
 	}
 

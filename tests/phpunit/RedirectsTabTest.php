@@ -357,7 +357,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$this->recorded( $this->ids['about'], 'old-about' );
 		$lists = 'Hierarchy Guard lists these redirects, but doesn’t redirect the old URLs itself. ';
 
-		$this->assertSame( [ [ 'info', $lists . 'Add them in your redirect plugin, or choose “Warn and redirect automatically” in the ' . self::settings_link() . '.' ] ], $this->notices() );
+		$this->assertSame( [ [ 'info', $lists . 'Add them in your redirect plugin, or choose “Warn and redirect automatically” on the ' . self::settings_link() . '.' ] ], $this->notices() );
 
 		$this->with_provider( 'Custom & Co' );
 		$this->assertSame( [ [ 'info', $lists . 'Add them in Custom &amp; Co.' ] ], $this->notices(), 'One notice, which names the plugin.' );
@@ -372,16 +372,16 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$this->assertSame( [], $this->notices() );
 
 		$this->with_provider( 'Redirection' );
-		$this->assertSame( [ [ 'info', 'Redirection is active.' ] ], $this->notices() );
+		$this->assertSame( [ [ 'info', 'Redirection is active and can redirect old URLs to their new pages instead.' ] ], $this->notices() );
 
 		$this->with_provider( '' );
-		$this->assertSame( [ [ 'info', 'A redirect plugin is active.' ] ], $this->notices() );
+		$this->assertSame( [ [ 'info', 'A redirect plugin is active and can redirect old URLs to their new pages instead.' ] ], $this->notices() );
 	}
 
 	public function test_under_only_warn_one_notice_says_that_nothing_is_recorded_or_redirected(): void {
 		update_option( Settings::OPTION, [ 'mode' => 'warn' ] );
 		$this->recorded( $this->ids['about'], 'old-about' );
-		$warn = [ [ 'info', '“Only warn” is selected in the ' . self::settings_link() . ', so Hierarchy Guard doesn’t record old URLs or redirect the ones listed here.' ] ];
+		$warn = [ [ 'info', '“Only warn” is selected on the ' . self::settings_link() . ', so Hierarchy Guard doesn’t record old URLs or redirect the ones listed here.' ] ];
 
 		$this->assertSame( $warn, $this->notices() );
 		$this->with_provider( 'Redirection' );
@@ -404,11 +404,12 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$empty = 'No redirects have been recorded yet.';
 		$later = $empty . ' When a page’s URL changes, you can view and download its redirect here.</td>';
 		$plain = $empty . ' Permalinks are set to Plain, so URL changes aren’t recorded.</td>';
+		$warn  = '>No redirects have been recorded. While “Only warn” is selected, Hierarchy Guard doesn’t record old URLs.</td>';
 		$this->assertStringContainsString( $later, $this->rendered() );
 		update_option( Settings::OPTION, [ 'mode' => 'redirect' ] );
 		$this->assertStringContainsString( $later, $this->rendered() );
 		update_option( Settings::OPTION, [ 'mode' => 'warn' ] );
-		$this->assertStringContainsString( $empty . '</td>', $this->rendered(), 'New URL changes aren’t recorded.' );
+		$this->assertStringContainsString( $warn, $this->rendered() );
 		delete_option( Settings::OPTION );
 
 		$this->set_permalink_structure( '' );
@@ -416,7 +417,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		update_option( Settings::OPTION, [ 'mode' => 'redirect' ] );
 		$this->assertStringContainsString( $plain, $this->rendered() );
 		update_option( Settings::OPTION, [ 'mode' => 'warn' ] );
-		$this->assertStringContainsString( $empty . '</td>', $this->rendered(), 'The mode is the reason.' );
+		$this->assertStringContainsString( $warn, $this->rendered(), 'The mode is the reason.' );
 	}
 
 	public function test_the_note_about_two_redirects_from_one_url_shows_only_while_a_row_can_be_active(): void {
@@ -428,8 +429,8 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		] as $mode => $shown ) {
 			update_option( Settings::OPTION, [ 'mode' => $mode ] );
 			$html = $this->rendered();
-			$this->assertStringContainsString( 'At each old URL, the Status column checks only for a post or page. It doesn’t check archives or other plugins’ redirect rules.', $html, $mode );
-			$this->assertSame( $shown, str_contains( $html, 'If two recorded redirects have the same old URL, only one is served, though both may show Active.' ), $mode );
+			$this->assertStringContainsString( 'The Status column notices when a post or page uses an old URL. It doesn’t check archives or other plugins’ redirect rules.', $html, $mode );
+			$this->assertSame( $shown, str_contains( $html, 'If two recorded redirects have the same old URL, only one works, though both may show Active.' ), $mode );
 			$this->assertSame( $shown, str_contains( $html, '>Active<' ), $mode );
 			$this->assertSame( ! $shown, str_contains( $html, '>Not redirected by Hierarchy Guard<' ), $mode );
 		}
@@ -495,18 +496,19 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	}
 
 	public function test_under_plain_permalinks_a_notice_says_what_does_not_work(): void {
+		$link = '<a href="' . esc_url( admin_url( 'options-permalink.php' ) ) . '">Permalink settings</a>';
 		update_option( Settings::OPTION, [ 'mode' => 'redirect' ] );
 		$this->recorded( $this->ids['about'], 'old-about' );
 		$this->set_permalink_structure( '' );
 
-		$this->assertSame( [ [ 'warning', 'Redirects need a permalink structure other than Plain, so these aren’t active. Choose one in <a href="' . esc_url( admin_url( 'options-permalink.php' ) ) . '">Permalink settings</a>.' ] ], $this->notices() );
+		$this->assertSame( [ [ 'warning', 'Redirects need a permalink structure other than Plain, so these aren’t active. Choose one in ' . $link . '.' ] ], $this->notices() );
 		$this->assertStringContainsString( '>Not active: permalinks are set to Plain<', $this->rendered() );
 
 		update_option( Settings::OPTION, [ 'mode' => 'handle' ] );
 		$this->assertSame(
 			[
 				[ 'info', 'Hierarchy Guard lists these redirects, but doesn’t redirect the old URLs itself. Add them in your redirect plugin.' ],
-				[ 'info', 'Permalinks are set to Plain, so URL changes aren’t recorded.' ],
+				[ 'info', 'Permalinks are set to Plain, so URL changes aren’t recorded. To record them, choose another structure in ' . $link . '.' ],
 			],
 			$this->notices(),
 			'Redirecting automatically needs another permalink structure too.'
@@ -516,7 +518,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$this->assertSame(
 			[
 				[ 'info', 'Hierarchy Guard lists these redirects, but doesn’t redirect the old URLs itself. Add them in Redirection.' ],
-				[ 'info', 'Permalinks are set to Plain, so URL changes aren’t recorded.' ],
+				[ 'info', 'Permalinks are set to Plain, so URL changes aren’t recorded. To record them, choose another structure in ' . $link . '.' ],
 			],
 			$this->notices()
 		);
@@ -1252,7 +1254,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$this->recorded( $this->ids['about'], 'old-about' );
 
 		$this->assertStringContainsString( '</table>', $this->rendered() );
-		$this->assertMatchesRegularExpression( '#</table>.*<p class="description">At each old URL, the Status column checks only for a post or page. It doesn’t check archives or other plugins’ redirect rules. If two recorded redirects have the same old URL, only one is served, though both may show Active.</p>#s', $this->rendered() );
+		$this->assertMatchesRegularExpression( '#</table>.*<p class="description">The Status column notices when a post or page uses an old URL. It doesn’t check archives or other plugins’ redirect rules. If two recorded redirects have the same old URL, only one works, though both may show Active.</p>#s', $this->rendered() );
 	}
 
 	public function test_while_the_newest_list_is_built_the_tab_says_so(): void {
