@@ -247,6 +247,19 @@ final class AllPairsTest extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_the_pages_of_returned_redirects_are_not_kept_in_memory(): void {
+		$this->save( 'company', [ 'post_name' => 'firm' ] );
+		$batches = 0;
+		foreach ( ( new All_Pairs() )->batches() as $pairs ) {
+			++$batches;
+			$this->assertNotSame( [], $pairs );
+			foreach ( $this->ids as $slug => $id ) {
+				$this->assertFalse( wp_cache_get( $id, 'posts' ), $slug );
+			}
+		}
+		$this->assertGreaterThan( 0, $batches, 'Precondition.' );
+	}
+
 	public function test_the_list_stops_at_its_maximum(): void {
 		$this->save( 'company', [ 'post_name' => 'firm' ] );
 		$all = $this->lines();

@@ -106,7 +106,7 @@ final class All_Pairs {
 	 * Returns all redirects in batches, with URLs relative to the home URL. In each
 	 * post type, the pages with the newest paths come first, URLs that need the paths
 	 * of several pages follow, and redirects without a page are last. Clears the
-	 * runtime cache after each batch.
+	 * runtime cache before returning each batch.
 	 *
 	 * @return Generator<int,array<int,array{old:string,new:string,temporary:bool}>>
 	 * @throws Read_Failed When a query failed.
@@ -119,6 +119,7 @@ final class All_Pairs {
 			foreach ( $this->groups( $type ) as $group ) {
 				$pairs = $this->pairs( $group );
 				self::check_queries( $errors );
+				self::free_memory();
 				if ( [] !== $pairs ) {
 					yield $pairs;
 				}
@@ -128,6 +129,15 @@ final class All_Pairs {
 			}
 		}
 		self::check_queries( $errors );
+	}
+
+	/**
+	 * Clears the runtime cache, which has the content of every page read so far.
+	 */
+	private static function free_memory(): void {
+		if ( wp_cache_supports( 'flush_runtime' ) ) {
+			wp_cache_flush_runtime();
+		}
 	}
 
 	/**
@@ -168,9 +178,7 @@ final class All_Pairs {
 			foreach ( $pages as $ids ) {
 				$paths = Former_Paths::of( $ids );
 				yield from $this->grouped( $this->with_subpages( $earlier ? self::earlier( $paths, $type ) : $paths, $type ) );
-				if ( wp_cache_supports( 'flush_runtime' ) ) {
-					wp_cache_flush_runtime();
-				}
+				self::free_memory();
 			}
 		}
 		$alone = [
