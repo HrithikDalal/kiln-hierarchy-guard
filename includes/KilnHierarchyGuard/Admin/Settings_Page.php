@@ -178,7 +178,7 @@ final class Settings_Page {
 		$title = __( 'Hierarchy Guard', 'kiln-hierarchy-guard' );
 		$hook  = add_options_page( $title, $title, self::CAPABILITY, self::SLUG, [ $this, 'render' ] );
 		if ( is_string( $hook ) ) {
-			add_action( 'load-' . $hook, [ $this, 'load_settings' ] );
+			add_action( 'load-' . $hook, [ self::class, 'enqueue_styles' ] );
 		}
 		$hook = add_options_page( $title, $title, self::CAPABILITY, self::SLUG_REDIRECTS, [ $this, 'render_redirects' ] );
 		if ( is_string( $hook ) ) {
@@ -207,16 +207,9 @@ final class Settings_Page {
 	}
 
 	/**
-	 * Hooks the styles of the Settings tab.
-	 */
-	public function load_settings(): void {
-		add_action( 'admin_enqueue_scripts', [ self::class, 'enqueue_styles' ] );
-	}
-
-	/**
-	 * Adds the styles that follow the selected mode: MODE_WARN hides the trash
-	 * policy, and every mode except MODE_REDIRECT shows the message about leaving
-	 * it. The hidden options are still submitted.
+	 * Adds the Settings tab's styles that follow the selected mode: MODE_WARN hides
+	 * the trash policy, and every mode except MODE_REDIRECT shows the message about
+	 * leaving it. The hidden options are still submitted.
 	 */
 	public static function enqueue_styles(): void {
 		$style = Assets::HANDLE_PREFIX . 'settings';
@@ -790,8 +783,7 @@ final class Settings_Page {
 			return esc_html( $short );
 		}
 		return match ( $policy ) {
-			/* translators: "Their" are the subpages of the page being trashed. */
-			Settings::POLICY_REPARENT       => esc_html__( 'Their URLs change.', 'kiln-hierarchy-guard' ) . ' ' . self::url_example( '/about/jane/' ),
+			Settings::POLICY_REPARENT       => esc_html( $short ) . ' ' . self::url_example( '/about/jane/' ),
 			Settings::POLICY_TRASH_CHILDREN => esc_html( $short ),
 			Settings::POLICY_KEEP           => self::keep_description(),
 		};

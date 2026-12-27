@@ -216,8 +216,8 @@ final class SettingsPageTest extends WP_UnitTestCase {
 	public function test_the_settings_tab_s_styles_hide_the_trash_row_and_show_the_leaving_message(): void {
 		$GLOBALS['admin_page_hooks']['options-general.php'] = 'settings';
 		$this->page->add_pages();
-		$this->assertTrue( $this->hooked( 'load-settings_page_kiln-hierarchy-guard', fn( $callback ): bool => [ $this->page, 'load_settings' ] === $callback ) );
-		$this->assertFalse( $this->hooked( 'load-settings_page_kiln-hierarchy-guard-redirects', fn( $callback ): bool => [ $this->page, 'load_settings' ] === $callback ), 'Only on the Settings tab.' );
+		$this->assertTrue( $this->hooked( 'load-settings_page_kiln-hierarchy-guard', fn( $callback ): bool => [ Settings_Page::class, 'enqueue_styles' ] === $callback ) );
+		$this->assertFalse( $this->hooked( 'load-settings_page_kiln-hierarchy-guard-redirects', fn( $callback ): bool => [ Settings_Page::class, 'enqueue_styles' ] === $callback ), 'Only on the Settings tab.' );
 
 		Settings_Page::enqueue_styles();
 
