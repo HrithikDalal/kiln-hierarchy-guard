@@ -193,10 +193,11 @@ final class Ledger {
 	 */
 	public function record_alias( string $post_type, int $new_parent_id, string $old_path ): bool {
 		if ( $new_parent_id > 0 ) {
-			if ( ! $this->holds( $new_parent_id, $old_path ) ) {
-				Former_Paths::store_below( $new_parent_id, $post_type, $old_path );
+			$recorded = $this->record( $new_parent_id, $old_path );
+			if ( $recorded ) {
+				Former_Paths::add_mark( $new_parent_id, $post_type, $old_path );
 			}
-			return $this->record( $new_parent_id, $old_path );
+			return $recorded;
 		}
 		return $this->record_root( $post_type, $old_path );
 	}

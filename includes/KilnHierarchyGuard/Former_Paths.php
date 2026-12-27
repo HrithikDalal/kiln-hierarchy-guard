@@ -9,7 +9,6 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard;
 
-use KilnHierarchyGuard\Trash\Markers;
 use WP_Post;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -20,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * When a page is trashed or deleted, only its own path is recorded, on the page
  * that its subpages move under. This class also stores the path that each moved
  * subpage had, for the CSV file of all redirects. Nothing else reads it. The
- * paths are left out of WXR exports.
+ * paths are left out of WXR exports. A failed read or write is only reported.
  */
 final class Former_Paths {
 
@@ -36,6 +35,16 @@ final class Former_Paths {
 	public const BELOW = Meta_Guard::PREFIX . 'below_';
 
 	/**
+	 * Maximum number of paths of a trashed or deleted page that its subpages keep.
+	 */
+	private const PATHS = 10;
+
+	/**
+	 * Number of rows added per query.
+	 */
+	private const ROWS = 200;
+
+	/**
 	 * Returns the meta key of a path.
 	 *
 	 * @param string $prefix    PREFIX or BELOW.
@@ -48,36 +57,66 @@ final class Former_Paths {
 	}
 
 	/**
-	 * Stores the paths of the subpages of a page that is trashed or about to be
-	 * deleted: below its current path and below each path that it had before.
+	 * Returns the newest paths of a page that is trashed or deleted.
 	 *
-	 * @param WP_Post  $page     The page.
-	 * @param string[] $own      Its path before the trash, or an empty array when it isn't recorded.
-	 * @param int[]    $children IDs of the subpages.
-	 * @param string[] $slugs    Slugs that they had below the page, by post ID, if not the current ones.
-	 * @throws Read_Failed When the paths of the page could not be read.
-	 * @throws Write_Failed When a path could not be saved.
+	 * @param int      $post_id Post ID.
+	 * @param string[] $own     Its path before the trash, or an empty array when it isn't recorded.
+	 * @return string[] Normalized paths. Only its own path when the others could not be read.
 	 */
-	public static function store( WP_Post $page, array $own, array $children, array $slugs = [] ): void {
-		if ( [] === $children || ! Paths::pretty() ) {
-			return;
+	public static function newest( int $post_id, array $own ): array {
+		if ( ! Paths::pretty() ) {
+			return [];
 		}
-		foreach ( self::of( [ (int) $page->ID ] ) as $path ) {
-			if ( ! $path['below'] ) {
-				$own[] = $path['path'];
-			}
+		$earlier = [];
+		try {
+			$earlier = array_filter( self::of( [ $post_id ] ), static fn( array $path ): bool => ! $path['below'] );
+		} catch ( Read_Failed $e ) {
+			Option_Writer::report( __METHOD__, $e );
 		}
-		$own = array_filter( array_unique( $own ), static fn( string $path ): bool => '' !== $path && ! Paths::has_trashed_segment( $path ) );
+		$paths = array_filter( [ ...$own, ...array_column( $earlier, 'path' ) ], static fn( string $path ): bool => '' !== $path && ! Paths::has_trashed_segment( $path ) );
+		return array_slice( array_unique( $paths ), 0, self::PATHS );
+	}
 
-		_prime_post_caches( $children, false, true );
+	/**
+	 * Stores the paths that subpages had below a page.
+	 *
+	 * @param array<int,string> $slugs     Slugs of the subpages below the page, by post ID.
+	 * @param string            $post_type Post type name.
+	 * @param string[]          $paths     Result of newest() for the page.
+	 */
+	public static function add( array $slugs, string $post_type, array $paths ): void {
 		$rows = [];
-		foreach ( array_filter( array_map( 'get_post', $children ) ) as $child ) {
-			$slug = $slugs[ $child->ID ] ?? ( '' !== $child->post_name ? basename( Paths::untrashed_uri( $child ) ) : '' );
-			foreach ( '' !== $slug ? $own : [] as $path ) {
-				$rows[] = [ (int) $child->ID, self::key( self::PREFIX, (string) $page->post_type, "{$path}/{$slug}" ), "{$path}/{$slug}" ];
+		foreach ( array_filter( $slugs, 'strlen' ) as $id => $slug ) {
+			foreach ( $paths as $path ) {
+				$rows[] = [ $id, self::key( self::PREFIX, $post_type, "{$path}/{$slug}" ), "{$path}/{$slug}" ];
 			}
 		}
 		self::insert( $rows );
+	}
+
+	/**
+	 * Stores the paths of the direct subpages of a page that is about to be deleted.
+	 *
+	 * @param WP_Post  $page The page.
+	 * @param string[] $own  Its path, or an empty array when it isn't recorded.
+	 */
+	public static function add_below_deleted( WP_Post $page, array $own ): void {
+		$paths = self::newest( (int) $page->ID, $own );
+		if ( [] === $paths ) {
+			return;
+		}
+		try {
+			$children = Subtree::children_in_any_status( (int) $page->ID, (string) $page->post_type, Subtree::count_cap() );
+		} catch ( Read_Failed $e ) {
+			Option_Writer::report( __METHOD__, $e );
+			return;
+		}
+		_prime_post_caches( $children, false, true );
+		$slugs = [];
+		foreach ( array_filter( array_map( 'get_post', $children ) ) as $child ) {
+			$slugs[ (int) $child->ID ] = '' !== $child->post_name ? basename( Paths::untrashed_uri( $child ) ) : '';
+		}
+		self::add( $slugs, (string) $page->post_type, $paths );
 	}
 
 	/**
@@ -86,41 +125,16 @@ final class Former_Paths {
 	 * @param int    $post_id   ID of the page that the path is recorded on.
 	 * @param string $post_type Post type name.
 	 * @param string $path      Normalized path.
-	 * @throws Write_Failed When it could not be saved.
 	 */
-	public static function store_below( int $post_id, string $post_type, string $path ): void {
+	public static function add_mark( int $post_id, string $post_type, string $path ): void {
 		self::insert( [ [ $post_id, self::key( self::BELOW, $post_type, $path ), $path ] ] );
-	}
-
-	/**
-	 * Adds the paths of subpages that were moved by a version without this class, as
-	 * long as the page that they were below is in the Trash.
-	 *
-	 * @throws Read_Failed When a read failed.
-	 * @throws Write_Failed When a path could not be saved.
-	 */
-	public static function store_marked(): void {
-		$pages = array_filter( array_map( 'get_post', Markers::moved_roots() ) );
-		// store() needs these of all pages.
-		foreach ( $pages as $page ) {
-			$aliases = get_post_meta( $page->ID, Markers::ALIASES, true );
-			foreach ( is_array( $aliases ) ? $aliases : [] as $alias ) {
-				if ( (int) $alias['to'] > 0 ) {
-					self::store_below( (int) $alias['to'], (string) $page->post_type, (string) $alias['path'] );
-				}
-			}
-		}
-		foreach ( $pages as $page ) {
-			$slugs = array_map( static fn( string $value ): string => Markers::decode_moved( $value )['original'], array_column( Markers::rows( Markers::moved_key( (int) $page->ID ), PHP_INT_MAX ), 'value', 'post_id' ) );
-			self::store( $page, [ Paths::untrashed_uri( $page ) ], array_keys( $slugs ), $slugs );
-		}
 	}
 
 	/**
 	 * Returns the recorded and former paths of pages, newest first.
 	 *
 	 * @param int[] $ids Post IDs.
-	 * @return array<int,array{type:string,path:string,holder:int,below:bool}> `below` is true for the path of a page that was below the holder.
+	 * @return array<int,array{type:string,path:string,holder:int,below:bool}> `below` is true for a path that only a page below the holder had.
 	 * @throws Read_Failed When the query failed.
 	 */
 	public static function of( array $ids ): array {
@@ -132,40 +146,59 @@ final class Former_Paths {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The metadata API can't search by key prefix, and get_post_meta() can't tell a failed read from an empty result.
 		$answered = $wpdb->query(
 			$wpdb->prepare(
-				"SELECT pm.post_id, pm.meta_key, pm.meta_value, p.post_type FROM {$wpdb->postmeta} pm STRAIGHT_JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.post_id IN ( " . implode( ', ', array_fill( 0, count( $ids ), '%d' ) ) . ' ) AND pm.meta_key LIKE %s ORDER BY pm.meta_id DESC',
+				"SELECT pm.post_id, pm.meta_key, pm.meta_value, p.post_type FROM {$wpdb->postmeta} pm JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.post_id IN ( " . implode( ', ', array_fill( 0, count( $ids ), '%d' ) ) . ' ) AND pm.meta_key LIKE %s ORDER BY pm.meta_id DESC',
 				array_merge( $ids, [ $wpdb->esc_like( Meta_Guard::PREFIX ) . '%' ] )
 			)
 		);
 		$found    = [];
 		$below    = [];
+		$former   = [];
 		foreach ( Ledger::looked_up( $answered, static fn( array $rows ): array => $rows ) as $row ) {
 			$type = (string) $row['post_type'];
 			$path = Paths::normalize( (string) $row['meta_value'] );
 			$at   = $row['post_id'] . ':' . $path;
 			$key  = (string) $row['meta_key'];
-			if ( '' !== $path && in_array( $key, [ Ledger::key( $type, $path ), self::key( self::PREFIX, $type, $path ) ], true ) ) {
+			$own  = self::key( self::PREFIX, $type, $path ) === $key;
+			if ( '' !== $path && ( $own || Ledger::key( $type, $path ) === $key ) ) {
 				$found[ $at ] ??= [
 					'type'   => $type,
 					'path'   => $path,
 					'holder' => (int) $row['post_id'],
 				];
+				if ( $own ) {
+					$former[ $at ] = true;
+				}
 			} elseif ( self::key( self::BELOW, $type, $path ) === $key ) {
 				$below[ $at ] = true;
 			}
 		}
-		return array_map( static fn( string $at ): array => $found[ $at ] + [ 'below' => isset( $below[ $at ] ) ], array_keys( $found ) );
+		return array_map( static fn( string $at ): array => $found[ $at ] + [ 'below' => isset( $below[ $at ] ) && ! isset( $former[ $at ] ) ], array_keys( $found ) );
 	}
 
 	/**
-	 * Adds rows, except those that exist.
+	 * Adds rows, except those that exist. A failed query is only reported.
 	 *
 	 * @param array<int,array{0:int,1:string,2:string}> $rows Post ID, meta key and path.
-	 * @throws Write_Failed When a row could not be saved.
 	 */
 	private static function insert( array $rows ): void {
-		foreach ( array_filter( $rows, static fn( array $row ): bool => ! metadata_exists( 'post', $row[0], $row[1] ) ) as $row ) {
-			if ( ! Markers::add( ...$row ) ) {
-				throw new Write_Failed( 'A former path could not be saved.' );
+		global $wpdb;
+
+		if ( [] === $rows ) {
+			return;
+		}
+		update_postmeta_cache( array_unique( array_column( $rows, 0 ) ) );
+		$rows = array_filter( $rows, static fn( array $row ): bool => ! metadata_exists( 'post', $row[0], $row[1] ) );
+		foreach ( array_chunk( $rows, self::ROWS ) as $chunk ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- add_post_meta() adds one row at a time.
+			$added = $wpdb->query(
+				$wpdb->prepare(
+					"INSERT INTO {$wpdb->postmeta} (post_id, meta_key, meta_value) VALUES " . implode( ', ', array_fill( 0, count( $chunk ), '( ' . implode( ', ', array_fill( 0, 3, '%s' ) ) . ' )' ) ),
+					array_merge( ...$chunk )
+				)
+			);
+			wp_cache_delete_multiple( array_unique( array_column( $chunk, 0 ) ), 'post_meta' );
+			if ( false === $added ) {
+				Option_Writer::report( __METHOD__, new Write_Failed( 'The former paths could not be saved.' ) );
 			}
 		}
 	}

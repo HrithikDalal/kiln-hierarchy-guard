@@ -340,16 +340,14 @@ final class Operations {
 		$type     = (string) $job['post_type'];
 		$children = Subtree::live_children( $root, $type, $moves, (int) $job['cursor'] );
 		Subtree::reload( $children );
-		$page = Subtree::post( $root );
-		if ( null !== $page ) {
-			Former_Paths::store( $page, (array) $job['paths'], $children );
-		}
+		$paths = Former_Paths::newest( $root, (array) $job['paths'] );
 		$core  = Request::core_ids();
 		$moved = [];
 		$tried = false;
 		try {
 			foreach ( $children as $child_id ) {
 				$job['cursor'] = $child_id;
+				$slug          = (string) get_post_field( 'post_name', $child_id, 'raw' );
 				// Core is about to trash this page in the same bulk action.
 				if ( ! in_array( $child_id, $core, true ) ) {
 					$job = $this->move_child( $job, $child_id, $reserved, $moved );
@@ -358,6 +356,9 @@ final class Operations {
 				if ( ! $tried && [] !== $moved ) {
 					$tried = true;
 					$job   = $this->try_record_aliases( $job );
+				}
+				if ( end( $moved ) === $child_id ) {
+					Former_Paths::add( [ $child_id => $slug ], $type, $paths );
 				}
 			}
 		} finally {

@@ -169,7 +169,6 @@ final class UninstallTest extends WP_UnitTestCase {
 		update_option( Root_List::OPTION, [ 'page' => [ 'old-root' ] ] );
 		update_option( Root_List::TARGETS, [ 'page' => [ 'old-root' => [ 'code' => 301 ] ] ] );
 		$this->seed_jobs( $root, $user );
-		$this->set_permalink_structure( '/%postname%/' );
 		$this->seed_meta( $root, $child );
 		update_option( 'blogdescription', 'Kept' );
 
@@ -217,8 +216,8 @@ final class UninstallTest extends WP_UnitTestCase {
 		);
 		Markers::add( $child, Markers::moved_key( $root ), Markers::encode_moved( 0, 'child', 'child', time() ) );
 		Markers::add( $child, Markers::trashed_key( $root ), 'publish' );
-		Former_Paths::store( get_post( $root ), [ 'old-root' ], [ $child ] );
-		Former_Paths::store_below( $root, 'page', 'old-root/gone' );
+		Former_Paths::add( [ $child => 'child' ], 'page', [ 'old-root' ] );
+		Former_Paths::add_mark( $root, 'page', 'old-root/gone' );
 		add_post_meta( $child, '_keep', 'kept', true );
 		$this->assertCount( 6, $this->own_keys( $child ), 'Precondition: the subpage holds six of the plugin\'s keys.' );
 		$this->assertCount( 2, $this->own_keys( $root ) );
