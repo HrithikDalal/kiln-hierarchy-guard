@@ -360,8 +360,8 @@ final class Settings_Page {
 		$checks = __( 'At each old URL, the Status column checks only for a post or page.', 'kiln-hierarchy-guard' );
 		/* translators: "It" is the Status column. */
 		$others = __( 'It doesn’t check archives or other plugins’ redirect rules.', 'kiln-hierarchy-guard' );
-		$shared = __( 'If two recorded redirects have the same old URL, only one is served, though both may show Active.', 'kiln-hierarchy-guard' );
-		printf( '<p class="description">%s</p>', esc_html( $checks . ' ' . $others . ' ' . $shared ) );
+		$shared = Settings::serve_redirects() ? ' ' . __( 'If two recorded redirects have the same old URL, only one is served, though both may show Active.', 'kiln-hierarchy-guard' ) : '';
+		printf( '<p class="description">%s</p>', esc_html( $checks . ' ' . $others . $shared ) );
 	}
 
 	/**
@@ -379,10 +379,10 @@ final class Settings_Page {
 			$notices[] = [ esc_html( $building . ' ' . $older ), 'info' ];
 		}
 		$provider = $this->providers->detect();
-		foreach ( Server::switch_refusals() as $reason ) {
-			$notices[] = [ self::switch_notice( $reason, null === $provider ), 'warning' ];
+		if ( Ledger::has_any_record() ) {
+			$notices = array_merge( $notices, self::mode_notices( $provider ) );
 		}
-		if ( null !== $provider ) {
+		if ( null !== $provider && Settings::serve_redirects() ) {
 			$notices[] = [ esc_html( self::provider_note( $provider['name'] ) ), 'info' ];
 		}
 		if ( $capped ) {
@@ -396,45 +396,82 @@ final class Settings_Page {
 	}
 
 	/**
-	 * Returns the notice for a setting that prevents redirects from being served.
+	 * Returns the notices about what the mode and the permalinks mean for the listed
+	 * redirects.
 	 *
-	 * @param string $reason Server::REFUSAL_OFF or Server::REFUSAL_PLAIN.
-	 * @param bool   $needed Whether nothing else serves redirects.
-	 * @return string Escaped HTML.
+	 * @param array<string,string>|null $provider The detected redirect plugin, or null.
+	 * @return array<int,array{0:string,1:string}> Escaped HTML and type of each notice.
 	 */
-	private static function switch_notice( string $reason, bool $needed ): string {
-		return match ( $reason ) {
-			Server::REFUSAL_OFF   => self::off_notice( $needed ),
-			Server::REFUSAL_PLAIN => self::plain_notice(),
-		};
+	private static function mode_notices( ?array $provider ): array {
+		if ( Settings::only_warns() ) {
+			return [ [ self::warn_notice(), 'info' ] ];
+		}
+		$notices = [];
+		foreach ( Server::switch_refusals() as $reason ) {
+			$notices[] = match ( $reason ) {
+				Server::REFUSAL_OFF   => [ self::list_notice( $provider ), 'info' ],
+				Server::REFUSAL_PLAIN => self::plain_notice(),
+			};
+		}
+		return $notices;
 	}
 
 	/**
-	 * Returns the notice for built-in redirects that are turned off.
+	 * Returns the notice for MODE_WARN.
 	 *
-	 * @param bool $needed Whether nothing else serves redirects. Adds where to turn them on.
 	 * @return string Escaped HTML.
 	 */
-	private static function off_notice( bool $needed ): string {
-		$off = esc_html__( 'Built-in redirects are off, so these redirects aren’t served.', 'kiln-hierarchy-guard' );
-		if ( ! $needed ) {
-			return $off;
+	private static function warn_notice(): string {
+		/* translators: 1: the option “Only warn”, 2: URL of the Settings tab. */
+		$text = __( '“%1$s” is selected in the <a href="%2$s">Settings tab</a>, so Hierarchy Guard doesn’t record old URLs or redirect the ones listed here.', 'kiln-hierarchy-guard' );
+		return self::with_link( sprintf( $text, esc_html( Settings::mode_label( Settings::MODE_WARN ) ), esc_url( self::mode_url() ) ) );
+	}
+
+	/**
+	 * Returns the notice for MODE_HANDLE, which says where to add the redirects.
+	 *
+	 * @param array<string,string>|null $provider The detected redirect plugin, or null.
+	 * @return string Escaped HTML.
+	 */
+	private static function list_notice( ?array $provider ): string {
+		if ( null === $provider ) {
+			/* translators: "them" are the listed redirects. 1: the option “Warn and redirect automatically”, 2: URL of the Settings tab. */
+			$text = __( 'Add them in your redirect plugin, or choose “%1$s” in the <a href="%2$s">Settings tab</a>.', 'kiln-hierarchy-guard' );
+			$add  = self::with_link( sprintf( $text, esc_html( Settings::mode_label( Settings::MODE_REDIRECT ) ), esc_url( self::mode_url() ) ) );
+		} elseif ( '' !== $provider['name'] ) {
+			/* translators: "them" are the listed redirects. %s: name of the detected redirect plugin. */
+			$add = esc_html( sprintf( __( 'Add them in %s.', 'kiln-hierarchy-guard' ), $provider['name'] ) );
+		} else {
+			/* translators: "them" are the listed redirects. */
+			$add = esc_html__( 'Add them in your redirect plugin.', 'kiln-hierarchy-guard' );
 		}
-		/* translators: %s: URL of the Built-in redirects field on the Settings tab. */
-		$on = sprintf( __( 'Turn on built-in redirects in the <a href="%s">Settings tab</a>.', 'kiln-hierarchy-guard' ), esc_url( self::mode_url( Settings::MODE_REDIRECT ) ) );
-		return $off . ' ' . wp_kses( $on, [ 'a' => [ 'href' => [] ] ] );
+		return esc_html__( 'Hierarchy Guard lists these redirects, but doesn’t redirect the old URLs itself.', 'kiln-hierarchy-guard' ) . ' ' . $add;
 	}
 
 	/**
 	 * Returns the notice for plain permalinks.
 	 *
-	 * @return string Escaped HTML.
+	 * @return array{0:string,1:string} Escaped HTML and type.
 	 */
-	private static function plain_notice(): string {
-		$plain = esc_html__( 'Built-in redirects need a permalink structure other than Plain, so these redirects aren’t served.', 'kiln-hierarchy-guard' );
+	private static function plain_notice(): array {
+		if ( ! Settings::serve_redirects() ) {
+			return [ esc_html__( 'Permalinks are set to Plain, so URL changes aren’t recorded.', 'kiln-hierarchy-guard' ), 'info' ];
+		}
+		/* translators: "these" are the listed redirects. */
+		$plain = esc_html__( 'Redirects need a permalink structure other than Plain, so these aren’t active.', 'kiln-hierarchy-guard' );
 		/* translators: %s: URL of Settings › Permalinks. */
 		$choose = sprintf( __( 'Choose one in <a href="%s">Permalink settings</a>.', 'kiln-hierarchy-guard' ), esc_url( admin_url( 'options-permalink.php' ) ) );
-		return $plain . ' ' . wp_kses( $choose, [ 'a' => [ 'href' => [] ] ] );
+		return [ $plain . ' ' . self::with_link( $choose ), 'warning' ];
+	}
+
+	/**
+	 * Removes all HTML except links.
+	 *
+	 * @param string $html HTML.
+	 * @return string
+	 */
+	private static function with_link( string $html ): string {
+		return wp_kses( $html, [ 'a' => [ 'href' => [] ] ] );
 	}
 
 	/**
@@ -444,18 +481,10 @@ final class Settings_Page {
 	 * @return string
 	 */
 	private static function provider_note( string $name ): string {
-		$active = '' !== $name
+		return '' !== $name
 			? /* translators: %s: name of the detected redirect plugin. */
 			sprintf( __( '%s is active.', 'kiln-hierarchy-guard' ), $name )
 			: __( 'A redirect plugin is active.', 'kiln-hierarchy-guard' );
-		// URL changes aren't recorded with plain permalinks.
-		if ( Settings::serve_redirects() || ! Paths::pretty() ) {
-			return $active;
-		}
-		return $active . ' ' . ( '' !== $name
-			? /* translators: %s: name of the detected redirect plugin. */
-			sprintf( __( 'After each URL change, Hierarchy Guard’s notice offers a CSV to import into %s.', 'kiln-hierarchy-guard' ), $name )
-			: __( 'After each URL change, Hierarchy Guard’s notice offers a CSV to import into that plugin.', 'kiln-hierarchy-guard' ) );
 	}
 
 	/**
@@ -481,15 +510,18 @@ final class Settings_Page {
 	}
 
 	/**
-	 * Returns the tab labels keyed by page slug.
+	 * Returns the tab labels keyed by page slug. In MODE_WARN, the Redirects tab
+	 * needs recorded URLs, except on its own page.
 	 *
+	 * @param string $current Slug of the current tab.
 	 * @return array<string,string>
 	 */
-	private function tabs(): array {
-		return [
-			self::SLUG           => __( 'Settings', 'kiln-hierarchy-guard' ),
-			self::SLUG_REDIRECTS => _x( 'Redirects', 'settings tab', 'kiln-hierarchy-guard' ),
-		];
+	private function tabs( string $current ): array {
+		$tabs = [ self::SLUG => __( 'Settings', 'kiln-hierarchy-guard' ) ];
+		if ( self::SLUG_REDIRECTS === $current || ! Settings::only_warns() || Ledger::has_any_record() ) {
+			$tabs[ self::SLUG_REDIRECTS ] = _x( 'Redirects', 'settings tab', 'kiln-hierarchy-guard' );
+		}
+		return $tabs;
 	}
 
 	/**
@@ -499,7 +531,7 @@ final class Settings_Page {
 	 */
 	private function render_tabs( string $current ): void {
 		echo '<nav class="nav-tab-wrapper wp-clearfix" aria-label="' . esc_attr__( 'Secondary menu', 'kiln-hierarchy-guard' ) . '">';
-		foreach ( $this->tabs() as $slug => $label ) {
+		foreach ( $this->tabs( $current ) as $slug => $label ) {
 			$active = $slug === $current;
 			printf(
 				'<a href="%1$s" class="nav-tab%2$s"%3$s>%4$s</a>',

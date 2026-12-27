@@ -386,7 +386,7 @@ final class PluginTest extends WP_UnitTestCase {
 		self::each_token(
 			static function ( array $tokens, int $i, string $owner, string $method ) use ( &$reads ): void {
 				$token = $tokens[ $i ];
-				if ( in_array( $method, [ 'Notices::setup_url', 'Settings_Page::redirects_notices' ], true ) && is_array( $token ) && T_STRING === $token[0] && in_array( $token[1], [ 'serve_redirects', 'pretty', 'switch_refusal', 'switch_refusals' ], true ) ) {
+				if ( in_array( $method, [ 'Notices::setup_url', 'Settings_Page::mode_notices' ], true ) && is_array( $token ) && T_STRING === $token[0] && in_array( $token[1], [ 'serve_redirects', 'pretty', 'switch_refusal', 'switch_refusals' ], true ) ) {
 					$reads[] = $method . ' ' . $token[1];
 				}
 			}
@@ -395,7 +395,7 @@ final class PluginTest extends WP_UnitTestCase {
 		$this->assertSame(
 			[
 				'Notices::setup_url switch_refusals',
-				'Settings_Page::redirects_notices switch_refusals',
+				'Settings_Page::mode_notices switch_refusals',
 			],
 			$reads,
 			'Server::switch_refusals() lists every switch that stops the server; where "Set up redirects" leads and the Redirects tab\'s notices follow each one it lists.'

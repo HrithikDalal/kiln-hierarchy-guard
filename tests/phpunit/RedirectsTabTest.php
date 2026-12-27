@@ -232,7 +232,6 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'aria-label="Delete the redirect from /old-about/" data-kiln-hierarchy-guard-confirm="Delete the redirect from /old-about/? This can’t be undone."', $html );
 		$this->assertStringContainsString( 'data-kiln-hierarchy-guard-confirm-one="Delete the redirect from /old-about/? This can’t be undone."', $html, 'A bulk Delete of one row asks about that row.' );
 		$this->assertStringContainsString( '<form method="get" id="kiln-hierarchy-guard-redirects-list" data-kiln-hierarchy-guard-confirm="Delete the selected redirects? This can’t be undone.">', $html );
-		$this->assertStringNotContainsString( 'id="kiln-hierarchy-guard-redirects"', $html, 'That id is the Built-in redirects field’s, on the Settings tab.' );
 	}
 
 	public function test_the_table_is_on_the_screen_core_gave_the_page(): void {
@@ -316,37 +315,153 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '/old-21/', $html );
 	}
 
-	public function test_the_notices_above_the_table(): void {
+	/**
+	 * Detects a redirect plugin with the given name.
+	 *
+	 * @param string $name Name of the plugin.
+	 */
+	private function with_provider( string $name ): void {
+		add_filter(
+			'kiln_hierarchy_guard_redirect_providers',
+			static fn(): array => [
+				'custom' => [
+					'name'   => $name,
+					'active' => true,
+				],
+			]
+		);
+	}
+
+	/**
+	 * Returns the notices above the list.
+	 *
+	 * @return array<int,array{0:string,1:string}> Type and HTML of each notice.
+	 */
+	private function notices(): array {
+		preg_match_all( '#<div class="notice notice-(\w+) inline"><p>(.*?)</p></div>#', $this->rendered(), $found, PREG_SET_ORDER );
+		return array_map( static fn( array $notice ): array => [ $notice[1], $notice[2] ], $found );
+	}
+
+	/**
+	 * Returns a link to the mode setting.
+	 *
+	 * @return string HTML.
+	 */
+	private static function settings_link(): string {
+		return '<a href="' . esc_url( admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-mode' ) ) . '">Settings tab</a>';
+	}
+
+	public function test_while_redirects_are_only_listed_a_notice_says_where_to_add_them(): void {
 		$this->recorded( $this->ids['about'], 'old-about' );
+		$lists = 'Hierarchy Guard lists these redirects, but doesn’t redirect the old URLs itself. ';
 
-		$html = $this->rendered();
-		$this->assertStringContainsString( 'Built-in redirects are off, so these redirects aren’t served. Turn on built-in redirects in the <a href="' . esc_url( Settings_Page::redirects_url() ) . '">Settings tab</a>.', $html );
-		$this->assertStringContainsString( 'notice notice-warning inline', $html );
-		$this->assertStringNotContainsString( 'is active.', $html );
+		$this->assertSame( [ [ 'info', $lists . 'Add them in your redirect plugin, or choose “Warn and redirect automatically” in the ' . self::settings_link() . '.' ] ], $this->notices() );
 
-		$provider = static function ( array $providers ): array {
-			$providers['redirection']['active'] = true;
-			return $providers;
-		};
-		add_filter( 'kiln_hierarchy_guard_redirect_providers', $provider );
-		$html = $this->rendered();
-		$this->assertStringContainsString( 'Redirection is active. After each URL change, Hierarchy Guard’s notice offers a CSV to import into Redirection.', $html, 'Built-in redirects off: the notices offer the redirects to add.' );
-		$this->assertStringContainsString( '<p>Built-in redirects are off, so these redirects aren’t served.</p>', $html, 'With a redirect plugin, there is no need to turn them on.' );
+		$this->with_provider( 'Custom & Co' );
+		$this->assertSame( [ [ 'info', $lists . 'Add them in Custom &amp; Co.' ] ], $this->notices(), 'One notice, which names the plugin.' );
 
-		$structure = (string) get_option( 'permalink_structure' );
+		$this->with_provider( '' );
+		$this->assertSame( [ [ 'info', $lists . 'Add them in your redirect plugin.' ] ], $this->notices() );
+	}
+
+	public function test_while_redirects_are_served_a_notice_names_only_the_redirect_plugin(): void {
+		update_option( Settings::OPTION, [ 'mode' => 'redirect' ] );
+		$this->recorded( $this->ids['about'], 'old-about' );
+		$this->assertSame( [], $this->notices() );
+
+		$this->with_provider( 'Redirection' );
+		$this->assertSame( [ [ 'info', 'Redirection is active.' ] ], $this->notices() );
+
+		$this->with_provider( '' );
+		$this->assertSame( [ [ 'info', 'A redirect plugin is active.' ] ], $this->notices() );
+	}
+
+	public function test_under_only_warn_one_notice_says_that_nothing_is_recorded_or_redirected(): void {
+		update_option( Settings::OPTION, [ 'mode' => 'warn' ] );
+		$this->recorded( $this->ids['about'], 'old-about' );
+		$warn = [ [ 'info', '“Only warn” is selected in the ' . self::settings_link() . ', so Hierarchy Guard doesn’t record old URLs or redirect the ones listed here.' ] ];
+
+		$this->assertSame( $warn, $this->notices() );
+		$this->with_provider( 'Redirection' );
+		$this->assertSame( $warn, $this->notices(), 'Whether or not a redirect plugin is active.' );
 		$this->set_permalink_structure( '' );
-		$html = $this->rendered();
-		$this->assertStringContainsString( '<p>Redirection is active.</p>', $html, 'No URL changes are recorded under Plain, so there is no CSV.' );
-		$this->set_permalink_structure( $structure );
+		$this->assertSame( $warn, $this->notices(), 'Whatever the permalinks.' );
+	}
 
-		update_option( Settings::OPTION, [ 'serve_redirects' => true ] );
-		$html = $this->rendered();
-		remove_filter( 'kiln_hierarchy_guard_redirect_providers', $provider );
+	public function test_without_records_no_notice_speaks_of_these_redirects(): void {
+		foreach ( Settings::MODES as $mode ) {
+			update_option( Settings::OPTION, [ 'mode' => $mode ] );
+			foreach ( [ '/%postname%/', '' ] as $structure ) {
+				$this->set_permalink_structure( $structure );
+				$this->assertSame( [], $this->notices(), $mode );
+			}
+		}
+	}
 
-		$this->assertStringNotContainsString( 'Built-in redirects are off', $html );
-		$this->assertStringContainsString( '<p>Redirection is active.</p>', $html );
-		$this->assertStringNotContainsString( 'offers a CSV', $html, 'Built-in redirects on: the notices say the old URLs redirect and offer nothing to add.' );
+	public function test_an_empty_list_says_why_nothing_is_recorded_under_plain_permalinks(): void {
+		$empty = 'No redirects have been recorded yet.';
+		$plain = $empty . ' Permalinks are set to Plain, so URL changes aren’t recorded.</td>';
+		$this->assertStringContainsString( $empty . '</td>', $this->rendered() );
 
+		$this->set_permalink_structure( '' );
+		$this->assertStringContainsString( $plain, $this->rendered() );
+		update_option( Settings::OPTION, [ 'mode' => 'redirect' ] );
+		$this->assertStringContainsString( $plain, $this->rendered() );
+		update_option( Settings::OPTION, [ 'mode' => 'warn' ] );
+		$this->assertStringContainsString( $empty . '</td>', $this->rendered(), 'The mode is the reason.' );
+	}
+
+	public function test_the_note_about_two_redirects_from_one_url_shows_only_while_a_row_can_be_active(): void {
+		$this->recorded( $this->ids['about'], 'old-about' );
+		foreach ( [
+			'warn'     => false,
+			'handle'   => false,
+			'redirect' => true,
+		] as $mode => $shown ) {
+			update_option( Settings::OPTION, [ 'mode' => $mode ] );
+			$html = $this->rendered();
+			$this->assertStringContainsString( 'At each old URL, the Status column checks only for a post or page. It doesn’t check archives or other plugins’ redirect rules.', $html, $mode );
+			$this->assertSame( $shown, str_contains( $html, 'If two recorded redirects have the same old URL, only one is served, though both may show Active.' ), $mode );
+			$this->assertSame( $shown, str_contains( $html, '>Active<' ), $mode );
+			$this->assertSame( ! $shown, str_contains( $html, '>Not redirected by Hierarchy Guard<' ), $mode );
+		}
+	}
+
+	/**
+	 * Returns the labels of the tabs on the given page.
+	 *
+	 * @param string $method Method that prints the page.
+	 * @return string[]
+	 */
+	private function tabs( string $method ): array {
+		ob_start();
+		$this->page->$method();
+		preg_match_all( '#class="nav-tab[^>]*>([^<]+)</a>#', (string) ob_get_clean(), $found );
+		return $found[1];
+	}
+
+	public function test_under_only_warn_the_redirects_tab_shows_only_with_records(): void {
+		$this->assertSame( [ 'Settings', 'Redirects' ], $this->tabs( 'render' ), 'The other modes always have both tabs.' );
+		update_option( Settings::OPTION, [ 'mode' => 'warn' ] );
+
+		$this->assertSame( [ 'Settings' ], $this->tabs( 'render' ) );
+		$this->assertSame( [ 'Settings', 'Redirects' ], $this->tabs( 'render_redirects' ), 'An old link still opens the page, which shows its own tab.' );
+
+		$this->recorded( $this->ids['about'], 'old-about' );
+		$this->assertSame( [ 'Settings', 'Redirects' ], $this->tabs( 'render' ) );
+	}
+
+	public function test_under_only_warn_a_redirect_can_still_be_edited_and_deleted(): void {
+		$id = $this->recorded( $this->ids['about'], 'old-about' );
+		update_option( Settings::OPTION, [ 'mode' => 'warn' ] );
+
+		$this->assertNotWPError( $this->records->save( $id, get_permalink( $this->ids['team'] ), 301 ) );
+		$this->assertSame( [ 'old-about' ], $this->ledger->paths_for( $this->ids['team'] ), 'Recorded on its new page.' );
+	}
+
+	public function test_a_list_limited_by_the_cap_says_how_to_find_another(): void {
+		update_option( Settings::OPTION, [ 'mode' => 'redirect' ] );
+		$this->recorded( $this->ids['about'], 'old-about' );
 		$cap = static fn(): int => 1;
 		add_filter( 'kiln_hierarchy_guard_count_cap', $cap );
 		$this->recorded( $this->ids['team'], 'old-team' );
@@ -371,44 +486,23 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '<item>', $html );
 	}
 
-	public function test_a_redirect_plugin_without_a_name_is_named_generically_with_built_in_redirects_off_or_on(): void {
+	public function test_under_plain_permalinks_a_notice_says_what_does_not_work(): void {
+		update_option( Settings::OPTION, [ 'mode' => 'redirect' ] );
 		$this->recorded( $this->ids['about'], 'old-about' );
-		$provider = static fn(): array => [
-			'custom' => [
-				'active' => true,
-				'url'    => '',
-				'csv'    => 'generic',
-			],
-		];
-		add_filter( 'kiln_hierarchy_guard_redirect_providers', $provider );
-		$off      = $this->rendered();
-		update_option( Settings::OPTION, [ 'serve_redirects' => true ] );
-		$on = $this->rendered();
-		remove_filter( 'kiln_hierarchy_guard_redirect_providers', $provider );
-
-		$this->assertStringContainsString( '<p>A redirect plugin is active. After each URL change, Hierarchy Guard’s notice offers a CSV to import into that plugin.</p>', $off );
-		$this->assertStringContainsString( '<p>A redirect plugin is active.</p>', $on );
-	}
-
-	public function test_under_plain_permalinks_a_notice_says_why_nothing_is_served(): void {
-		update_option( Settings::OPTION, [ 'serve_redirects' => true ] );
-		$this->recorded( $this->ids['about'], 'old-about' );
-		$notice = 'Built-in redirects need a permalink structure other than Plain, so these redirects aren’t served. Choose one in <a href="' . esc_url( admin_url( 'options-permalink.php' ) ) . '">Permalink settings</a>.';
-		$this->assertStringNotContainsString( 'other than Plain', $this->rendered(), 'Precondition: pretty permalinks.' );
-
 		$this->set_permalink_structure( '' );
-		$html = $this->rendered();
 
-		$this->assertStringContainsString( $notice, $html );
-		$this->assertStringContainsString( '>Not active: permalinks are set to Plain<', $html );
-		$this->assertStringNotContainsString( 'Not active: built-in redirects are off', $html, 'The switch is on: the permalinks are why.' );
-		$this->assertStringNotContainsString( 'Built-in redirects are off, so', $html, 'The switch is on: only the permalinks notice.' );
+		$this->assertSame( [ [ 'warning', 'Redirects need a permalink structure other than Plain, so these aren’t active. Choose one in <a href="' . esc_url( admin_url( 'options-permalink.php' ) ) . '">Permalink settings</a>.' ] ], $this->notices() );
+		$this->assertStringContainsString( '>Not active: permalinks are set to Plain<', $this->rendered() );
 
-		delete_option( Settings::OPTION );
-		$html = $this->rendered();
-		$off  = strpos( $html, 'Built-in redirects are off, so these redirects aren’t served.' );
-		$this->assertNotFalse( $off, 'Both switches stop the server: a notice for each.' );
-		$this->assertNotFalse( strpos( $html, $notice, (int) $off ), 'The permalinks notice follows the built-in redirects one.' );
+		update_option( Settings::OPTION, [ 'mode' => 'handle' ] );
+		$this->with_provider( 'Redirection' );
+		$this->assertSame(
+			[
+				[ 'info', 'Hierarchy Guard lists these redirects, but doesn’t redirect the old URLs itself. Add them in Redirection.' ],
+				[ 'info', 'Permalinks are set to Plain, so URL changes aren’t recorded.' ],
+			],
+			$this->notices()
+		);
 	}
 
 	public function test_delete_from_a_row_deletes_the_record_and_says_which_redirect_was_deleted(): void {
@@ -1137,6 +1231,7 @@ final class RedirectsTabTest extends WP_UnitTestCase {
 	}
 
 	public function test_under_the_table_the_tab_says_what_status_checks(): void {
+		update_option( Settings::OPTION, [ 'mode' => 'redirect' ] );
 		$this->recorded( $this->ids['about'], 'old-about' );
 
 		$this->assertStringContainsString( '</table>', $this->rendered() );

@@ -14,6 +14,7 @@ use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Recent_Records;
 use KilnHierarchyGuard\Redirects\Overrides;
 use KilnHierarchyGuard\Redirects\Records;
+use KilnHierarchyGuard\Settings;
 use KilnHierarchyGuard\Subtree;
 use WP_List_Table;
 use WP_Post;
@@ -291,6 +292,9 @@ final class Redirects_Table extends WP_List_Table {
 			return;
 		}
 		esc_html_e( 'No redirects have been recorded yet.', 'kiln-hierarchy-guard' );
+		if ( ! Settings::only_warns() && ! Paths::pretty() ) {
+			echo ' ' . esc_html__( 'Permalinks are set to Plain, so URL changes aren’t recorded.', 'kiln-hierarchy-guard' );
+		}
 	}
 
 	/**
@@ -503,7 +507,7 @@ final class Redirects_Table extends WP_List_Table {
 			Records::STATUS_LOOP        => __( 'Not active: it points back to its own old URL', 'kiln-hierarchy-guard' ),
 			/* translators: "it" is the redirect. */
 			Records::STATUS_CHAINED     => __( 'Not active: it points to another redirected URL', 'kiln-hierarchy-guard' ),
-			Records::STATUS_OFF         => __( 'Not active: built-in redirects are off', 'kiln-hierarchy-guard' ),
+			Records::STATUS_OFF         => __( 'Not redirected by Hierarchy Guard', 'kiln-hierarchy-guard' ),
 			Records::STATUS_PLAIN       => __( 'Not active: permalinks are set to Plain', 'kiln-hierarchy-guard' ),
 			Records::STATUS_ACTIVE      => _x( 'Active', 'redirect status', 'kiln-hierarchy-guard' ),
 		};
