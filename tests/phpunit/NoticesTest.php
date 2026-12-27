@@ -1940,6 +1940,7 @@ final class NoticesTest extends WP_UnitTestCase {
 
 		$html = $this->rendered();
 		$this->assertStringContainsString( 'kiln-hierarchy-guard-nudge', $html );
+		$this->assertStringContainsString( 'Hierarchy Guard has recorded old page URLs, but it doesn’t redirect them, and no redirect plugin was found.', $html );
 		$this->assertStringContainsString( 'is-dismissible', $html );
 		$this->assertStringContainsString( ' data-kiln-hierarchy-guard-nonce="' . wp_create_nonce( 'kiln_hierarchy_guard_dismiss_nudge' ) . '"', $html, 'What the script sends to dismiss it.' );
 		$this->assertStringContainsString( '<a href="' . esc_url( admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-mode-redirect' ) ) . '">Set up redirects</a>', $html );

@@ -608,7 +608,7 @@ final class Notices {
 		wp_admin_notice(
 			sprintf(
 				'%1$s <a href="%2$s">%3$s</a>',
-				esc_html__( 'Hierarchy Guard has recorded old page URLs, but nothing on this site redirects them yet.', 'kiln-hierarchy-guard' ),
+				esc_html__( 'Hierarchy Guard has recorded old page URLs, but it doesn’t redirect them, and no redirect plugin was found.', 'kiln-hierarchy-guard' ),
 				esc_url( $setup ),
 				esc_html__( 'Set up redirects', 'kiln-hierarchy-guard' )
 			),
