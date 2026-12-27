@@ -155,6 +155,34 @@ describe( 'the trash dialog', () => {
 		);
 	} );
 
+	it( 'names no new URL when moving up changes none', () => {
+		const same = {
+			...team,
+			example: {
+				from: '/studio/ada/',
+				to: '/studio/ada/',
+				kept: '/studio/__trashed/ada/',
+				direct: true,
+			},
+		};
+		const sentence = ( policy, page ) =>
+			trashSentence( page, policy, 1000, true );
+		expect( sentence( 'reparent', same ) ).toBe(
+			'“Team” has 2 subpages directly under it, 3 in all. They’ll move up under “Studio”.'
+		);
+		expect( sentence( 'reparent', { ...same, to: null } ) ).toBe(
+			'“Team” has 2 subpages directly under it, 3 in all. They’ll become top-level pages.'
+		);
+		expect( sentence( 'reparent', { ...same, front: true } ) ).toBe(
+			'“Team” has 2 subpages directly under it, 3 in all. They’ll move up under “Studio”.'
+		);
+		expect( sentence( 'keep', same ) ).toBe( sentence( 'keep', team ) );
+		expect( optionDescription( 'reparent', same, 1000 ) ).toBe( '' );
+		expect( optionDescription( 'keep', same, 1000 ) ).toBe(
+			optionDescription( 'keep', team, 1000 )
+		);
+	} );
+
 	it( 'leaves out the total when every subpage sits directly below', () => {
 		expect(
 			trashSentence(

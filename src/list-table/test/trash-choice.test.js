@@ -673,6 +673,26 @@ describe( 'the sentence for several pages above the front page', () => {
 		);
 	} );
 
+	it( 'names no new URL when moving up changes none', () => {
+		const same = { ...above, example: { ...example, to: '/a/b/' } };
+		expect( sentence( 'reparent', 2, [ above, same ] ) ).toMatch(
+			/ The subpages move up one level\.$/
+		);
+		expect( sentence( 'keep', 2, [ above, same ] ) ).toBe(
+			sentence( 'keep', 2, [ above, { ...above, example } ] )
+		);
+		const place = ( policy, pages ) =>
+			frontPlace(
+				{ pages, more: 0, total: { count: 2, front: false } },
+				policy
+			);
+		expect( place( 'reparent', [ same, same ] ) ).toBe( 'none' );
+		expect( place( 'reparent', [ same, { ...above, example } ] ) ).toBe(
+			''
+		);
+		expect( place( 'keep', [ same, same ] ) ).toBe( '' );
+	} );
+
 	it( 'names no URL when the other subpages aren’t published', () => {
 		expect( sentence( 'keep', 2, [ above, above ] ) ).toMatch(
 			/ The subpages stay where they are\.$/

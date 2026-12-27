@@ -61,13 +61,18 @@ function Description( { text, policy, page } ) {
  * @param {string}                   props.value    Trash policy.
  * @param {string}                   props.policy   Selected policy.
  * @param {Object|null}              props.single   The only selected page, or null for several.
- * @param {string}                   props.front    Result of frontPlace().
+ * @param {Object}                   props.preview  Trash preview.
  * @param {boolean}                  props.busy     Whether the pages are being trashed.
  * @param {(policy: string) => void} props.onChoose Selects the policy.
  * @return {Element} Option.
  */
-function Option( { value, policy, single, front, busy, onChoose } ) {
-	const option = optionView( value, single, config.cap, front );
+function Option( { value, policy, single, preview, busy, onChoose } ) {
+	const option = optionView(
+		value,
+		single,
+		config.cap,
+		frontPlace( preview, value )
+	);
 	return (
 		<div className="kiln-hierarchy-guard-dialog__option">
 			<input
@@ -100,12 +105,12 @@ function Option( { value, policy, single, front, busy, onChoose } ) {
  * @param {Object}                   props          Props.
  * @param {string}                   props.policy   Selected policy.
  * @param {Object|null}              props.single   The only selected page, or null for several.
- * @param {string}                   props.front    Result of frontPlace().
+ * @param {Object}                   props.preview  Trash preview.
  * @param {boolean}                  props.busy     Whether the pages are being trashed.
  * @param {(policy: string) => void} props.onChoose Selects a policy.
  * @return {Element} Options.
  */
-function Options( { policy, single, front, busy, onChoose } ) {
+function Options( { policy, single, preview, busy, onChoose } ) {
 	const [ expanded, setExpanded ] = useState( false );
 	return (
 		<>
@@ -140,7 +145,7 @@ function Options( { policy, single, front, busy, onChoose } ) {
 						value={ value }
 						policy={ policy }
 						single={ single }
-						front={ front }
+						preview={ preview }
 						busy={ busy }
 						onChoose={ onChoose }
 					/>
@@ -319,7 +324,7 @@ export default function TrashDialog( {
 				<Options
 					policy={ policy }
 					single={ singlePage( preview, selected ) }
-					front={ frontPlace( preview ) }
+					preview={ preview }
 					busy={ busy }
 					onChoose={ ( chosen ) => {
 						setPolicy( chosen );

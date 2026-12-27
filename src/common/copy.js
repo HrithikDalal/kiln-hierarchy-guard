@@ -248,9 +248,7 @@ export function initialSentence(
  * @return {string} Sentence.
  */
 export function trashSentence( page, policy, cap, urlsChange ) {
-	// There is an example when a subpage gets a new URL. The front page's never
-	// changes.
-	const urls = urlsChange && !! page.example;
+	const urls = urlsChange && givesNewUrl( page, policy );
 	const direct = urls && page.example.direct;
 	const special = direct ? page.front : urls && 1 === page.children;
 	const tails = {
@@ -597,7 +595,8 @@ export function bulkSentence(
 			)
 		);
 	}
-	const urls = urlsChange && 'alone' !== front && someUrlChanges( preview );
+	const urls =
+		urlsChange && 'alone' !== front && someUrlChanges( preview, policy );
 	return [
 		head,
 		othersSentence( count, capped ),
@@ -613,14 +612,35 @@ export function bulkSentence(
 }
 
 /**
+ * Checks whether a policy that keeps the subpages out of the Trash gives any of
+ * them a new URL. A page without an example has no published subpage apart from
+ * the front page. Moving up changes no URL below a page without a slug.
+ *
+ * @param {Object} page   Page from the trash preview.
+ * @param {string} policy Trash policy.
+ * @return {boolean} Whether a URL changes.
+ */
+function givesNewUrl( page, policy ) {
+	const { example } = page;
+	return (
+		!! example &&
+		( contract.POLICY_REPARENT !== policy || example.from !== example.to )
+	);
+}
+
+/**
  * Checks whether a subpage of the selected pages can get a new URL. Pages past
  * the preview's limit aren't described, so any of them can have one.
  *
  * @param {Object} preview Trash preview.
- * @return {boolean} False when no subpage is published, apart from the front page.
+ * @param {string} policy  Trash policy.
+ * @return {boolean} Whether a URL can change.
  */
-export function someUrlChanges( preview ) {
-	return preview.more > 0 || preview.pages.some( ( page ) => page.example );
+export function someUrlChanges( preview, policy ) {
+	return (
+		preview.more > 0 ||
+		preview.pages.some( ( page ) => givesNewUrl( page, policy ) )
+	);
 }
 
 /**
@@ -769,9 +789,9 @@ function frontUrlSentence() {
 }
 
 /**
- * Returns the descriptions of the policies for one page. Without an example, no
- * URL changes, and the descriptions about URLs are empty. The one for trashing
- * the subpages is empty when none of them is trashed.
+ * Returns the descriptions of the policies for one page. Those about URLs are
+ * empty when no URL changes. The one for trashing the subpages is empty when none
+ * of them is trashed.
  *
  * @param {Object} page Page from the trash preview.
  * @param {number} cap  Count cap.
@@ -782,7 +802,7 @@ function pageDescriptions( page, cap ) {
 	// minifier keeps the translator comments.
 	return {
 		[ contract.POLICY_REPARENT ]: () =>
-			page.example
+			givesNewUrl( page, contract.POLICY_REPARENT )
 				? /* translators: "Their" are the subpages; <from /> and <to /> are replaced by URLs. */
 					__(
 						'Their URLs change, for example <from /> becomes <to />.',
@@ -804,7 +824,7 @@ function pageDescriptions( page, cap ) {
 			return 0 === count ? '' : restoreSentence( page, count );
 		},
 		[ contract.POLICY_KEEP ]: () =>
-			page.example
+			givesNewUrl( page, contract.POLICY_KEEP )
 				? /* translators: "Their" and "them" are the subpages; <from /> and <to /> are replaced by URLs. */
 					__(
 						'Their URLs change until you move them, for example <from /> becomes <to />.',

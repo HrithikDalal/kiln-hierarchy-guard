@@ -121,13 +121,14 @@ export function exampleOf( policy, page ) {
  * front page is the only subpage, apart from the selected pages themselves.
  *
  * @param {Object|null} preview Trash preview, or null.
+ * @param {string}      policy  Trash policy.
  * @return {string} `none` when no subpage gets a new URL, `alone`, `beside` when there are other subpages, or an empty string when it isn't directly below a selected page.
  */
-export function frontPlace( preview ) {
+export function frontPlace( preview, policy ) {
 	if ( ! preview ) {
 		return '';
 	}
-	if ( ! someUrlChanges( preview ) ) {
+	if ( ! someUrlChanges( preview, policy ) ) {
 		return 'none';
 	}
 	if ( ! preview.total.front ) {
@@ -200,7 +201,7 @@ export function dialogSentence( {
 			withChildren,
 			config.cap,
 			config.urlsChange,
-			frontPlace( preview )
+			frontPlace( preview, policy )
 		);
 	}
 	if ( 1 === selected ) {
