@@ -37,7 +37,12 @@ final class List_Table {
 	/**
 	 * Most published pages for which limit_parent_field() keeps the Parent field.
 	 */
-	private const PARENT_FIELD_LIMIT = 10000;
+	private const PARENT_FIELD_LIMIT = 2000;
+
+	/**
+	 * Argument of wp_dropdown_pages() that marks a Parent field to leave out.
+	 */
+	private const NO_PARENT_FIELD = 'kiln_hierarchy_guard_no_parent';
 
 	/**
 	 * Number of live children, keyed by post ID.
@@ -637,22 +642,21 @@ final class List_Table {
 	}
 
 	/**
-	 * Leaves out the Parent field of Quick Edit and Bulk Edit on very large sites,
-	 * because it loads every published page. Core keeps the parent of a page that is
-	 * saved without the field.
+	 * Leaves out the Parent field of Quick Edit and Bulk Edit when there are more
+	 * than PARENT_FIELD_LIMIT published pages. Core keeps the parent of a page that
+	 * is saved without the field.
 	 *
 	 * @param string $type Post type name.
 	 */
 	public static function limit_parent_field( string $type ): void {
-		// Core counts with the same arguments for the list's views.
 		if ( (int) ( wp_count_posts( $type, 'readable' )->publish ?? 0 ) <= self::PARENT_FIELD_LIMIT ) {
 			return;
 		}
-		add_filter( 'quick_edit_dropdown_pages_args', [ Tree_View::class, 'no_parent_pages' ] );
+		add_filter( 'quick_edit_dropdown_pages_args', static fn( $args ) => is_array( $args ) ? [ self::NO_PARENT_FIELD => true ] + Tree_View::no_parent_pages( $args ) : $args );
 		// The stylesheet hides the label around this element.
 		add_filter(
 			'wp_dropdown_pages',
-			static fn( $html, $args ) => 'post_parent' === ( $args['name'] ?? '' ) ? '<span class="' . esc_attr( Contract::CLASS_NO_PARENT ) . '"></span>' : $html,
+			static fn( $html, $args ) => ! empty( $args[ self::NO_PARENT_FIELD ] ) ? '<span class="' . esc_attr( Contract::CLASS_NO_PARENT ) . '"></span>' : $html,
 			10,
 			2
 		);
@@ -698,8 +702,18 @@ final class List_Table {
 				'strong' => [],
 			]
 		);
-		printf( '<span aria-hidden="true"> · </span><a href="%1$s">%2$s</a>', esc_url( $clear ), esc_html( Post_Types::label( $type, 'all_items', __( 'Show all pages', 'kiln-hierarchy-guard' ) ) ) );
+		self::print_show_all( $type, $clear );
 		echo '</span>';
+	}
+
+	/**
+	 * Prints the link from a filtered list to all pages.
+	 *
+	 * @param string $type Post type name.
+	 * @param string $url  URL of the list without the filter.
+	 */
+	public static function print_show_all( string $type, string $url ): void {
+		printf( '<span aria-hidden="true"> · </span><a href="%1$s">%2$s</a>', esc_url( $url ), esc_html( Post_Types::label( $type, 'all_items', __( 'Show all pages', 'kiln-hierarchy-guard' ) ) ) );
 	}
 
 	/**

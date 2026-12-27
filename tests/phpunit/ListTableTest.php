@@ -488,6 +488,7 @@ final class ListTableTest extends WP_UnitTestCase {
 		};
 
 		$this->assertSame( $queries( 1 ), $queries( 10 ) );
+		$this->set_permalink_structure( '' );
 	}
 
 	public function test_core_s_tree_mode_counts_the_shown_rows_in_one_query(): void {
@@ -839,6 +840,13 @@ final class ListTableTest extends WP_UnitTestCase {
 			$this->assertSame( $kept, str_contains( $html, '<select' ) );
 			$this->assertSame( ! $kept, str_contains( $html, Contract::CLASS_NO_PARENT ) );
 		}
+		$other = wp_dropdown_pages(
+			[
+				'name' => 'post_parent',
+				'echo' => 0,
+			]
+		);
+		$this->assertStringContainsString( '<select', $other, 'A dropdown of another plugin.' );
 	}
 
 	/**
@@ -846,8 +854,8 @@ final class ListTableTest extends WP_UnitTestCase {
 	 */
 	public static function site_sizes(): array {
 		return [
-			'at the limit'    => [ 10000, true ],
-			'above the limit' => [ 10001, false ],
+			'at the limit'    => [ 2000, true ],
+			'above the limit' => [ 2001, false ],
 		];
 	}
 
