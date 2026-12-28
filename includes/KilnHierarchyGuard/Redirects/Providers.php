@@ -100,10 +100,36 @@ final class Providers {
 	 * its slug.
 	 *
 	 * @param array{slug:string,name:string,url:string,csv:string,note:string}|null $provider Result of detect().
-	 * @return array{name:string,url:string,csv:string,note:string}|null
+	 * @return array{name:string,url:string,csv:string,notes:string[]}|null
 	 */
 	public static function described( ?array $provider ): ?array {
-		return null !== $provider ? array_diff_key( $provider, [ 'slug' => true ] ) : null;
+		if ( null === $provider ) {
+			return null;
+		}
+		return [
+			'name'  => $provider['name'],
+			'url'   => $provider['url'],
+			'csv'   => $provider['csv'],
+			'notes' => self::import_notes( $provider ),
+		];
+	}
+
+	/**
+	 * Returns the notes about importing the CSV into a detected plugin, its own note
+	 * first.
+	 *
+	 * @param array{name:string,note:string}|null $provider Result of detect().
+	 * @return string[] Sentences. Empty without a plugin.
+	 */
+	public static function import_notes( ?array $provider ): array {
+		if ( null === $provider ) {
+			return [];
+		}
+		$skip = '' !== $provider['name']
+			? /* translators: %s: name of the redirect plugin. */
+			sprintf( __( 'If %s already added any of these redirects itself, skip those rows.', 'kiln-hierarchy-guard' ), $provider['name'] )
+			: __( 'If your redirect plugin already added any of these redirects itself, skip those rows.', 'kiln-hierarchy-guard' );
+		return '' !== $provider['note'] ? [ $provider['note'], $skip ] : [ $skip ];
 	}
 
 	/**

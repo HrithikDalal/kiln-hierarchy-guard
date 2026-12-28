@@ -2,7 +2,7 @@
  * Tests for loading the hierarchy and announcing saves.
  */
 import { describe, expect, it } from 'vitest';
-import { needsHierarchy, saveStep } from '../state';
+import { needsHierarchy, savesFirstSlug, saveStep } from '../state';
 
 describe( 'when the hierarchy loads', () => {
 	const page = { postId: 5, opened: false, urlEdited: false };
@@ -14,6 +14,11 @@ describe( 'when the hierarchy loads', () => {
 		expect( needsHierarchy( true, { ...page, urlEdited: true } ) ).toBe(
 			true
 		);
+	} );
+
+	it( 'loads at once for a page with subpages', () => {
+		expect( needsHierarchy( true, page, true ) ).toBe( true );
+		expect( needsHierarchy( false, page, true ) ).toBe( false );
 	} );
 
 	it( 'loads nothing while nothing shows it, for an unsaved page, or an unsupported type', () => {
@@ -75,5 +80,37 @@ describe( 'which save is announced', () => {
 			marked: false,
 			announce: false,
 		} );
+	} );
+} );
+
+describe( 'a draft that gets its first slug', () => {
+	const editor = ( { slug, status, edited = status } ) => ( {
+		getCurrentPostAttribute: ( name ) => ( { slug, status } )[ name ],
+		getEditedPostAttribute: () => edited,
+	} );
+
+	it.each( [
+		[ 'published', { edited: 'publish' }, true ],
+		[ 'saved as private', { edited: 'private' }, true ],
+		[ 'saved as a draft', {}, false ],
+		[ 'with a slug', { slug: 'team', edited: 'publish' }, false ],
+		[ 'never saved', { status: 'auto-draft', edited: 'publish' }, false ],
+		[ 'published already', { status: 'publish' }, false ],
+	] )( 'is told by its status: %s', ( name, fields, gets ) => {
+		expect(
+			savesFirstSlug( editor( { slug: '', status: 'draft', ...fields } ) )
+		).toBe( gets );
+	} );
+
+	it( 'marks the save, so that the notice is shown', () => {
+		expect(
+			saveStep( false, {
+				saving: true,
+				autosaving: false,
+				saved: false,
+				urlEdited: false,
+				getsSlug: true,
+			} ).marked
+		).toBe( true );
 	} );
 } );

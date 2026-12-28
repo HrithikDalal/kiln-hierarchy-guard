@@ -79,13 +79,15 @@ final class Overview {
 		];
 
 		return [
-			'id'          => $id,
-			'status'      => (string) $post->post_status,
-			// Whether changing the slug or parent changes the page's URL.
-			'urls_change' => Paths::is_recordable( $post ),
+			'id'            => $id,
+			'status'        => (string) $post->post_status,
+			// Whether changing the slug or parent changes the page's public URL.
+			'urls_change'   => Paths::is_recordable( $post ),
+			// Whether it changes only the URLs of pages below it.
+			'subpages_only' => $subpages['children_total'] > 0 && Subpage_Urls::only_these_change( $post ),
 			// Whether the page is the front page or above it, one of the Contract::FRONT_ constants or an empty string.
-			'front'       => Special_Pages::front_from( $id, Special_Pages::front_path() ),
-			'ancestors'   => $this->ancestors( $post ),
+			'front'         => Special_Pages::front_from( $id, Special_Pages::front_path() ),
+			'ancestors'     => $this->ancestors( $post ),
 		] + $subpages + [
 			'descendants'   => $all,
 			// Whether there are more subpages than the ones listed here.
@@ -94,6 +96,8 @@ final class Overview {
 			'redirects'     => [
 				// Whether redirects are served for the post type.
 				'served'   => Server::serves( $type ),
+				// Whether old URLs are recorded.
+				'recorded' => ! Settings::only_warns(),
 				'provider' => Providers::described( $provider ),
 			],
 			// One of Settings::POLICIES, or null without subpages.
@@ -134,12 +138,61 @@ final class Overview {
 		$children = (int) $subpages['children_total'];
 		$direct   = Subtree::format_count( $children, (bool) $subpages['children_capped'] );
 		return match ( $outcome ) {
-			/* translators: %s: number of subpages at every level. */
-			Settings::POLICY_TRASH_CHILDREN => sprintf( _n( 'Trashing this page moves its %s subpage to the Trash too.', 'Trashing this page moves its %s subpages to the Trash too.', $all['count'], 'kiln-hierarchy-guard' ), Subtree::format_count( $all['count'], $all['capped'] ) ),
-			/* translators: %s: number of direct subpages. */
-			Settings::POLICY_KEEP           => sprintf( _n( 'Trashing this page leaves its %s subpage where it is.', 'Trashing this page leaves its %s subpages where they are.', $children, 'kiln-hierarchy-guard' ), $direct ),
+			Settings::POLICY_TRASH_CHILDREN => self::trashed_note( $all, $post ),
+			Settings::POLICY_KEEP           => self::kept_note( $children, $direct, $post ),
 			Settings::POLICY_REPARENT       => self::reparent_note( $children, $direct, $post ),
 		};
+	}
+
+	/**
+	 * Returns the note for a page whose subpages are trashed with it. The front page,
+	 * posts page, privacy policy page and the pages below them stay.
+	 *
+	 * @param array{count:int,capped:bool} $all  Count of subpages at all levels.
+	 * @param WP_Post                      $post The page.
+	 * @return string
+	 */
+	private static function trashed_note( array $all, WP_Post $post ): string {
+		$staying = Special_Pages::staying( [ (int) $post->ID ], [] );
+		$count   = $all['count'];
+		if ( [] !== $staying ) {
+			$count = Database_Read::twice( static fn(): int => min( $count, Subtree::count_live_below( [ (int) $post->ID ], [], (string) $post->post_type, Subtree::count_cap(), $staying ) ), $count );
+		}
+		return implode(
+			' ',
+			array_filter(
+				[
+					/* translators: %s: number of subpages at every level. */
+					$count > 0 ? sprintf( _n( 'Trashing this page moves its %s subpage to the Trash too.', 'Trashing this page moves its %s subpages to the Trash too.', $count, 'kiln-hierarchy-guard' ), Subtree::format_count( $count, $all['capped'] ) ) : '',
+					[] !== $staying ? __( 'The front page, posts page and privacy policy page don’t go to the Trash with their parent.', 'kiln-hierarchy-guard' ) : '',
+				]
+			)
+		);
+	}
+
+	/**
+	 * Returns the note for a page whose direct subpages stay where they are. It
+	 * says that their URLs change when at least one of them gets a new URL. The
+	 * front page keeps its URL when it is one of them, and when it is the only one,
+	 * the URLs of its own subpages change.
+	 *
+	 * @param int     $children Number of direct subpages.
+	 * @param string  $direct   The number, formatted.
+	 * @param WP_Post $post     The page.
+	 * @return string
+	 */
+	private static function kept_note( int $children, string $direct, WP_Post $post ): string {
+		if ( Trash_Handler::would_change_urls_below_front_page( $post ) ) {
+			return __( 'Trashing this page leaves the front page, its only subpage, where it is, but changes the URLs of the front page’s subpages.', 'kiln-hierarchy-guard' );
+		}
+		if ( ! Trash_Handler::would_change_urls( $post ) ) {
+			/* translators: %s: number of direct subpages. */
+			return sprintf( _n( 'Trashing this page leaves its %s subpage where it is.', 'Trashing this page leaves its %s subpages where they are.', $children, 'kiln-hierarchy-guard' ), $direct );
+		}
+		/* translators: %s: number of direct subpages. */
+		$note  = sprintf( _n( 'Trashing this page leaves its %s subpage where it is, but changes its URL.', 'Trashing this page leaves its %s subpages where they are, but changes their URLs.', $children, 'kiln-hierarchy-guard' ), $direct );
+		$front = Special_Pages::fixed_front_page();
+		return $front > 0 && (int) wp_get_post_parent_id( $front ) === (int) $post->ID ? $note . ' ' . __( 'The front page’s URL stays the same.', 'kiln-hierarchy-guard' ) : $note;
 	}
 
 	/**
@@ -223,13 +276,13 @@ final class Overview {
 
 	/**
 	 * Returns the ID of the current user's latest change if it is a save of this
-	 * post.
+	 * post. Returns null in Settings::MODE_WARN.
 	 *
 	 * @param int $post_id Post ID.
 	 * @return string|null
 	 */
 	private function latest_change( int $post_id ): ?string {
-		$change = $this->log->latest( get_current_user_id() );
+		$change = Settings::only_warns() ? null : $this->log->latest( get_current_user_id() );
 		if ( null === $change || Change_Log::ACTION_SAVE !== $change['action'] || ! isset( $change['roots'][ $post_id ] ) ) {
 			return null;
 		}
@@ -431,8 +484,10 @@ final class Overview {
 
 		$out   = [];
 		$front = Special_Pages::front_path();
+		// Whether a new slug or parent changes only the URLs of pages below the child.
+		$only_below = Subpage_Urls::of( array_filter( $readable, static fn( WP_Post $post ): bool => ( $counts[ (int) $post->ID ] ?? 0 ) > 0 ) );
 		foreach ( $readable as $index => $child ) {
-			$out[] = self::child_row( $child, $counts[ (int) $child->ID ] ?? 0, null !== $total ? $offset + $index + 1 : null, $total, $holders[ (int) $child->ID ], $names, self::states( $child ), $front ) + [ 'comments' => self::comments( $child, $pending ) ];
+			$out[] = self::child_row( $child, $counts[ (int) $child->ID ] ?? 0, null !== $total ? $offset + $index + 1 : null, $total, $holders[ (int) $child->ID ], $names, self::states( $child ), $front, $only_below[ (int) $child->ID ] ?? false ) + [ 'comments' => self::comments( $child, $pending ) ];
 		}
 		return $out;
 	}
@@ -502,17 +557,18 @@ final class Overview {
 	/**
 	 * Returns the data for one child's row in the Tree view.
 	 *
-	 * @param WP_Post           $child    The child post.
-	 * @param int               $count    Number of live children, up to the cap plus one.
-	 * @param int|null          $position Position among its siblings, or null above the cap.
-	 * @param int|null          $setsize  Number of siblings, or null above the cap.
-	 * @param int               $holder   ID of the user editing it, or 0.
-	 * @param array<int,string> $names    Display names keyed by user ID.
-	 * @param string[]          $states   Post states as plain text.
-	 * @param int[]             $front    Result of Special_Pages::front_path().
+	 * @param WP_Post           $child         The child post.
+	 * @param int               $count         Number of live children, up to the cap plus one.
+	 * @param int|null          $position      Position among its siblings, or null above the cap.
+	 * @param int|null          $setsize       Number of siblings, or null above the cap.
+	 * @param int               $holder        ID of the user editing it, or 0.
+	 * @param array<int,string> $names         Display names keyed by user ID.
+	 * @param string[]          $states        Post states as plain text.
+	 * @param int[]             $front         Result of Special_Pages::front_path().
+	 * @param bool              $subpages_only Result of Subpage_Urls::of().
 	 * @return array<string,mixed>
 	 */
-	private static function child_row( WP_Post $child, int $count, ?int $position, ?int $setsize, int $holder, array $names, array $states, array $front ): array {
+	private static function child_row( WP_Post $child, int $count, ?int $position, ?int $setsize, int $holder, array $names, array $states, array $front, bool $subpages_only ): array {
 		$child_id = (int) $child->ID;
 		$status   = (string) $child->post_status;
 		$object   = get_post_status_object( $status );
@@ -529,6 +585,7 @@ final class Overview {
 			'status'          => $status,
 			'status_label'    => null !== $object ? (string) $object->label : $status,
 			'urls_change'     => Paths::is_recordable( $child ),
+			'subpages_only'   => $subpages_only,
 			'front'           => Special_Pages::front_from( $child_id, $front ),
 			// The policy selected by default in the trash dialog.
 			'policy'          => Trash_Handler::policy_for( $child ),

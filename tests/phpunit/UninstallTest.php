@@ -12,6 +12,7 @@ namespace KilnHierarchyGuard\Tests;
 use KilnHierarchyGuard\Admin\Notices;
 use KilnHierarchyGuard\Batch\Queue;
 use KilnHierarchyGuard\Compat\Yoast;
+use KilnHierarchyGuard\Former_Paths;
 use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Meta_Guard;
 use KilnHierarchyGuard\Plugin;
@@ -215,9 +216,11 @@ final class UninstallTest extends WP_UnitTestCase {
 		);
 		Markers::add( $child, Markers::moved_key( $root ), Markers::encode_moved( 0, 'child', 'child', time() ) );
 		Markers::add( $child, Markers::trashed_key( $root ), 'publish' );
+		Former_Paths::add( [ $child => 'child' ], 'page', [ 'old-root' ] );
+		Former_Paths::add_mark( $root, 'page', 'old-root/gone' );
 		add_post_meta( $child, '_keep', 'kept', true );
-		$this->assertCount( 5, $this->own_keys( $child ), 'Precondition: the subpage holds five of the plugin\'s keys.' );
-		$this->assertCount( 1, $this->own_keys( $root ) );
+		$this->assertCount( 6, $this->own_keys( $child ), 'Precondition: the subpage holds six of the plugin\'s keys.' );
+		$this->assertCount( 2, $this->own_keys( $root ) );
 	}
 
 	/**

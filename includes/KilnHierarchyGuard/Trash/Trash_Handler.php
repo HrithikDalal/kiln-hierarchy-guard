@@ -124,16 +124,21 @@ final class Trash_Handler {
 	}
 
 	/**
-	 * Returns the trash policy for a page.
+	 * Returns the trash policy for a page. In Settings::MODE_WARN, subpages always
+	 * stay where they are.
 	 *
 	 * @param WP_Post $post The page being trashed.
 	 * @return string One of Settings::POLICIES.
 	 */
 	public static function policy_for( WP_Post $post ): string {
+		if ( Settings::only_warns() ) {
+			return Settings::POLICY_KEEP;
+		}
 		$default = Settings::trash_policy();
 
 		/**
-		 * Filters the trash policy for a page that has subpages.
+		 * Filters the trash policy for a page that has subpages. Isn't applied while
+		 * the setting is "Only warn".
 		 *
 		 * @since 1.0.0
 		 *
@@ -361,10 +366,10 @@ final class Trash_Handler {
 	}
 
 	/**
-	 * Checks whether trashing a page changed the URLs of its subpages. They contain
-	 * the page's slug, which core changes. Returns false when a subpage isn't
-	 * published. The front page's URL has no slug: if it is the only subpage, its
-	 * own subpages are checked instead.
+	 * Checks whether trashing a page changed the URL of a published subpage. It
+	 * contains the page's slug, which core changes. The front page, posts page and
+	 * privacy policy page don't count; see Special_Pages::left() for them. If the
+	 * front page is the only subpage, its own subpages are checked instead.
 	 *
 	 * @param int    $post_id   ID of the trashed page.
 	 * @param string $post_type Post type name.
@@ -377,24 +382,65 @@ final class Trash_Handler {
 			return false;
 		}
 		try {
-			$children = Subtree::live_children( $post_id, $post_type, 2 );
-			$changed  = [] !== array_diff( $children, [ Operations::front_page_id() ] ) || ( [] !== $children && self::front_page_has_subpages() );
-			return $changed && ! Subtree::has_unpublished_children( $post_id, $post_type );
+			$special = Special_Pages::ids();
+			return [] !== Subtree::published_below( $post_id, $post_type, 1, $special, false )
+				|| ( [ Operations::front_page_id() ] === Subtree::live_children( $post_id, $post_type, 2 ) && self::front_page_has_subpages() );
 		} catch ( Read_Failed ) {
 			return false;
 		}
 	}
 
 	/**
-	 * Checks whether the front page has subpages and all of them are published.
-	 * Their URLs contain the slugs of the pages above the front page.
+	 * Checks whether trashing a page would change the URL of a direct subpage that
+	 * is published, apart from the front page. It contains the page's slug, which core
+	 * changes unless it ends in "__trashed". The front page's URL has no slug.
+	 *
+	 * @param WP_Post $post A live page with subpages.
+	 * @return bool False when the subpages could not be read.
+	 */
+	public static function would_change_urls( WP_Post $post ): bool {
+		if ( ! self::would_change_slug( $post ) ) {
+			return false;
+		}
+		return Database_Read::twice( static fn(): bool => [] !== array_diff( Subtree::published_children( [ (int) $post->ID ], (string) $post->post_type, 2 ), [ Operations::front_page_id() ] ), false );
+	}
+
+	/**
+	 * Checks whether the published front page is the only subpage of a page, and
+	 * trashing the page would change the URLs of the front page's subpages.
+	 *
+	 * @param WP_Post $post A live page.
+	 * @return bool False when the subpages could not be read.
+	 */
+	public static function would_change_urls_below_front_page( WP_Post $post ): bool {
+		$front = Special_Pages::fixed_front_page();
+		if ( 0 === $front || (int) wp_get_post_parent_id( $front ) !== (int) $post->ID || ! self::would_change_slug( $post ) ) {
+			return false;
+		}
+		return Database_Read::twice( static fn(): bool => Subtree::live_children( (int) $post->ID, (string) $post->post_type, 2 ) === [ $front ] && self::front_page_has_subpages(), false );
+	}
+
+	/**
+	 * Checks whether trashing a page changes a slug that is part of its subpages'
+	 * URLs.
+	 *
+	 * @param WP_Post $post A live page.
+	 * @return bool
+	 */
+	private static function would_change_slug( WP_Post $post ): bool {
+		return '' !== Paths::url( (string) $post->post_type, Paths::uri( $post ) ) && ! str_ends_with( (string) $post->post_name, '__trashed' );
+	}
+
+	/**
+	 * Checks whether the front page has a published subpage. Its URL contains the
+	 * slugs of the pages above the front page.
 	 *
 	 * @return bool
 	 * @throws Read_Failed When the subpages could not be read.
 	 */
 	public static function front_page_has_subpages(): bool {
 		$id = Operations::front_page_id();
-		return $id > 0 && Subtree::has_live_children( $id, 'page' ) && ! Subtree::has_unpublished_children( $id, 'page' );
+		return $id > 0 && [] !== Subtree::published_children( [ $id ], 'page', 1 );
 	}
 
 	/**
@@ -595,7 +641,7 @@ final class Trash_Handler {
 			$lines[] = sprintf( 'Moved %s back under page %d.', CLI_Command::subpages( (int) $counts['moved'] ), $root );
 		}
 		if ( (int) $counts['restored'] > 0 ) {
-			$lines[] = sprintf( 'Restored %s of page %d from the trash.', CLI_Command::subpages( (int) $counts['restored'] ), $root );
+			$lines[] = sprintf( 'Restored %s of page %d from the Trash.', CLI_Command::subpages( (int) $counts['restored'] ), $root );
 		}
 		if ( (int) $counts['left'] > 0 ) {
 			$left    = (int) $counts['left'];

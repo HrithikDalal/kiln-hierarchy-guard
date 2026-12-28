@@ -25,6 +25,7 @@ import {
 	dialogSentence,
 	exampleOf,
 	frontPlace,
+	offersPolicies,
 	openingPolicy,
 	optionView,
 	policyOptions,
@@ -60,13 +61,18 @@ function Description( { text, policy, page } ) {
  * @param {string}                   props.value    Trash policy.
  * @param {string}                   props.policy   Selected policy.
  * @param {Object|null}              props.single   The only selected page, or null for several.
- * @param {string}                   props.front    Result of frontPlace().
+ * @param {Object}                   props.preview  Trash preview.
  * @param {boolean}                  props.busy     Whether the pages are being trashed.
  * @param {(policy: string) => void} props.onChoose Selects the policy.
  * @return {Element} Option.
  */
-function Option( { value, policy, single, front, busy, onChoose } ) {
-	const option = optionView( value, single, config.cap, front );
+function Option( { value, policy, single, preview, busy, onChoose } ) {
+	const option = optionView(
+		value,
+		single,
+		config.cap,
+		frontPlace( preview, value )
+	);
 	return (
 		<div className="kiln-hierarchy-guard-dialog__option">
 			<input
@@ -99,12 +105,12 @@ function Option( { value, policy, single, front, busy, onChoose } ) {
  * @param {Object}                   props          Props.
  * @param {string}                   props.policy   Selected policy.
  * @param {Object|null}              props.single   The only selected page, or null for several.
- * @param {string}                   props.front    Result of frontPlace().
+ * @param {Object}                   props.preview  Trash preview.
  * @param {boolean}                  props.busy     Whether the pages are being trashed.
  * @param {(policy: string) => void} props.onChoose Selects a policy.
  * @return {Element} Options.
  */
-function Options( { policy, single, front, busy, onChoose } ) {
+function Options( { policy, single, preview, busy, onChoose } ) {
 	const [ expanded, setExpanded ] = useState( false );
 	return (
 		<>
@@ -139,7 +145,7 @@ function Options( { policy, single, front, busy, onChoose } ) {
 						value={ value }
 						policy={ policy }
 						single={ single }
-						front={ front }
+						preview={ preview }
 						busy={ busy }
 						onChoose={ onChoose }
 					/>
@@ -227,6 +233,7 @@ function usePreview( ids, selected, onArrive, onGone ) {
  * @param {string}                   props.title        Page title, for a single page.
  * @param {number}                   props.children     Number of direct subpages up to the cap, for a single page.
  * @param {boolean}                  props.capped       Whether there are more direct subpages than the cap.
+ * @param {boolean}                  props.front        Whether the front page is below the page, for a single page.
  * @param {string}                   props.policy       Policy that is selected until the preview is loaded.
  * @param {() => void}               props.onCancel     Closes the dialog.
  * @param {(policy: string) => void} props.onConfirm    Trashes the pages with the selected policy.
@@ -240,6 +247,7 @@ export default function TrashDialog( {
 	title,
 	children,
 	capped,
+	front,
 	policy: stated,
 	onCancel,
 	onConfirm,
@@ -255,6 +263,7 @@ export default function TrashDialog( {
 			title,
 			children,
 			capped,
+			front,
 		} );
 	const confirm = ( chosen ) => {
 		// The button isn't disabled while busy, so ignore clicks.
@@ -282,7 +291,7 @@ export default function TrashDialog( {
 				'polite'
 			);
 		},
-		// Trash the pages without asking when there is nothing to choose.
+		// Trash the pages without asking when all their subpages are selected too.
 		() => confirm( stated )
 	);
 	const sentence = sentenceOf( preview, policy );
@@ -311,11 +320,11 @@ export default function TrashDialog( {
 				policy={ policy }
 				capped={ capped }
 			/>
-			{ preview && preview.total.count > 0 && (
+			{ offersPolicies() && preview && preview.total.count > 0 && (
 				<Options
 					policy={ policy }
 					single={ singlePage( preview, selected ) }
-					front={ frontPlace( preview ) }
+					preview={ preview }
 					busy={ busy }
 					onChoose={ ( chosen ) => {
 						setPolicy( chosen );

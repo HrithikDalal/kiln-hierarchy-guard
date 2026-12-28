@@ -91,7 +91,6 @@ final class MoverTest extends WP_UnitTestCase {
 		$this->assertSame( 'company/about/team', $result['old_path'] );
 		$this->assertSame( 'team', $result['slug'] );
 		$this->assertFalse( $result['renamed'] );
-		$this->assertTrue( $result['recordable'] );
 	}
 
 	public function test_a_taken_slug_gets_a_number(): void {
@@ -112,7 +111,6 @@ final class MoverTest extends WP_UnitTestCase {
 		$result = $this->mover->move( $draft, $this->ids['company'] );
 
 		$this->assertSame( 'team-2', $result['slug'], 'A duplicate draft slug would hide the published page.' );
-		$this->assertFalse( $result['recordable'], 'A draft has no public URL to record.' );
 	}
 
 	public function test_the_old_path_ignores_the_trash_suffix(): void {

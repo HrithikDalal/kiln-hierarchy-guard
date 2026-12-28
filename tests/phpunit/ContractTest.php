@@ -61,7 +61,7 @@ final class ContractTest extends WP_UnitTestCase {
 		sort( $sent );
 
 		$this->assertSame( $keys, $sent );
-		$this->assertSame( [ 'cap', 'locale', 'namespace', 'policy', 'policyCopy', 'policyUrl', 'postTypes', 'provider', 'served', 'setupUrl', 'urlsChange' ], $sent );
+		$this->assertSame( [ 'cap', 'hasSubpages', 'locale', 'namespace', 'policy', 'policyCopy', 'policyUrl', 'postTypes', 'provider', 'recorded', 'served', 'setupUrl', 'urlsChange' ], $sent );
 	}
 
 	public function test_core_prints_each_of_its_names_the_scripts_read(): void {
@@ -234,6 +234,7 @@ final class ContractTest extends WP_UnitTestCase {
 			'advanced' => 'wp-admin/edit-form-advanced.php',
 			'boxes'    => 'wp-admin/includes/meta-boxes.php',
 			'post'     => 'wp-admin/js/post.js',
+			'list'     => 'wp-admin/includes/class-wp-posts-list-table.php',
 		];
 		$templates = [
 			'CORE_LIST_FORM'     => [ 'edit', '/<form id="' . preg_quote( Contract::CORE_LIST_FORM, '/' ) . '" method="get">/' ],
@@ -247,6 +248,9 @@ final class ContractTest extends WP_UnitTestCase {
 			'CORE_PREVIEW_FIELD' => [ 'boxes', '/<input type="hidden" name="wp-preview" id="' . preg_quote( Contract::CORE_PREVIEW_FIELD, '/' ) . '" value="" \/>/' ],
 			// Value that Preview Changes writes to the preview field.
 			'CORE_PREVIEW_VALUE' => [ 'post', "/\\\$previewField\\.val\\(\\s*'" . preg_quote( Contract::CORE_PREVIEW_VALUE, '/' ) . "'\\s*\\)/" ],
+			// Status fields of Quick Edit.
+			'CORE_STATUS_FIELD'  => [ 'list', '/<select name="' . preg_quote( Contract::CORE_STATUS_FIELD, '/' ) . '">/' ],
+			'CORE_PRIVATE_FIELD' => [ 'list', '/<input type="checkbox" name="' . preg_quote( Contract::CORE_PRIVATE_FIELD, '/' ) . '" value="private" \/>/' ],
 		];
 		foreach ( $templates as $name => [ $file, $pattern ] ) {
 			$found[ $name ]   = (int) preg_match_all( $pattern, (string) file_get_contents( ABSPATH . $sources[ $file ] ) );
@@ -293,6 +297,8 @@ final class ContractTest extends WP_UnitTestCase {
 				'CORE_EDIT_FORM'        => 1,
 				'CORE_PREVIEW_FIELD'    => 1,
 				'CORE_PREVIEW_VALUE'    => 1,
+				'CORE_STATUS_FIELD'     => 1,
+				'CORE_PRIVATE_FIELD'    => 1,
 			],
 			$found,
 			'Each name the scripts read from core\'s markup, found where they read it; the row actions are Edit, Quick Edit, Trash, View and View subpages, with a separator after all but the last.'

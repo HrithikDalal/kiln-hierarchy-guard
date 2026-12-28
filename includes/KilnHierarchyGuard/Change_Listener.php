@@ -11,6 +11,7 @@ namespace KilnHierarchyGuard;
 
 use KilnHierarchyGuard\Redirects\Batch_Resolver;
 use KilnHierarchyGuard\Trash\Change_Log;
+use KilnHierarchyGuard\Trash\Guard;
 use KilnHierarchyGuard\Trash\Markers;
 use KilnHierarchyGuard\Trash\Request;
 use WP_Post;
@@ -55,6 +56,13 @@ final class Change_Listener {
 	private ?array $bulk = null;
 
 	/**
+	 * Pages that Nested Pages moved in this request, as they were before, keyed by ID.
+	 *
+	 * @var array<int,WP_Post>
+	 */
+	private array $sorted = [];
+
+	/**
 	 * Number of REST route callbacks currently running.
 	 *
 	 * @var int
@@ -81,6 +89,7 @@ final class Change_Listener {
 		add_action( 'transition_post_status', [ $this, 'on_status_changed' ], 10, 3 );
 		add_action( 'trashed_post', [ $this, 'on_holder_changed' ] );
 		add_action( 'untrashed_post', [ $this, 'on_holder_changed' ] );
+		add_action( 'nestedpages_post_order_updated', [ $this, 'on_nested_pages_sorted' ], 10, 4 );
 		add_filter( 'rest_request_before_callbacks', [ $this, 'enter_rest' ] );
 		add_filter( 'rest_request_after_callbacks', [ $this, 'leave_rest' ] );
 	}
@@ -109,7 +118,9 @@ final class Change_Listener {
 
 	/**
 	 * Records a post's old path when its slug or parent changes, and logs the save
-	 * as the current user's latest change.
+	 * as the current user's latest change. For a post without a public URL, the old
+	 * paths of the published pages below it are recorded instead. In
+	 * Settings::MODE_WARN, only removes entries that are out of date.
 	 *
 	 * @param int          $post_id Post ID.
 	 * @param WP_Post|null $after   Post after the update, or null when core could not read it.
@@ -131,25 +142,75 @@ final class Change_Listener {
 			// Remove other entries for the path this page now uses.
 			$this->claim( $after );
 		}
-		if ( ! Paths::is_recordable( $before ) ) {
+		$paths = Subpage_Urls::old_paths( $before, $bulk_path ?? Paths::uri( $before, $this->sorted ) );
+		if ( [] === $paths ) {
 			return;
 		}
 
-		$path = $bulk_path ?? Paths::uri( $before );
-		$this->ledger->record( $post_id, $path );
-		$this->ledger->prune( $post_id );
+		if ( Settings::only_warns() ) {
+			$this->ledger->prune_all( $post_id, $paths );
+			return;
+		}
 
-		// Log the change only when the ledger holds the old path.
+		$this->record_save( $after, $paths );
+	}
+
+	/**
+	 * Handles a page that the Nested Pages plugin wrote directly to the database. It
+	 * writes every page in its list, parents first. During this action, the cache
+	 * still has the page's old parent.
+	 *
+	 * @param mixed $post_id   Post ID.
+	 * @param mixed $parent_id New parent ID.
+	 * @param mixed $position  Position in the list. Not used.
+	 * @param mixed $filtered  Whether the list was filtered. Its parents aren't written.
+	 */
+	public function on_nested_pages_sorted( $post_id, $parent_id, $position = 0, $filtered = false ): void {
+		$before = get_post( (int) $post_id );
+		if ( $filtered || ! $before instanceof WP_Post || (int) $parent_id === (int) $before->post_parent ) {
+			return;
+		}
+		clean_post_cache( $before );
+		$this->on_post_updated( (int) $before->ID, get_post( (int) $before->ID ), $before );
+		$this->sorted[ (int) $before->ID ] = $before;
+	}
+
+	/**
+	 * Records the old paths of a save and logs it.
+	 *
+	 * @param WP_Post           $after The saved page.
+	 * @param array<int,string> $paths Result of Subpage_Urls::old_paths().
+	 */
+	private function record_save( WP_Post $after, array $paths ): void {
+		$held = $this->ledger->record_all( $paths );
+		$this->ledger->prune_all( (int) $after->ID, $paths );
+
+		// Log the change only when the ledger holds an old path.
+		if ( [] !== $held ) {
+			$this->log_save( $after, $held + [ (int) $after->ID => '' ] );
+		}
+	}
+
+	/**
+	 * Logs a save as the current user's latest change.
+	 *
+	 * @param WP_Post           $after The saved page.
+	 * @param array<int,string> $paths Old paths keyed by post ID. The path is empty for a saved page that had no public URL.
+	 */
+	private function log_save( WP_Post $after, array $paths ): void {
 		$user = get_current_user_id();
-		if ( $user > 0 && $this->ledger->holds( $post_id, $path ) ) {
-			$origin = $this->origin();
+		if ( 0 === $user ) {
+			return;
+		}
+		$origin = $this->origin();
+		foreach ( $paths as $id => $path ) {
 			$this->log->record(
 				$user,
 				Change_Log::ACTION_SAVE,
 				(string) $after->post_type,
 				[
-					'root'   => $post_id,
-					'to'     => (int) $after->post_parent,
+					'root'   => $id,
+					'to'     => (int) wp_get_post_parent_id( $id ),
 					'path'   => $path,
 					'policy' => '',
 					'counts' => Change_Log::empty_counts(),
@@ -209,7 +270,10 @@ final class Change_Listener {
 
 	/**
 	 * Records the paths of a post about to be deleted on its parent, or in the root
-	 * list, where core moves its children.
+	 * list, where core moves its children. If the page was trashed with its parent,
+	 * its children record their own paths instead, in every mode. In
+	 * Settings::MODE_WARN, the page's own path is recorded only if it was trashed in
+	 * another mode. Paths recorded earlier are always copied.
 	 *
 	 * @param int     $post_id Post ID.
 	 * @param WP_Post $post    Post being deleted.
@@ -231,7 +295,8 @@ final class Change_Listener {
 			return;
 		}
 
-		$paths = array_merge( [ Paths::uri( $post ), Paths::untrashed_uri( $post ) ], Database_Read::twice( fn(): array => $this->ledger->paths_for( $post_id ), [] ) );
+		$own   = self::records_own_path( $post ) ? [ Paths::uri( $post ), Paths::untrashed_uri( $post ) ] : [];
+		$paths = array_merge( $own, Database_Read::twice( fn(): array => $this->ledger->paths_for( $post_id ), [] ) );
 		$paths = array_unique(
 			array_filter(
 				$paths,
@@ -246,6 +311,21 @@ final class Change_Listener {
 				Option_Writer::report( __METHOD__, $e );
 			}
 		}
+		Former_Paths::add_below_deleted( $post, $own );
+	}
+
+	/**
+	 * Checks whether the path of a page about to be deleted is recorded. Pages in the
+	 * Trash follow the mode in which they were trashed when MODE_WARN is selected now.
+	 *
+	 * @param WP_Post $post Post being deleted.
+	 * @return bool
+	 */
+	private static function records_own_path( WP_Post $post ): bool {
+		if ( ! Settings::only_warns() ) {
+			return true;
+		}
+		return ! Subtree::is_live( (string) $post->post_status ) && ! Markers::is_unrecorded( (int) $post->ID );
 	}
 
 	/**
@@ -292,8 +372,9 @@ final class Change_Listener {
 	}
 
 	/**
-	 * Removes other entries for a post's path when it is published, and clears
-	 * cached lookups when it enters or leaves the trash.
+	 * Removes other entries for a post's path when it is published. When it enters or
+	 * leaves the trash, marks whether its path stays unrecorded and clears cached
+	 * lookups.
 	 *
 	 * @param string       $new_status New status.
 	 * @param string       $old_status Old status.
@@ -308,6 +389,10 @@ final class Change_Listener {
 		}
 		if ( 'trash' !== $new_status && 'trash' !== $old_status ) {
 			return;
+		}
+		if ( Post_Types::is_supported( (string) $post->post_type ) ) {
+			// Subpages trashed by a job aren't marked.
+			Markers::set_unrecorded( (int) $post->ID, ! Subtree::is_live( $new_status ) && Settings::only_warns() && ! Guard::covers( (int) $post->ID ) );
 		}
 		$this->crossed[ (int) $post->ID ] = true;
 		$this->drop_lookups( (int) $post->ID, (string) $post->post_type );

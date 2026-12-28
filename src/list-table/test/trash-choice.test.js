@@ -31,7 +31,7 @@ const printed = {
 	},
 	keep: {
 		label: 'Leave subpages where they are',
-		description: 'Their URLs will contain “__trashed” until you move them.',
+		description: 'Their URLs change until you move them.',
 	},
 };
 
@@ -85,7 +85,12 @@ describe( 'what the dialog reads from a row', () => {
 				),
 				7
 			)
-		).toEqual( { children: 3, capped: false, policy: 'keep' } );
+		).toEqual( {
+			children: 3,
+			capped: false,
+			front: false,
+			policy: 'keep',
+		} );
 		expect(
 			rowFacts(
 				list(
@@ -93,12 +98,40 @@ describe( 'what the dialog reads from a row', () => {
 				),
 				7
 			)
-		).toEqual( { children: 1000, capped: true, policy: 'trash_children' } );
+		).toEqual( {
+			children: 1000,
+			capped: true,
+			front: false,
+			policy: 'trash_children',
+		} );
 	} );
 
 	it( 'is nothing for a row without the cell', () => {
 		expect( rowFacts( list( 'data-children="3"' ), 8 ) ).toBe( null );
 	} );
+
+	it.each( [
+		[ 'reparent', 'The subpages move up one level.' ],
+		[ 'keep', 'The subpages stay where they are.' ],
+	] )(
+		'names no new URL above the front page until the preview is loaded: %s',
+		( policy, sentence ) => {
+			const facts = rowFacts(
+				list( 'data-children="2" data-front="below"' ),
+				7
+			);
+			expect(
+				dialogSentence( {
+					...facts,
+					preview: null,
+					policy,
+					selected: 1,
+					withChildren: 1,
+					title: 'Studio',
+				} )
+			).toBe( `“Studio” has 2 subpages. ${ sentence }` );
+		}
+	);
 
 	it( 'opens the dialog with the row’s own policy, not the site’s', () => {
 		const facts = rowFacts(
@@ -117,7 +150,7 @@ describe( 'what the dialog reads from a row', () => {
 				children: facts.children,
 			} )
 		).toBe(
-			'“Studio” has 2 subpages. The subpages stay where they are, and their URLs will contain “__trashed” until you move them.'
+			'“Studio” has 2 subpages. The subpages stay where they are, and their URLs change until you move them.'
 		);
 	} );
 } );
@@ -128,6 +161,7 @@ describe( 'the example URLs under an option', () => {
 			from: '/studio/team/',
 			to: '/team/',
 			kept: '/studio__trashed/team/',
+			direct: true,
 		},
 	};
 
@@ -183,9 +217,25 @@ describe( 'an option in the dialog', () => {
 		}
 	} );
 
+	it( 'names no URL for several pages with only drafts below them', () => {
+		const none = frontPlace( {
+			pages: [ studio, studio ],
+			more: 0,
+			total: { front: false, count: 1 },
+		} );
+		expect( optionView( 'keep', null, 1000, none ).description ).toBe( '' );
+		expect( optionView( 'reparent', null, 1000, none ).description ).toBe(
+			''
+		);
+		expect(
+			optionView( 'trash_children', null, 1000, none ).description
+		).not.toBe( '' );
+	} );
+
 	it( 'knows whether the front page is among the subpages', () => {
+		const live = { ...studio, example: { from: '/a/b/' } };
 		const preview = ( fields = {}, total = { front: true } ) => ( {
-			pages: [ { ...studio, children: 1 } ],
+			pages: [ { ...live, children: 1 } ],
 			more: 0,
 			total,
 			...fields,
@@ -194,10 +244,10 @@ describe( 'an option in the dialog', () => {
 		expect( frontPlace( preview( {}, { front: false } ) ) ).toBe( '' );
 		expect( frontPlace( preview() ) ).toBe( 'alone' );
 		expect(
-			frontPlace( preview( { pages: [ { ...studio, children: 2 } ] } ) )
+			frontPlace( preview( { pages: [ { ...live, children: 2 } ] } ) )
 		).toBe( 'beside' );
 		expect(
-			frontPlace( preview( { pages: [ studio, studio ] } ) ),
+			frontPlace( preview( { pages: [ live, live ] } ) ),
 			'Several pages with subpages.'
 		).toBe( 'beside' );
 		expect(
@@ -207,7 +257,7 @@ describe( 'an option in the dialog', () => {
 		expect(
 			frontPlace(
 				preview(
-					{ pages: [ { ...studio, children: 2 }, studio ] },
+					{ pages: [ { ...live, children: 2 }, studio ] },
 					{ front: true, count: 1 }
 				)
 			),
@@ -291,6 +341,12 @@ describe( 'the dialog’s sentence', () => {
 				children: 2,
 				descendants: { count: 5, capped: false },
 				policy: 'reparent',
+				example: {
+					from: '/studio/team/',
+					to: '/team/',
+					kept: '/studio__trashed/team/',
+					direct: true,
+				},
 			},
 		],
 	};
@@ -525,7 +581,7 @@ describe( 'a row title', () => {
 				capped: true,
 			} )
 		).toBe(
-			'“Team” has 1,000+ subpages. That’s more than 1,000, so they’ll move up one level instead of going to the Trash.'
+			'“Team” has 1,000+ subpages. There are more than 1,000, so they’ll move up one level instead of going to the Trash.'
 		);
 	} );
 } );
@@ -561,5 +617,112 @@ describe( 'the dialog’s Move to Trash button', () => {
 			'aria-disabled': true,
 			isBusy: true,
 		} );
+	} );
+} );
+
+describe( 'the sentence for several pages above the front page', () => {
+	const above = {
+		title: 'Studio',
+		policy: 'keep',
+		children: 1,
+		descendants: { count: 1, capped: false },
+		fallback: false,
+		to: null,
+		example: null,
+	};
+	const example = {
+		from: '/a/b/',
+		to: '/b/',
+		kept: '/a__trashed/b/',
+		direct: true,
+	};
+	const sentence = ( policy, count, pages ) =>
+		dialogSentence( {
+			preview: {
+				pages,
+				more: 0,
+				total: { count, capped: false, staying: 1, front: true },
+			},
+			policy,
+			selected: 2,
+			withChildren: pages.length,
+			title: '',
+			children: 0,
+		} );
+
+	it( 'names no URL when the front page is the only subpage', () => {
+		const pages = [ above, { ...above, example } ];
+		expect( sentence( 'keep', 1, pages ) ).toMatch(
+			/ that’s 1 subpage\. The subpages stay where they are\.$/
+		);
+		expect( sentence( 'reparent', 1, pages ) ).toMatch(
+			/ that’s 1 subpage\. The subpages move up one level\.$/
+		);
+	} );
+
+	it( 'says that the front page keeps its URL next to other subpages', () => {
+		const pages = [ above, { ...above, example } ];
+		expect( sentence( 'keep', 2, pages ) ).toMatch(
+			/ The subpages stay where they are\. Their URLs change until you move them, except the front page’s\.$/
+		);
+		expect( sentence( 'reparent', 2, pages ) ).toMatch(
+			/ The subpages move up one level\. Their URLs change, except the front page’s\.$/
+		);
+		expect( sentence( 'trash_children', 2, pages ) ).not.toContain(
+			'front page’s'
+		);
+	} );
+
+	it( 'says that only the URLs below the front page change when it is the only subpage and has subpages', () => {
+		const pages = [ { ...above, example } ];
+		expect( sentence( 'keep', 3, pages ) ).toMatch(
+			/ that’s 3 subpages\. The front page stays where it is, but the URLs of its subpages change until you move it\.$/
+		);
+		expect( sentence( 'reparent', 3, pages ) ).toMatch(
+			/ that’s 3 subpages\. The front page moves up one level, and its subpages get new URLs\.$/
+		);
+		expect( sentence( 'trash_children', 3, pages ) ).toMatch(
+			/ The subpages go to the Trash too\. /
+		);
+		expect(
+			sentence( 'keep', 1, pages ),
+			'Its subpages are selected.'
+		).toMatch( / The subpages stay where they are\.$/ );
+		expect(
+			sentence( 'reparent', 3, [
+				{ ...above, example: { ...example, to: '/a/b/' } },
+			] ),
+			'Moving up changes no URL.'
+		).toMatch( / The subpages move up one level\.$/ );
+		expect(
+			sentence( 'keep', 3, [ above ] ),
+			'None of its subpages is published.'
+		).toMatch( / The subpages stay where they are\.$/ );
+	} );
+
+	it( 'names no new URL when moving up changes none', () => {
+		const same = { ...above, example: { ...example, to: '/a/b/' } };
+		expect( sentence( 'reparent', 2, [ above, same ] ) ).toMatch(
+			/ The subpages move up one level\.$/
+		);
+		expect( sentence( 'keep', 2, [ above, same ] ) ).toBe(
+			sentence( 'keep', 2, [ above, { ...above, example } ] )
+		);
+		const place = ( policy, pages ) =>
+			frontPlace(
+				{ pages, more: 0, total: { count: 2, front: false } },
+				policy
+			);
+		expect( place( 'reparent', [ same, same ] ) ).toBe( 'none' );
+		expect( place( 'reparent', [ same, { ...above, example } ] ) ).toBe(
+			''
+		);
+		expect( place( 'keep', [ same, same ] ) ).toBe( '' );
+	} );
+
+	it( 'names no URL when the other subpages aren’t published', () => {
+		expect( sentence( 'keep', 2, [ above, above ] ) ).toMatch(
+			/ The subpages stay where they are\.$/
+		);
 	} );
 } );

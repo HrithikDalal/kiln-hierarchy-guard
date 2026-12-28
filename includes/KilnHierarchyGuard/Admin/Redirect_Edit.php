@@ -154,7 +154,7 @@ final class Redirect_Edit {
 		$id    = isset( $_GET['redirect'] ) ? sanitize_text_field( wp_unslash( $_GET['redirect'] ) ) : '';
 		$nonce = isset( $_GET['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ) : '';
 		if ( ! wp_verify_nonce( $nonce, self::NONCE_EDIT . $id ) ) {
-			return $this->tab_url( false );
+			return self::tab_url( false );
 		}
 		if ( ! current_user_can( Settings_Page::CAPABILITY ) ) {
 			wp_die( esc_html__( 'Sorry, you are not allowed to change redirects.', 'kiln-hierarchy-guard' ), 403 );
@@ -174,7 +174,7 @@ final class Redirect_Edit {
 	 */
 	private function clean_address(): ?string {
 		$nonce = isset( $_GET['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ) : '';
-		return wp_verify_nonce( $nonce, self::NONCE_BULK ) ? $this->tab_url( false ) : null;
+		return wp_verify_nonce( $nonce, self::NONCE_BULK ) ? self::tab_url( false ) : null;
 	}
 
 	/**
@@ -271,8 +271,12 @@ final class Redirect_Edit {
 	private static function now( array $record ): void {
 		$page = Records::unpublished_page( $record );
 		if ( null !== $page ) {
-			/* translators: %s: the title of the page the redirect points to. */
-			printf( esc_html__( 'This redirect points to %s, which isn’t published, so it isn’t served.', 'kiln-hierarchy-guard' ), esc_html( Redirects_Table::title( $page ) ) );
+			$format = Records::works_below( $page )
+				? /* translators: %s: where the redirect points now, a URL such as https://example.org/about/team/. */
+				__( 'This redirect now points to %s.', 'kiln-hierarchy-guard' )
+				: /* translators: %s: the title of the page the redirect points to. */
+				__( 'This redirect points to %s, which isn’t published, so it isn’t active.', 'kiln-hierarchy-guard' );
+			printf( esc_html( $format ), esc_html( Redirects_Table::title( $page ) ) );
 			return;
 		}
 		if ( ! Records::is_top_level( $record ) ) {
@@ -409,7 +413,7 @@ final class Redirect_Edit {
 			];
 			return null;
 		}
-		return $this->notice( esc_html__( 'Redirect updated.', 'kiln-hierarchy-guard' ), 'success' );
+		return self::notice( esc_html__( 'Redirect updated.', 'kiln-hierarchy-guard' ), 'success' );
 	}
 
 	/**
@@ -429,10 +433,10 @@ final class Redirect_Edit {
 		return match ( $outcome ) {
 			Records::GONE    => $this->gone(),
 			/* translators: %s: the redirect's old URL, such as /about/team/. */
-			Records::REFUSED => $this->notice( sprintf( esc_html__( 'The redirect from %s could not be deleted.', 'kiln-hierarchy-guard' ), $in_code ), 'error', self::NOTICE_NOT_DELETED ),
+			Records::REFUSED => self::notice( sprintf( esc_html__( 'The redirect from %s could not be deleted.', 'kiln-hierarchy-guard' ), $in_code ), 'error', self::NOTICE_NOT_DELETED ),
 			// Another record may still redirect the same URL.
 			/* translators: %s: the deleted redirect's old URL, such as /about/team/. */
-			Records::DELETED => $this->notice( sprintf( esc_html__( 'The redirect from %s was deleted.', 'kiln-hierarchy-guard' ), $in_code ), 'success' ),
+			Records::DELETED => self::notice( sprintf( esc_html__( 'The redirect from %s was deleted.', 'kiln-hierarchy-guard' ), $in_code ), 'success' ),
 		};
 	}
 
@@ -450,7 +454,7 @@ final class Redirect_Edit {
 		$ids = isset( $_GET['redirect'] ) ? array_map( 'sanitize_text_field', (array) wp_unslash( $_GET['redirect'] ) ) : [];
 		$ids = array_slice( array_filter( $ids ), 0, Records::PER_PAGE );
 		if ( [] === $ids ) {
-			return $this->tab_url( false );
+			return self::tab_url( false );
 		}
 		$counts = [
 			Records::DELETED => 0,
@@ -466,13 +470,13 @@ final class Redirect_Edit {
 		}
 		if ( $counts[ Records::DELETED ] > 0 ) {
 			/* translators: %s: number of redirects. */
-			$this->notice( esc_html( sprintf( _n( '%s redirect deleted.', '%s redirects deleted.', $counts[ Records::DELETED ], 'kiln-hierarchy-guard' ), number_format_i18n( $counts[ Records::DELETED ] ) ) ), 'success' );
+			self::notice( esc_html( sprintf( _n( '%s redirect deleted.', '%s redirects deleted.', $counts[ Records::DELETED ], 'kiln-hierarchy-guard' ), number_format_i18n( $counts[ Records::DELETED ] ) ) ), 'success' );
 		}
 		if ( $counts[ Records::REFUSED ] > 0 ) {
 			/* translators: %s: number of redirects. */
-			$this->notice( esc_html( sprintf( _n( '%s redirect could not be deleted.', '%s redirects could not be deleted.', $counts[ Records::REFUSED ], 'kiln-hierarchy-guard' ), number_format_i18n( $counts[ Records::REFUSED ] ) ) ), 'error', self::NOTICE_NOT_DELETED );
+			self::notice( esc_html( sprintf( _n( '%s redirect could not be deleted.', '%s redirects could not be deleted.', $counts[ Records::REFUSED ], 'kiln-hierarchy-guard' ), number_format_i18n( $counts[ Records::REFUSED ] ) ) ), 'error', self::NOTICE_NOT_DELETED );
 		}
-		return $this->tab_url( true );
+		return self::tab_url( true );
 	}
 
 	/**
@@ -482,7 +486,7 @@ final class Redirect_Edit {
 	 * @return string URL to redirect to.
 	 */
 	private function gone( int $count = 1 ): string {
-		return $this->notice( esc_html( _n( 'This redirect no longer exists.', 'These redirects no longer exist.', $count, 'kiln-hierarchy-guard' ) ), 'error' );
+		return self::notice( esc_html( _n( 'This redirect no longer exists.', 'These redirects no longer exist.', $count, 'kiln-hierarchy-guard' ) ), 'error' );
 	}
 
 	/**
@@ -493,11 +497,11 @@ final class Redirect_Edit {
 	 * @param string $code    NOTICE_DONE or NOTICE_NOT_DELETED.
 	 * @return string
 	 */
-	private function notice( string $message, string $type, string $code = self::NOTICE_DONE ): string {
+	public static function notice( string $message, string $type, string $code = self::NOTICE_DONE ): string {
 		add_settings_error( Settings::GROUP, $code, $message, $type );
 		// Same transient as in wp-admin/options.php; settings_errors() displays it.
 		set_transient( 'settings_errors', get_settings_errors(), 30 );
-		return $this->tab_url( true );
+		return self::tab_url( true );
 	}
 
 	/**
@@ -506,7 +510,7 @@ final class Redirect_Edit {
 	 * @param bool $notice Whether the next page load displays the stored notice.
 	 * @return string
 	 */
-	private function tab_url( bool $notice ): string {
+	private static function tab_url( bool $notice ): string {
 		$args = Redirects_Table::list_args() + ( $notice ? [ 'settings-updated' => 'true' ] : [] );
 		return add_query_arg( $args, Settings_Page::url( Settings_Page::SLUG_REDIRECTS ) );
 	}

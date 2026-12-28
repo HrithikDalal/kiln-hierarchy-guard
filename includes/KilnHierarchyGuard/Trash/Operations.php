@@ -9,11 +9,13 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard\Trash;
 
+use KilnHierarchyGuard\Former_Paths;
 use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Meta_Guard;
 use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Read_Failed;
 use KilnHierarchyGuard\Settings;
+use KilnHierarchyGuard\Subpage_Urls;
 use KilnHierarchyGuard\Subtree;
 use KilnHierarchyGuard\Write_Failed;
 use WP_Post;
@@ -339,12 +341,14 @@ final class Operations {
 		$type     = (string) $job['post_type'];
 		$children = Subtree::live_children( $root, $type, $moves, (int) $job['cursor'] );
 		Subtree::reload( $children );
+		$paths = Former_Paths::newest( $root, (array) $job['paths'] );
 		$core  = Request::core_ids();
 		$moved = [];
 		$tried = false;
 		try {
 			foreach ( $children as $child_id ) {
 				$job['cursor'] = $child_id;
+				$slug          = (string) get_post_field( 'post_name', $child_id, 'raw' );
 				// Core is about to trash this page in the same bulk action.
 				if ( ! in_array( $child_id, $core, true ) ) {
 					$job = $this->move_child( $job, $child_id, $reserved, $moved );
@@ -353,6 +357,9 @@ final class Operations {
 				if ( ! $tried && [] !== $moved ) {
 					$tried = true;
 					$job   = $this->try_record_aliases( $job );
+				}
+				if ( end( $moved ) === $child_id || in_array( $child_id, $core, true ) ) {
+					Former_Paths::add( [ $child_id => $slug ], $type, $paths );
 				}
 			}
 		} finally {
@@ -456,10 +463,8 @@ final class Operations {
 
 		if ( $plan['renamed'] ) {
 			++$job['counts']['renamed'];
-			if ( $plan['recordable'] ) {
-				// The redirect of the parent's old path doesn't match a renamed slug.
-				$this->ledger->record( $child_id, $plan['old_path'] );
-			}
+			// The redirect of the parent's old path doesn't match a renamed slug.
+			$this->ledger->record_all( Subpage_Urls::old_paths( $post, $plan['old_path'] ) );
 		}
 		return $job;
 	}
@@ -470,7 +475,7 @@ final class Operations {
 	 *
 	 * @param array<string,mixed>                                                                                  $job      The job.
 	 * @param int                                                                                                  $child_id Subpage ID.
-	 * @param array{old_parent:int,old_path:string,old_slug:string,slug:string,renamed:bool,recordable:bool} $plan     Result of Mover::plan().
+	 * @param array{old_parent:int,old_path:string,old_slug:string,slug:string,renamed:bool} $plan     Result of Mover::plan().
 	 * @param int[]                                                                                                $moved    IDs of the moved subpages, by reference.
 	 * @return bool Whether the subpage was moved.
 	 * @throws \Throwable When a hook throws, or it can't be checked whether the subpage was moved.
@@ -939,10 +944,11 @@ final class Operations {
 		if ( ! $post instanceof WP_Post ) {
 			return;
 		}
-		if ( Paths::is_recordable( $post ) && time() - $moved['time'] >= self::INTERIM_AGE ) {
-			$this->ledger->record( $id, $interim );
+		$paths = Subpage_Urls::old_paths( $post, $interim );
+		if ( time() - $moved['time'] >= self::INTERIM_AGE ) {
+			$this->ledger->record_all( $paths );
 		}
-		$this->ledger->prune( $id );
+		$this->ledger->prune_all( $id, $paths );
 		if ( (string) $post->post_name !== $moved['original'] ) {
 			$this->keep_original_url( $id, $root, $moved['original'] );
 		}
@@ -1183,10 +1189,10 @@ final class Operations {
 	private function keep_original_url( int $post_id, int $root_id, string $original ): void {
 		$post = get_post( $post_id );
 		$root = get_post( $root_id );
-		if ( '' === $original || ! $post instanceof WP_Post || ! $root instanceof WP_Post || ! Paths::is_recordable( $post ) ) {
+		if ( '' === $original || ! $post instanceof WP_Post || ! $root instanceof WP_Post ) {
 			return;
 		}
-		$this->ledger->record( $post_id, Paths::normalize( Paths::untrashed_uri( $root ) . '/' . $original ) );
+		$this->ledger->record_all( Subpage_Urls::old_paths( $post, Paths::normalize( Paths::untrashed_uri( $root ) . '/' . $original ) ) );
 	}
 
 	/**

@@ -838,6 +838,15 @@ final class TreeViewTest extends WP_UnitTestCase {
 		$this->assertSame( 2, (int) $query->max_num_pages, 'The page count agrees with the item count.' );
 	}
 
+	public function test_a_later_page_of_a_search_without_matches_has_the_totals_of_the_first(): void {
+		$_GET['s'] = 'nothing-has-this-title';
+
+		$first = Harness::list_totals( 1 );
+
+		$this->assertSame( 0, $first['items'], 'Precondition.' );
+		$this->assertSame( $first, Harness::list_totals( 2 ) );
+	}
+
 	public function test_opening_a_level_costs_the_same_queries_whatever_its_size(): void {
 		$small = $this->page( 'small' );
 		$big   = $this->page( 'big' );

@@ -178,7 +178,7 @@ final class Tree_View {
 		add_filter( "bulk_actions-edit-{$type}", [ $this, 'bulk_actions' ] );
 		add_filter( 'quick_edit_enabled_for_post_type', '__return_false' );
 		// Core prints the hidden Quick Edit and Bulk Edit forms even though they are disabled.
-		add_filter( 'quick_edit_dropdown_pages_args', [ $this, 'no_parent_pages' ] );
+		add_filter( 'quick_edit_dropdown_pages_args', [ self::class, 'no_parent_pages' ] );
 		add_action( 'restrict_manage_posts', [ $this, 'controls' ], 10, 2 );
 		add_action( 'manage_posts_extra_tablenav', [ $this, 'collapse_all' ] );
 		if ( self::MODE_TREE === $this->mode ) {
@@ -195,7 +195,7 @@ final class Tree_View {
 	 * @param mixed $args wp_dropdown_pages() arguments.
 	 * @return mixed
 	 */
-	public function no_parent_pages( $args ) {
+	public static function no_parent_pages( $args ) {
 		if ( is_array( $args ) ) {
 			$args['include'] = [ 0 ];
 		}
@@ -247,6 +247,18 @@ final class Tree_View {
 		if ( self::MODE_TREE === $this->mode ) {
 			$vars['post_parent'] = 0;
 		}
+		return self::paginated( $vars, $type );
+	}
+
+	/**
+	 * Makes core paginate a list that isn't sorted by a column. Core sorts such a list
+	 * by menu_order title and loads every page.
+	 *
+	 * @param array<string,mixed> $vars Query vars.
+	 * @param string              $type Post type name.
+	 * @return array<string,mixed>
+	 */
+	public static function paginated( array $vars, string $type ): array {
 		if ( self::UNSORTED === ( $vars['orderby'] ?? '' ) ) {
 			$vars['orderby'] = [
 				'menu_order' => 'ASC',
@@ -274,11 +286,20 @@ final class Tree_View {
 		if ( self::MODE_NONE === $this->mode || ! is_string( $type ) ) {
 			return $posts;
 		}
-		if ( [] === $posts && (int) $query->get( 'paged' ) > 1 ) {
-			self::count_past_the_last_page( $query );
-			return $posts;
-		}
+		self::correct_totals( $posts, $query );
 		return self::MODE_TREE === $this->mode ? $this->place_top_level( $posts, $query, $type ) : $posts;
+	}
+
+	/**
+	 * Corrects the totals of the list's main query when its page number is too high.
+	 *
+	 * @param mixed $posts Posts of the query.
+	 * @param mixed $query The query.
+	 */
+	public static function correct_totals( $posts, $query ): void {
+		if ( [] === $posts && $query instanceof WP_Query && $query->is_main_query() && (int) $query->get( 'paged' ) > 1 ) {
+			self::count_past_the_last_page( $query );
+		}
 	}
 
 	/**
@@ -304,6 +325,10 @@ final class Tree_View {
 		$per_page             = (int) $query->get( 'posts_per_page' );
 		$query->found_posts   = (int) $count->found_posts;
 		$query->max_num_pages = $per_page > 0 ? (int) ceil( $query->found_posts / $per_page ) : 1;
+		if ( 0 === $query->found_posts ) {
+			// Only on page 1 does core's list table display a total of 0.
+			unset( $_REQUEST['paged'] );
+		}
 	}
 
 	/**

@@ -232,7 +232,7 @@ final class Hierarchy_Controller {
 
 		$total = self::count_below( $roots, $listed, $cap );
 		$found = array_merge( ...array_values( $roots ) );
-		$stay  = self::staying( $found, $listed );
+		$stay  = Special_Pages::staying( $found, $listed );
 		$moved = [] !== $stay ? self::count_below( $roots, $listed, $cap, $stay ) : $total;
 
 		return new WP_REST_Response(
@@ -245,7 +245,7 @@ final class Hierarchy_Controller {
 					'capped'  => $total > $cap,
 					'front'   => self::has_front_page( $found, $stay ),
 				],
-				'policy' => Settings::trash_policy(),
+				'policy' => Settings::applied_trash_policy(),
 				'cap'    => $cap,
 			]
 		);
@@ -278,18 +278,6 @@ final class Hierarchy_Controller {
 			$parents[ $type ] = array_values( array_filter( $found, static fn( int $id ): bool => self::trashable( $id )?->post_type === $type ) );
 		}
 		return $parents;
-	}
-
-	/**
-	 * Returns the live special pages below any of the given pages. They stay out of
-	 * the Trash unless they are selected themselves.
-	 *
-	 * @param int[] $ids      IDs of the pages.
-	 * @param int[] $selected IDs of all selected pages.
-	 * @return int[]
-	 */
-	private static function staying( array $ids, array $selected ): array {
-		return array_filter( array_diff( Operations::special_ids(), $selected ), static fn( int $page ): bool => Subtree::is_live( (string) get_post_status( $page ) ) && [] !== array_intersect( $ids, get_post_ancestors( $page ) ) );
 	}
 
 	/**
@@ -345,7 +333,7 @@ final class Hierarchy_Controller {
 		$checks -= count( $checked );
 		_prime_post_caches( $checked, false, false );
 		$count    = min( $descendants, $budget );
-		$staying  = self::staying( [ $id ], $selected );
+		$staying  = Special_Pages::staying( [ $id ], $selected );
 		$trashed  = [] !== $staying ? Subtree::count_live_below( [ $id ], [], $type, $budget, $staying ) : $descendants;
 		$fallback = self::fallback( $descendants, $budget );
 
@@ -369,7 +357,7 @@ final class Hierarchy_Controller {
 			'front'       => self::has_front_page( [ $id ], $staying ),
 			'fallback'    => $fallback,
 			'to'          => $to > 0 ? Overview::ref( $to ) : null,
-			'example'     => '' !== $path ? self::example( $post, $to, $checked ) : null,
+			'example'     => '' !== $path ? self::example( $post, $to, $selected ) : null,
 		] + $denied;
 	}
 
@@ -438,31 +426,33 @@ final class Hierarchy_Controller {
 	}
 
 	/**
-	 * Returns example URLs for the first published subpage that isn't the front
-	 * page: its current URL, its URL after moving up, and its URL while the page is
-	 * in the Trash.
+	 * Returns example URLs for the closest published page below a page that isn't the
+	 * front page or selected itself: its current URL, its URL after the subpages move
+	 * up, and its URL while the page is in the Trash.
 	 *
-	 * @param WP_Post $post    The page.
-	 * @param int     $to      ID of the page that the subpages would move under, or 0.
-	 * @param int[]   $checked IDs of the subpages to look at. If empty, the first subpage is read.
-	 * @return array{from:string,to:string,kept:string}|null
+	 * @param WP_Post $post     The page.
+	 * @param int     $to       ID of the page that the subpages would move under, or 0.
+	 * @param int[]   $selected IDs of all selected pages.
+	 * @return array{from:string,to:string,kept:string,direct:bool}|null Null when there is none.
 	 * @throws Read_Failed When the subpages could not be read.
 	 */
-	private static function example( WP_Post $post, int $to, array $checked ): ?array {
-		$type       = (string) $post->post_type;
-		$candidates = [] !== $checked ? $checked : Subtree::live_children( (int) $post->ID, $type, 1 );
-		foreach ( array_diff( $candidates, [ Operations::front_page_id() ] ) as $candidate ) {
+	private static function example( WP_Post $post, int $to, array $selected ): ?array {
+		$type = (string) $post->post_type;
+		$own  = Paths::untrashed_uri( $post );
+		foreach ( Subtree::published_below( (int) $post->ID, $type, 1, [ Operations::front_page_id(), ...$selected ] ) as $candidate ) {
 			$child = get_post( $candidate );
-			if ( $child instanceof WP_Post && 'publish' === $child->post_status && '' !== $child->post_name ) {
-				$slug   = (string) $child->post_name;
+			if ( $child instanceof WP_Post && '' !== $child->post_name ) {
+				$slug   = ltrim( substr( Paths::untrashed_uri( $child ), strlen( $own ) ), '/' );
 				$base   = $to > 0 ? Paths::uri( get_post( $to ) ) . '/' : '';
 				$parent = get_post( (int) $post->post_parent );
 				$above  = $parent instanceof WP_Post ? Paths::untrashed_uri( $parent ) . '/' : '';
 				$front  = Server::front( $candidate );
 				return [
-					'from' => Paths::relative( Paths::url( $type, Paths::untrashed_uri( $post ) . '/' . $slug, $front ) ),
-					'to'   => Paths::relative( Paths::url( $type, $base . $slug, $front ) ),
-					'kept' => Paths::relative( Paths::url( $type, $above . Paths::trashed_slug( $post ) . '/' . $slug, $front ) ),
+					'from'   => Paths::relative( Paths::url( $type, $own . '/' . $slug, $front ) ),
+					'to'     => Paths::relative( Paths::url( $type, $base . $slug, $front ) ),
+					'kept'   => Paths::relative( Paths::url( $type, $above . Paths::trashed_slug( $post ) . '/' . $slug, $front ) ),
+					// Whether it is a direct subpage.
+					'direct' => (int) $child->post_parent === (int) $post->ID,
 				];
 			}
 		}

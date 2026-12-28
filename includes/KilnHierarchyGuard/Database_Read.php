@@ -35,6 +35,26 @@ final class Database_Read {
 	}
 
 	/**
+	 * Registers the filter that SQLite needs.
+	 */
+	public static function register(): void {
+		if ( is_a( $GLOBALS['wpdb'], 'WP_SQLite_DB' ) ) {
+			add_filter( 'query', [ self::class, 'for_sqlite' ] );
+		}
+	}
+
+	/**
+	 * Filter callback: replaces STRAIGHT_JOIN, which SQLite doesn't have, with JOIN in
+	 * the plugin's queries on post meta.
+	 *
+	 * @param mixed $query Query.
+	 * @return mixed
+	 */
+	public static function for_sqlite( $query ) {
+		return is_string( $query ) ? preg_replace( '/^(SELECT pm\.[^\'"]*) STRAIGHT_JOIN /', '$1 JOIN ', $query ) ?? $query : $query;
+	}
+
+	/**
 	 * Returns the result of a read, which is repeated once if it fails.
 	 *
 	 * @param callable $read      The read. Throws Read_Failed when it fails.

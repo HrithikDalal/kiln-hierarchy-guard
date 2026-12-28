@@ -389,14 +389,15 @@ final class Notices {
 			return null;
 		}
 		try {
-			$count = $this->pairs->count( $this->pairs->collect_change( $change ) );
+			$collected = $this->pairs->collect_change( $change );
 		} catch ( Read_Failed ) {
 			return null;
 		}
+		$count = $this->pairs->count( $collected );
 		if ( 0 === $count['count'] ) {
 			return null;
 		}
-		return self::notice_model( $count['count'], Subtree::format_count( $count['count'], $count['capped'] ), (string) $change['post_type'], $this->providers->detect() );
+		return self::notice_model( $count['count'], Subtree::format_count( $count['count'], $count['capped'] ), (string) $change['post_type'], $this->providers->detect(), $this->pairs->count_front( $collected ) );
 	}
 
 	/**
@@ -407,13 +408,14 @@ final class Notices {
 	 * @param string                   $shown    The number, formatted, such as 12 or 1,000+.
 	 * @param string                   $type     Post type name.
 	 * @param array<string,mixed>|null $provider The detected redirect plugin, or null.
+	 * @param int                      $front    Number of old URLs of the front page, whose own URL never changes.
 	 * @return array{status:string,sentence:string,view:string,setup:string}
 	 */
-	public static function notice_model( int $n, string $shown, string $type, ?array $provider ): array {
+	public static function notice_model( int $n, string $shown, string $type, ?array $provider, int $front = 0 ): array {
 		$served = Server::serves( $type );
 		return [
 			'status'   => $served ? 'success' : ( null !== $provider ? 'info' : 'warning' ),
-			'sentence' => $served ? self::served_sentence( $n, $shown ) : self::unserved_sentence( $n, $shown, $provider ),
+			'sentence' => $served ? self::served_sentence( $n, $shown ) : self::unserved_sentence( $n, $shown, $provider, $front ),
 			/* translators: %s: number of redirects, such as 12 or 1,000+. */
 			'view'     => $served ? '' : sprintf( __( 'View redirects (%s)', 'kiln-hierarchy-guard' ), $shown ),
 			'setup'    => self::setup_url( $provider ),
@@ -438,40 +440,58 @@ final class Notices {
 	 * @param int                      $n        Number of old URLs.
 	 * @param string                   $shown    The number, formatted.
 	 * @param array<string,mixed>|null $provider The detected redirect plugin, or null.
+	 * @param int                      $front    Number of old URLs of the front page.
 	 * @return string
 	 */
-	private static function unserved_sentence( int $n, string $shown, ?array $provider ): string {
-		if ( null === $provider ) {
+	private static function unserved_sentence( int $n, string $shown, ?array $provider, int $front ): string {
+		if ( null !== $provider && 1 === $n && 1 === $front ) {
+			return __( 'The front page’s old URL may now show “Page not found”.', 'kiln-hierarchy-guard' ) . ' ' . self::add_sentence( $n, (string) $provider['name'] );
+		}
+		if ( null === $provider || $n === $front ) {
 			/* translators: %s: number of old URLs, such as 12 or 1,000+. */
 			return sprintf( _n( '%s old URL may now show “Page not found”.', '%s old URLs may now show “Page not found”.', $n, 'kiln-hierarchy-guard' ), $shown );
 		}
-		$name = (string) $provider['name'];
+		if ( $front > 0 ) {
+			$n    -= $front;
+			$shown = Subtree::format_count( $n );
+		}
 		/* translators: %s: number of URLs, such as 12 or 1,000+. */
-		$text = sprintf( _n( '%s URL changed.', '%s URLs changed.', $n, 'kiln-hierarchy-guard' ), $shown ) . ' ';
-		return $text . ( '' !== $name
+		$text = sprintf( _n( '%s URL changed.', '%s URLs changed.', $n, 'kiln-hierarchy-guard' ), $shown );
+		return $text . ' ' . self::add_sentence( $n, (string) $provider['name'] );
+	}
+
+	/**
+	 * Returns the sentence saying where to add the redirects.
+	 *
+	 * @param int    $n    Number of redirects.
+	 * @param string $name Name of the redirect plugin, or an empty string when unknown.
+	 * @return string
+	 */
+	private static function add_sentence( int $n, string $name ): string {
+		return '' !== $name
 			? /* translators: %s: name of the redirect plugin; "its" and "their" are the changed URLs'. */
 			sprintf( _n( 'Add its redirect in %s.', 'Add their redirects in %s.', $n, 'kiln-hierarchy-guard' ), $name )
 			: /* translators: "its" and "their" are the changed URLs'. */
-			_n( 'Add its redirect in your redirect plugin.', 'Add their redirects in your redirect plugin.', $n, 'kiln-hierarchy-guard' ) );
+			_n( 'Add its redirect in your redirect plugin.', 'Add their redirects in your redirect plugin.', $n, 'kiln-hierarchy-guard' );
 	}
 
 	/**
 	 * Returns the URL of the setting that turns on redirects. Empty when a redirect
-	 * plugin is active, the user can't change settings or built-in redirects are
-	 * already on.
+	 * plugin is active, the user can't change settings or redirects are already
+	 * served, or in Settings::MODE_WARN.
 	 *
 	 * @param array<string,mixed>|null $provider The detected redirect plugin, or null.
 	 * @return string URL, or an empty string.
 	 */
 	public static function setup_url( ?array $provider ): string {
-		if ( null !== $provider || ! current_user_can( Settings_Page::CAPABILITY ) ) {
+		if ( null !== $provider || Settings::only_warns() || ! current_user_can( Settings_Page::CAPABILITY ) ) {
 			return '';
 		}
 		$reasons = Server::switch_refusals();
 		if ( in_array( Server::REFUSAL_PLAIN, $reasons, true ) ) {
 			return Settings_Page::url( Settings_Page::SLUG_REDIRECTS );
 		}
-		return [] === $reasons ? '' : Settings_Page::redirects_url();
+		return [] === $reasons ? '' : Settings_Page::mode_url( Settings::MODE_REDIRECT );
 	}
 
 	/**
@@ -608,7 +628,7 @@ final class Notices {
 		wp_admin_notice(
 			sprintf(
 				'%1$s <a href="%2$s">%3$s</a>',
-				esc_html__( 'Hierarchy Guard has recorded old page URLs, but nothing on this site redirects them yet.', 'kiln-hierarchy-guard' ),
+				esc_html__( 'Hierarchy Guard has recorded old page URLs, but it doesn’t redirect them, and no redirect plugin was found.', 'kiln-hierarchy-guard' ),
 				esc_url( $setup ),
 				esc_html__( 'Set up redirects', 'kiln-hierarchy-guard' )
 			),
@@ -950,7 +970,8 @@ final class Notices {
 	/**
 	 * Returns the sentences for subpages that stayed where they are, without those
 	 * that the user can't change. The front page, posts page and privacy policy page
-	 * are named, and pages with a changed URL come last.
+	 * are named, and pages with a changed URL come last. The sentence about old URLs
+	 * that aren't recorded is left out in Settings::MODE_WARN.
 	 *
 	 * @param array<int,array<string,mixed>> $roots All root pages.
 	 * @param bool                           $alone Whether core's message is about the single root page only.
@@ -980,7 +1001,7 @@ final class Notices {
 			self::named_sentences( array_filter( $named, static fn( bool $changed ): bool => ! $changed ) ),
 			$counts['changed'] > 0 ? [ self::changed_sentence( $counts['changed'], $its ) ] : [],
 			self::named_sentences( array_filter( $named ) ),
-			$no_record > 0 ? [ self::no_record_sentence( $no_record ) ] : []
+			$no_record > 0 && ! Settings::only_warns() ? [ self::no_record_sentence( $no_record ) ] : []
 		);
 	}
 

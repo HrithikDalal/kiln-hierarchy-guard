@@ -126,6 +126,55 @@ final class TrashChoiceTest extends WP_UnitTestCase {
 		$this->assertNull( Trash_Choice::chosen( $this->ids['about'] ) );
 	}
 
+	public function test_only_warn_ignores_the_choice_and_both_filters(): void {
+		update_option(
+			Settings::OPTION,
+			[
+				'mode'         => 'warn',
+				'trash_policy' => 'trash_children',
+			]
+		);
+		$filter = static fn(): string => Settings::POLICY_TRASH_CHILDREN;
+		add_filter( 'kiln_hierarchy_guard_default_trash_policy', $filter );
+		add_filter( 'kiln_hierarchy_guard_trash_policy', $filter, 100 );
+		$this->row_request( $this->ids['about'], Settings::POLICY_REPARENT );
+		$this->assertSame( Settings::POLICY_REPARENT, Trash_Choice::chosen( $this->ids['about'] ), 'Precondition: a valid choice.' );
+
+		$this->assertSame( Settings::POLICY_KEEP, Trash_Handler::policy_for( get_post( $this->ids['about'] ) ) );
+		wp_trash_post( $this->ids['about'] );
+
+		$this->assertSame( $this->ids['about'], (int) get_post( $this->ids['team'] )->post_parent );
+		$this->assertSame( 'publish', get_post_status( $this->ids['team'] ) );
+	}
+
+	public function test_a_bulk_trash_under_only_warn_ignores_the_choice_and_both_filters(): void {
+		update_option(
+			Settings::OPTION,
+			[
+				'mode'         => 'warn',
+				'trash_policy' => 'trash_children',
+			]
+		);
+		$filter = static fn(): string => Settings::POLICY_TRASH_CHILDREN;
+		add_filter( 'kiln_hierarchy_guard_default_trash_policy', $filter );
+		add_filter( 'kiln_hierarchy_guard_trash_policy', $filter, 100 );
+		$selected = [ $this->ids['about'], $this->ids['team'] ];
+		$this->start_core_bulk( 'trash', $selected );
+		$_REQUEST[ Trash_Choice::PARAM ] = Settings::POLICY_REPARENT;
+		$this->assertSame( Settings::POLICY_REPARENT, Trash_Choice::chosen( $this->ids['team'] ), 'Precondition: a valid choice.' );
+
+		array_map( 'wp_trash_post', $selected );
+
+		$this->assertSame( [ 'trash', 'trash' ], array_map( 'get_post_status', $selected ) );
+		foreach ( [
+			'history'    => 'about',
+			'leadership' => 'team',
+		] as $slug => $parent ) {
+			$this->assertSame( $this->ids[ $parent ], (int) get_post( $this->ids[ $slug ] )->post_parent, $slug );
+			$this->assertSame( 'publish', get_post_status( $this->ids[ $slug ] ), $slug );
+		}
+	}
+
 	public function test_a_trash_from_the_row_link_uses_the_chosen_policy(): void {
 		$this->row_request( $this->ids['about'], Settings::POLICY_KEEP );
 

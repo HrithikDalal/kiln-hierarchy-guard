@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace KilnHierarchyGuard\Tests;
 
 use KilnHierarchyGuard\Admin\Csv_Download;
+use KilnHierarchyGuard\Admin\Settings_Page;
 use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Plugin;
 use KilnHierarchyGuard\Post_Types;
@@ -44,6 +45,7 @@ final class CsvDownloadTest extends WP_UnitTestCase {
 		parent::set_up();
 		delete_option( Settings::OPTION );
 		delete_option( Root_List::OPTION );
+		$GLOBALS['wp_settings_errors'] = [];
 		Post_Types::reset();
 		Harness::new_request();
 		$this->set_permalink_structure( '/%postname%/' );
@@ -66,18 +68,19 @@ final class CsvDownloadTest extends WP_UnitTestCase {
 	 * Requests a download URL. Returns "sent" when the file is sent, or the error
 	 * message.
 	 *
-	 * @param string              $url  Download URL.
-	 * @param array<string,mixed> $with Arguments to override, or null to remove one.
+	 * @param string              $url    Download URL.
+	 * @param array<string,mixed> $with   Arguments to override, or null to remove one.
+	 * @param string              $method Method that handles the URL.
 	 * @return string
 	 */
-	private function follow( string $url, array $with = [] ): string {
+	private function follow( string $url, array $with = [], string $method = 'send' ): string {
 		wp_parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
 		foreach ( array_filter( array_merge( $query, $with ), static fn( $value ): bool => null !== $value ) as $key => $value ) {
 			$_GET[ $key ]     = wp_slash( $value );
 			$_REQUEST[ $key ] = wp_slash( $value );
 		}
 		try {
-			Plugin::instance()->get( Csv_Download::class )->send();
+			Plugin::instance()->get( Csv_Download::class )->$method();
 		} catch ( Warning $started ) {
 			// PHPUnit has already printed output, so sending the headers fails.
 			$this->assertStringContainsString( 'headers already sent', $started->getMessage() );
@@ -136,7 +139,7 @@ final class CsvDownloadTest extends WP_UnitTestCase {
 		Harness::new_request();
 		wp_delete_post( $this->ids['about'], true );
 
-		$this->assertSame( 'These redirects are no longer available. A page they belong to was deleted for good.', $this->follow( Csv_Download::url( $this->change_id, 'generic' ) ) );
+		$this->assertSame( 'These redirects are no longer available. A page they belong to was permanently deleted.', $this->follow( Csv_Download::url( $this->change_id, 'generic' ) ) );
 	}
 
 	/**
@@ -204,5 +207,103 @@ final class CsvDownloadTest extends WP_UnitTestCase {
 			"source,target,regex,code\n/company/,/firm/,0,301\n",
 			implode( "\n", array_slice( explode( "\n", $this->file( 'redirection' ) ), 0, 2 ) ) . "\n"
 		);
+	}
+
+	/**
+	 * Requests the download of all redirects, and returns "sent" or where it
+	 * redirects to instead.
+	 *
+	 * @param array<string,mixed> $with Arguments to override, or null to remove one.
+	 * @return string "sent", the error message, or a URL.
+	 */
+	private function follow_all( array $with = [] ): string {
+		$stop = static function ( $location ): void {
+			throw new WPDieException( (string) $location );
+		};
+		add_filter( 'wp_redirect', $stop );
+		$ended = $this->follow( Csv_Download::all_url( 'generic' ), $with, 'send_all' );
+		remove_filter( 'wp_redirect', $stop );
+		return $ended;
+	}
+
+	/**
+	 * Returns the CSV file of all redirects.
+	 *
+	 * @param string $layout Layout.
+	 * @return string
+	 */
+	private function whole_file( string $layout ): string {
+		return (string) stream_get_contents( Csv_Download::all( $layout ) );
+	}
+
+	public function test_the_url_of_all_redirects_is_an_action_of_its_own_with_its_nonce(): void {
+		$this->assertSame(
+			admin_url( 'admin-post.php?action=kiln_hierarchy_guard_csv_all&format=yoast&_wpnonce=' . wp_create_nonce( 'kiln_hierarchy_guard_csv_all' ) ),
+			Csv_Download::all_url( 'yoast' )
+		);
+		$this->assertNotFalse( has_action( 'admin_post_kiln_hierarchy_guard_csv_all', [ Csv_Download::class, 'send_all' ] ) );
+		$this->assertFalse( has_action( 'admin_post_nopriv_kiln_hierarchy_guard_csv_all' ), 'Never for a visitor.' );
+	}
+
+	public function test_all_redirects_are_sent_in_every_mode_and_in_the_requested_layout(): void {
+		foreach ( Settings::MODES as $mode ) {
+			update_option( Settings::OPTION, [ 'mode' => $mode ] );
+			$this->assertSame( 'sent', $this->follow_all(), $mode );
+		}
+		foreach ( [ 'yoast', 'excel', [ 'yoast' ], '../yoast', null ] as $format ) {
+			$this->assertSame( 'sent', $this->follow_all( [ 'format' => $format ] ) );
+		}
+	}
+
+	public function test_all_redirects_need_their_own_nonce(): void {
+		foreach ( [ null, '', 'expired', wp_create_nonce( 'wp_rest' ), wp_create_nonce( Csv_Download::ACTION ) ] as $nonce ) {
+			unset( $_GET['_wpnonce'], $_REQUEST['_wpnonce'] );
+			$this->assertSame( 'The link you followed has expired.', $this->follow_all( [ '_wpnonce' => $nonce ] ) );
+		}
+	}
+
+	public function test_all_redirects_need_the_capability_of_the_settings(): void {
+		foreach ( [ 'editor', 'subscriber' ] as $role ) {
+			wp_set_current_user( self::factory()->user->create( [ 'role' => $role ] ) );
+			$this->assertSame( 'Sorry, you are not allowed to download redirects.', $this->follow_all(), $role );
+		}
+	}
+
+	/**
+	 * Checks that the last request led to the Redirects tab with a notice.
+	 *
+	 * @param string $message Text of the notice.
+	 * @param string $type    Type of the notice.
+	 * @param string $ended   Result of follow_all().
+	 */
+	private function assert_left_with( string $message, string $type, string $ended ): void {
+		$this->assertSame( add_query_arg( 'settings-updated', 'true', Settings_Page::url( Settings_Page::SLUG_REDIRECTS ) ), $ended );
+		$notices = get_transient( 'settings_errors' );
+		delete_transient( 'settings_errors' );
+		$this->assertSame( [ [ $message, $type ] ], array_map( static fn( array $notice ): array => [ $notice['message'], $notice['type'] ], $notices ) );
+	}
+
+	public function test_without_a_redirect_there_is_a_notice_instead_of_an_empty_file(): void {
+		$this->set_permalink_structure( '' );
+		$this->assert_left_with( 'None of these redirects is needed or possible right now. There’s nothing to download.', 'info', $this->follow_all() );
+	}
+
+	public function test_a_failed_query_gives_a_notice_instead_of_a_shortened_file(): void {
+		$ended = Harness::while_failing( static fn( string $query ): bool => str_contains( $query, 'post_parent IN' ), fn(): string => $this->follow_all() );
+		$this->assert_left_with( 'The redirects couldn’t be loaded.', 'error', $ended );
+	}
+
+	public function test_the_file_of_all_redirects_has_one_header(): void {
+		$ledger = new Ledger();
+		for ( $i = 1; $i <= 300; $i++ ) {
+			$ledger->record( $this->ids['leadership'], "former-{$i}" );
+		}
+		$lines = explode( "\n", rtrim( $this->whole_file( 'redirection' ) ) );
+
+		$this->assertSame( 'source,target,regex,code', $lines[0] );
+		$this->assertSame( '/former-300/,/company/team/leadership/,0,302', $lines[1] );
+		$this->assertSame( '/former-1/,/company/team/leadership/,0,302', $lines[300] );
+		$this->assertCount( 1, preg_grep( '/^source,/', $lines ) );
+		$this->assertStringStartsWith( "Origin,Target,Type,Format\n/former-300/,", $this->whole_file( 'yoast' ) );
 	}
 }

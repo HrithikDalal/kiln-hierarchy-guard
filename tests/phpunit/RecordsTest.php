@@ -1701,7 +1701,7 @@ final class RecordsTest extends WP_UnitTestCase {
 			Records::STATUS_TOO_DEEP    => 'Not active: the URL has too many levels',
 			Records::STATUS_LOOP        => 'Not active: it points back to its own old URL',
 			Records::STATUS_CHAINED     => 'Not active: it points to another redirected URL',
-			Records::STATUS_OFF         => 'Not active: built-in redirects are off',
+			Records::STATUS_OFF         => 'Not redirected by Hierarchy Guard',
 			Records::STATUS_PLAIN       => 'Not active: permalinks are set to Plain',
 		];
 		foreach ( $words as $status => $label ) {

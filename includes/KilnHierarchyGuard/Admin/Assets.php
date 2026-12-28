@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard\Admin;
 
+use KilnHierarchyGuard\Database_Read;
 use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\REST\Hierarchy_Controller;
@@ -17,6 +18,7 @@ use KilnHierarchyGuard\Redirects\Server;
 use KilnHierarchyGuard\Settings;
 use KilnHierarchyGuard\Subtree;
 use KilnHierarchyGuard\Trash\Trash_Handler;
+use WP_Post;
 use WP_Screen;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -254,6 +256,21 @@ final class Assets {
 	}
 
 	/**
+	 * Checks whether the page open in the block editor has subpages and the user can
+	 * trash it.
+	 *
+	 * @return bool False on other screens, or when the subpages could not be read.
+	 */
+	private static function has_subpages(): bool {
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		$post   = get_post();
+		if ( ! $screen instanceof WP_Screen || 'post' !== $screen->base || ! $screen->is_block_editor() || ! $post instanceof WP_Post || ! current_user_can( 'delete_post', $post->ID ) ) {
+			return false;
+		}
+		return Database_Read::twice( static fn(): bool => Subtree::has_live_children( (int) $post->ID, (string) $post->post_type ), false );
+	}
+
+	/**
 	 * Returns the settings passed to the scripts, keyed by the Contract::CONFIG_
 	 * constants.
 	 *
@@ -262,18 +279,20 @@ final class Assets {
 	public function config(): array {
 		$provider = $this->providers->detect();
 		return [
-			Contract::CONFIG_NAMESPACE   => Hierarchy_Controller::NAMESPACE,
-			Contract::CONFIG_SERVED      => Server::serves( self::screen_type() ),
-			Contract::CONFIG_URLS_CHANGE => Paths::pretty(),
-			Contract::CONFIG_PROVIDER    => Providers::described( $provider ),
-			Contract::CONFIG_SETUP_URL   => Notices::setup_url( $provider ),
+			Contract::CONFIG_NAMESPACE    => Hierarchy_Controller::NAMESPACE,
+			Contract::CONFIG_SERVED       => Server::serves( self::screen_type() ),
+			Contract::CONFIG_RECORDED     => ! Settings::only_warns(),
+			Contract::CONFIG_URLS_CHANGE  => Paths::pretty(),
+			Contract::CONFIG_HAS_SUBPAGES => self::has_subpages(),
+			Contract::CONFIG_PROVIDER     => Providers::described( $provider ),
+			Contract::CONFIG_SETUP_URL    => Notices::setup_url( $provider ),
 			// The trash policy has no effect when the Trash is turned off.
-			Contract::CONFIG_POLICY_URL  => current_user_can( Settings_Page::CAPABILITY ) && ! Trash_Handler::trash_is_off() ? Settings_Page::policy_url() : '',
-			Contract::CONFIG_POLICY      => Settings::trash_policy(),
-			Contract::CONFIG_POLICY_COPY => Settings::policy_copy(),
-			Contract::CONFIG_POST_TYPES  => Post_Types::supported(),
-			Contract::CONFIG_CAP         => Subtree::count_cap(),
-			Contract::CONFIG_LOCALE      => str_replace( '_', '-', get_user_locale() ),
+			Contract::CONFIG_POLICY_URL   => current_user_can( Settings_Page::CAPABILITY ) && ! Trash_Handler::trash_is_off() ? Settings_Page::policy_url() : '',
+			Contract::CONFIG_POLICY       => Settings::applied_trash_policy(),
+			Contract::CONFIG_POLICY_COPY  => Settings::policy_copy(),
+			Contract::CONFIG_POST_TYPES   => Post_Types::supported(),
+			Contract::CONFIG_CAP          => Subtree::count_cap(),
+			Contract::CONFIG_LOCALE       => str_replace( '_', '-', get_user_locale() ),
 		];
 	}
 }

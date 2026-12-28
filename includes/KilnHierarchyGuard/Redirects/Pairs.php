@@ -13,6 +13,7 @@ use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Read_Failed;
 use KilnHierarchyGuard\Subtree;
+use KilnHierarchyGuard\Trash\Special_Pages;
 use WP_Post;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -39,7 +40,7 @@ final class Pairs {
 
 	/**
 	 * Returns all redirects of a change. The list is empty and `gone` is true when
-	 * one of its pages was permanently deleted.
+	 * pages it needs were permanently deleted.
 	 *
 	 * @param array<string,mixed> $change Change from Change_Log.
 	 * @return array{post_type:string,pairs:array<int,array{old:string,id:int,temporary:bool,url:string}>,unresolved:array<int,array{old:string,reason:string}>,capped:bool,gone:bool,roots:array<string,int>}
@@ -377,6 +378,17 @@ final class Pairs {
 			'count'  => count( $collected['pairs'] ),
 			'capped' => (bool) $collected['capped'],
 		];
+	}
+
+	/**
+	 * Returns the number of pairs that lead to the front page.
+	 *
+	 * @param array<string,mixed> $collected Result of collect_change().
+	 * @return int 0 when the list was capped.
+	 */
+	public function count_front( array $collected ): int {
+		$front = $collected['capped'] ? 0 : Special_Pages::fixed_front_page();
+		return $front > 0 ? count( array_keys( array_column( $collected['pairs'], 'id' ), $front, true ) ) : 0;
 	}
 
 	/**

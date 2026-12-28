@@ -205,4 +205,197 @@ final class BatchResolverTest extends WP_UnitTestCase {
 			'Something shown at an old path is reached before any record leads on (NOT_404, -1); an old path leads to its page; a 404 no record leads anywhere is not served; past the cap a path is never looked up, even one a record leads to a page from.'
 		);
 	}
+
+	/**
+	 * Creates pages that have subpages with the same slugs, and records an old path of
+	 * one of them.
+	 *
+	 * @param int $others Number of other pages.
+	 * @return string[] The old paths of that page and of its subpages.
+	 */
+	private function pages_with_the_same_subpages( int $others ): array {
+		$this->set_permalink_structure( '/%postname%/' );
+		for ( $i = 0; $i <= $others; $i++ ) {
+			$page = self::factory()->post->create(
+				[
+					'post_type' => 'page',
+					'post_name' => "new-{$others}-{$i}",
+				]
+			);
+			foreach ( [ 'contact', 'team' ] as $slug ) {
+				self::factory()->post->create(
+					[
+						'post_type'   => 'page',
+						'post_name'   => $slug,
+						'post_parent' => $page,
+					]
+				);
+			}
+		}
+		( new Ledger() )->record( $page, "old-{$others}" );
+		wp_cache_flush();
+		return [ "old-{$others}", "old-{$others}/contact", "old-{$others}/team" ];
+	}
+
+	/**
+	 * Returns the number of rows that WordPress reads while the paths are resolved.
+	 *
+	 * @param string[] $paths Paths that all redirect.
+	 * @return int
+	 */
+	private function rows_read( array $paths ): int {
+		global $wpdb;
+
+		$rows  = 0;
+		$count = static function ( string $query ) use ( &$rows, $wpdb ): string {
+			$rows += (int) $wpdb->num_rows;
+			return $query;
+		};
+		$facts = [];
+		$wpdb->flush();
+		add_filter( 'query', $count );
+		$served = Batch_Resolver::served( $paths, 'page', $facts );
+		$wpdb->query( 'SELECT 1' );
+		remove_filter( 'query', $count );
+
+		$this->assertCount( count( $paths ), array_filter( $served ), 'Precondition: all old URLs redirect.' );
+		return $rows;
+	}
+
+	public function test_the_number_of_rows_read_does_not_grow_with_pages_elsewhere_that_have_the_same_slugs(): void {
+		$few  = $this->rows_read( $this->pages_with_the_same_subpages( 30 ) );
+		$many = $this->rows_read( $this->pages_with_the_same_subpages( 60 ) );
+		$this->set_permalink_structure( '' );
+
+		$this->assertSame( $few, $many );
+	}
+
+	public function test_a_post_at_an_old_url_when_many_pages_share_slugs(): void {
+		$paths = $this->pages_with_the_same_subpages( 30 );
+		self::factory()->post->create( [ 'post_name' => $paths[0] ] );
+		wp_cache_flush();
+		$levels = 0;
+		$count  = static function ( string $query ) use ( &$levels ): string {
+			$levels += (int) str_contains( $query, 'post_parent IN' );
+			return $query;
+		};
+		$facts  = [];
+		add_filter( 'query', $count );
+		$served = Batch_Resolver::served( $paths, 'page', $facts );
+		remove_filter( 'query', $count );
+		$this->set_permalink_structure( '' );
+
+		$this->assertGreaterThan( 0, $levels, 'Precondition: the pages are read level by level.' );
+		$this->assertSame( Batch_Resolver::NOT_404, $served[ $paths[0] ] );
+	}
+
+	public function test_a_failed_read_of_a_level_is_thrown(): void {
+		$paths  = $this->pages_with_the_same_subpages( 30 );
+		$thrown = false;
+		try {
+			Harness::while_failing(
+				static fn( string $query ): bool => str_contains( $query, 'post_parent IN' ),
+				static function () use ( $paths ): void {
+					$facts = [];
+					Batch_Resolver::served( $paths, 'page', $facts );
+				}
+			);
+		} catch ( Read_Failed ) {
+			$thrown = true;
+		}
+		$this->set_permalink_structure( '' );
+
+		$this->assertTrue( $thrown );
+	}
+
+	public function test_page_before_attachment_without_core(): void {
+		global $wpdb;
+
+		$lookup = new \ReflectionMethod( Batch_Resolver::class, 'lookup' );
+		Harness::open( $lookup );
+		$attachment = self::factory()->post->create( [ 'post_type' => 'attachment' ] );
+		$page       = self::factory()->post->create( [ 'post_type' => 'page' ] );
+		foreach ( [ $attachment, $page ] as $id ) {
+			$wpdb->update( $wpdb->posts, [ 'post_name' => 'both' ], [ 'ID' => $id ] );
+		}
+		$budget = 0;
+
+		[ $at ] = $lookup->invokeArgs( null, [ [ 'both' ], [], 'page', &$budget ] );
+
+		$this->assertSame( [ 'both' => $page ], $at );
+	}
+
+	/**
+	 * Replaces all posts with random ones that share a few slugs, also with several
+	 * posts at the same path, missing parents and loops of parents.
+	 *
+	 * @param int $number Number of posts.
+	 */
+	private function random_posts( int $number ): void {
+		global $wpdb;
+
+		$pick = static fn( array $values ) => $values[ mt_rand( 0, count( $values ) - 1 ) ]; // phpcs:ignore WordPress.WP.AlternativeFunctions.rand_mt_rand -- Must use the seed.
+		$ids  = [];
+		$wpdb->query( "DELETE FROM {$wpdb->posts}" );
+		for ( $i = 0; $i < $number; $i++ ) {
+			$wpdb->insert(
+				$wpdb->posts,
+				[
+					'post_name'   => $pick( [ 'a', 'b', '2020', '007', '%e3%81%82', 'a__trashed' ] ),
+					'post_type'   => $pick( [ 'page', 'page', 'page', 'attachment', 'post', 'hg_other' ] ),
+					'post_status' => $pick( [ 'publish', 'draft', 'trash' ] ),
+					'post_parent' => $pick( [ 0, 0, $pick( [ 999999999, ...$ids ] ), $pick( [ 0, ...$ids ] ) ] ),
+				]
+			);
+			$ids[] = $wpdb->insert_id;
+		}
+		for ( $i = 0; $i < 4; $i++ ) {
+			$wpdb->update( $wpdb->posts, [ 'post_parent' => $pick( $ids ) ], [ 'ID' => $pick( $ids ) ] );
+		}
+		wp_cache_flush();
+	}
+
+	/**
+	 * Returns all paths of up to three of the slugs that random_posts() uses.
+	 *
+	 * @return string[]
+	 */
+	private static function random_paths(): array {
+		$slugs = [ 'a', 'b', '2020', '007', '%e3%81%82', 'a__trashed' ];
+		$paths = $slugs;
+		$level = $slugs;
+		for ( $depth = 0; $depth < 2; $depth++ ) {
+			$level = array_merge( ...array_map( static fn( string $path ): array => array_map( static fn( string $slug ): string => "{$path}/{$slug}", $slugs ), $level ) );
+			$paths = array_merge( $paths, $level );
+		}
+		return $paths;
+	}
+
+	public function test_paths_are_looked_up_like_get_page_by_path_does(): void {
+		$lookup = new \ReflectionMethod( Batch_Resolver::class, 'lookup' );
+		Harness::open( $lookup );
+		$paths = self::random_paths();
+		$kinds = [];
+		mt_srand( 1 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.rand_seeding_mt_srand -- The same posts in every run.
+		for ( $round = 0; $round < 6; $round++ ) {
+			// All posts are read with one query, or level by level.
+			$this->random_posts( 0 === $round % 2 ? 40 : 120 );
+			$budget = 0;
+
+			[ $at, $there ] = $lookup->invokeArgs( null, [ $paths, $paths, 'page', &$budget ] );
+			foreach ( $paths as $path ) {
+				foreach ( [
+					[ $at[ $path ] ?? 0, get_page_by_path( $path ) ],
+					[ $there[ $path ] ?? 0, get_page_by_path( $path, OBJECT, [ 'page' ] ) ],
+				] as [ $found, $post ] ) {
+					$core = null !== $post ? (int) $post->ID : 0;
+
+					$kinds[ min( 1, $found ) ] = true;
+					$this->assertTrue( $core === $found || ( Batch_Resolver::UNKNOWN === $found && $core > 0 ), "Round {$round}: {$path}" );
+				}
+			}
+		}
+		ksort( $kinds );
+		$this->assertSame( [ Batch_Resolver::UNKNOWN, 0, 1 ], array_keys( $kinds ), 'Precondition: several posts, none, and one.' );
+	}
 }

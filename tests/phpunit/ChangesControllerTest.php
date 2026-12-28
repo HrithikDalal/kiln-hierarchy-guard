@@ -12,6 +12,7 @@ namespace KilnHierarchyGuard\Tests;
 use KilnHierarchyGuard\Admin\Csv_Download;
 use KilnHierarchyGuard\Batch\Queue;
 use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Recent_Records;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Root_List;
 use KilnHierarchyGuard\Settings;
@@ -83,7 +84,7 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 				'status'   => 'warning',
 				'sentence' => '3 old URLs may now show “Page not found”.',
 				'view'     => 'View redirects (3)',
-				'setup'    => admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-redirects' ),
+				'setup'    => admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-mode-redirect' ),
 			],
 			$data['notice'],
 			'The notice the list screen prints for this change, for the scripts to show.'
@@ -153,7 +154,7 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 
 		$failed = Harness::while_failing( $read, fn(): WP_REST_Response => $this->get( '/changes/' . $this->change_id . '/pairs' ) );
 
-		$this->assertSame( [ 503, 'kiln_hierarchy_guard_unreadable' ], [ $failed->get_status(), $failed->get_data()['code'] ?? null ], 'Not "A page they belong to was deleted for good", nor a list of none.' );
+		$this->assertSame( [ 503, 'kiln_hierarchy_guard_unreadable' ], [ $failed->get_status(), $failed->get_data()['code'] ?? null ], 'Not "A page they belong to was permanently deleted", nor a list of none.' );
 		$this->assertSame( 3, $this->get( '/changes/' . $this->change_id . '/pairs' )->get_data()['total'], 'The next request builds the list again.' );
 	}
 
@@ -189,7 +190,7 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 
 		$this->assertSame( 404, $response->get_status() );
 		$this->assertSame( 'kiln_hierarchy_guard_change_gone', $response->get_data()['code'] );
-		$this->assertSame( 'These redirects are no longer available. A page they belong to was deleted for good.', $response->get_data()['message'] );
+		$this->assertSame( 'These redirects are no longer available. A page they belong to was permanently deleted.', $response->get_data()['message'] );
 	}
 
 	public function test_a_trash_whose_page_was_deleted_for_good_is_gone(): void {
@@ -482,7 +483,7 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 	public function test_the_gone_message_says_a_later_change_replaced_them_and_how_long_they_are_kept(): void {
 		$response = $this->get( '/changes/' . wp_generate_uuid4() . '/pairs' );
 
-		$this->assertSame( 'These redirects are no longer available. A later change replaced them. Each change’s redirects are listed for 30 minutes. Find them on the Redirects tab. It has no CSV download.', $response->get_data()['message'] );
+		$this->assertSame( 'These redirects are no longer available. A later change replaced them. Each change’s redirects are listed for 30 minutes. Find them in Settings › Hierarchy Guard, on the Redirects tab. You can download them there as a CSV.', $response->get_data()['message'] );
 
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
 		$response = $this->get( '/changes/' . $this->change_id . '/pairs' );
@@ -497,7 +498,36 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 		$response = $this->get( '/changes/' . $this->change_id . '/pairs' );
 
 		$this->assertSame( 404, $response->get_status() );
-		$this->assertSame( 'These redirects are no longer available. Each change’s redirects are listed for 30 minutes. Find them on the Redirects tab. It has no CSV download.', $response->get_data()['message'], 'Nothing replaced them.' );
+		$this->assertSame( 'These redirects are no longer available. Each change’s redirects are listed for 30 minutes. Find them in Settings › Hierarchy Guard, on the Redirects tab. You can download them there as a CSV.', $response->get_data()['message'], 'Nothing replaced them.' );
+	}
+
+	public function test_the_gone_message_names_the_download_only_where_it_has_lines(): void {
+		$this->set_permalink_structure( '' );
+		$response = $this->get( '/changes/' . wp_generate_uuid4() . '/pairs' );
+
+		$this->assertStringEndsWith( ' Find them in Settings › Hierarchy Guard, on the Redirects tab.', $response->get_data()['message'], 'With plain permalinks, the file would be empty.' );
+	}
+
+	public function test_the_gone_message_leaves_out_the_download_while_the_first_list_is_built(): void {
+		update_option( Recent_Records::STATE, 'building' );
+		$response = $this->get( '/changes/' . wp_generate_uuid4() . '/pairs' );
+
+		$this->assertStringEndsWith( ' Find them in Settings › Hierarchy Guard, on the Redirects tab.', $response->get_data()['message'], 'The tab has no button yet.' );
+	}
+
+	public function test_the_gone_message_names_the_tab_only_while_it_lists_redirects(): void {
+		$this->assertTrue( Ledger::has_any_record(), 'Precondition.' );
+		$ledger = new Ledger();
+		foreach ( $this->ids as $id ) {
+			foreach ( $ledger->paths_for( $id ) as $path ) {
+				$ledger->forget( $id, $path );
+			}
+		}
+		$this->assertFalse( Ledger::has_any_record(), 'Precondition.' );
+
+		$response = $this->get( '/changes/' . wp_generate_uuid4() . '/pairs' );
+
+		$this->assertStringEndsWith( ' are listed for 30 minutes.', $response->get_data()['message'] );
 	}
 
 	public function test_the_pairs_route_reads_the_change_once(): void {

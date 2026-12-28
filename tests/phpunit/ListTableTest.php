@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard\Tests;
 
+use KilnHierarchyGuard\Admin\Contract;
 use KilnHierarchyGuard\Admin\List_Table;
 use KilnHierarchyGuard\Admin\Tree_View;
 use KilnHierarchyGuard\Overview;
@@ -39,6 +40,7 @@ final class ListTableTest extends WP_UnitTestCase {
 	public function set_up(): void {
 		parent::set_up();
 		require_once ABSPATH . 'wp-admin/includes/template.php';
+		require_once ABSPATH . 'wp-admin/includes/post.php';
 		delete_option( Settings::OPTION );
 		Post_Types::reset();
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
@@ -51,7 +53,8 @@ final class ListTableTest extends WP_UnitTestCase {
 	}
 
 	public function tear_down(): void {
-		unset( $_GET[ List_Table::QUERY_VAR ], $_GET[ Tree_View::QUERY_VAR ], $_GET[ Tree_View::OPEN_VAR ], $_GET['s'], $GLOBALS['pagenow'] );
+		$_GET = [];
+		unset( $GLOBALS['pagenow'] );
 		$GLOBALS['wp_query']     = new WP_Query();
 		$GLOBALS['wp_the_query'] = $GLOBALS['wp_query'];
 		if ( isset( $GLOBALS['wp_locale'] ) ) {
@@ -280,7 +283,7 @@ final class ListTableTest extends WP_UnitTestCase {
 	public function test_a_cell_shows_the_parent_and_the_subpage_count(): void {
 		$cell = $this->cell( $this->ids['about'] );
 
-		$this->assertStringContainsString( 'class="kiln-hierarchy-guard-cell" data-children="2" data-capped="0" data-urls-change="0" data-policy="reparent" data-title="About" data-parent="' . $this->ids['company'] . '"', $cell, 'The parent the row has now, which Bulk Edit compares with the one chosen; the row is known by core\'s own id.' );
+		$this->assertStringContainsString( 'class="kiln-hierarchy-guard-cell" data-children="2" data-capped="0" data-urls-change="0" data-subpages-only="0" data-policy="reparent" data-title="About" data-parent="' . $this->ids['company'] . '"', $cell, 'The parent the row has now, which Bulk Edit compares with the one chosen; the row is known by core\'s own id.' );
 		$this->assertStringContainsString( '<span class="screen-reader-text">Parent Page: </span><a href="', $cell );
 		$this->set_permalink_structure( '/%postname%/' );
 		$this->assertStringContainsString( 'data-urls-change="1"', $this->cell( $this->ids['about'] ), 'A published page whose URL a save changes, with pretty permalinks only.' );
@@ -298,6 +301,34 @@ final class ListTableTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'data-front="below"', $this->cell( $this->ids['company'] ) );
 		$this->assertStringContainsString( 'data-front="self"', $this->cell( $this->ids['team'] ) );
 		$this->assertStringNotContainsString( 'data-front', $this->cell( $this->ids['history'] ) );
+		$this->assertStringNotContainsString( 'data-front-only', $this->cell( $this->ids['company'] ), 'Other pages are below its only subpage.' );
+		$this->set_permalink_structure( '' );
+	}
+
+	public function test_the_front_page_s_cell_says_whether_a_subpage_is_published(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $this->ids['leadership'] );
+		$this->page( 'office', $this->ids['leadership'], 'draft' );
+		$this->table = new List_Table();
+		$this->assertStringContainsString( 'data-subpages-only="0"', $this->cell( $this->ids['leadership'] ) );
+
+		$this->page( 'board', $this->ids['leadership'] );
+		$this->table = new List_Table();
+		$this->assertStringContainsString( 'data-subpages-only="1"', $this->cell( $this->ids['leadership'] ) );
+		$this->set_permalink_structure( '' );
+	}
+
+	public function test_a_cell_says_when_the_front_page_is_the_only_page_below(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $this->ids['leadership'] );
+		$this->table = new List_Table();
+
+		$this->assertStringContainsString( 'data-front-only="1"', $this->cell( $this->ids['team'] ) );
+		$this->page( 'office', $this->ids['leadership'] );
+		$this->table = new List_Table();
+		$this->assertStringNotContainsString( 'data-front-only', $this->cell( $this->ids['team'] ) );
 		$this->set_permalink_structure( '' );
 	}
 
@@ -446,6 +477,33 @@ final class ListTableTest extends WP_UnitTestCase {
 		}
 
 		$this->assertSame( 1, get_num_queries() - $queries );
+	}
+
+	public function test_drafts_with_subpages_add_no_queries_per_row(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		$queries = function ( int $drafts ): int {
+			$rows = [];
+			foreach ( range( 1, $drafts ) as $n ) {
+				$rows[] = $this->page( "draft-{$drafts}-{$n}", 0, 'draft' );
+				$this->page( 'below', $this->page( 'inner', end( $rows ), 'draft' ), 'draft' );
+			}
+			$GLOBALS['wp_query'] = new WP_Query(
+				[
+					'post_type'   => 'page',
+					'post__in'    => $rows,
+					'post_status' => 'any',
+				]
+			);
+			$this->table         = new List_Table();
+			$before              = get_num_queries();
+			foreach ( $rows as $id ) {
+				$this->assertStringContainsString( 'data-subpages-only="0"', $this->cell( $id ) );
+			}
+			return get_num_queries() - $before;
+		};
+
+		$this->assertSame( $queries( 1 ), $queries( 10 ) );
+		$this->set_permalink_structure( '' );
 	}
 
 	public function test_core_s_tree_mode_counts_the_shown_rows_in_one_query(): void {
@@ -644,6 +702,52 @@ final class ListTableTest extends WP_UnitTestCase {
 		$this->assertSame( [ 0 ], $this->filtered( [ 'post_type' => 'page' ] )['post__in'] );
 	}
 
+	/**
+	 * @testWith [{}]
+	 *           [{"orderby":"title","order":"desc"}]
+	 *           [{"s":"sub"}]
+	 *           [{"s":"sub","orderby":"date"}]
+	 *
+	 * @param array<string,string> $args Other arguments of the list.
+	 */
+	public function test_the_filter_has_its_own_totals_after_the_last_page( array $args ): void {
+		update_user_option( get_current_user_id(), 'edit_page_per_page', 2 );
+		foreach ( [ 'sub-one', 'sub-two', 'sub-three' ] as $slug ) {
+			$this->page( $slug, $this->ids['leadership'] );
+		}
+		$_GET = $args + [
+			'post_type'           => 'page',
+			List_Table::QUERY_VAR => (string) $this->ids['leadership'],
+		];
+		// The hooked table keeps the subpages that it loaded in another test.
+		remove_all_filters( 'request' );
+		remove_all_filters( 'the_posts' );
+		$this->table->register();
+
+		$expected = [
+			'items' => 3,
+			'pages' => 2,
+		];
+		$this->assertSame( [ 'rows' => 1 ] + $expected, Harness::list_totals( 2 ), 'The last page.' );
+		$this->assertSame( [ 'rows' => 0 ] + $expected, Harness::list_totals( 3 ) );
+		$this->assertSame( [ 'rows' => 0 ] + $expected, Harness::list_totals( 9 ) );
+	}
+
+	public function test_a_later_page_of_an_empty_filter_has_the_totals_of_the_first(): void {
+		$_GET = [
+			'post_type'           => 'page',
+			List_Table::QUERY_VAR => (string) $this->ids['leadership'],
+		];
+		remove_all_filters( 'request' );
+		remove_all_filters( 'the_posts' );
+		$this->table->register();
+
+		$first = Harness::list_totals( 1 );
+
+		$this->assertSame( 0, $first['items'], 'Precondition.' );
+		$this->assertSame( $first, Harness::list_totals( 2 ) );
+	}
+
 	public function test_the_filter_ignores_other_screens_and_types(): void {
 		$_GET[ List_Table::QUERY_VAR ] = (string) $this->ids['about'];
 		$vars                          = [ 'post_type' => 'page' ];
@@ -674,13 +778,13 @@ final class ListTableTest extends WP_UnitTestCase {
 		$this->read_list();
 		ob_start();
 		$this->table->filter_controls( 'page', 'top' );
-		$this->assertStringContainsString( '(2 of them, the levels nearest the top first)', (string) ob_get_clean() );
+		$this->assertStringContainsString( '(the first 2, closest levels first)', (string) ob_get_clean() );
 	}
 
 	public function test_a_translated_filter_sentence_takes_its_parts_where_it_puts_them_and_is_escaped(): void {
 		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 2 );
 		$_GET[ List_Table::QUERY_VAR ] = (string) $this->ids['about'];
-		$translate                     = static fn( $translation, $text ) => 'Subpages of %1$s (%2$s of them, the levels nearest the top first)' === $text ? '%2$s & 100%% <b> of %1$s' : $translation;
+		$translate                     = static fn( $translation, $text ) => 'Subpages of %1$s (the first %2$s, closest levels first)' === $text ? '%2$s & 100%% <b> of %1$s' : $translation;
 		add_filter( 'gettext_kiln-hierarchy-guard', $translate, 10, 2 );
 
 		$this->read_list();
@@ -761,6 +865,85 @@ final class ListTableTest extends WP_UnitTestCase {
 		$this->assertLessThanOrEqual( 2, get_num_queries() - $queries );
 		$this->assertStringContainsString( 'data-children="2"', $cells[0] );
 		$this->assertStringContainsString( 'data-children="1"', $cells[1] );
+	}
+
+	/**
+	 * Returns the Parent field that core prints in Quick Edit or Bulk Edit.
+	 *
+	 * @param bool $bulk Whether the form is Bulk Edit.
+	 * @return string HTML.
+	 */
+	private function parent_field( bool $bulk ): string {
+		$args = [
+			'post_type' => 'page',
+			'name'      => 'post_parent',
+			'echo'      => 0,
+		];
+		$args = apply_filters( 'quick_edit_dropdown_pages_args', $args, $bulk ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filter.
+		return wp_dropdown_pages( $args ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Returned, not printed.
+	}
+
+	/**
+	 * @dataProvider site_sizes
+	 *
+	 * @param int  $published Number of published pages.
+	 * @param bool $kept      Whether the filtered list keeps the Parent field.
+	 */
+	public function test_the_filter_leaves_out_the_parent_field_on_very_large_sites( int $published, bool $kept ): void {
+		add_filter( 'wp_count_posts', static fn(): object => (object) [ 'publish' => $published ] );
+		$this->filtered( Harness::list_vars() );
+		$this->assertStringContainsString( '<select', $this->parent_field( false ), 'The normal list keeps it.' );
+
+		$_GET[ List_Table::QUERY_VAR ] = (string) $this->ids['company'];
+		$this->filtered( Harness::list_vars() );
+		foreach ( [ false, true ] as $bulk ) {
+			$html = $this->parent_field( $bulk );
+			$this->assertSame( $kept, str_contains( $html, '<select' ) );
+			$this->assertSame( ! $kept, str_contains( $html, Contract::CLASS_NO_PARENT ) );
+		}
+		$other = wp_dropdown_pages(
+			[
+				'name' => 'post_parent',
+				'echo' => 0,
+			]
+		);
+		$this->assertStringContainsString( '<select', $other, 'A dropdown of another plugin.' );
+	}
+
+	/**
+	 * @return array<string,array{int,bool}>
+	 */
+	public static function site_sizes(): array {
+		return [
+			'at the limit'    => [ 2000, true ],
+			'above the limit' => [ 2001, false ],
+		];
+	}
+
+	public function test_a_save_without_the_parent_field_keeps_the_parent(): void {
+		bulk_edit_posts(
+			[
+				'post_type' => 'page',
+				'post'      => [ $this->ids['team'], $this->ids['history'] ],
+				'_status'   => 'draft',
+			]
+		);
+		edit_post(
+			[
+				'post_ID'     => $this->ids['about'],
+				'post_type'   => 'page',
+				'post_name'   => 'about-us',
+				'_status'     => 'publish',
+				'post_status' => 'publish',
+			]
+		);
+
+		clean_post_cache( $this->ids['team'] );
+		$this->assertSame( 'draft', get_post_status( $this->ids['team'] ) );
+		$this->assertSame( $this->ids['about'], wp_get_post_parent_id( $this->ids['team'] ) );
+		$this->assertSame( $this->ids['about'], wp_get_post_parent_id( $this->ids['history'] ) );
+		$this->assertSame( 'about-us', get_post( $this->ids['about'] )->post_name );
+		$this->assertSame( $this->ids['company'], wp_get_post_parent_id( $this->ids['about'] ) );
 	}
 
 	public function test_a_page_the_user_cannot_read_is_not_a_filter(): void {
@@ -858,7 +1041,7 @@ final class ListTableTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'Parent:', $cell, 'The indent shows the parent.' );
 		$this->assertStringContainsString( '<a class="kiln-hierarchy-guard-toggle" href="' . esc_url( $this->tree->place_url( 'page', $this->ids['team'] ) ) . '"><span class="dashicons dashicons-arrow-right-alt2" aria-hidden="true"></span><span class="screen-reader-text">Show the subpages of “Team”</span></a><a', $cell, 'Without JavaScript the toggle reloads the view opened at the page.' );
 		$this->assertStringContainsString( 'aria-label="1 subpage: view all pages under “Team”">1 subpage</a>', $cell );
-		$this->assertStringContainsString( 'class="kiln-hierarchy-guard-cell" data-children="1" data-capped="0" data-urls-change="0" data-policy="reparent" data-title="Team" data-level="2" data-parent="' . $this->ids['about'] . '" data-page="1" data-position="2" data-setsize="2"', $cell );
+		$this->assertStringContainsString( 'class="kiln-hierarchy-guard-cell" data-children="1" data-capped="0" data-urls-change="0" data-subpages-only="0" data-policy="reparent" data-title="Team" data-level="2" data-parent="' . $this->ids['about'] . '" data-page="1" data-position="2" data-setsize="2"', $cell );
 	}
 
 	public function test_an_opened_tree_row_closes_to_its_parent_and_says_what_it_shows(): void {

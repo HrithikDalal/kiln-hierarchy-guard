@@ -50,6 +50,11 @@
 	}
 }
 
+// The empty Parent field on very large sites.
+.inline-edit-row label:has(> .kiln-hierarchy-guard-no-parent) {
+	display: none;
+}
+
 // As tall as the Filter button beside it.
 .tablenav .kiln-hierarchy-guard-collapse {
 	display: inline-block;

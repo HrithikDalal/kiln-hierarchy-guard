@@ -8,6 +8,7 @@ import { failureNotice, newChange } from '../common/change-notice';
 import config from '../common/config';
 import contract from '../common/contract.json';
 import { subpageUrlsChange } from '../common/copy';
+import { getsSlug } from '../common/slug';
 import { speakAfterSave, warningText } from './quick-edit-words';
 import { retireUrlsNotices, urlsNotice } from './urls-notices';
 
@@ -38,7 +39,11 @@ export function quickEditFields( doc, postId ) {
 	const form = doc.getElementById(
 		`${ contract.CORE_QUICK_EDIT_ROW }${ postId }`
 	);
-	if ( ! cell || ! form || '1' !== cell.dataset.urlsChange ) {
+	if (
+		! cell ||
+		! form ||
+		! [ cell.dataset.urlsChange, cell.dataset.subpagesOnly ].includes( '1' )
+	) {
 		return null;
 	}
 	const slug = form.querySelector(
@@ -72,16 +77,22 @@ export function cellDescendants( cell ) {
 /**
  * Checks whether to display the warning.
  *
- * @param {boolean}          edited      Whether the slug or parent was changed.
- * @param {Object|null}      descendants Number of subpages, or null while it loads.
- * @param {string|undefined} front       Whether the page is the front page or above it; see saveWarning().
+ * @param {boolean}          edited       Whether the slug or parent was changed.
+ * @param {Object|null}      descendants  Number of subpages, or null while it loads.
+ * @param {string|undefined} front        Whether the page is the front page or above it; see saveWarning().
+ * @param {boolean}          subpagesOnly Whether only the URLs of its published subpages change.
  * @return {boolean} Whether to display the warning.
  */
-export function warningShown( edited, descendants, front ) {
+export function warningShown( edited, descendants, front, subpagesOnly ) {
 	return (
 		edited &&
 		!! descendants &&
-		subpageUrlsChange( descendants.count, descendants.capped, front )
+		subpageUrlsChange(
+			descendants.count,
+			descendants.capped,
+			front,
+			subpagesOnly
+		)
 	);
 }
 
@@ -91,7 +102,7 @@ export function warningShown( edited, descendants, front ) {
  *
  * @param {string|Object|undefined}                                                    data    Body of the request.
  * @param {Map<number, {slug: string, parent: string, latest: string|null|undefined}>} watched Rows with an open Quick Edit form, and their values from before the save.
- * @return {{id: number, changed: boolean, latest: string|null|undefined}|null} Post ID, whether the slug or parent was changed, and the ID of the latest change before the save.
+ * @return {{id: number, changed: boolean, latest: string|null|undefined}|null} Post ID, whether the save changed the slug or parent, and the ID of the latest change before it.
  */
 export function savedRow( data, watched ) {
 	if ( 'string' !== typeof data ) {
@@ -103,9 +114,13 @@ export function savedRow( data, watched ) {
 	if ( contract.CORE_QUICK_SAVE !== params.get( 'action' ) || ! before ) {
 		return null;
 	}
+	const status = params.has( contract.CORE_PRIVATE_FIELD )
+		? 'private'
+		: params.get( contract.CORE_STATUS_FIELD );
 	const changed =
 		params.get( contract.CORE_SLUG_FIELD ) !== before.slug ||
-		( params.get( contract.CORE_PARENT_FIELD ) || '' ) !== before.parent;
+		( params.get( contract.CORE_PARENT_FIELD ) || '' ) !== before.parent ||
+		getsSlug( before.slug, status );
 	return { id, changed, latest: before.latest };
 }
 
@@ -240,7 +255,13 @@ export default function bindQuickEdit( win, view ) {
 						update();
 					} );
 			}
-			const show = warningShown( edited, descendants, front );
+			const subpagesOnly = '1' === cell.dataset.subpagesOnly;
+			const show = warningShown(
+				edited,
+				descendants,
+				front,
+				subpagesOnly
+			);
 			box.hidden = ! show;
 			watchedFields.forEach( ( field ) =>
 				show
@@ -248,7 +269,11 @@ export default function bindQuickEdit( win, view ) {
 					: field.removeAttribute( 'aria-describedby' )
 			);
 			if ( show ) {
-				box.firstChild.textContent = warningText( descendants, front );
+				box.firstChild.textContent = warningText(
+					descendants,
+					front,
+					subpagesOnly
+				);
 				if ( ! spoken ) {
 					spoken = true;
 					speak( box.firstChild.textContent, 'polite' );
@@ -279,7 +304,7 @@ export default function bindQuickEdit( win, view ) {
 			return;
 		}
 		watched.delete( row.id );
-		if ( ! row.changed ) {
+		if ( ! row.changed || ! config.recorded ) {
 			return;
 		}
 		fetchHierarchy( row.id )

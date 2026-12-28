@@ -16,6 +16,7 @@ use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Read_Failed;
 use KilnHierarchyGuard\Recent_Records;
 use KilnHierarchyGuard\Root_List;
+use KilnHierarchyGuard\Subpage_Urls;
 use KilnHierarchyGuard\Subtree;
 use KilnHierarchyGuard\Write_Failed;
 use WP_Error;
@@ -272,10 +273,21 @@ final class Records {
 		if ( Server::shows_post( self::full_old_url( $row ) ) ) {
 			return self::STATUS_IN_USE;
 		}
-		if ( null !== $holder && ! self::reachable( $holder, $url ) ) {
+		if ( null !== $holder && ! self::reachable( $holder, $url ) && ! self::works_below( $holder ) ) {
 			return self::STATUS_UNPUBLISHED;
 		}
 		return null;
+	}
+
+	/**
+	 * Checks whether the redirects of a page without a public URL work for the
+	 * published pages below it. They don't while a page above it is in the Trash.
+	 *
+	 * @param WP_Post $page The page.
+	 * @return bool
+	 */
+	public static function works_below( WP_Post $page ): bool {
+		return ! Paths::is_recordable( $page ) && Subpage_Urls::only_these_change( $page ) && ! Paths::has_trashed_segment( Paths::uri( $page ) );
 	}
 
 	/**

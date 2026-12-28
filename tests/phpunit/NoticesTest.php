@@ -540,6 +540,42 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'kiln-hierarchy-guard-urls', $this->rendered(), 'The list screen prints no URLs notice for a save.' );
 	}
 
+	public function test_the_number_of_changed_urls_leaves_out_the_front_page(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $this->ids['history'] );
+		$this->with_provider();
+		$rename = function ( string $slug ): array {
+			Harness::new_request();
+			$this->as_classic_save(
+				fn() => wp_update_post(
+					[
+						'ID'        => $this->ids[ $slug ],
+						'post_name' => $slug . '-new',
+					]
+				)
+			);
+			return $this->notice->change_notice( $this->log->latest( $this->admin ) );
+		};
+
+		$above = $rename( 'about' );
+		$this->assertSame( '3 URLs changed. Add their redirects in Redirection.', $above['sentence'] );
+		$this->assertSame( 'View redirects (4)', $above['view'], 'The front page’s old address redirects too.' );
+		$this->assertSame( 'The front page’s old URL may now show “Page not found”. Add its redirect in Redirection.', $rename( 'history' )['sentence'] );
+
+		update_option( Settings::OPTION, [ 'serve_redirects' => true ] );
+		$this->assertSame( '1 old URL now redirects to its new page.', $this->notice->change_notice( $this->log->latest( $this->admin ) )['sentence'] );
+	}
+
+	public function test_the_front_page_s_old_urls_are_named_by_their_number_and_the_redirect_plugin(): void {
+		$sentence = static fn( int $n, ?string $name ): string => Notices::notice_model( $n, (string) $n, 'page', null === $name ? null : [ 'name' => $name ], $n )['sentence'];
+
+		$this->assertSame( 'The front page’s old URL may now show “Page not found”. Add its redirect in Redirection.', $sentence( 1, 'Redirection' ) );
+		$this->assertSame( 'The front page’s old URL may now show “Page not found”. Add its redirect in your redirect plugin.', $sentence( 1, '' ) );
+		$this->assertSame( '1 old URL may now show “Page not found”.', $sentence( 1, null ), 'Without a redirect plugin.' );
+		$this->assertSame( '2 old URLs may now show “Page not found”.', $sentence( 2, 'Redirection' ) );
+	}
+
 	public function test_a_save_s_urls_notice_says_what_handles_its_redirects(): void {
 		$change = $this->save_about();
 
@@ -928,16 +964,16 @@ final class NoticesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Permalink structure, status of one subpage, and whether the trash changes
-	 * their URLs.
+	 * Permalink structure, status of one subpage, and whether the trash of a page
+	 * with only that subpage, and of one with another subpage, changes URLs.
 	 *
-	 * @return array<string,array{0:string,1:string,2:bool}>
+	 * @return array<string,array{0:string,1:string,2:bool,3:bool}>
 	 */
 	public static function kept_urls(): array {
 		return [
-			'published subpages' => [ '/%postname%/', 'publish', true ],
-			'a draft subpage'    => [ '/%postname%/', 'draft', false ],
-			'plain permalinks'   => [ '', 'publish', false ],
+			'published subpages' => [ '/%postname%/', 'publish', true, true ],
+			'a draft subpage'    => [ '/%postname%/', 'draft', false, true ],
+			'plain permalinks'   => [ '', 'publish', false, false ],
 		];
 	}
 
@@ -946,9 +982,10 @@ final class NoticesTest extends WP_UnitTestCase {
 	 *
 	 * @param string $structure Permalink structure.
 	 * @param string $status    Status of one subpage.
-	 * @param bool   $changed   Whether the sentence says that the URLs changed.
+	 * @param bool   $alone     Whether the sentence about the only subpage says that its URL changed.
+	 * @param bool   $both      Whether the sentence about two subpages says that their URLs changed.
 	 */
-	public function test_subpages_left_in_place_are_told_with_their_changed_urls( string $structure, string $status, bool $changed ): void {
+	public function test_subpages_left_in_place_are_told_with_their_changed_urls( string $structure, string $status, bool $alone, bool $both ): void {
 		update_option( Settings::OPTION, [ 'trash_policy' => Settings::POLICY_KEEP ] );
 		$this->set_permalink_structure( $structure );
 		$parent = $this->page( 'contact' );
@@ -968,10 +1005,45 @@ final class NoticesTest extends WP_UnitTestCase {
 		Harness::new_request();
 
 		wp_trash_post( $parent );
-		$this->assertStringEndsWith( $changed ? ' Its 1 subpage stayed where it is, but its URL changed. Its old URL isn’t recorded.' : ' Its 1 subpage stayed where it is.', $this->landed( 'trashed', $parent ) );
+		$this->assertStringEndsWith( $alone ? ' Its 1 subpage stayed where it is, but its URL changed. Its old URL isn’t recorded.' : ' Its 1 subpage stayed where it is.', $this->landed( 'trashed', $parent ) );
 
 		wp_trash_post( $this->ids['about'] );
-		$this->assertStringEndsWith( $changed ? ' Its 2 subpages stayed where they are, but their URLs changed. Their old URLs aren’t recorded.' : ' Its 2 subpages stayed where they are.', $this->landed( 'trashed', $this->ids['about'] ) );
+		$this->assertStringEndsWith( $both ? ' Its 2 subpages stayed where they are, but their URLs changed. Their old URLs aren’t recorded.' : ' Its 2 subpages stayed where they are.', $this->landed( 'trashed', $this->ids['about'] ) );
+	}
+
+	public function test_under_only_warn_subpages_left_in_place_are_told_without_the_note_about_records(): void {
+		update_option( Settings::OPTION, [ Settings::KEY_MODE => Settings::MODE_WARN ] );
+		$this->set_permalink_structure( '/%postname%/' );
+		Harness::new_request();
+
+		wp_trash_post( $this->ids['about'] );
+
+		$this->assertStringEndsWith( ' Its 2 subpages stayed where they are, but their URLs changed.', $this->landed( 'trashed', $this->ids['about'] ) );
+	}
+
+	public function test_under_only_warn_one_subpage_several_pages_and_the_front_page_are_told_without_the_note_about_records(): void {
+		update_option( Settings::OPTION, [ Settings::KEY_MODE => Settings::MODE_WARN ] );
+		$this->set_permalink_structure( '/%postname%/' );
+		$contact = $this->page( 'contact' );
+		$legal   = $this->page( 'legal' );
+		$root    = $this->page( 'root' );
+		$this->page( 'offices', $contact );
+		$this->page( 'terms', $legal );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $this->page( 'home', $root ) );
+		$this->page( 'news', $root );
+		Harness::new_request();
+
+		wp_trash_post( $contact );
+		$this->assertStringEndsWith( ' Its 1 subpage stayed where it is, but its URL changed.', $this->landed( 'trashed', $contact ) );
+
+		foreach ( [ $this->ids['about'], $legal ] as $id ) {
+			wp_trash_post( $id );
+		}
+		$this->assertStringEndsWith( ' Trash. 3 subpages stayed where they are, but their URLs changed.', $this->landed( 'trashed', $this->ids['about'], $legal ) );
+
+		wp_trash_post( $root );
+		$this->assertStringEndsWith( ' Trash. The front page stayed where it is. 1 subpage stayed where it is, but its URL changed.', $this->landed( 'trashed', $root ) );
 	}
 
 	public function test_a_front_page_left_in_place_is_told_without_a_changed_url(): void {
@@ -1031,6 +1103,36 @@ final class NoticesTest extends WP_UnitTestCase {
 		wp_trash_post( $parent );
 
 		$this->assertStringEndsWith( $told, $this->landed( 'trashed', $parent ) );
+	}
+
+	public function test_a_draft_left_next_to_the_posts_page_is_told_without_a_changed_url(): void {
+		update_option( Settings::OPTION, [ 'trash_policy' => Settings::POLICY_KEEP ] );
+		$this->set_permalink_structure( '/%postname%/' );
+		$parent = $this->page( 'root' );
+		$this->page( 'plans', $parent, 'draft' );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_for_posts', $this->page( 'news', $parent ) );
+		Harness::new_request();
+
+		wp_trash_post( $parent );
+
+		$this->assertStringEndsWith( ' Trash. 1 subpage stayed where it is. The posts page stayed where it is, but its URL changed. Its old URL isn’t recorded.', $this->landed( 'trashed', $parent ) );
+	}
+
+	public function test_a_draft_below_the_front_page_doesn_t_hide_the_changed_urls_of_the_others(): void {
+		update_option( Settings::OPTION, [ 'trash_policy' => Settings::POLICY_KEEP ] );
+		$this->set_permalink_structure( '/%postname%/' );
+		$parent = $this->page( 'root' );
+		$home   = $this->page( 'home', $parent );
+		$this->page( 'plans', $home, 'draft' );
+		$this->page( 'below', $home );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $home );
+		Harness::new_request();
+
+		wp_trash_post( $parent );
+
+		$this->assertStringEndsWith( ' Trash. The front page stayed where it is, but the URLs of its subpages changed. Their old URLs aren’t recorded.', $this->landed( 'trashed', $parent ) );
 	}
 
 	public function test_a_draft_that_stays_next_to_the_posts_page_isn_t_told_to_have_a_changed_url(): void {
@@ -1427,7 +1529,7 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->assertSame( 'warning', $notice['type'] );
 		$this->assertStringStartsWith( '3 old URLs may now show “Page not found”. <a href="', $notice['message'] );
 		$this->assertStringContainsString( 'class="kiln-hierarchy-guard-view-redirects"', $notice['message'] );
-		$this->assertStringEndsWith( 'download>Download redirects (CSV)</a><span class="kiln-hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="' . esc_url( admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-redirects' ) ) . '">Set up redirects</a>', $notice['message'], 'View comes first, as in the other two notices.' );
+		$this->assertStringEndsWith( 'download>Download redirects (CSV)</a><span class="kiln-hierarchy-guard-divider" aria-hidden="true"> ·</span> <a href="' . esc_url( admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-mode-redirect' ) ) . '">Set up redirects</a>', $notice['message'], 'View comes first, as in the other two notices.' );
 		$this->assertStringContainsString( 'format=generic', $notice['message'] );
 	}
 
@@ -1440,7 +1542,7 @@ final class NoticesTest extends WP_UnitTestCase {
 				'publicly_queryable' => false,
 			]
 		);
-		$setup = admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-redirects' );
+		$setup = admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-mode-redirect' );
 		$this->trash_about();
 		$change = $this->log->latest( $this->admin );
 
@@ -1494,11 +1596,11 @@ final class NoticesTest extends WP_UnitTestCase {
 	}
 
 	public function test_setting_redirects_up_leads_to_what_stops_the_server_for_a_user_who_can(): void {
-		$switch = admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-redirects' );
+		$switch = admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-mode-redirect' );
 		$tab    = admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects' );
 		$this->set_permalink_structure( '/%postname%/' );
 
-		$this->assertSame( $switch, Notices::setup_url( null ), 'Built-in redirects off: their checkbox.' );
+		$this->assertSame( $switch, Notices::setup_url( null ), 'Redirects off: the mode that turns them on.' );
 		$this->assertSame( '', Notices::setup_url( [ 'name' => 'Redirection' ] ), 'A redirect plugin handles them.' );
 
 		update_option( Settings::OPTION, [ 'serve_redirects' => true ] );
@@ -1513,6 +1615,17 @@ final class NoticesTest extends WP_UnitTestCase {
 
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
 		$this->assertSame( '', Notices::setup_url( null ), 'Only a user who can open the settings.' );
+	}
+
+	public function test_under_only_warn_nothing_leads_to_setting_redirects_up(): void {
+		update_option( Settings::OPTION, [ 'mode' => 'warn' ] );
+		$this->record_an_old_url();
+
+		foreach ( [ '/%postname%/', '' ] as $structure ) {
+			$this->set_permalink_structure( $structure );
+			$this->assertSame( '', Notices::setup_url( null ) );
+			$this->assertFalse( $this->notice->wants_nudge(), 'Though an old URL is recorded.' );
+		}
 	}
 
 	public function test_under_plain_permalinks_the_nudge_leads_to_the_redirects_tab(): void {
@@ -1929,9 +2042,10 @@ final class NoticesTest extends WP_UnitTestCase {
 
 		$html = $this->rendered();
 		$this->assertStringContainsString( 'kiln-hierarchy-guard-nudge', $html );
+		$this->assertStringContainsString( 'Hierarchy Guard has recorded old page URLs, but it doesn’t redirect them, and no redirect plugin was found.', $html );
 		$this->assertStringContainsString( 'is-dismissible', $html );
 		$this->assertStringContainsString( ' data-kiln-hierarchy-guard-nonce="' . wp_create_nonce( 'kiln_hierarchy_guard_dismiss_nudge' ) . '"', $html, 'What the script sends to dismiss it.' );
-		$this->assertStringContainsString( '<a href="' . esc_url( admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-redirects' ) ) . '">Set up redirects</a>', $html );
+		$this->assertStringContainsString( '<a href="' . esc_url( admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-mode-redirect' ) ) . '">Set up redirects</a>', $html );
 
 		set_current_screen( 'dashboard' );
 		ob_start();

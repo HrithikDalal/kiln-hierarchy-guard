@@ -9,9 +9,12 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard\Admin;
 
+use KilnHierarchyGuard\Export\Csv;
+use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Recent_Records;
+use KilnHierarchyGuard\Redirects\All_Pairs;
 use KilnHierarchyGuard\Redirects\Providers;
 use KilnHierarchyGuard\Redirects\Records;
 use KilnHierarchyGuard\Redirects\Server;
@@ -44,10 +47,19 @@ final class Settings_Page {
 	public const CAPABILITY = 'manage_options';
 
 	/**
-	 * Element IDs of the settings fields that other screens link to.
+	 * Element IDs of the settings fields. Each radio button's ID adds a hyphen and
+	 * its value.
 	 */
-	public const ANCHOR_REDIRECTS    = 'kiln-hierarchy-guard-redirects';
+	public const ANCHOR_MODE         = 'kiln-hierarchy-guard-mode';
 	public const ANCHOR_TRASH_POLICY = 'kiln-hierarchy-guard-trash-policy';
+	private const ANCHOR_POST_TYPES  = 'kiln-hierarchy-guard-post-types';
+
+	/**
+	 * CSS classes of the trash policy's table row and of the message about leaving
+	 * MODE_REDIRECT.
+	 */
+	private const CLASS_TRASH_ROW = 'kiln-hierarchy-guard-trash-row';
+	private const CLASS_LEAVING   = 'kiln-hierarchy-guard-leaving';
 
 	/**
 	 * Hook suffix of the Redirects tab, set when the page is added.
@@ -122,21 +134,34 @@ final class Settings_Page {
 	}
 
 	/**
-	 * Returns the URL of the "Built-in redirects" field.
+	 * Returns the URL of the mode field, or of one of its options.
 	 *
+	 * @param string $mode One of Settings::MODES, or an empty string for the whole field.
 	 * @return string
 	 */
-	public static function redirects_url(): string {
-		return self::url() . '#' . self::ANCHOR_REDIRECTS;
+	public static function mode_url( string $mode = '' ): string {
+		return self::url() . '#' . ( '' !== $mode ? self::option_id( self::ANCHOR_MODE, $mode ) : self::ANCHOR_MODE );
 	}
 
 	/**
-	 * Returns the URL of the trash policy field.
+	 * Returns the URL of the setting that decides what happens to the subpages of a
+	 * trashed page: the trash policy, or the mode when the trash policy is hidden.
 	 *
 	 * @return string
 	 */
 	public static function policy_url(): string {
-		return self::url() . '#' . self::ANCHOR_TRASH_POLICY;
+		return Settings::only_warns() ? self::mode_url() : self::url() . '#' . self::ANCHOR_TRASH_POLICY;
+	}
+
+	/**
+	 * Returns the element ID of a field's option.
+	 *
+	 * @param string $anchor One of the ANCHOR_ constants.
+	 * @param string $value  Value of the option.
+	 * @return string
+	 */
+	private static function option_id( string $anchor, string $value ): string {
+		return $anchor . '-' . $value;
 	}
 
 	/**
@@ -150,11 +175,14 @@ final class Settings_Page {
 	}
 
 	/**
-	 * Adds the two pages and the Redirects tab's load action.
+	 * Adds the two pages and their load actions.
 	 */
 	public function add_pages(): void {
 		$title = __( 'Hierarchy Guard', 'kiln-hierarchy-guard' );
-		add_options_page( $title, $title, self::CAPABILITY, self::SLUG, [ $this, 'render' ] );
+		$hook  = add_options_page( $title, $title, self::CAPABILITY, self::SLUG, [ $this, 'render' ] );
+		if ( is_string( $hook ) ) {
+			add_action( 'load-' . $hook, [ self::class, 'enqueue_styles' ] );
+		}
 		$hook = add_options_page( $title, $title, self::CAPABILITY, self::SLUG_REDIRECTS, [ $this, 'render_redirects' ] );
 		if ( is_string( $hook ) ) {
 			self::$redirects_screen = $hook;
@@ -179,6 +207,21 @@ final class Settings_Page {
 	public static function highlight_menu_item( $submenu_file ) {
 		$screen = get_current_screen();
 		return null !== $screen && self::$redirects_screen === $screen->id ? self::SLUG : $submenu_file;
+	}
+
+	/**
+	 * Adds the Settings tab's styles that follow the selected mode: MODE_WARN hides
+	 * the trash policy, and every mode except MODE_REDIRECT shows the message about
+	 * leaving it. The hidden options are still submitted.
+	 */
+	public static function enqueue_styles(): void {
+		$style = Assets::HANDLE_PREFIX . 'settings';
+		$warn  = '#' . self::option_id( self::ANCHOR_MODE, Settings::MODE_WARN ) . ':checked';
+		$list  = '#' . self::option_id( self::ANCHOR_MODE, Settings::MODE_HANDLE ) . ':checked';
+		wp_register_style( $style, false, [], KILN_HIERARCHY_GUARD_VERSION );
+		wp_enqueue_style( $style );
+		wp_add_inline_style( $style, sprintf( 'form:has(%1$s) .%2$s{display:none}', $warn, self::CLASS_TRASH_ROW ) );
+		wp_add_inline_style( $style, sprintf( '.%3$s{display:none}form:has(%1$s,%2$s) .%3$s{display:block}', $warn, $list, self::CLASS_LEAVING ) );
 	}
 
 	/**
@@ -234,9 +277,9 @@ final class Settings_Page {
 	public function add_fields(): void {
 		add_settings_section( self::SECTION, '', '__return_null', self::SLUG );
 
+		add_settings_field( 'kiln_hierarchy_guard_mode', __( 'When a change affects subpages', 'kiln-hierarchy-guard' ), [ $this, 'render_mode' ], self::SLUG, self::SECTION );
+		add_settings_field( 'kiln_hierarchy_guard_trash_policy', __( 'Trashing a page with subpages', 'kiln-hierarchy-guard' ), [ $this, 'render_trash_policy' ], self::SLUG, self::SECTION, [ 'class' => self::CLASS_TRASH_ROW ] );
 		add_settings_field( 'kiln_hierarchy_guard_post_types', __( 'Post types', 'kiln-hierarchy-guard' ), [ $this, 'render_post_types' ], self::SLUG, self::SECTION );
-		add_settings_field( 'kiln_hierarchy_guard_trash_policy', __( 'Trashing a page with subpages', 'kiln-hierarchy-guard' ), [ $this, 'render_trash_policy' ], self::SLUG, self::SECTION );
-		add_settings_field( 'kiln_hierarchy_guard_serve_redirects', __( 'Built-in redirects', 'kiln-hierarchy-guard' ), [ $this, 'render_serve_redirects' ], self::SLUG, self::SECTION );
 	}
 
 	/**
@@ -300,6 +343,9 @@ final class Settings_Page {
 		foreach ( $this->redirects_notices( $table->is_capped() ) as [ $message, $type ] ) {
 			$this->inline_notice( $message, $type );
 		}
+		if ( $table->has_items() || [] !== Redirects_Table::list_args( 1 ) ) {
+			self::print_download( $this->providers->detect(), $table->is_capped() );
+		}
 
 		$bulk = __( 'Delete the selected redirects?', 'kiln-hierarchy-guard' ) . ' ' . __( 'This can’t be undone.', 'kiln-hierarchy-guard' );
 		echo '<form method="get" id="kiln-hierarchy-guard-redirects-list"';
@@ -310,11 +356,43 @@ final class Settings_Page {
 		$table->search_box( __( 'Search Redirects', 'kiln-hierarchy-guard' ), 'kiln-hierarchy-guard-search' );
 		$table->display();
 		echo '</form>';
-		$checks = __( 'At each old URL, the Status column checks only for a post or page.', 'kiln-hierarchy-guard' );
+		$checks = __( 'The Status column notices when a post or page uses an old URL.', 'kiln-hierarchy-guard' );
 		/* translators: "It" is the Status column. */
 		$others = __( 'It doesn’t check archives or other plugins’ redirect rules.', 'kiln-hierarchy-guard' );
-		$shared = __( 'If two recorded redirects have the same old URL, only one is served, though both may show Active.', 'kiln-hierarchy-guard' );
-		printf( '<p class="description">%s</p>', esc_html( $checks . ' ' . $others . ' ' . $shared ) );
+		$shared = Settings::serve_redirects() ? ' ' . __( 'If two recorded redirects have the same old URL, only one works, though both may show Active.', 'kiln-hierarchy-guard' ) : '';
+		printf( '<p class="description">%s</p>', esc_html( $checks . ' ' . $others . $shared ) );
+	}
+
+	/**
+	 * Prints the button that downloads all redirects, the maximum number of them if
+	 * the file could reach it, and the notes about importing the file.
+	 *
+	 * @param array<string,string>|null $provider The detected redirect plugin, or null.
+	 * @param bool                      $capped   Whether the list was limited by the cap.
+	 */
+	private static function print_download( ?array $provider, bool $capped ): void {
+		$layout = $provider['csv'] ?? Csv::GENERIC;
+		$name   = Csv::GENERIC !== $layout ? (string) $provider['name'] : '';
+		$label  = '' !== $name
+			? /* translators: %s: name of the redirect plugin. */
+			sprintf( __( 'Download CSV for %s', 'kiln-hierarchy-guard' ), $name )
+			: __( 'Download CSV', 'kiln-hierarchy-guard' );
+		$long   = $capped || All_Pairs::can_reach_max();
+		printf(
+			'<p><a class="button%1$s" href="%2$s"%3$s>%4$s</a></p>',
+			'' !== Redirects_Table::list_button() ? ' button-compact' : '',
+			esc_url( Csv_Download::all_url( $layout ) ),
+			$long ? ' aria-describedby="kiln-hierarchy-guard-csv-max"' : '',
+			esc_html( $label )
+		);
+		if ( $long ) {
+			/* translators: %s: number of old URLs, such as 50,000. */
+			$most = sprintf( _n( 'The file includes up to %s old URL.', 'The file includes up to %s old URLs.', All_Pairs::MAX, 'kiln-hierarchy-guard' ), number_format_i18n( All_Pairs::MAX ) );
+			printf( '<p class="description" id="kiln-hierarchy-guard-csv-max">%s</p>', esc_html( $most ) );
+		}
+		foreach ( Providers::import_notes( $provider ) as $note ) {
+			printf( '<p class="description">%s</p>', esc_html( $note ) );
+		}
 	}
 
 	/**
@@ -332,10 +410,10 @@ final class Settings_Page {
 			$notices[] = [ esc_html( $building . ' ' . $older ), 'info' ];
 		}
 		$provider = $this->providers->detect();
-		foreach ( Server::switch_refusals() as $reason ) {
-			$notices[] = [ self::switch_notice( $reason, null === $provider ), 'warning' ];
+		if ( Ledger::has_any_record() ) {
+			$notices = array_merge( $notices, self::mode_notices( $provider ) );
 		}
-		if ( null !== $provider ) {
+		if ( null !== $provider && Settings::serve_redirects() ) {
 			$notices[] = [ esc_html( self::provider_note( $provider['name'] ) ), 'info' ];
 		}
 		if ( $capped ) {
@@ -349,45 +427,88 @@ final class Settings_Page {
 	}
 
 	/**
-	 * Returns the notice for a setting that prevents redirects from being served.
+	 * Returns the notices about what the mode and the permalinks mean for the listed
+	 * redirects.
 	 *
-	 * @param string $reason Server::REFUSAL_OFF or Server::REFUSAL_PLAIN.
-	 * @param bool   $needed Whether nothing else serves redirects.
-	 * @return string Escaped HTML.
+	 * @param array<string,string>|null $provider The detected redirect plugin, or null.
+	 * @return array<int,array{0:string,1:string}> Escaped HTML and type of each notice.
 	 */
-	private static function switch_notice( string $reason, bool $needed ): string {
-		return match ( $reason ) {
-			Server::REFUSAL_OFF   => self::off_notice( $needed ),
-			Server::REFUSAL_PLAIN => self::plain_notice(),
-		};
+	private static function mode_notices( ?array $provider ): array {
+		if ( Settings::only_warns() ) {
+			return [ [ self::warn_notice(), 'info' ] ];
+		}
+		$notices = [];
+		foreach ( Server::switch_refusals() as $reason ) {
+			$notices[] = match ( $reason ) {
+				Server::REFUSAL_OFF   => [ self::list_notice( $provider ), 'info' ],
+				Server::REFUSAL_PLAIN => self::plain_notice(),
+			};
+		}
+		return $notices;
 	}
 
 	/**
-	 * Returns the notice for built-in redirects that are turned off.
+	 * Returns the notice for MODE_WARN.
 	 *
-	 * @param bool $needed Whether nothing else serves redirects. Adds where to turn them on.
 	 * @return string Escaped HTML.
 	 */
-	private static function off_notice( bool $needed ): string {
-		$off = esc_html__( 'Built-in redirects are off, so these redirects aren’t served.', 'kiln-hierarchy-guard' );
-		if ( ! $needed ) {
-			return $off;
+	private static function warn_notice(): string {
+		/* translators: 1: the option “Only warn”, 2: URL of the Settings tab. */
+		$text = __( '“%1$s” is selected on the <a href="%2$s">Settings tab</a>, so Hierarchy Guard doesn’t record old URLs or redirect the ones listed here.', 'kiln-hierarchy-guard' );
+		return self::with_link( sprintf( $text, esc_html( Settings::mode_label( Settings::MODE_WARN ) ), esc_url( self::mode_url() ) ) );
+	}
+
+	/**
+	 * Returns the notice for MODE_HANDLE, which says where to add the redirects.
+	 * Without a redirect plugin it suggests MODE_REDIRECT, except with plain
+	 * permalinks.
+	 *
+	 * @param array<string,string>|null $provider The detected redirect plugin, or null.
+	 * @return string Escaped HTML.
+	 */
+	private static function list_notice( ?array $provider ): string {
+		$name = $provider['name'] ?? '';
+		if ( null === $provider && Paths::pretty() ) {
+			/* translators: "them" are the listed redirects. 1: the option “Warn and redirect automatically”, 2: URL of the Settings tab. */
+			$text = __( 'Add them in your redirect plugin, or choose “%1$s” on the <a href="%2$s">Settings tab</a>.', 'kiln-hierarchy-guard' );
+			$add  = self::with_link( sprintf( $text, esc_html( Settings::mode_label( Settings::MODE_REDIRECT ) ), esc_url( self::mode_url() ) ) );
+		} elseif ( '' !== $name ) {
+			/* translators: "them" are the listed redirects. %s: name of the detected redirect plugin. */
+			$add = esc_html( sprintf( __( 'Add them in %s.', 'kiln-hierarchy-guard' ), $name ) );
+		} else {
+			/* translators: "them" are the listed redirects. */
+			$add = esc_html__( 'Add them in your redirect plugin.', 'kiln-hierarchy-guard' );
 		}
-		/* translators: %s: URL of the Built-in redirects field on the Settings tab. */
-		$on = sprintf( __( 'Turn on built-in redirects in the <a href="%s">Settings tab</a>.', 'kiln-hierarchy-guard' ), esc_url( self::redirects_url() ) );
-		return $off . ' ' . wp_kses( $on, [ 'a' => [ 'href' => [] ] ] );
+		return esc_html__( 'Hierarchy Guard lists these redirects, but doesn’t redirect the old URLs itself.', 'kiln-hierarchy-guard' ) . ' ' . $add;
 	}
 
 	/**
 	 * Returns the notice for plain permalinks.
 	 *
-	 * @return string Escaped HTML.
+	 * @return array{0:string,1:string} Escaped HTML and type.
 	 */
-	private static function plain_notice(): string {
-		$plain = esc_html__( 'Built-in redirects need a permalink structure other than Plain, so these redirects aren’t served.', 'kiln-hierarchy-guard' );
+	private static function plain_notice(): array {
+		if ( ! Settings::serve_redirects() ) {
+			$plain = esc_html__( 'Permalinks are set to Plain, so URL changes aren’t recorded.', 'kiln-hierarchy-guard' );
+			/* translators: "them" are the URL changes. %s: URL of Settings › Permalinks. */
+			$choose = sprintf( __( 'To record them, choose another structure in <a href="%s">Permalink settings</a>.', 'kiln-hierarchy-guard' ), esc_url( admin_url( 'options-permalink.php' ) ) );
+			return [ $plain . ' ' . self::with_link( $choose ), 'info' ];
+		}
+		/* translators: "these" are the listed redirects. */
+		$plain = esc_html__( 'Redirects need a permalink structure other than Plain, so these aren’t active.', 'kiln-hierarchy-guard' );
 		/* translators: %s: URL of Settings › Permalinks. */
 		$choose = sprintf( __( 'Choose one in <a href="%s">Permalink settings</a>.', 'kiln-hierarchy-guard' ), esc_url( admin_url( 'options-permalink.php' ) ) );
-		return $plain . ' ' . wp_kses( $choose, [ 'a' => [ 'href' => [] ] ] );
+		return [ $plain . ' ' . self::with_link( $choose ), 'warning' ];
+	}
+
+	/**
+	 * Removes all HTML except links.
+	 *
+	 * @param string $html HTML.
+	 * @return string
+	 */
+	private static function with_link( string $html ): string {
+		return wp_kses( $html, [ 'a' => [ 'href' => [] ] ] );
 	}
 
 	/**
@@ -397,18 +518,10 @@ final class Settings_Page {
 	 * @return string
 	 */
 	private static function provider_note( string $name ): string {
-		$active = '' !== $name
+		return '' !== $name
 			? /* translators: %s: name of the detected redirect plugin. */
-			sprintf( __( '%s is active.', 'kiln-hierarchy-guard' ), $name )
-			: __( 'A redirect plugin is active.', 'kiln-hierarchy-guard' );
-		// URL changes aren't recorded with plain permalinks.
-		if ( Settings::serve_redirects() || ! Paths::pretty() ) {
-			return $active;
-		}
-		return $active . ' ' . ( '' !== $name
-			? /* translators: %s: name of the detected redirect plugin. */
-			sprintf( __( 'After each URL change, Hierarchy Guard’s notice offers a CSV to import into %s.', 'kiln-hierarchy-guard' ), $name )
-			: __( 'After each URL change, Hierarchy Guard’s notice offers a CSV to import into that plugin.', 'kiln-hierarchy-guard' ) );
+			sprintf( __( '%s is active and can redirect old URLs to their new pages instead.', 'kiln-hierarchy-guard' ), $name )
+			: __( 'A redirect plugin is active and can redirect old URLs to their new pages instead.', 'kiln-hierarchy-guard' );
 	}
 
 	/**
@@ -434,15 +547,18 @@ final class Settings_Page {
 	}
 
 	/**
-	 * Returns the tab labels keyed by page slug.
+	 * Returns the tab labels keyed by page slug. In MODE_WARN, the Redirects tab
+	 * needs recorded URLs, except on its own page.
 	 *
+	 * @param string $current Slug of the current tab.
 	 * @return array<string,string>
 	 */
-	private function tabs(): array {
-		return [
-			self::SLUG           => __( 'Settings', 'kiln-hierarchy-guard' ),
-			self::SLUG_REDIRECTS => _x( 'Redirects', 'settings tab', 'kiln-hierarchy-guard' ),
-		];
+	private function tabs( string $current ): array {
+		$tabs = [ self::SLUG => __( 'Settings', 'kiln-hierarchy-guard' ) ];
+		if ( self::SLUG_REDIRECTS === $current || ! Settings::only_warns() || Ledger::has_any_record() ) {
+			$tabs[ self::SLUG_REDIRECTS ] = _x( 'Redirects', 'settings tab', 'kiln-hierarchy-guard' );
+		}
+		return $tabs;
 	}
 
 	/**
@@ -452,7 +568,7 @@ final class Settings_Page {
 	 */
 	private function render_tabs( string $current ): void {
 		echo '<nav class="nav-tab-wrapper wp-clearfix" aria-label="' . esc_attr__( 'Secondary menu', 'kiln-hierarchy-guard' ) . '">';
-		foreach ( $this->tabs() as $slug => $label ) {
+		foreach ( $this->tabs( $current ) as $slug => $label ) {
 			$active = $slug === $current;
 			printf(
 				'<a href="%1$s" class="nav-tab%2$s"%3$s>%4$s</a>',
@@ -474,7 +590,7 @@ final class Settings_Page {
 		$selected = Settings::post_types() ?? $types;
 		$name     = Settings::OPTION . '[' . Settings::KEY_POST_TYPES . '][]';
 
-		echo '<fieldset><legend class="screen-reader-text"><span>' . esc_html__( 'Post types', 'kiln-hierarchy-guard' ) . '</span></legend>';
+		self::open_fieldset( self::ANCHOR_POST_TYPES, __( 'Post types', 'kiln-hierarchy-guard' ), true );
 		// Submits the key when no checkbox is selected.
 		printf( '<input type="hidden" name="%s" value="">', esc_attr( $name ) );
 		foreach ( $types as $type ) {
@@ -494,40 +610,253 @@ final class Settings_Page {
 			// The messages aren't adapted to each post type's labels.
 			$help .= ' ' . __( 'Hierarchy Guard’s messages say “page” and “subpage” for every post type.', 'kiln-hierarchy-guard' );
 		}
-		echo '<p class="description">' . esc_html( $help . self::overridden( Settings::KEY_POST_TYPES ) ) . '</p>';
+		self::print_help( self::ANCHOR_POST_TYPES, $help . self::overridden( Settings::KEY_POST_TYPES ) );
 		echo '</fieldset>';
+	}
+
+	/**
+	 * Prints the radio buttons for the mode.
+	 */
+	public function render_mode(): void {
+		$provider = $this->providers->detect();
+		$pretty   = Paths::pretty();
+
+		self::open_fieldset( self::ANCHOR_MODE, __( 'When a change affects subpages', 'kiln-hierarchy-guard' ), ! $pretty );
+		foreach ( Settings::MODES as $mode ) {
+			self::print_option( self::ANCHOR_MODE, Settings::KEY_MODE, $mode, Settings::mode_label( $mode ), implode( '<br>', array_map( 'esc_html', self::mode_lines( $mode, $provider ) ) ), Settings::mode() );
+		}
+		if ( ! $pretty ) {
+			$plain = __( 'Permalinks are set to Plain, so renaming or moving a page doesn’t change its URL.', 'kiln-hierarchy-guard' ) . ' ' . __( 'Old URLs are listed and redirected only with another permalink structure.', 'kiln-hierarchy-guard' );
+			self::print_help( self::ANCHOR_MODE, $plain );
+		}
+		if ( null === Server::switch_refusal() && Ledger::has_any_record() ) {
+			self::print_leaving();
+		}
+		echo '</fieldset>';
+	}
+
+	/**
+	 * Prints the start of a group of radio buttons or checkboxes.
+	 *
+	 * @param string $anchor Element ID of the field.
+	 * @param string $legend Name of the group.
+	 * @param bool   $help   Whether print_help() prints a help text for the group.
+	 */
+	private static function open_fieldset( string $anchor, string $legend, bool $help ): void {
+		printf(
+			'<fieldset id="%1$s"%2$s><legend class="screen-reader-text"><span>%3$s</span></legend>',
+			esc_attr( $anchor ),
+			$help ? ' aria-describedby="' . esc_attr( $anchor ) . '-help"' : '',
+			esc_html( $legend )
+		);
+	}
+
+	/**
+	 * Prints the help text below a group of radio buttons or checkboxes.
+	 *
+	 * @param string $anchor Element ID of the field.
+	 * @param string $text   Help text.
+	 */
+	private static function print_help( string $anchor, string $text ): void {
+		printf( '<p class="description" id="%1$s-help">%2$s</p>', esc_attr( $anchor ), esc_html( $text ) );
+	}
+
+	/**
+	 * Prints the message about leaving MODE_REDIRECT. The styles show it while
+	 * another mode is selected. The status region around it is always displayed.
+	 */
+	private static function print_leaving(): void {
+		echo '<div role="status">';
+		wp_admin_notice(
+			esc_html( __( 'When you save, Hierarchy Guard stops redirecting old URLs.', 'kiln-hierarchy-guard' ) . ' ' . __( 'The recorded URLs are kept, and redirect again if you switch back.', 'kiln-hierarchy-guard' ) ),
+			[
+				'type'               => 'warning',
+				'additional_classes' => [ 'inline', self::CLASS_LEAVING ],
+			]
+		);
+		echo '</div>';
+	}
+
+	/**
+	 * Returns the description of a mode.
+	 *
+	 * @param string                    $mode     One of Settings::MODES.
+	 * @param array<string,string>|null $provider The detected redirect plugin, or null.
+	 * @return string[] Lines of text.
+	 */
+	private static function mode_lines( string $mode, ?array $provider ): array {
+		return match ( $mode ) {
+			Settings::MODE_WARN     => [ self::warn_line() ],
+			Settings::MODE_HANDLE   => self::list_lines( $provider ),
+			Settings::MODE_REDIRECT => self::redirect_lines( $provider ),
+		};
+	}
+
+	/**
+	 * Returns the description of MODE_WARN.
+	 *
+	 * @return string
+	 */
+	private static function warn_line(): string {
+		$warning    = __( 'You see a warning, and WordPress does the rest.', 'kiln-hierarchy-guard' );
+		$unrecorded = __( 'Old URLs aren’t recorded, so Hierarchy Guard can’t redirect them later.', 'kiln-hierarchy-guard' );
+		return implode(
+			' ',
+			Trash_Handler::trash_is_off()
+				? [ $warning, $unrecorded, __( 'The Trash is turned off on this site, so when a page is deleted, WordPress moves its subpages up one level.', 'kiln-hierarchy-guard' ) ]
+				: [ $warning, __( 'Subpages of a trashed page stay where they are.', 'kiln-hierarchy-guard' ), $unrecorded ]
+		);
+	}
+
+	/**
+	 * Returns the description of MODE_HANDLE.
+	 *
+	 * @param array<string,string>|null $provider The detected redirect plugin, or null.
+	 * @return string[] Lines of text.
+	 */
+	private static function list_lines( ?array $provider ): array {
+		$name  = $provider['name'] ?? '';
+		$lines = [
+			self::with_choice(
+				'' !== $name
+				? /* translators: %s: name of the detected redirect plugin. */
+				sprintf( __( 'After each URL change, you get a list of the old and new URLs, with a CSV download, to add in %s.', 'kiln-hierarchy-guard' ), $name )
+				: __( 'After each URL change, you get a list of the old and new URLs, with a CSV download, to add in your redirect plugin.', 'kiln-hierarchy-guard' )
+			),
+		];
+		if ( null === $provider && Paths::pretty() ) {
+			/* translators: %s: the option “Warn and redirect automatically”; "one" is a redirect plugin. */
+			$choose  = sprintf( __( 'If you don’t use one, choose “%s”.', 'kiln-hierarchy-guard' ), Settings::mode_label( Settings::MODE_REDIRECT ) );
+			$lines[] = __( 'No redirect plugin was found.', 'kiln-hierarchy-guard' ) . ' ' . $choose;
+		}
+		return $lines;
+	}
+
+	/**
+	 * Returns the description of MODE_REDIRECT.
+	 *
+	 * @param array<string,string>|null $provider The detected redirect plugin, or null.
+	 * @return string[] Lines of text.
+	 */
+	private static function redirect_lines( ?array $provider ): array {
+		$lines = [ self::with_choice( __( 'Hierarchy Guard redirects old URLs to the new ones, so you don’t need a redirect plugin.', 'kiln-hierarchy-guard' ) ) ];
+		if ( null !== $provider ) {
+			$lines[] = self::provider_note( $provider['name'] );
+		}
+		return $lines;
+	}
+
+	/**
+	 * Adds the sentence saying that the trash policy applies, unless the Trash is
+	 * disabled.
+	 *
+	 * @param string $text Text after the sentence.
+	 * @return string
+	 */
+	private static function with_choice( string $text ): string {
+		return Trash_Handler::trash_is_off() ? $text : __( 'You choose what happens to the subpages of a trashed page.', 'kiln-hierarchy-guard' ) . ' ' . $text;
+	}
+
+	/**
+	 * Prints a radio button with its description below the label.
+	 *
+	 * @param string $anchor      Element ID of the field.
+	 * @param string $key         One of the Settings::KEY_ constants.
+	 * @param string $value       Value of the option.
+	 * @param string $label       Label.
+	 * @param string $description Description as HTML, or an empty string for none.
+	 * @param string $current     The saved value.
+	 */
+	private static function print_option( string $anchor, string $key, string $value, string $label, string $description, string $current ): void {
+		$id = self::option_id( $anchor, $value );
+		printf(
+			'<div style="margin-bottom:12px"><label><input type="radio" id="%1$s" name="%2$s" value="%3$s" %4$s%5$s> %6$s</label>',
+			esc_attr( $id ),
+			esc_attr( Settings::OPTION . '[' . $key . ']' ),
+			esc_attr( $value ),
+			checked( $current, $value, false ),
+			'' !== $description ? ' aria-describedby="' . esc_attr( $id ) . '-description"' : '',
+			esc_html( $label )
+		);
+		if ( '' !== $description ) {
+			printf(
+				'<p class="description" id="%1$s-description" style="margin-top:0;margin-inline-start:24px">%2$s</p>',
+				esc_attr( $id ),
+				wp_kses(
+					$description,
+					[
+						'br'   => [],
+						'code' => [],
+					]
+				)
+			);
+		}
+		echo '</div>';
 	}
 
 	/**
 	 * Prints the radio buttons for the trash policy.
 	 */
 	public function render_trash_policy(): void {
-		$current = Settings::saved_trash_policy();
-
-		echo '<fieldset id="' . esc_attr( self::ANCHOR_TRASH_POLICY ) . '"><legend class="screen-reader-text"><span>' . esc_html__( 'Trashing a page with subpages', 'kiln-hierarchy-guard' ) . '</span></legend>';
-		// Each description is displayed below its option's label.
-		foreach ( Settings::policy_copy() as $value => $copy ) {
-			$described = '' !== $copy['description'];
-			printf(
-				'<div style="margin-bottom:12px"><label><input type="radio" name="%1$s" value="%2$s" %3$s%4$s> %5$s</label>',
-				esc_attr( Settings::OPTION . '[' . Settings::KEY_TRASH_POLICY . ']' ),
-				esc_attr( $value ),
-				checked( $current, $value, false ),
-				$described ? ' aria-describedby="kiln-hierarchy-guard-policy-' . esc_attr( $value ) . '"' : '',
-				esc_html( $copy['label'] )
-			);
-			if ( $described ) {
-				printf( '<p class="description" id="kiln-hierarchy-guard-policy-%1$s" style="margin-top:0;margin-inline-start:24px">%2$s</p>', esc_attr( $value ), esc_html( $copy['description'] ) );
-			}
-			echo '</div>';
+		self::open_fieldset( self::ANCHOR_TRASH_POLICY, __( 'Trashing a page with subpages', 'kiln-hierarchy-guard' ), true );
+		foreach ( Settings::policy_copy() as $policy => $copy ) {
+			self::print_option( self::ANCHOR_TRASH_POLICY, Settings::KEY_TRASH_POLICY, $policy, $copy['label'], self::policy_description( $policy, $copy['description'] ), Settings::saved_trash_policy() );
 		}
 
-		$help = __( 'Applies whenever there’s no chance to ask, for example in the editor, the REST API or WP-CLI.', 'kiln-hierarchy-guard' ) . ' ' . __( 'With JavaScript on, the Pages list asks each time.', 'kiln-hierarchy-guard' );
-		if ( Trash_Handler::trash_is_off() ) {
-			$help .= ' ' . __( 'The Trash is turned off on this site, so deleted pages skip it and their subpages always move up one level.', 'kiln-hierarchy-guard' );
-		}
-		echo '<p class="description">' . esc_html( $help . self::overridden( Settings::KEY_TRASH_POLICY ) ) . '</p>';
+		$help = Trash_Handler::trash_is_off()
+			? __( 'The Trash is turned off on this site, so deleted pages skip it and their subpages always move up one level.', 'kiln-hierarchy-guard' )
+			: __( 'In the Pages list, you can choose another option each time.', 'kiln-hierarchy-guard' ) . ' ' . __( 'Everywhere else, for example in the editor, this option applies without asking.', 'kiln-hierarchy-guard' );
+		self::print_help( self::ANCHOR_TRASH_POLICY, $help . self::overridden( Settings::KEY_TRASH_POLICY ) );
 		echo '</fieldset>';
+	}
+
+	/**
+	 * Returns the description of a trash policy, with an example when it changes
+	 * URLs.
+	 *
+	 * @param string $policy One of Settings::POLICIES.
+	 * @param string $short  Description from Settings::policy_copy().
+	 * @return string HTML.
+	 */
+	private static function policy_description( string $policy, string $short ): string {
+		if ( ! Paths::pretty() ) {
+			return esc_html( $short );
+		}
+		return match ( $policy ) {
+			Settings::POLICY_REPARENT       => esc_html( $short ) . ' ' . self::url_example( '/about/jane/' ),
+			Settings::POLICY_TRASH_CHILDREN => esc_html( $short ),
+			Settings::POLICY_KEEP           => self::keep_description(),
+		};
+	}
+
+	/**
+	 * Returns the description of POLICY_KEEP with an example.
+	 *
+	 * @return string HTML.
+	 */
+	private static function keep_description(): string {
+		/* translators: "Their" and "them" are the subpages of the page being trashed. */
+		$change = esc_html__( 'Their URLs change until you move them.', 'kiln-hierarchy-guard' );
+		/* translators: "Their" are the subpages whose URLs changed. */
+		$old = esc_html__( 'Their old URLs aren’t recorded.', 'kiln-hierarchy-guard' );
+		return $change . ' ' . self::url_example( '/about/team__trashed/jane/' ) . ' ' . $old;
+	}
+
+	/**
+	 * Returns a sentence with an example of a subpage's URL before and after its
+	 * parent is trashed.
+	 *
+	 * @param string $after The subpage's URL afterwards.
+	 * @return string HTML.
+	 */
+	private static function url_example( string $after ): string {
+		return sprintf(
+			/* translators: 1: a subpage's URL, such as /about/team/jane/; 2: its URL afterwards, such as /about/jane/; 3: the URL of the trashed page, such as /about/team/. */
+			esc_html__( 'For example, %1$s becomes %2$s when you trash %3$s.', 'kiln-hierarchy-guard' ),
+			'<code>/about/team/jane/</code>',
+			'<code>' . esc_html( $after ) . '</code>',
+			'<code>/about/team/</code>'
+		);
 	}
 
 	/**
@@ -538,38 +867,5 @@ final class Settings_Page {
 	 */
 	private static function overridden( string $key ): string {
 		return Settings::overridden( $key ) ? ' ' . __( 'Code on this site changes this setting.', 'kiln-hierarchy-guard' ) : '';
-	}
-
-	/**
-	 * Prints the checkbox for built-in redirects.
-	 */
-	public function render_serve_redirects(): void {
-		$provider = $this->providers->detect();
-
-		// The hidden input submits 0 when the checkbox isn't selected.
-		printf(
-			'<input type="hidden" name="%2$s" value="0"><label><input type="checkbox" id="%1$s" name="%2$s" value="1" %3$s> %4$s</label>',
-			esc_attr( self::ANCHOR_REDIRECTS ),
-			esc_attr( Settings::OPTION . '[' . Settings::KEY_SERVE_REDIRECTS . ']' ),
-			checked( Settings::serve_redirects(), true, false ),
-			esc_html__( 'Redirect old URLs to their new pages', 'kiln-hierarchy-guard' )
-		);
-
-		$name = null !== $provider ? $provider['name'] : '';
-		if ( null !== $provider && '' !== $name ) {
-			/* translators: %s: name of the detected redirect plugin. */
-			$help = sprintf( __( '%s is active and can redirect old URLs to their new pages instead.', 'kiln-hierarchy-guard' ), $name );
-		} elseif ( null !== $provider ) {
-			$help = __( 'A redirect plugin is active and can redirect old URLs to their new pages instead.', 'kiln-hierarchy-guard' );
-		} elseif ( Settings::serve_redirects() || ! Paths::pretty() ) {
-			$help = __( 'No redirect plugin was found.', 'kiln-hierarchy-guard' );
-		} else {
-			$help = __( 'No redirect plugin was found.', 'kiln-hierarchy-guard' ) . ' ' . __( 'Turn this on so old URLs reach their new pages.', 'kiln-hierarchy-guard' );
-		}
-		// URL changes aren't recorded with plain permalinks.
-		$applies = Paths::pretty()
-			? __( 'URL changes are recorded either way.', 'kiln-hierarchy-guard' )
-			: __( 'Built-in redirects need a permalink structure other than Plain.', 'kiln-hierarchy-guard' );
-		echo '<p class="description">' . esc_html( $help . ' ' . $applies ) . '</p>';
 	}
 }

@@ -6,6 +6,7 @@ import contract from '../common/contract.json';
 import {
 	bulkSentence,
 	initialSentence,
+	someUrlChanges,
 	optionDescription,
 	optionLabel,
 	trashSentence,
@@ -18,6 +19,16 @@ import {
  */
 export function policyOptions() {
 	return contract.POLICIES;
+}
+
+/**
+ * Checks whether the user can choose what happens to the subpages. When old
+ * URLs aren't recorded, the subpages always stay where they are.
+ *
+ * @return {boolean} Whether to offer the policies.
+ */
+export function offersPolicies() {
+	return config.recorded;
 }
 
 /**
@@ -55,12 +66,14 @@ export function openingPolicy( preview, selected ) {
  * Adds the selected policy to a row's Trash link.
  *
  * @param {string} href   URL of the Trash link.
- * @param {string} policy Selected policy.
+ * @param {string} policy Selected policy, or an empty string to add none.
  * @return {string} URL.
  */
 export function linkWithChoice( href, policy ) {
 	const url = new window.URL( href );
-	url.searchParams.set( contract.PARAM_POLICY, policy );
+	if ( policy ) {
+		url.searchParams.set( contract.PARAM_POLICY, policy );
+	}
 	return url.toString();
 }
 
@@ -69,7 +82,7 @@ export function linkWithChoice( href, policy ) {
  *
  * @param {Document} doc The document.
  * @param {number}   id  Post ID.
- * @return {{children: number, capped: boolean, policy: string}|null} Number of direct subpages up to the cap, whether there are more, and the page's trash policy. Null when the row has no Hierarchy cell.
+ * @return {{children: number, capped: boolean, front: boolean, policy: string}|null} Number of direct subpages up to the cap, whether there are more, whether the front page is below the page, and the page's trash policy. Null when the row has no Hierarchy cell.
  */
 export function rowFacts( doc, id ) {
 	const cell = doc.querySelector(
@@ -81,6 +94,7 @@ export function rowFacts( doc, id ) {
 	return {
 		children: Number( cell.dataset.children || 0 ),
 		capped: '1' === cell.dataset.capped,
+		front: contract.FRONT_BELOW === cell.dataset.front,
 		policy: cell.dataset.policy,
 	};
 }
@@ -103,14 +117,21 @@ export function exampleOf( policy, page ) {
 }
 
 /**
- * Returns whether the front page is the only subpage of the selected pages,
- * apart from the selected pages themselves.
+ * Returns whether a subpage of the selected pages gets a new URL, and whether the
+ * front page is the only subpage, apart from the selected pages themselves.
  *
  * @param {Object|null} preview Trash preview, or null.
- * @return {string} `alone`, `beside` when there are other subpages, or an empty string when it isn't directly below a selected page.
+ * @param {string}      policy  Trash policy.
+ * @return {string} `none` when no subpage gets a new URL, `alone`, `beside` when there are other subpages, or an empty string when it isn't directly below a selected page.
  */
-export function frontPlace( preview ) {
-	if ( ! preview || ! preview.total.front ) {
+export function frontPlace( preview, policy ) {
+	if ( ! preview ) {
+		return '';
+	}
+	if ( ! someUrlChanges( preview, policy ) ) {
+		return 'none';
+	}
+	if ( ! preview.total.front ) {
 		return '';
 	}
 	const [ first, ...others ] = preview.pages;
@@ -156,6 +177,7 @@ export function optionView( value, single, cap, front = '' ) {
  * @param {string}      args.title        Page title, for a single page.
  * @param {number}      args.children     Number of direct subpages up to the cap, for a single page.
  * @param {boolean}     args.capped       Whether there are more direct subpages than the cap.
+ * @param {boolean}     args.front        Whether the front page is below the page, for a single page.
  * @return {string} Sentence, or an empty string for several pages without a preview.
  */
 export function dialogSentence( {
@@ -166,6 +188,7 @@ export function dialogSentence( {
 	title,
 	children,
 	capped = false,
+	front = false,
 } ) {
 	const single = singlePage( preview, selected );
 	if ( single ) {
@@ -177,7 +200,8 @@ export function dialogSentence( {
 			policy,
 			withChildren,
 			config.cap,
-			config.urlsChange
+			config.urlsChange,
+			frontPlace( preview, policy )
 		);
 	}
 	if ( 1 === selected ) {
@@ -187,7 +211,7 @@ export function dialogSentence( {
 			capped,
 			policy,
 			config.cap,
-			config.urlsChange
+			config.urlsChange && ! front
 		);
 	}
 	return '';

@@ -211,6 +211,14 @@ final class TrashOffTest extends WP_UnitTestCase {
 		$this->assertSame( 'Deleting this page permanently makes its 1 subpage a top-level page.', $overview->describe( get_post( $ids['company'] ) )['trash_note'] );
 	}
 
+	public function test_with_the_trash_off_the_note_under_only_warn_says_that_the_subpages_move_up(): void {
+		$this->assertSame( 0, EMPTY_TRASH_DAYS, 'Precondition: this process runs with the Trash turned off.' );
+		update_option( Settings::OPTION, [ Settings::KEY_MODE => Settings::MODE_WARN ] );
+		$ids = $this->make_tree();
+
+		$this->assertSame( 'Deleting this page permanently moves its 1 subpage under “About”.', ( new Overview( new Providers(), new Change_Log() ) )->describe( get_post( $ids['team'] ) )['trash_note'] );
+	}
+
 	public function test_with_the_trash_off_no_link_offers_the_policy_setting(): void {
 		$this->assertSame( 0, EMPTY_TRASH_DAYS, 'Precondition: this process runs with the Trash turned off.' );
 
@@ -226,7 +234,30 @@ final class TrashOffTest extends WP_UnitTestCase {
 		( new Settings_Page( new Providers(), new Records( new Ledger() ) ) )->render_trash_policy();
 		$html = (string) ob_get_clean();
 
-		$this->assertStringContainsString( 'The Trash is turned off on this site, so deleted pages skip it and their subpages always move up one level.', $html );
+		$this->assertStringContainsString( '<p class="description" id="kiln-hierarchy-guard-trash-policy-help">The Trash is turned off on this site, so deleted pages skip it and their subpages always move up one level.</p>', $html, 'Not that another option can be chosen each time.' );
+	}
+
+	public function test_with_the_trash_off_only_warn_says_that_wordpress_moves_the_subpages_up(): void {
+		$this->assertSame( 0, EMPTY_TRASH_DAYS, 'Precondition: this process runs with the Trash turned off.' );
+
+		ob_start();
+		( new Settings_Page( new Providers(), new Records( new Ledger() ) ) )->render_mode();
+		$html = (string) ob_get_clean();
+
+		$this->assertStringNotContainsString( 'stay where they are', $html );
+		$this->assertStringContainsString( 'so Hierarchy Guard can’t redirect them later. The Trash is turned off on this site, so when a page is deleted, WordPress moves its subpages up one level.</p>', $html );
+	}
+
+	public function test_with_the_trash_off_no_mode_promises_a_choice_for_the_subpages(): void {
+		$this->assertSame( 0, EMPTY_TRASH_DAYS, 'Precondition: this process runs with the Trash turned off.' );
+
+		ob_start();
+		( new Settings_Page( new Providers(), new Records( new Ledger() ) ) )->render_mode();
+		$html = (string) ob_get_clean();
+
+		$this->assertStringNotContainsString( 'You choose what happens', $html );
+		$this->assertStringContainsString( '>After each URL change, you get a list of the old and new URLs, with a CSV download, to add in your redirect plugin.</p>', $html );
+		$this->assertStringContainsString( '>Hierarchy Guard redirects old URLs to the new ones, so you don’t need a redirect plugin.</p>', $html );
 	}
 
 	public function test_with_the_trash_off_the_box_says_the_subpages_move_up(): void {

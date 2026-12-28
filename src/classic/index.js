@@ -31,9 +31,10 @@ domReady( () => {
 	const count = Number( box.dataset.descendants || 0 );
 	const capped = '1' === box.dataset.capped;
 	const front = box.dataset.front;
+	const subpagesOnly = '1' === box.dataset.subpagesOnly;
 	if (
-		'1' !== box.dataset.urlsChange ||
-		! subpageUrlsChange( count, capped, front )
+		( '1' !== box.dataset.urlsChange && ! subpagesOnly ) ||
+		! subpageUrlsChange( count, capped, front, subpagesOnly )
 	) {
 		return;
 	}
@@ -63,8 +64,12 @@ domReady( () => {
 				const message = classicConfirm(
 					count,
 					capped,
-					'1' === box.dataset.served,
-					front
+					{
+						served: '1' === box.dataset.served,
+						recorded: '0' !== box.dataset.recorded,
+					},
+					front,
+					subpagesOnly
 				);
 				// eslint-disable-next-line no-alert
 				if ( ! window.confirm( message ) ) {

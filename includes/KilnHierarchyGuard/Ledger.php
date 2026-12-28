@@ -10,6 +10,8 @@ declare( strict_types=1 );
 namespace KilnHierarchyGuard;
 
 use KilnHierarchyGuard\Redirects\Overrides;
+use KilnHierarchyGuard\Trash\Markers;
+use KilnHierarchyGuard\Trash\Request;
 use WP_Post;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -142,6 +144,23 @@ final class Ledger {
 	}
 
 	/**
+	 * Records the old paths of several posts.
+	 *
+	 * @param array<int,string> $paths Normalized old paths keyed by post ID.
+	 * @return array<int,string> The paths that the ledger holds now.
+	 */
+	public function record_all( array $paths ): array {
+		return self::deferred(
+			function () use ( $paths ): array {
+				foreach ( $paths as $id => $path ) {
+					$this->record( $id, $path );
+				}
+				return array_filter( $paths, fn( string $path, int $id ): bool => $this->holds( $id, $path ), ARRAY_FILTER_USE_BOTH );
+			}
+		);
+	}
+
+	/**
 	 * Checks whether a post has an entry for a path.
 	 *
 	 * @param int    $post_id Post ID.
@@ -193,7 +212,11 @@ final class Ledger {
 	 */
 	public function record_alias( string $post_type, int $new_parent_id, string $old_path ): bool {
 		if ( $new_parent_id > 0 ) {
-			return $this->record( $new_parent_id, $old_path );
+			$recorded = $this->record( $new_parent_id, $old_path );
+			if ( $recorded ) {
+				Former_Paths::add_mark( $new_parent_id, $post_type, $old_path );
+			}
+			return $recorded;
 		}
 		return $this->record_root( $post_type, $old_path );
 	}
@@ -414,6 +437,21 @@ final class Ledger {
 		self::bump();
 
 		return 1;
+	}
+
+	/**
+	 * Runs prune() for a post and for the posts below it whose old paths were
+	 * recorded instead of its own. Leaves out those selected in Bulk Edit or below
+	 * another selected post.
+	 *
+	 * @param int               $post_id Post ID.
+	 * @param array<int,string> $paths   Result of Subpage_Urls::old_paths() for the post.
+	 */
+	public function prune_all( int $post_id, array $paths ): void {
+		$selected = array_diff( Request::bulk_edit_ids(), [ $post_id ] );
+		$settled  = static fn( int $id ): bool => $id !== $post_id && [] === array_intersect( [ $id, ...get_post_ancestors( $id ) ], $selected );
+		$below    = array_filter( array_keys( $paths ), $settled );
+		self::deferred( fn(): array => array_map( [ $this, 'prune' ], [ $post_id, ...$below ] ) );
 	}
 
 	/**
@@ -817,7 +855,7 @@ final class Ledger {
 	}
 
 	/**
-	 * Deletes a post's entry for a path, and then its override.
+	 * Deletes a post's entry for a path, and then its override and mark.
 	 *
 	 * @param int    $post_id   Post ID.
 	 * @param string $post_type Post type name.
@@ -832,6 +870,10 @@ final class Ledger {
 		// Another request may have just stored an override that isn't in the cache.
 		wp_cache_delete( $post_id, 'post_meta' );
 		self::delete_target( $post_id, self::target_key( $post_type, $path ) );
+		$mark = Former_Paths::key( Former_Paths::BELOW, $post_type, $path );
+		if ( self::has_meta( $post_id, $mark ) ) {
+			Markers::remove_key( $post_id, $mark );
+		}
 		return true;
 	}
 

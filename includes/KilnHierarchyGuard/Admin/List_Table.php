@@ -13,6 +13,7 @@ use KilnHierarchyGuard\Overview;
 use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Read_Failed;
+use KilnHierarchyGuard\Subpage_Urls;
 use KilnHierarchyGuard\Subtree;
 use KilnHierarchyGuard\Trash\Markers;
 use KilnHierarchyGuard\Trash\Special_Pages;
@@ -34,11 +35,29 @@ final class List_Table {
 	public const COLUMN    = 'kiln_hierarchy_guard';
 
 	/**
+	 * Most published pages for which limit_parent_field() keeps the Parent field.
+	 */
+	private const PARENT_FIELD_LIMIT = 2000;
+
+	/**
+	 * Argument of wp_dropdown_pages() that marks a Parent field to leave out.
+	 */
+	private const NO_PARENT_FIELD = 'kiln_hierarchy_guard_no_parent';
+
+	/**
 	 * Number of live children, keyed by post ID.
 	 *
 	 * @var array<int,int>
 	 */
 	private array $counts = [];
+
+	/**
+	 * Whether a new slug or parent changes only the URLs of pages below a row, keyed
+	 * by post ID.
+	 *
+	 * @var array<int,bool>
+	 */
+	private array $only_below = [];
 
 	/**
 	 * Whether the children of the screen's rows have been counted.
@@ -107,6 +126,7 @@ final class List_Table {
 		add_filter( 'page_row_actions', [ $this, 'row_actions' ], 10, 2 );
 		add_filter( 'query_vars', [ $this, 'query_vars' ] );
 		add_filter( 'request', [ $this, 'filter_request' ] );
+		add_filter( 'the_posts', [ $this, 'correct_totals' ], 10, 2 );
 		add_action( 'restrict_manage_posts', [ $this, 'filter_controls' ], 10, 2 );
 	}
 
@@ -202,8 +222,8 @@ final class List_Table {
 		$mode  = null !== $this->tree ? $this->tree->mode() : Tree_View::MODE_NONE;
 		$parts = array_merge( $this->parent_parts( $post, $mode ), $this->count_parts( $post, $count ) );
 		$data  = $this->cell_data( $post, $count );
-		if ( 1 === $data[ Contract::DATA_URLS_CHANGE ] ) {
-			// Quick Edit shows a notice when saving this row changes its URL.
+		if ( 1 === $data[ Contract::DATA_URLS_CHANGE ] || 1 === $data[ Contract::DATA_SUBPAGES_ONLY ] ) {
+			// Quick Edit shows a notice when saving this row changes URLs.
 			$this->request_list_script();
 		}
 
@@ -222,9 +242,12 @@ final class List_Table {
 	 * @return callable[] Callbacks that print one part each.
 	 */
 	private function parent_parts( WP_Post $post, string $mode ): array {
-		$above = (int) $post->post_parent > 0 ? get_post( (int) $post->post_parent ) : null;
-		if ( ! $above instanceof WP_Post ) {
+		if ( (int) $post->post_parent <= 0 ) {
 			return [];
+		}
+		$above = get_post( (int) $post->post_parent );
+		if ( ! $above instanceof WP_Post ) {
+			return [ [ self::class, 'missing_parent' ] ];
 		}
 		return match ( $mode ) {
 			Tree_View::MODE_SEARCH => [ fn() => $this->parent_trail( $post ) ],
@@ -281,12 +304,41 @@ final class List_Table {
 		$cap   = Subtree::count_cap();
 		$front = Special_Pages::front_from( (int) $post->ID, $this->front_path );
 		return [
-			Contract::DATA_CHILDREN    => min( $count, $cap ),
-			Contract::DATA_CAPPED      => $count > $cap ? 1 : 0,
-			Contract::DATA_URLS_CHANGE => Paths::is_recordable( $post ) ? 1 : 0,
-			Contract::DATA_POLICY      => Trash_Handler::policy_for( $post ),
-			Contract::DATA_TITLE       => Overview::title_html( (int) $post->ID ),
-		] + ( '' !== $front ? [ Contract::DATA_FRONT => $front ] : [] );
+			Contract::DATA_CHILDREN      => min( $count, $cap ),
+			Contract::DATA_CAPPED        => $count > $cap ? 1 : 0,
+			Contract::DATA_URLS_CHANGE   => Paths::is_recordable( $post ) ? 1 : 0,
+			Contract::DATA_SUBPAGES_ONLY => $count > 0 && $this->only_subpage_urls_change( $post ) ? 1 : 0,
+			Contract::DATA_POLICY        => Trash_Handler::policy_for( $post ),
+			Contract::DATA_TITLE         => Overview::title_html( (int) $post->ID ),
+		] + ( '' !== $front ? [ Contract::DATA_FRONT => $front ] : [] ) + ( self::only_front_below( $post, $front, $count ) ? [ Contract::DATA_FRONT_ONLY => 1 ] : [] );
+	}
+
+	/**
+	 * Returns the result of Subpage_Urls::only_these_change() for a row with
+	 * subpages. The first call checks all such rows on the screen.
+	 *
+	 * @param WP_Post $post The row's post.
+	 * @return bool
+	 */
+	private function only_subpage_urls_change( WP_Post $post ): bool {
+		if ( ! isset( $this->only_below[ (int) $post->ID ] ) ) {
+			$ids = array_keys( array_filter( $this->counts ) );
+			_prime_post_caches( $ids, false, false );
+			$this->only_below = Subpage_Urls::of( array_filter( array_map( 'get_post', $ids ) ) );
+		}
+		return $this->only_below[ (int) $post->ID ] ?? false;
+	}
+
+	/**
+	 * Checks whether the front page is the only page below a page.
+	 *
+	 * @param WP_Post $post  The row's post.
+	 * @param string  $front Result of Special_Pages::front_from().
+	 * @param int     $count Number of live children, up to the cap plus one.
+	 * @return bool
+	 */
+	private static function only_front_below( WP_Post $post, string $front, int $count ): bool {
+		return Contract::FRONT_BELOW === $front && 1 === $count && 1 === Subtree::count_live_descendants( (int) $post->ID, (string) $post->post_type, 2 );
 	}
 
 	/**
@@ -333,6 +385,13 @@ final class List_Table {
 	private static function parent_cell( string $type, WP_Post $above ): void {
 		echo '<span class="screen-reader-text">' . esc_html( Post_Types::label( $type, 'parent_item_colon', __( 'Parent page:', 'kiln-hierarchy-guard' ) ) ) . ' </span>';
 		self::parent_name( $above );
+	}
+
+	/**
+	 * Prints the text shown instead of a parent that isn't in the database.
+	 */
+	public static function missing_parent(): void {
+		esc_html_e( 'Parent page missing', 'kiln-hierarchy-guard' );
 	}
 
 	/**
@@ -507,6 +566,10 @@ final class List_Table {
 		foreach ( array_values( array_reverse( $ancestors ) ) as $i => $ancestor_id ) {
 			echo 0 < $i ? '<span aria-hidden="true"> › </span>' : '';
 			$ancestor_id = (int) $ancestor_id;
+			if ( null === get_post( $ancestor_id ) ) {
+				self::missing_parent();
+				continue;
+			}
 			if ( ! Overview::readable( $ancestor_id ) ) {
 				echo esc_html( Overview::private_label() );
 				continue;
@@ -566,6 +629,7 @@ final class List_Table {
 			return $vars;
 		}
 
+		self::limit_parent_field( $type );
 		$walk             = $this->walk( $root, $type );
 		$vars['post__in'] = [] !== $walk['ids'] ? $walk['ids'] : [ 0 ];
 
@@ -576,6 +640,41 @@ final class List_Table {
 		}
 
 		return $vars;
+	}
+
+	/**
+	 * Corrects the filtered list's totals for a page number that is too high.
+	 *
+	 * @param mixed $posts Posts of the query, unchanged.
+	 * @param mixed $query The query.
+	 * @return mixed
+	 */
+	public function correct_totals( $posts, $query ) {
+		if ( 0 !== $this->root ) {
+			Tree_View::correct_totals( $posts, $query );
+		}
+		return $posts;
+	}
+
+	/**
+	 * Leaves out the Parent field of Quick Edit and Bulk Edit when there are more
+	 * than PARENT_FIELD_LIMIT published pages. Core keeps the parent of a page that
+	 * is saved without the field.
+	 *
+	 * @param string $type Post type name.
+	 */
+	public static function limit_parent_field( string $type ): void {
+		if ( (int) ( wp_count_posts( $type, 'readable' )->publish ?? 0 ) <= self::PARENT_FIELD_LIMIT ) {
+			return;
+		}
+		add_filter( 'quick_edit_dropdown_pages_args', static fn( $args ) => is_array( $args ) ? [ self::NO_PARENT_FIELD => true ] + Tree_View::no_parent_pages( $args ) : $args );
+		// The stylesheet hides the label around this element.
+		add_filter(
+			'wp_dropdown_pages',
+			static fn( $html, $args ) => ! empty( $args[ self::NO_PARENT_FIELD ] ) ? '<span class="' . esc_attr( Contract::CLASS_NO_PARENT ) . '"></span>' : $html,
+			10,
+			2
+		);
 	}
 
 	/**
@@ -602,7 +701,7 @@ final class List_Table {
 		if ( $walk['capped'] ) {
 			$sentence = sprintf(
 				/* translators: 1: the filtered page, after its ancestors, such as "Company › About", 2: the most subpages the filter lists, such as 1,000. */
-				esc_html__( 'Subpages of %1$s (%2$s of them, the levels nearest the top first)', 'kiln-hierarchy-guard' ),
+				esc_html__( 'Subpages of %1$s (the first %2$s, closest levels first)', 'kiln-hierarchy-guard' ),
 				$trail,
 				esc_html( Subtree::format_count( count( $walk['ids'] ) ) )
 			);
@@ -618,8 +717,18 @@ final class List_Table {
 				'strong' => [],
 			]
 		);
-		printf( '<span aria-hidden="true"> · </span><a href="%1$s">%2$s</a>', esc_url( $clear ), esc_html( Post_Types::label( $type, 'all_items', __( 'Show all pages', 'kiln-hierarchy-guard' ) ) ) );
+		self::print_show_all( $type, $clear );
 		echo '</span>';
+	}
+
+	/**
+	 * Prints the link from a filtered list to all pages.
+	 *
+	 * @param string $type Post type name.
+	 * @param string $url  URL of the list without the filter.
+	 */
+	public static function print_show_all( string $type, string $url ): void {
+		printf( '<span aria-hidden="true"> · </span><a href="%1$s">%2$s</a>', esc_url( $url ), esc_html( Post_Types::label( $type, 'all_items', __( 'Show all pages', 'kiln-hierarchy-guard' ) ) ) );
 	}
 
 	/**

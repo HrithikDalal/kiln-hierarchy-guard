@@ -33,6 +33,19 @@ function movedPages( doc, chosen ) {
 }
 
 /**
+ * Checks whether a page gets a new public URL when it moves.
+ *
+ * @param {HTMLElement} cell The row's Hierarchy cell.
+ * @return {boolean} False for the front page and for pages without a public URL.
+ */
+function getsNewUrl( cell ) {
+	return (
+		'1' === cell.dataset.urlsChange &&
+		contract.FRONT_SELF !== cell.dataset.front
+	);
+}
+
+/**
  * Counts the pages with subpages whose URLs change.
  *
  * @param {HTMLElement[]} moved Result of movedPages().
@@ -42,7 +55,8 @@ function countParents( moved ) {
 	return moved.filter(
 		( cell ) =>
 			Number( cell.dataset.children || 0 ) > 0 &&
-			'1' === cell.dataset.urlsChange
+			'1' !== cell.dataset.frontOnly &&
+			( getsNewUrl( cell ) || '1' === cell.dataset.subpagesOnly )
 	).length;
 }
 
@@ -136,8 +150,9 @@ export function updateBulkWarning( doc = window.document, say = 'changed' ) {
 	const box = warningBox( doc, bar );
 	const text = bulkEditWarning(
 		pages,
-		config.served,
-		moved.some( ( cell ) => !! cell.dataset.front )
+		config,
+		moved.some( ( cell ) => !! cell.dataset.front ),
+		! moved.some( getsNewUrl )
 	);
 	const changed = box.hidden || box.firstChild.textContent !== text;
 	box.firstChild.textContent = text;

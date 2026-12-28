@@ -127,8 +127,23 @@ final class Meta_Guard {
 	}
 
 	/**
+	 * Checks whether a key belongs to a marker or a former path. The plugin inserts
+	 * these rows directly, not through the meta API.
+	 *
+	 * @param string $key Meta key.
+	 * @return bool
+	 */
+	public static function is_inserted_directly( string $key ): bool {
+		foreach ( [ Markers::UNRECORDED, Markers::MOVED_PREFIX, Markers::TRASHED_PREFIX, Former_Paths::PREFIX, Former_Paths::BELOW ] as $prefix ) {
+			if ( str_starts_with( $key, $prefix ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Checks whether one of the plugin's keys may be added through the meta API.
-	 * Markers never may, because Markers::add() inserts them directly.
 	 *
 	 * @param string $key       Meta key.
 	 * @param bool   $writing   Whether the plugin is writing it.
@@ -136,10 +151,7 @@ final class Meta_Guard {
 	 * @return bool
 	 */
 	public static function allowed( string $key, bool $writing, bool $importing ): bool {
-		if ( str_starts_with( $key, Markers::MOVED_PREFIX ) || str_starts_with( $key, Markers::TRASHED_PREFIX ) ) {
-			return false;
-		}
-		return $writing || $importing;
+		return ( $writing || $importing ) && ! self::is_inserted_directly( $key );
 	}
 
 	/**

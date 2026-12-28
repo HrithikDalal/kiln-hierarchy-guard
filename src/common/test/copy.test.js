@@ -14,7 +14,6 @@ import {
 	deniedSentence,
 	dialogTitle,
 	formatCount,
-	importNotes,
 	initialSentence,
 	optionDescription,
 	optionLabel,
@@ -47,6 +46,7 @@ const team = {
 		from: '/studio/team/ada/',
 		to: '/studio/ada/',
 		kept: '/studio/team__trashed/ada/',
+		direct: true,
 	},
 	denied: false,
 	denied_trash: false,
@@ -71,9 +71,7 @@ const printedCopy = ( urls ) => ( {
 	},
 	keep: {
 		label: 'Leave subpages where they are',
-		description: urls
-			? 'Their URLs will contain “__trashed” until you move them.'
-			: '',
+		description: urls ? 'Their URLs change until you move them.' : '',
 	},
 } );
 
@@ -153,6 +151,34 @@ describe( 'the trash dialog', () => {
 		);
 	} );
 
+	it( 'names no new URL when moving up changes none', () => {
+		const same = {
+			...team,
+			example: {
+				from: '/studio/ada/',
+				to: '/studio/ada/',
+				kept: '/studio/__trashed/ada/',
+				direct: true,
+			},
+		};
+		const sentence = ( policy, page ) =>
+			trashSentence( page, policy, 1000, true );
+		expect( sentence( 'reparent', same ) ).toBe(
+			'“Team” has 2 subpages directly under it, 3 in all. They’ll move up under “Studio”.'
+		);
+		expect( sentence( 'reparent', { ...same, to: null } ) ).toBe(
+			'“Team” has 2 subpages directly under it, 3 in all. They’ll become top-level pages.'
+		);
+		expect( sentence( 'reparent', { ...same, front: true } ) ).toBe(
+			'“Team” has 2 subpages directly under it, 3 in all. They’ll move up under “Studio”.'
+		);
+		expect( sentence( 'keep', same ) ).toBe( sentence( 'keep', team ) );
+		expect( optionDescription( 'reparent', same, 1000 ) ).toBe( '' );
+		expect( optionDescription( 'keep', same, 1000 ) ).toBe(
+			optionDescription( 'keep', team, 1000 )
+		);
+	} );
+
 	it( 'leaves out the total when every subpage sits directly below', () => {
 		expect(
 			trashSentence(
@@ -190,7 +216,7 @@ describe( 'the trash dialog', () => {
 				true
 			)
 		).toBe(
-			'“Team” has 2 subpages directly under it, 3 in all. That’s more than 1,000, so they’ll move up one level instead of going to the Trash.'
+			'“Team” has 2 subpages directly under it, 3 in all. There are more than 1,000, so they’ll move up one level instead of going to the Trash.'
 		);
 	} );
 
@@ -317,7 +343,7 @@ describe( 'the trash dialog', () => {
 				true
 			)
 		).toBe(
-			'2 of the selected pages have subpages. Apart from the selected pages, that’s 1,000+ subpages. The subpages go to the Trash too. Restoring their parent restores them with their original status. A page with more than 1,000 subpages has them moved up instead.'
+			'2 of the selected pages have subpages. Apart from the selected pages, that’s 1,000+ subpages. The subpages go to the Trash too. Restoring their parent restores them with their original status. If a page has more than 1,000 subpages, they move up one level instead.'
 		);
 		// The noun agrees with the cap, which can be filtered.
 		expect(
@@ -333,7 +359,7 @@ describe( 'the trash dialog', () => {
 				true
 			)
 		).toContain(
-			'A page with more than 1 subpage has them moved up instead.'
+			'If a page has more than 1 subpage, they move up one level instead.'
 		);
 	} );
 
@@ -368,7 +394,7 @@ describe( 'the trash dialog', () => {
 				true
 			);
 		const moved =
-			'A page with more than 1,000 subpages has them moved up instead.';
+			'If a page has more than 1,000 subpages, they move up one level instead.';
 		expect( sentence( { count: 5, capped: false } ) ).toBe(
 			'60 of the selected pages have subpages. Apart from the selected pages, that’s 5 subpages. The subpages go to the Trash too. Restoring their parent restores them with their original status. ' +
 				moved,
@@ -436,10 +462,73 @@ describe( 'the trash dialog', () => {
 		expect( optionDescription( 'keep', front, 1000 ) ).toBe( '' );
 		expect( optionDescription( 'reparent', front, 1000 ) ).toBe( '' );
 
-		const posts = { ...front, only: 'posts' };
+		const posts = {
+			...front,
+			only: 'posts',
+			front: false,
+			example: team.example,
+		};
 		expect( trashSentence( posts, 'keep', 1000, true ) ).toBe(
 			'“Team” has 1 subpage. It stays where it is, and its URL changes until you move it.'
 		);
+	} );
+
+	it( 'names no URL when none of the subpages is published, apart from the front page', () => {
+		const draft = {
+			...team,
+			children: 1,
+			descendants: { count: 1, capped: false },
+			example: null,
+			only: null,
+			front: false,
+		};
+		expect( trashSentence( draft, 'keep', 1000, true ) ).toBe(
+			'“Team” has 1 subpage. It stays where it is.'
+		);
+		expect( trashSentence( draft, 'reparent', 1000, true ) ).toBe(
+			'“Team” has 1 subpage. It’ll move up under “Studio”.'
+		);
+		expect(
+			trashSentence(
+				{
+					...draft,
+					children: 2,
+					descendants: { count: 2, capped: false },
+					front: true,
+				},
+				'keep',
+				1000,
+				true
+			),
+			'The front page and a draft.'
+		).toBe( '“Team” has 2 subpages. They stay where they are.' );
+		expect( optionDescription( 'keep', draft, 1000 ) ).toBe( '' );
+		expect( optionDescription( 'reparent', draft, 1000 ) ).toBe( '' );
+	} );
+
+	it( 'names no URL for several pages when none of their subpages is published', () => {
+		const draft = { ...team, example: null };
+		const sentence = ( pages, more, policy = 'keep' ) =>
+			bulkSentence(
+				{ pages, total: { count: 4, capped: false }, more },
+				policy,
+				2,
+				1000,
+				true
+			);
+		expect( sentence( [ draft, draft ], 0 ) ).toMatch(
+			/ The subpages stay where they are\.$/
+		);
+		expect( sentence( [ draft, draft ], 0, 'reparent' ) ).toMatch(
+			/ The subpages move up one level\.$/
+		);
+		expect( sentence( [ draft, team ], 0 ) ).toContain(
+			'their URLs change until you move them'
+		);
+		expect(
+			sentence( [ draft, draft ], 1 ),
+			'Pages past the preview’s limit.'
+		).toContain( 'their URLs change until you move them' );
 	} );
 
 	it( 'adds to the options’ descriptions that the front page keeps its URL', () => {
@@ -453,11 +542,12 @@ describe( 'the trash dialog', () => {
 			'Their URLs change until you move them, for example <from /> becomes <to />.' +
 				kept
 		);
-		expect( beside( 'reparent', { ...team, example: null } ) ).toBe(
-			'Their URLs change.' + kept
-		);
+		expect(
+			beside( 'reparent', { ...team, example: null } ),
+			'Only drafts next to it.'
+		).toBe( '' );
 		expect( beside( 'keep', null ), 'Several pages.' ).toBe(
-			'Their URLs will contain “__trashed” until you move them.' + kept
+			'Their URLs change until you move them.' + kept
 		);
 		expect( beside( 'trash_children', team ), 'Not about URLs.' ).toBe(
 			optionDescription( 'trash_children', team, 1000 )
@@ -477,7 +567,7 @@ describe( 'the trash dialog', () => {
 		expect(
 			optionDescription( 'reparent', above, 1000 ),
 			'The front page is a draft with subpages.'
-		).toBe( 'Their URLs change.' );
+		).toBe( '' );
 	} );
 
 	it( 'says that the front page keeps its URL next to other subpages', () => {
@@ -489,13 +579,13 @@ describe( 'the trash dialog', () => {
 		);
 		expect( trashSentence( page, 'reparent', 1000, true ) ).toBe(
 			head +
-				'They’ll move up under “Studio” and get new URLs, except the front page.'
+				'They’ll move up under “Studio”. Their URLs change, except the front page’s.'
 		);
 		expect(
 			trashSentence( { ...page, to: null }, 'reparent', 1000, true )
 		).toBe(
 			head +
-				'They’ll become top-level pages and get new URLs, except the front page.'
+				'They’ll become top-level pages. Their URLs change, except the front page’s.'
 		);
 		expect(
 			trashSentence( page, 'keep', 1000, false ),
@@ -512,7 +602,7 @@ describe( 'the trash dialog', () => {
 			children: 1,
 			front: true,
 			only: 'front',
-			example: null,
+			example: { ...team.example, direct: false },
 		};
 		const head = '“Team” has 1 subpage directly under it, 3 in all. ';
 		expect( trashSentence( page, 'keep', 1000, true ) ).toBe(
@@ -536,9 +626,52 @@ describe( 'the trash dialog', () => {
 			head + 'It’ll move up under “Studio”.'
 		);
 		expect(
-			trashSentence( { ...page, front: false }, 'keep', 1000, true ),
+			trashSentence(
+				{ ...page, front: false, example: team.example },
+				'keep',
+				1000,
+				true
+			),
 			'The front page is a draft.'
+		).toBe(
+			head +
+				'It stays where it is, and its URL changes until you move it.'
+		);
+		expect(
+			trashSentence( { ...page, example: null }, 'keep', 1000, true ),
+			'Only drafts below the front page.'
 		).toBe( head + 'It stays where it is.' );
+		expect(
+			trashSentence( { ...page, example: null }, 'reparent', 1000, true )
+		).toBe( head + 'It’ll move up under “Studio”.' );
+	} );
+
+	it( 'names the URLs of the pages below when no direct subpage is published', () => {
+		const example = { ...team.example, direct: false };
+		const said = ( page, policy ) =>
+			trashSentence(
+				{ ...team, ...page, example },
+				policy,
+				1000,
+				true
+			).replace( /^.*? in all\. /, '' );
+		expect( said( { children: 1 }, 'keep' ) ).toBe(
+			'It stays where it is, but the URLs of its subpages change until you move it.'
+		);
+		expect( said( { children: 1 }, 'reparent' ) ).toBe(
+			'It’ll move up under “Studio”, and its subpages get new URLs.'
+		);
+		expect( said( { children: 1, to: null }, 'reparent' ) ).toBe(
+			'It’ll become a top-level page, and its subpages get new URLs.'
+		);
+		[ false, true ].forEach( ( front ) => {
+			expect( said( { front }, 'keep' ) ).toBe(
+				'They stay where they are.'
+			);
+			expect( said( { front }, 'reparent' ) ).toBe(
+				'They’ll move up under “Studio”.'
+			);
+		} );
 	} );
 
 	it( 'has words for every policy the contract lists, in every sentence', () => {
@@ -752,21 +885,21 @@ describe( 'the trash dialog', () => {
 			config.policyCopy = printedCopy( true );
 		}
 		expect( optionDescription( 'keep', null, 1000 ) ).toBe(
-			'Their URLs will contain “__trashed” until you move them.'
+			'Their URLs change until you move them.'
 		);
 		expect(
 			optionDescription( 'reparent', { ...team, example: null }, 1000 )
-		).toBe( 'Their URLs change.' );
+		).toBe( '' );
 	} );
 
 	it( 'says a row past the cap moves its subpages up instead, before the preview and after it fails', () => {
 		expect(
 			initialSentence( 'Team', 1000, true, 'trash_children', 1000, true )
 		).toBe(
-			'“Team” has 1,000+ subpages. That’s more than 1,000, so they’ll move up one level instead of going to the Trash.'
+			'“Team” has 1,000+ subpages. There are more than 1,000, so they’ll move up one level instead of going to the Trash.'
 		);
 		expect( previewError( 'trash_children', true, 1000 ) ).toBe(
-			'The subpages couldn’t be checked. That’s more than 1,000, so they’ll move up one level instead of going to the Trash.'
+			'The subpages couldn’t be checked. There are more than 1,000, so they’ll move up one level instead of going to the Trash.'
 		);
 		expect(
 			previewError( 'trash_children', false, 1000 ),
@@ -793,11 +926,15 @@ describe( 'the trash dialog', () => {
 } );
 
 describe( 'warnings and outcomes', () => {
+	const redirected = { served: true, recorded: true };
+	const listed = { served: false, recorded: true };
+	const unrecorded = { served: false, recorded: false };
+
 	it( 'warns before a save changes subpage URLs', () => {
-		expect( saveWarning( 12, false, false ) ).toBe(
-			'Saving will change the URLs of this page and of its 12 subpages. After you save, you’ll see the redirects to add.'
+		expect( saveWarning( 12, false, listed ) ).toBe(
+			'Saving will change the URLs of this page and of its 12 subpages. After you save, you’ll get a list of the redirects to add.'
 		);
-		expect( saveWarning( 1, false, true ) ).toBe(
+		expect( saveWarning( 1, false, redirected ) ).toBe(
 			'Saving will change the URL of this page and of its 1 subpage. The old URLs will redirect to the new ones.'
 		);
 		expect( quickEditWarning( 5, false ) ).toBe(
@@ -806,44 +943,69 @@ describe( 'warnings and outcomes', () => {
 	} );
 
 	it( 'warns in Bulk Edit with the same next step', () => {
-		expect( bulkEditWarning( 2, false ) ).toBe(
-			'Saving will change the URLs of the pages it moves, and of the subpages under 2 of them. After you save, you’ll see the redirects to add.'
+		expect( bulkEditWarning( 2, listed ) ).toBe(
+			'Saving will change the URLs of the pages you’re moving, and of the subpages under 2 of them. After you save, you’ll get a list of the redirects to add.'
 		);
-		expect( bulkEditWarning( 1, true ) ).toBe(
-			'Saving will change the URLs of the pages it moves, and of the subpages under 1 of them. The old URLs will redirect to the new ones.'
+		expect( bulkEditWarning( 1, redirected ) ).toBe(
+			'Saving will change the URLs of the pages you’re moving, and of the subpages under 1 of them. The old URLs will redirect to the new ones.'
 		);
 	} );
 
 	it( 'composes the classic confirmation from the save warning', () => {
-		expect( classicConfirm( 12, false, false ) ).toBe(
-			'Saving will change the URLs of this page and of its 12 subpages. After you save, you’ll see the redirects to add. Continue?'
+		expect( classicConfirm( 12, false, listed ) ).toBe(
+			'Saving will change the URLs of this page and of its 12 subpages. After you save, you’ll get a list of the redirects to add. Continue?'
 		);
-		expect( classicConfirm( 1, false, true ) ).toBe(
+		expect( classicConfirm( 1, false, redirected ) ).toBe(
 			'Saving will change the URL of this page and of its 1 subpage. The old URLs will redirect to the new ones. Continue?'
 		);
 	} );
 
 	it( 'says that the front page below the page keeps its URL', () => {
-		expect( saveWarning( 12, false, true, 'below' ) ).toBe(
+		expect( saveWarning( 12, false, redirected, 'below' ) ).toBe(
 			'Saving will change the URLs of this page and of its 12 subpages. The old URLs will redirect to the new ones. The front page’s URL stays the same.'
 		);
-		expect( classicConfirm( 12, false, false, 'below' ) ).toBe(
-			'Saving will change the URLs of this page and of its 12 subpages. After you save, you’ll see the redirects to add. The front page’s URL stays the same. Continue?'
+		expect( classicConfirm( 12, false, listed, 'below' ) ).toBe(
+			'Saving will change the URLs of this page and of its 12 subpages. After you save, you’ll get a list of the redirects to add. The front page’s URL stays the same. Continue?'
 		);
-		expect( bulkEditWarning( 2, true, true ) ).toBe(
-			bulkEditWarning( 2, true ) + ' The front page’s URL stays the same.'
+		expect( bulkEditWarning( 2, redirected, true ) ).toBe(
+			bulkEditWarning( 2, redirected ) +
+				' The front page’s URL stays the same.'
 		);
 	} );
 
-	it( 'says for the front page itself that only the URLs of its subpages change', () => {
-		expect( saveWarning( 1200, true, false, 'self' ) ).toBe(
-			'Saving will change the URLs of its 1,200+ subpages. After you save, you’ll see the redirects to add.'
+	it( 'names only the subpages of the front page and of pages without a public URL', () => {
+		expect( saveWarning( 1, false, listed, 'self', true ) ).toBe(
+			'Saving will change the URLs of its published subpages. After you save, you’ll get a list of the redirects to add.'
 		);
-		expect( saveWarning( 1, false, true, 'self' ) ).toBe(
-			'Saving will change the URL of its 1 subpage. The old URLs will redirect to the new ones.'
+		expect( classicConfirm( 3, false, redirected, '', true ) ).toBe(
+			'Saving will change the URLs of its published subpages. The old URLs will redirect to the new ones. Continue?'
 		);
-		expect( classicConfirm( 3, false, true, 'self' ) ).toBe(
-			'Saving will change the URLs of its 3 subpages. The old URLs will redirect to the new ones. Continue?'
+		expect( saveWarning( 1, false, unrecorded, 'below', true ) ).toBe(
+			'Saving will change the URLs of its published subpages. Links to the old URLs may stop working. The front page’s URL stays the same.'
+		);
+		expect( bulkEditWarning( 2, listed, false, true ) ).toBe(
+			'Saving will change the URLs of the subpages under 2 of the pages you’re moving. After you save, you’ll get a list of the redirects to add.'
+		);
+	} );
+
+	it( 'says that links may stop working when old URLs aren’t recorded', () => {
+		expect( saveWarning( 1, false, unrecorded ) ).toBe(
+			'Saving will change the URL of this page and of its 1 subpage. Links to the old URLs may stop working.'
+		);
+		expect( classicConfirm( 12, false, unrecorded, 'below' ) ).toBe(
+			'Saving will change the URLs of this page and of its 12 subpages. Links to the old URLs may stop working. The front page’s URL stays the same. Continue?'
+		);
+		expect( bulkEditWarning( 1, unrecorded ) ).toBe(
+			'Saving will change the URLs of the pages you’re moving, and of the subpages under 1 of them. Links to the old URLs may stop working.'
+		);
+	} );
+
+	it( 'treats a missing value as recorded', () => {
+		expect( saveWarning( 2, false, { served: true } ) ).toBe(
+			saveWarning( 2, false, redirected )
+		);
+		expect( bulkEditWarning( 2, { served: false } ) ).toBe(
+			bulkEditWarning( 2, listed )
 		);
 	} );
 
@@ -923,31 +1085,17 @@ describe( 'the CSV download', () => {
 		expect( csvLabel( null ) ).toBe( 'Download CSV' );
 	} );
 
-	it( 'says what to know before importing, the plugin’s own note first', () => {
-		expect(
-			importNotes( {
-				name: 'Rank Math',
-				note: 'Rank Math imports a CSV only in its PRO version.',
-			} )
-		).toEqual( [
-			'Rank Math imports a CSV only in its PRO version.',
-			'If Rank Math already added any of these redirects itself, skip those rows.',
-		] );
-		expect( importNotes( { name: '', note: '' } ) ).toEqual( [
-			'If your redirect plugin already added any of these redirects itself, skip those rows.',
-		] );
-		expect( importNotes( null ) ).toEqual( [] );
-	} );
-
 	it( 'shows the import notes whenever the CSV button shows, built-in redirects on or off', () => {
-		const provider = { name: 'Redirection', note: '' };
+		const provider = { name: 'Redirection', notes: [ 'One.', 'Two.' ] };
 		const served = config.served;
 		config.served = true;
 		expect( shownImportNotes( { total: 3 }, provider ) ).toEqual( [
-			'If Redirection already added any of these redirects itself, skip those rows.',
+			'One.',
+			'Two.',
 		] );
 		config.served = served;
 		expect( shownImportNotes( { total: 0 }, provider ) ).toEqual( [] );
+		expect( shownImportNotes( { total: 3 }, null ) ).toEqual( [] );
 	} );
 } );
 

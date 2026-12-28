@@ -11,8 +11,11 @@ namespace KilnHierarchyGuard\REST;
 
 use KilnHierarchyGuard\Admin\Notices;
 use KilnHierarchyGuard\Admin\Settings_Page;
+use KilnHierarchyGuard\Ledger;
+use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Read_Failed;
+use KilnHierarchyGuard\Recent_Records;
 use KilnHierarchyGuard\Redirects\Pairs;
 use KilnHierarchyGuard\Subtree;
 use KilnHierarchyGuard\Trash\Change_Log;
@@ -180,13 +183,7 @@ final class Changes_Controller {
 				_n( 'Each change’s redirects are listed for %s minute.', 'Each change’s redirects are listed for %s minutes.', $minutes, 'kiln-hierarchy-guard' ),
 				number_format_i18n( $minutes )
 			);
-			if ( current_user_can( Settings_Page::CAPABILITY ) ) {
-				/* translators: "them" are the redirects the user asked for. */
-				$message .= ' ' . __( 'Find them on the Redirects tab.', 'kiln-hierarchy-guard' );
-				/* translators: "It" is the Redirects tab. */
-				$message .= ' ' . __( 'It has no CSV download.', 'kiln-hierarchy-guard' );
-			}
-			return self::gone( $message );
+			return self::gone( $message . self::where_to_find() );
 		}
 
 		try {
@@ -197,9 +194,30 @@ final class Changes_Controller {
 		}
 		if ( ! empty( $collected['gone'] ) ) {
 			/* translators: Follows "These redirects are no longer available."; "they" are those redirects. */
-			return self::gone( __( 'A page they belong to was deleted for good.', 'kiln-hierarchy-guard' ) );
+			return self::gone( __( 'A page they belong to was permanently deleted.', 'kiln-hierarchy-guard' ) );
 		}
 		return $collected;
+	}
+
+	/**
+	 * Returns the sentences that send the user to the Redirects tab. Empty for users
+	 * who can't open it and while it has no redirects. The CSV file isn't mentioned
+	 * with plain permalinks, when it is empty, and while the tab's first list is
+	 * built, when it has no button.
+	 *
+	 * @return string Starts with a space, unless empty.
+	 */
+	private static function where_to_find(): string {
+		if ( ! current_user_can( Settings_Page::CAPABILITY ) || ! Ledger::has_any_record() ) {
+			return '';
+		}
+		/* translators: "them" are the redirects the user asked for. */
+		$text = ' ' . __( 'Find them in Settings › Hierarchy Guard, on the Redirects tab.', 'kiln-hierarchy-guard' );
+		if ( Paths::pretty() && ! Recent_Records::building() ) {
+			/* translators: "them" are the redirects the user asked for, "there" is the Redirects tab. */
+			$text .= ' ' . __( 'You can download them there as a CSV.', 'kiln-hierarchy-guard' );
+		}
+		return $text;
 	}
 
 	/**

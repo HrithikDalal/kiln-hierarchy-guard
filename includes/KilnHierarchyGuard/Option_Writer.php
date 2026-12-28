@@ -152,12 +152,12 @@ final class Option_Writer {
 	}
 
 	/**
-	 * Reports a failed write under WP_DEBUG.
+	 * Reports a failed read or write under WP_DEBUG.
 	 *
-	 * @param string       $method Method that made the write.
-	 * @param Write_Failed $error  The error.
+	 * @param string    $method Method that made the read or write.
+	 * @param Throwable $error  The error.
 	 */
-	public static function report( string $method, Write_Failed $error ): void {
+	public static function report( string $method, Throwable $error ): void {
 		wp_trigger_error( $method, self::text( $error ) );
 	}
 

@@ -186,6 +186,8 @@ final class AssetsTest extends WP_UnitTestCase {
 
 		$this->assertSame( 'kiln-hierarchy-guard/v1', $config['namespace'] );
 		$this->assertFalse( $config['served'] );
+		$this->assertTrue( $config['recorded'] );
+		$this->assertFalse( $config['hasSubpages'], 'No page is being edited.' );
 		$this->assertFalse( $config['urlsChange'], 'This test site has plain permalinks.' );
 		$this->assertNull( $config['provider'] );
 		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard-redirects' ), $config['setupUrl'], 'This test site has plain permalinks and built-in redirects off: the Redirects tab names both.' );
@@ -208,6 +210,65 @@ final class AssetsTest extends WP_UnitTestCase {
 		$editor = ( new Assets( new Providers(), $this->dir ) )->config();
 		$this->assertSame( '', $editor['setupUrl'], 'Only users who can change the setting get the link.' );
 		$this->assertSame( '', $editor['policyUrl'] );
+	}
+
+	public function test_under_only_warn_the_scripts_read_keep_and_links_to_visible_settings(): void {
+		update_option(
+			Settings::OPTION,
+			[
+				'mode'         => 'warn',
+				'trash_policy' => 'trash_children',
+			]
+		);
+		$this->set_permalink_structure( '/%postname%/' );
+		$filter = static fn(): string => Settings::POLICY_REPARENT;
+		add_filter( 'kiln_hierarchy_guard_default_trash_policy', $filter );
+
+		$config = ( new Assets( new Providers(), $this->dir ) )->config();
+		remove_filter( 'kiln_hierarchy_guard_default_trash_policy', $filter );
+		$this->set_permalink_structure( '' );
+		delete_option( Settings::OPTION );
+
+		$this->assertSame( Settings::POLICY_KEEP, $config['policy'] );
+		$this->assertFalse( $config['recorded'] );
+		$this->assertSame( admin_url( 'options-general.php?page=kiln-hierarchy-guard#kiln-hierarchy-guard-mode' ), $config['policyUrl'], 'The trash row is hidden.' );
+		$this->assertSame( '', $config['setupUrl'], 'Nothing to set up.' );
+	}
+
+	public function test_the_block_editor_reads_whether_the_page_has_subpages(): void {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+		$parent = self::factory()->post->create( [ 'post_type' => 'page' ] );
+		$child  = self::factory()->post->create(
+			[
+				'post_type'   => 'page',
+				'post_parent' => $parent,
+			]
+		);
+		$assets = new Assets( new Providers(), $this->dir );
+		$has    = static function ( int $post_id, bool $block_editor = true ) use ( $assets ): bool {
+			$GLOBALS['post'] = get_post( $post_id );
+			set_current_screen( 'page' );
+			get_current_screen()->is_block_editor( $block_editor );
+			return $assets->config()['hasSubpages'];
+		};
+
+		$this->assertTrue( $has( $parent ) );
+		$this->assertFalse( $has( $child ) );
+		$this->assertFalse( $has( $parent, false ), 'The classic editor doesn’t need it.' );
+		$this->assertFalse( Harness::while_failing( static fn( string $query ): bool => str_contains( $query, 'post_parent = ' . $parent ), static fn(): bool => $has( $parent ) ), 'The query failed.' );
+
+		$cannot = static fn( array $caps, string $cap ): array => 'delete_post' === $cap ? [ 'do_not_allow' ] : $caps;
+		add_filter( 'map_meta_cap', $cannot, 10, 2 );
+		$this->assertFalse( $has( $parent ), 'The user can’t trash the page.' );
+		remove_filter( 'map_meta_cap', $cannot );
+
+		wp_trash_post( $child );
+		$this->assertFalse( $has( $parent ), 'Its only subpage is in the Trash.' );
+
+		$GLOBALS['post'] = get_post( $parent );
+		set_current_screen( 'edit-page' );
+		$this->assertFalse( $assets->config()['hasSubpages'], 'Not an editor.' );
+		unset( $GLOBALS['post'] );
 	}
 
 	public function test_the_list_screen_gets_the_list_table_bundle_only_when_it_asks(): void {

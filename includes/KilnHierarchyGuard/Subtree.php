@@ -108,26 +108,133 @@ final class Subtree {
 	}
 
 	/**
-	 * Checks whether a post has a live child of the same type that isn't published.
+	 * Returns the IDs of published direct children, lowest first.
 	 *
-	 * @param int    $parent_id Parent post ID.
-	 * @param string $post_type Post type name.
-	 * @return bool
+	 * @param int[]  $parent_ids Parent post IDs, at least one.
+	 * @param string $post_type  Post type name.
+	 * @param int    $limit      Maximum IDs to return.
+	 * @return int[]
 	 * @throws Read_Failed When the query failed.
 	 */
-	public static function has_unpublished_children( int $parent_id, string $post_type ): bool {
+	public static function published_children( array $parent_ids, string $post_type, int $limit ): array {
 		global $wpdb;
 
-		$not = array_merge( self::NOT_LIVE, [ 'publish' ] );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query can't exclude a list of statuses.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query doesn't report a failed query.
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_parent IN ( " . implode( ', ', array_fill( 0, count( $parent_ids ), '%d' ) ) . " ) AND post_type = %s AND post_status = 'publish' ORDER BY ID ASC LIMIT %d", array_merge( $parent_ids, [ $post_type, $limit ] ) ) );
+
+		return Ledger::looked_up( $answered, static fn( array $rows ): array => array_map( 'intval', array_column( $rows, 'ID' ) ) );
+	}
+
+	/**
+	 * Returns the posts that have a published direct child.
+	 *
+	 * @param int[]  $parent_ids Parent post IDs, at least one.
+	 * @param string $post_type  Post type name.
+	 * @param int    $left_out   ID of a child that doesn't count, or 0.
+	 * @return int[]
+	 * @throws Read_Failed When the query failed.
+	 */
+	private static function parents_of_published( array $parent_ids, string $post_type, int $left_out ): array {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query doesn't return parents.
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT DISTINCT post_parent FROM {$wpdb->posts} WHERE post_parent IN ( " . implode( ', ', array_fill( 0, count( $parent_ids ), '%d' ) ) . " ) AND post_type = %s AND post_status = 'publish' AND ID <> %d", array_merge( $parent_ids, [ $post_type, $left_out ] ) ) );
+
+		return Ledger::looked_up( $answered, static fn( array $rows ): array => array_map( 'intval', array_column( $rows, 'post_parent' ) ) );
+	}
+
+	/**
+	 * Returns the live direct children that aren't published.
+	 *
+	 * @param int[]  $parent_ids Parent post IDs, at least one.
+	 * @param string $post_type  Post type name.
+	 * @param int    $limit      Maximum number of children to read.
+	 * @param int    $published  ID of a published child that is returned too, or 0.
+	 * @return array<int,int> Parent IDs keyed by post ID.
+	 * @throws Read_Failed When the query failed.
+	 */
+	private static function unpublished_children( array $parent_ids, string $post_type, int $limit, int $published = 0 ): array {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query doesn't report a failed query.
 		$answered = $wpdb->query(
 			$wpdb->prepare(
-				"SELECT ID FROM {$wpdb->posts} WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( " . implode( ', ', array_fill( 0, count( $not ), '%s' ) ) . ' ) LIMIT 1',
-				array_merge( [ $parent_id, $post_type ], $not )
+				"SELECT ID, post_parent FROM {$wpdb->posts} WHERE post_parent IN ( " . implode( ', ', array_fill( 0, count( $parent_ids ), '%d' ) ) . " ) AND post_type = %s AND ( post_status <> 'publish' OR ID = %d ) AND post_status NOT IN ( " . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' ) ORDER BY ID ASC LIMIT %d',
+				array_merge( $parent_ids, [ $post_type, $published ], self::NOT_LIVE, [ $limit ] )
 			)
 		);
 
-		return Ledger::looked_up( $answered, static fn( array $rows ): bool => [] !== $rows );
+		return Ledger::looked_up( $answered, static fn( array $rows ): array => array_map( 'intval', array_column( $rows, 'post_parent', 'ID' ) ) );
+	}
+
+	/**
+	 * Returns which posts have a published page below them. Reads at most count_cap()
+	 * unpublished children per post and level.
+	 *
+	 * @param int[]  $ids       Post IDs.
+	 * @param string $post_type Post type name.
+	 * @param int    $left_out  ID of a post that doesn't count, or 0. The posts below it do.
+	 * @return int[] IDs from $ids.
+	 * @throws Read_Failed When a query failed.
+	 */
+	public static function above_published( array $ids, string $post_type, int $left_out = 0 ): array {
+		$above = [];
+		$found = [];
+		$level = $ids;
+		$seen  = array_fill_keys( $ids, true );
+		$mark  = static function ( int $id ) use ( &$above, &$found ): void {
+			while ( $id > 0 && ! isset( $found[ $id ] ) ) {
+				$found[ $id ] = true;
+				$id           = $above[ $id ] ?? 0;
+			}
+		};
+		$limit = self::count_cap() * count( $ids );
+		$depth = 0;
+		while ( [] !== $level && $depth < self::WALK_DEPTH ) {
+			++$depth;
+			array_map( $mark, self::parents_of_published( $level, $post_type, $left_out ) );
+			$level = array_values( array_filter( $level, static fn( int $id ): bool => ! isset( $found[ $id ] ) ) );
+			$rows  = [] !== $level ? self::unpublished_children( $level, $post_type, $limit, $left_out ) : [];
+			$above = $rows + $above;
+			// A child that is itself in $ids can be marked before its parent is known.
+			array_map( $mark, array_intersect_key( $rows, $found ) );
+			$level = array_keys( array_diff_key( $rows, $seen ) );
+			$seen += $rows;
+		}
+		return array_values( array_filter( $ids, static fn( int $id ): bool => isset( $found[ $id ] ) ) );
+	}
+
+	/**
+	 * Returns the published pages below a post that are closest to it: its published
+	 * direct children, and the published pages below its other live children. Reads
+	 * at most count_cap() unpublished children per level.
+	 *
+	 * @param int    $root_id   Root post ID.
+	 * @param string $post_type Post type name.
+	 * @param int    $limit     Maximum IDs to return.
+	 * @param int[]  $left_out  IDs of posts that aren't returned.
+	 * @param bool   $below     Whether to return the published pages below the posts in $left_out.
+	 * @return int[]
+	 * @throws Read_Failed When a query failed.
+	 */
+	public static function published_below( int $root_id, string $post_type, int $limit, array $left_out = [], bool $below = true ): array {
+		$found = [];
+		$level = [ $root_id ];
+		$seen  = [ $root_id => true ];
+		$depth = 0;
+		while ( [] !== $level && $depth < self::WALK_DEPTH ) {
+			++$depth;
+			$published = self::published_children( $level, $post_type, $limit - count( $found ) + count( $left_out ) );
+			$found     = array_merge( $found, array_diff( $published, $left_out ) );
+			if ( count( $found ) >= $limit ) {
+				break;
+			}
+			$next  = array_keys( self::unpublished_children( $level, $post_type, self::count_cap() ) );
+			$next  = $below ? array_merge( $next, array_intersect( $published, $left_out ) ) : array_diff( $next, $left_out );
+			$level = array_values( array_filter( $next, static fn( int $id ): bool => ! isset( $seen[ $id ] ) ) );
+			$seen += array_fill_keys( $level, true );
+		}
+		return array_slice( $found, 0, $limit );
 	}
 
 	/**
@@ -152,6 +259,28 @@ final class Subtree {
 			$wpdb->prepare(
 				"SELECT ID FROM {$wpdb->posts} WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( " . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' ) AND ID > %d ORDER BY ID ASC LIMIT %d',
 				array_merge( [ $parent_id, $post_type ], self::NOT_LIVE, [ $after_id, $limit ] )
+			)
+		);
+
+		return Ledger::looked_up( $answered, static fn( array $rows ): array => array_map( 'intval', array_column( $rows, 'ID' ) ) );
+	}
+
+	/**
+	 * Returns live posts whose parent is missing, not live or of another post type.
+	 *
+	 * @param string $post_type Post type name.
+	 * @param int    $limit     Maximum IDs to return.
+	 * @return int[]
+	 * @throws Read_Failed When the query failed.
+	 */
+	public static function without_live_parent( string $post_type, int $limit ): array {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query can't check the status of a parent.
+		$answered = $wpdb->query(
+			$wpdb->prepare(
+				"SELECT p.ID FROM ( SELECT DISTINCT post_parent AS ID FROM {$wpdb->posts} WHERE post_parent > 0 ) AS a LEFT JOIN {$wpdb->posts} AS parent ON parent.ID = a.ID JOIN {$wpdb->posts} AS p ON p.post_parent = a.ID WHERE ( parent.ID IS NULL OR parent.post_type <> p.post_type OR parent.post_status IN ( " . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' ) ) AND p.post_type = %s AND p.post_status NOT IN ( ' . implode( ', ', array_fill( 0, count( self::NOT_LIVE ), '%s' ) ) . ' ) LIMIT %d',
+				array_merge( self::NOT_LIVE, [ $post_type ], self::NOT_LIVE, [ $limit ] )
 			)
 		);
 

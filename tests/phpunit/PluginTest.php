@@ -36,7 +36,7 @@ final class PluginTest extends WP_UnitTestCase {
 
 	public function test_plugin_is_loaded(): void {
 		$this->assertTrue( defined( 'KILN_HIERARCHY_GUARD_VERSION' ) );
-		$this->assertSame( '1.0.1', KILN_HIERARCHY_GUARD_VERSION );
+		$this->assertSame( '1.1.0', KILN_HIERARCHY_GUARD_VERSION );
 		$this->assertInstanceOf( Plugin::class, Plugin::instance() );
 		$this->assertSame( Plugin::instance(), Plugin::instance() );
 	}
@@ -242,7 +242,7 @@ final class PluginTest extends WP_UnitTestCase {
 				'"edit_{$post_type}_per_page"'       => 1,
 				"'edit_posts_per_page'"              => 1,
 				"'editable_slug'"                    => 1,
-				"'kiln_hierarchy_guard_list_script'" => 5,
+				"'kiln_hierarchy_guard_list_script'" => 6,
 				"'kiln_hierarchy_guard_tree_script'" => 1,
 				"'the_title'"                        => 1,
 				"'wp_check_post_lock_window'"        => 1,
@@ -258,7 +258,7 @@ final class PluginTest extends WP_UnitTestCase {
 			$this->assertSame( 0, preg_match( '/\$depth\s*<=?\s*\d/', $code ), $file->getFilename() . ' bounds a walk with a bare number.' );
 			$named += preg_match_all( '/\$depth < (?:Subtree|self)::WALK_DEPTH\b/', $code );
 		}
-		$this->assertSame( 5, $named, 'The subtree counts and walks, the search\'s parent paths, the batch resolver\'s ancestors and the pairs\' levels.' );
+		$this->assertSame( 9, $named, 'The subtree counts and walks, the published pages below a page, the pages above a published one, the search\'s parent paths, the batch resolver\'s ancestors, the pairs\' levels, and the levels and paths of the list of all redirects.' );
 		$this->assertSame( 50, Subtree::WALK_DEPTH );
 	}
 
@@ -267,6 +267,7 @@ final class PluginTest extends WP_UnitTestCase {
 
 		$this->assertSame(
 			[
+				'Former_Paths::key calls hash'  => 1,
 				'Ledger::hash calls md5'        => 1,
 				'Ledger::holders calls hash'    => 1,
 				'Ledger::key calls hash'        => 1,
@@ -277,7 +278,7 @@ final class PluginTest extends WP_UnitTestCase {
 				'Records::id calls hash'        => 1,
 			],
 			$counted,
-			'Ledger::hash() is the one md5 of a type and path, read by the two keys, the two cache keys, and the record IDs and their check. The one other md5, the pairs\' cache key, hashes the permalink structure.'
+			'Ledger::hash() is the one md5 of a type and path, read by the three keys, the two cache keys, and the record IDs and their check. The one other md5, the pairs\' cache key, hashes the permalink structure.'
 		);
 	}
 
@@ -349,8 +350,9 @@ final class PluginTest extends WP_UnitTestCase {
 				"Subtree::NOT_LIVE 'auto-draft'",
 				"Subtree::NOT_LIVE 'inherit'",
 				// Queries for posts that are neither in the Trash nor in an internal status, in file order.
-				'Subtree::has_unpublished_children  WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( ',
+				"Subtree::unpublished_children \" ) AND post_type = %s AND ( post_status <> 'publish' OR ID = %d ) AND post_status NOT IN ( \"",
 				'Subtree::live_children  WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( ',
+				"Subtree::without_live_parent ' ) ) AND p.post_type = %s AND p.post_status NOT IN ( '",
 				'Subtree::children_to_trash  WHERE post_parent = %d AND post_type = %s AND ID > %d AND ( post_status NOT IN ( ',
 				'Subtree::count_live_children  WHERE post_parent = %d AND post_type = %s AND post_status NOT IN ( ',
 				"Subtree::count_live_below ' ) AND post_type = %s AND post_status NOT IN ( '",
@@ -386,7 +388,7 @@ final class PluginTest extends WP_UnitTestCase {
 		self::each_token(
 			static function ( array $tokens, int $i, string $owner, string $method ) use ( &$reads ): void {
 				$token = $tokens[ $i ];
-				if ( in_array( $method, [ 'Notices::setup_url', 'Settings_Page::redirects_notices' ], true ) && is_array( $token ) && T_STRING === $token[0] && in_array( $token[1], [ 'serve_redirects', 'pretty', 'switch_refusal', 'switch_refusals' ], true ) ) {
+				if ( in_array( $method, [ 'Notices::setup_url', 'Settings_Page::mode_notices' ], true ) && is_array( $token ) && T_STRING === $token[0] && in_array( $token[1], [ 'serve_redirects', 'pretty', 'switch_refusal', 'switch_refusals' ], true ) ) {
 					$reads[] = $method . ' ' . $token[1];
 				}
 			}
@@ -395,7 +397,7 @@ final class PluginTest extends WP_UnitTestCase {
 		$this->assertSame(
 			[
 				'Notices::setup_url switch_refusals',
-				'Settings_Page::redirects_notices switch_refusals',
+				'Settings_Page::mode_notices switch_refusals',
 			],
 			$reads,
 			'Server::switch_refusals() lists every switch that stops the server; where "Set up redirects" leads and the Redirects tab\'s notices follow each one it lists.'
@@ -527,6 +529,8 @@ final class PluginTest extends WP_UnitTestCase {
 				"Contract::CORE_BULK_TRASH 'trash'"        => 1,
 				"Contract::CORE_QUICK_EDIT 'edit'"         => 1,
 				"Contract::CORE_TRASH_ACTION 'trash'"      => 1,
+				// Request argument for the ID of a record.
+				"Contract::PARAM_REDIRECT 'redirect'"      => 1,
 				// Name of an export format.
 				"Csv::row 'plain'"                         => 1,
 				// Argument of the REST route.
@@ -564,6 +568,8 @@ final class PluginTest extends WP_UnitTestCase {
 				"Pairs_Blocks::trash_blocks 'trash'"       => 1,
 				// Core's post status, which is part of the slug in the Trash.
 				"Paths::trashed_slug 'trash'"              => 1,
+				// Method name.
+				"Processor::register 'handle'"             => 1,
 				// Field of each redirect plugin.
 				"Providers::all 'active'"                  => 7,
 				"Records::page_reason 'trash'"             => 1,
@@ -690,6 +696,7 @@ final class PluginTest extends WP_UnitTestCase {
 		return [
 			[ Settings::class, 'KEY_', true ],
 			[ Settings::class, 'POLICY_', false ],
+			[ Settings::class, 'MODE_', false ],
 			[ Operations::class, 'TYPE_', false ],
 			[ Operations::class, 'PHASE_', false ],
 			[ Change_Log::class, 'ACTION_', false ],
@@ -979,14 +986,17 @@ final class PluginTest extends WP_UnitTestCase {
 		$this->assertSame(
 			[
 				'KilnHierarchyGuard/Compat/Yoast.php:PENDING',
+				'KilnHierarchyGuard/Former_Paths.php:BELOW',
+				'KilnHierarchyGuard/Former_Paths.php:PREFIX',
 				'KilnHierarchyGuard/Ledger.php:KEY_PREFIX',
 				'KilnHierarchyGuard/Ledger.php:TARGET_PREFIX',
 				'KilnHierarchyGuard/Trash/Markers.php:ALIASES',
 				'KilnHierarchyGuard/Trash/Markers.php:MOVED_PREFIX',
 				'KilnHierarchyGuard/Trash/Markers.php:TRASHED_PREFIX',
+				'KilnHierarchyGuard/Trash/Markers.php:UNRECORDED',
 			],
 			$keys,
-			'The plugin\'s six meta keys and key prefixes, each starting from Meta_Guard::PREFIX.'
+			'The plugin\'s nine meta keys and key prefixes, each starting from Meta_Guard::PREFIX.'
 		);
 	}
 

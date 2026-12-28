@@ -68,6 +68,13 @@ describe( 'which rows the Quick Edit warning watches', () => {
 		expect( quickEditFields( window.document, 6 ) ).toBeNull();
 	} );
 
+	it( 'watches a row whose save changes only the URLs of its subpages', () => {
+		render(
+			'data-children="4" data-capped="0" data-urls-change="0" data-subpages-only="1"'
+		);
+		expect( quickEditFields( window.document, 5 ) ).not.toBeNull();
+	} );
+
 	it( 'reads the direct subpages from the Hierarchy cell as a lower bound of those at every level', () => {
 		render();
 		expect(
@@ -103,8 +110,16 @@ describe( 'which rows the Quick Edit warning watches', () => {
 			'There may be other subpages.'
 		).toBe( true );
 		expect(
-			warningShown( true, { count: 1, capped: false }, 'self' )
+			warningShown( true, { count: 1, capped: false }, 'self', true )
 		).toBe( true );
+		expect(
+			warningShown( true, { count: 1, capped: false }, 'self', false ),
+			'The front page has no published subpages.'
+		).toBe( false );
+		expect(
+			warningShown( true, { count: 0, capped: false }, 'self', true ),
+			'The front page’s subpages are gone since the list was displayed.'
+		).toBe( false );
 	} );
 } );
 
@@ -132,6 +147,21 @@ describe( 'which Ajax request is a Quick Edit save', () => {
 				watched
 			)
 		).toEqual( { id: 5, changed: false, latest: 'c1' } );
+	} );
+
+	it( 'counts as changed when a draft without a slug gets one', () => {
+		const drafts = new Map( [
+			[ 5, { slug: '', parent: '0', latest: null } ],
+		] );
+		const saved = ( rest ) =>
+			savedRow(
+				`post_name=&post_parent=0&action=inline-save&post_ID=5&${ rest }`,
+				drafts
+			).changed;
+
+		expect( saved( '_status=draft' ) ).toBe( false );
+		expect( saved( '_status=publish' ) ).toBe( true );
+		expect( saved( 'keep_private=private&_status=draft' ) ).toBe( true );
 	} );
 
 	it( 'is no other request', () => {
@@ -187,18 +217,20 @@ describe( 'Quick Edit on the screen', () => {
 	it.each( [
 		[
 			'below',
-			'Saving will change the URLs of this page and of its 4+ subpages. After you save, you’ll see the redirects to add. The front page’s URL stays the same.',
+			'Saving will change the URLs of this page and of its 4+ subpages. After you save, you’ll get a list of the redirects to add. The front page’s URL stays the same.',
 		],
 		[
 			'self',
-			'Saving will change the URLs of its 4+ subpages. After you save, you’ll see the redirects to add.',
+			'Saving will change the URLs of its published subpages. After you save, you’ll get a list of the redirects to add.',
 		],
 	] )(
 		'says that the front page keeps its URL: %s',
 		async ( front, warning ) => {
-			window.document.querySelector(
+			const cell = window.document.querySelector(
 				'.kiln-hierarchy-guard-cell'
-			).dataset.front = front;
+			);
+			cell.dataset.front = front;
+			cell.dataset.subpagesOnly = 'self' === front ? '1' : '0';
 			fetchHierarchy.mockRejectedValue( new Error( 'offline' ) );
 			inline.edit( 5 );
 			typeSlug( 'about-us' );
@@ -207,6 +239,25 @@ describe( 'Quick Edit on the screen', () => {
 			expect( box().textContent ).toBe( warning );
 		}
 	);
+
+	it( 'shows nothing on the front page without published subpages', async () => {
+		const cell = window.document.querySelector(
+			'.kiln-hierarchy-guard-cell'
+		);
+		cell.dataset.front = 'self';
+		cell.dataset.subpagesOnly = '0';
+		fetchHierarchy.mockResolvedValue( {
+			descendants: { count: 2, capped: false },
+			front: 'self',
+			latest_change: null,
+		} );
+		inline.edit( 5 );
+		typeSlug( 'home-2' );
+		await settle();
+
+		expect( box().hidden ).toBe( true );
+		expect( speak ).not.toHaveBeenCalled();
+	} );
 
 	it( 'reads from the route where the front page is, before the row is reloaded', async () => {
 		fetchHierarchy.mockResolvedValue( {
@@ -219,7 +270,7 @@ describe( 'Quick Edit on the screen', () => {
 		await settle();
 
 		expect( box().textContent ).toBe(
-			'Saving will change the URLs of this page and of its 2 subpages. After you save, you’ll see the redirects to add. The front page’s URL stays the same.'
+			'Saving will change the URLs of this page and of its 2 subpages. After you save, you’ll get a list of the redirects to add. The front page’s URL stays the same.'
 		);
 	} );
 
@@ -236,7 +287,7 @@ describe( 'Quick Edit on the screen', () => {
 
 		expect( box().hidden ).toBe( false );
 		expect( box().textContent ).toBe(
-			'Saving will change the URLs of this page and of its 12 subpages. After you save, you’ll see the redirects to add.'
+			'Saving will change the URLs of this page and of its 12 subpages. After you save, you’ll get a list of the redirects to add.'
 		);
 		expect( speak ).toHaveBeenCalledTimes( 1 );
 	} );
@@ -252,7 +303,7 @@ describe( 'Quick Edit on the screen', () => {
 
 		expect( box().hidden ).toBe( false );
 		expect( box().textContent ).toBe(
-			'Saving will change the URLs of this page and of its 4+ subpages. After you save, you’ll see the redirects to add.'
+			'Saving will change the URLs of this page and of its 4+ subpages. After you save, you’ll get a list of the redirects to add.'
 		);
 		expect(
 			window.document
@@ -303,6 +354,34 @@ describe( 'Quick Edit on the screen', () => {
 			{ change: 'c2' },
 			{ served: true, provider: null }
 		);
+	} );
+
+	it( 'loads and says nothing after a save when old URLs aren’t recorded', async () => {
+		config.recorded = false;
+		fetchHierarchy
+			.mockResolvedValueOnce( {
+				descendants: { count: 12, capped: false },
+				latest_change: null,
+			} )
+			.mockRejectedValue( new Error( 'offline' ) );
+		inline.edit( 5 );
+		typeSlug( 'about-us' );
+		await settle();
+
+		handlers.ajaxSuccess(
+			{},
+			{},
+			{
+				data: 'post_name=about-us&post_parent=7&action=inline-save&post_ID=5',
+			}
+		);
+		await settle();
+		config.recorded = true;
+
+		expect( fetchHierarchy ).toHaveBeenCalledTimes( 1 );
+		expect(
+			window.document.querySelector( '.kiln-hierarchy-guard-urls' )
+		).toBe( null );
 	} );
 
 	/**
@@ -367,17 +446,24 @@ describe( 'Quick Edit on the screen', () => {
 describe( 'the Quick Edit warning', () => {
 	afterEach( () => {
 		config.served = false;
+		config.recorded = true;
 	} );
 
 	it( 'says what happens to the old URLs, as the editors do', () => {
 		config.served = false;
 		expect( warningText( { count: 3, capped: false } ) ).toBe(
-			'Saving will change the URLs of this page and of its 3 subpages. After you save, you’ll see the redirects to add.'
+			'Saving will change the URLs of this page and of its 3 subpages. After you save, you’ll get a list of the redirects to add.'
 		);
 
 		config.served = true;
 		expect( warningText( { count: 1, capped: false } ) ).toBe(
 			'Saving will change the URL of this page and of its 1 subpage. The old URLs will redirect to the new ones.'
+		);
+
+		config.served = false;
+		config.recorded = false;
+		expect( warningText( { count: 3, capped: false } ) ).toBe(
+			'Saving will change the URLs of this page and of its 3 subpages. Links to the old URLs may stop working.'
 		);
 	} );
 } );

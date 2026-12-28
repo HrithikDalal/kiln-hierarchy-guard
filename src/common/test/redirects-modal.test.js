@@ -22,9 +22,10 @@ let displayed = '';
  *
  * @param {number}  total  Number of redirects.
  * @param {boolean} moving Whether a background job still moves subpages.
+ * @param {boolean} served Whether old URLs are redirected.
  * @return {Promise<string[]>} Announced texts.
  */
-async function announced( total, moving = false ) {
+async function announced( total, moving = false, served = true ) {
 	config.locale = 'en-US';
 	speak.mockClear();
 	fetchPairs.mockResolvedValue( {
@@ -47,7 +48,7 @@ async function announced( total, moving = false ) {
 		root.render(
 			createElement( RedirectsModal, {
 				source: { change: 'a' },
-				redirects: { served: true, provider: null },
+				redirects: { served, provider: null },
 				onClose: () => {},
 			} )
 		)
@@ -86,5 +87,12 @@ describe( 'the redirects modal', () => {
 
 		await announced( 2 );
 		expect( displayed ).not.toContain( sentence );
+	} );
+
+	it( 'says that old URLs may not redirect without a redirect plugin', async () => {
+		await announced( 2, false, false );
+		expect( displayed ).toContain(
+			'No redirect plugin was found, so these old URLs may not redirect yet.'
+		);
 	} );
 } );

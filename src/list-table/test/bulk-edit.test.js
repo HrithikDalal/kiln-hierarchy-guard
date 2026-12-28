@@ -7,13 +7,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock( '@wordpress/a11y', () => ( { speak: vi.fn() } ) );
 
 const { speak } = await import( '@wordpress/a11y' );
+const { default: config } = await import( '../../common/config' );
 const { default: bindBulkEdit, updateBulkWarning } =
 	await import( '../bulk-edit' );
 
 /**
  * Renders a list table with an open Bulk Edit form.
  *
- * @param {Array<{id: number, children: number, status: string, checked: boolean, parent: number, front?: string}>} rows Rows.
+ * @param {Array<{id: number, children: number, status: string, checked: boolean, parent: number, front?: string, frontOnly?: boolean, subpagesOnly?: boolean}>} rows Rows.
  */
 function render( rows ) {
 	window.document.body.innerHTML = `
@@ -32,7 +33,7 @@ function render( rows ) {
 			${ rows
 				.map(
 					( row ) =>
-						`<tr id="post-${ row.id }"><th><input type="checkbox" name="post[]" value="${ row.id }"${ row.checked ? ' checked' : '' }></th><td><span class="kiln-hierarchy-guard-cell" data-children="${ row.children }" data-capped="0" data-urls-change="${ 'publish' === row.status ? 1 : 0 }" data-parent="${ row.parent }"${ row.front ? ` data-front="${ row.front }"` : '' }></span></td></tr>`
+						`<tr id="post-${ row.id }"><th><input type="checkbox" name="post[]" value="${ row.id }"${ row.checked ? ' checked' : '' }></th><td><span class="kiln-hierarchy-guard-cell" data-children="${ row.children }" data-capped="0" data-urls-change="${ 'publish' === row.status ? 1 : 0 }" data-subpages-only="${ 'private' === row.status || row.subpagesOnly ? 1 : 0 }" data-parent="${ row.parent }"${ row.front ? ` data-front="${ row.front }"` : '' }${ row.frontOnly ? ' data-front-only="1"' : '' }></span></td></tr>`
 				)
 				.join( '' ) }
 		</tbody></table>`;
@@ -118,6 +119,50 @@ function pageshow( persisted ) {
 	window.dispatchEvent( event );
 }
 
+describe( 'the Bulk Edit warning when old URLs aren’t recorded', () => {
+	afterEach( () => {
+		config.recorded = true;
+	} );
+
+	it( 'says that links may stop working', () => {
+		config.recorded = false;
+		render( [
+			{ id: 1, children: 3, status: 'publish', checked: true, parent: 0 },
+		] );
+		choose( '7' );
+
+		expect( box().textContent ).toBe(
+			'Saving will change the URLs of the pages you’re moving, and of the subpages under 1 of them. Links to the old URLs may stop working.'
+		);
+	} );
+} );
+
+describe( 'the Bulk Edit warning about private pages', () => {
+	const row = ( id, status, children ) => ( {
+		id,
+		children,
+		status,
+		checked: true,
+		parent: 0,
+	} );
+
+	it( 'names only their subpages', () => {
+		render( [ row( 1, 'private', 3 ), row( 2, 'draft', 0 ) ] );
+		choose( '7' );
+		expect( box().textContent ).toBe(
+			'Saving will change the URLs of the subpages under 1 of the pages you’re moving. After you save, you’ll get a list of the redirects to add.'
+		);
+	} );
+
+	it( 'names the pages too when a published page is among them', () => {
+		render( [ row( 1, 'private', 3 ), row( 2, 'publish', 0 ) ] );
+		choose( '7' );
+		expect( box().textContent ).toContain(
+			'the URLs of the pages you’re moving, and of the subpages under 1 of them.'
+		);
+	} );
+} );
+
 describe( 'the Bulk Edit warning about the front page', () => {
 	const row = ( id, fields = {} ) => ( {
 		id,
@@ -141,6 +186,43 @@ describe( 'the Bulk Edit warning about the front page', () => {
 
 		expect( box().hidden ).toBe( false );
 		expect( box().textContent.endsWith( kept ) ).toBe( says );
+	} );
+
+	it( 'names only the subpages when the front page is the only moved page', () => {
+		render( [
+			row( 1, { children: 3, front: 'self', subpagesOnly: true } ),
+		] );
+		choose( '7' );
+
+		expect( box().textContent ).toMatch(
+			/^Saving will change the URLs of the subpages under 1 of the pages you’re moving\. .* The front page’s URL stays the same\.$/
+		);
+	} );
+
+	it( 'leaves out the front page without published subpages', () => {
+		const front = { children: 3, front: 'self' };
+		render( [ row( 1, front ) ] );
+		choose( '7' );
+		expect( box() ).toBe( null );
+
+		render( [ row( 1, front ), row( 2, { children: 3 } ) ] );
+		choose( '7' );
+		expect( box().textContent ).toContain(
+			'the URLs of the pages you’re moving, and of the subpages under 1 of them.'
+		);
+	} );
+
+	it( 'leaves out a page whose only subpage is the front page', () => {
+		const above = { children: 1, front: 'below', frontOnly: true };
+		render( [ row( 1, above ) ] );
+		choose( '7' );
+		expect( box() ).toBe( null );
+
+		render( [ row( 1, above ), row( 2, { children: 3 } ) ] );
+		choose( '7' );
+		expect( box().textContent ).toContain(
+			'the URLs of the pages you’re moving, and of the subpages under 1 of them.'
+		);
 	} );
 } );
 
@@ -185,7 +267,7 @@ describe( 'the Bulk Edit warning', () => {
 
 		expect( box().hidden ).toBe( false );
 		expect( box().textContent ).toBe(
-			'Saving will change the URLs of the pages it moves, and of the subpages under 2 of them. After you save, you’ll see the redirects to add.'
+			'Saving will change the URLs of the pages you’re moving, and of the subpages under 2 of them. After you save, you’ll get a list of the redirects to add.'
 		);
 		expect(
 			window.document

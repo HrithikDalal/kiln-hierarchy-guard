@@ -164,6 +164,7 @@ final class Plugin {
 		}
 		$this->registered = true;
 
+		Database_Read::register();
 		add_action( 'registered_post_type', [ Post_Types::class, 'reset' ] );
 		add_action( 'unregistered_post_type', [ Post_Types::class, 'reset' ] );
 		add_action( 'update_option_' . Settings::OPTION, [ Post_Types::class, 'reset' ] );
@@ -207,6 +208,7 @@ final class Plugin {
 		$notices->register();
 		$tree = $this->keep( new Admin\Tree_View() );
 		$tree->register();
+		$this->keep( new Admin\Unplaced_Pages( $tree ) )->register();
 		$this->keep( new Admin\List_Table( $tree ) )->register();
 		$this->keep( new REST\Hierarchy_Controller( $overview ) )->register();
 		$this->keep( new Admin\Trash_Choice() )->register();

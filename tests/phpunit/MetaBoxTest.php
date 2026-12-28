@@ -79,6 +79,7 @@ final class MetaBoxTest extends WP_UnitTestCase {
 		$html = $this->html( $this->ids['about'] );
 
 		$this->assertStringContainsString( 'data-served="0"', $html, 'The classic confirmation reads whether the type is served.' );
+		$this->assertStringContainsString( 'data-recorded="1"', $html );
 
 		$this->assertStringContainsString( 'data-descendants="3"', $html );
 		$this->assertStringContainsString( 'data-urls-change="1"', $html );
@@ -146,6 +147,15 @@ final class MetaBoxTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'data-served="1"', $this->html( $this->ids['about'] ) );
 	}
 
+	public function test_the_box_says_that_only_warn_records_no_old_urls(): void {
+		update_option( Settings::OPTION, [ Settings::KEY_MODE => Settings::MODE_WARN ] );
+
+		$html = $this->html( $this->ids['about'] );
+
+		$this->assertStringContainsString( 'data-recorded="0"', $html );
+		$this->assertStringContainsString( 'data-served="0"', $html );
+	}
+
 	public function test_under_plain_permalinks_the_box_says_no_url_changes_and_nothing_is_served(): void {
 		update_option( Settings::OPTION, [ 'serve_redirects' => true ] );
 		$this->set_permalink_structure( '' );
@@ -186,7 +196,7 @@ final class MetaBoxTest extends WP_UnitTestCase {
 		foreach (
 			[
 				Settings::POLICY_TRASH_CHILDREN => 'Trashing this page moves its 3 subpages to the Trash too.',
-				Settings::POLICY_KEEP           => 'Trashing this page leaves its 2 subpages where they are.',
+				Settings::POLICY_KEEP           => 'Trashing this page leaves its 2 subpages where they are, but changes their URLs.',
 				Settings::POLICY_REPARENT       => 'Trashing this page moves its 2 subpages under “Company”.',
 			] as $policy => $note
 		) {
@@ -222,7 +232,7 @@ final class MetaBoxTest extends WP_UnitTestCase {
 
 		remove_all_filters( 'kiln_hierarchy_guard_count_cap' );
 		remove_all_filters( 'kiln_hierarchy_guard_trash_policy' );
-		$this->assertStringContainsString( 'Trashing this page leaves its 2+ subpages where they are.', $html );
+		$this->assertStringContainsString( 'Trashing this page leaves its 2+ subpages where they are, but changes their URLs.', $html );
 	}
 
 	public function test_the_box_shows_where_the_page_is_not_its_old_urls(): void {

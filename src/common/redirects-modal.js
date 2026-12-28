@@ -67,7 +67,7 @@ function introSentence( served, provider ) {
 	return provider
 		? __( 'Add these in your redirect plugin.', 'kiln-hierarchy-guard' )
 		: __(
-				'Nothing on this site redirects these old URLs to their new pages yet.',
+				'No redirect plugin was found, so these old URLs may not redirect yet.',
 				'kiln-hierarchy-guard'
 			);
 }

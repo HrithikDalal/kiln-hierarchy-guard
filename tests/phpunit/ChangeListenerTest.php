@@ -112,6 +112,147 @@ final class ChangeListenerTest extends WP_UnitTestCase {
 		$this->assertSame( [], $this->ledger->paths_for( $this->company ) );
 	}
 
+	/**
+	 * Saves the mode.
+	 *
+	 * @param string $mode One of Settings::MODES.
+	 */
+	private function select_mode( string $mode ): void {
+		update_option( Settings::OPTION, [ 'mode' => $mode ] );
+	}
+
+	/**
+	 * Changes a page's slug.
+	 *
+	 * @param int    $post_id Page ID.
+	 * @param string $slug    New slug.
+	 */
+	private function rename( int $post_id, string $slug ): void {
+		wp_update_post(
+			[
+				'ID'        => $post_id,
+				'post_name' => $slug,
+			]
+		);
+	}
+
+	public function test_only_warn_records_no_rename_or_move_and_no_change(): void {
+		$user = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		wp_set_current_user( $user );
+		$this->select_mode( 'warn' );
+
+		$this->rename( $this->about, 'company-info' );
+		wp_update_post(
+			[
+				'ID'          => $this->team,
+				'post_parent' => $this->company,
+			]
+		);
+
+		$this->assertSame( [], $this->ledger->paths_for( $this->about ) );
+		$this->assertSame( [], $this->ledger->paths_for( $this->team ) );
+		$this->assertFalse( Ledger::has_any_record() );
+		$this->assertNull( $this->log->latest( $user ), 'No notice, no list.' );
+	}
+
+	public function test_a_bulk_edit_of_a_page_and_its_subpage_under_only_warn_records_nothing(): void {
+		$user = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		wp_set_current_user( $user );
+		$target = $this->page( 'target' );
+		$this->select_mode( 'warn' );
+
+		$done = $this->bulk_edit( [ $this->about, $this->team ], $target );
+
+		$this->assertSame( [ $this->about, $this->team ], $done['updated'] );
+		$this->assertSame( [ 'target/about', 'target/team' ], [ get_page_uri( $this->about ), get_page_uri( $this->team ) ], 'Precondition: both URLs changed.' );
+		$this->assertFalse( Ledger::has_any_record() );
+		$this->assertNull( $this->log->latest( $user ) );
+	}
+
+	public function test_an_old_path_the_page_already_holds_is_no_change_under_only_warn(): void {
+		global $wpdb;
+		$user = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		$this->rename( $this->about, 'company-info' );
+		// Move the page back without a save, so that its entry stays.
+		$wpdb->update( $wpdb->posts, [ 'post_name' => 'about' ], [ 'ID' => $this->about ] );
+		clean_post_cache( $this->about );
+		wp_set_current_user( $user );
+		$this->select_mode( 'warn' );
+
+		$this->rename( $this->about, 'who-we-are' );
+
+		$this->assertSame( [ 'company/about' ], $this->ledger->paths_for( $this->about ), 'Earlier records are kept.' );
+		$this->assertNull( $this->log->latest( $user ) );
+	}
+
+	public function test_only_warn_still_drops_records_that_another_page_makes_out_of_date(): void {
+		$first  = $this->page( 'old' );
+		$second = $this->page( 'other' );
+		$this->rename( $first, 'new' );
+		$this->assertSame( $first, ( new Resolver( $this->ledger ) )->resolve( 'page', 'old' )->ID, 'Precondition: the old URL leads to the first page.' );
+
+		$this->select_mode( 'warn' );
+		$this->rename( $second, 'old' );
+		$this->assertSame( [], $this->ledger->paths_for( $first ), 'The second page took the URL over.' );
+		$this->rename( $second, 'elsewhere' );
+		$this->select_mode( 'redirect' );
+
+		$this->assertNull( ( new Resolver( $this->ledger ) )->resolve( 'page', 'old' ), 'Not to the first page.' );
+	}
+
+	public function test_only_warn_still_drops_a_record_of_the_page_s_own_url(): void {
+		$this->rename( $this->about, 'company-info' );
+		$this->select_mode( 'warn' );
+
+		$this->rename( $this->about, 'about' );
+
+		$this->assertSame( [], $this->ledger->paths_for( $this->about ) );
+	}
+
+	public function test_deleting_a_page_under_only_warn_moves_only_its_earlier_records_up(): void {
+		$this->rename( $this->about, 'company-info' );
+		$this->select_mode( 'warn' );
+
+		wp_delete_post( $this->about, true );
+
+		$this->assertSame( $this->company, (int) get_post( $this->team )->post_parent, 'Precondition: core moved the subpage up.' );
+		$this->assertSame( [ 'company/about' ], $this->ledger->paths_for( $this->company ), 'Not company/company-info, the URL it was deleted at.' );
+		$this->select_mode( 'redirect' );
+		$this->assertSame( $this->team, ( new Resolver( $this->ledger ) )->resolve( 'page', 'company/about/team' )->ID );
+	}
+
+	public function test_deleting_a_top_level_page_under_only_warn_adds_only_its_earlier_records_to_the_root_list(): void {
+		$this->rename( $this->company, 'firm' );
+		$this->select_mode( 'warn' );
+
+		wp_delete_post( $this->company, true );
+
+		$this->assertSame( [ 'company' ], Root_List::paths( 'page' ) );
+	}
+
+	public function test_deleting_a_page_without_records_under_only_warn_records_nothing(): void {
+		$this->select_mode( 'warn' );
+
+		wp_trash_post( $this->about );
+		wp_delete_post( $this->about, true );
+		wp_delete_post( $this->company, true );
+
+		$this->assertFalse( Ledger::has_any_record() );
+	}
+
+	public function test_a_page_trashed_with_its_subpages_and_deleted_under_only_warn_leaves_them_their_records(): void {
+		update_option( Settings::OPTION, [ 'trash_policy' => 'trash_children' ] );
+		remove_all_filters( 'kiln_hierarchy_guard_trash_policy' );
+		$leadership = $this->page( 'leadership', $this->team );
+		wp_trash_post( $this->about );
+		$this->assertSame( 'trash', get_post_status( $leadership ), 'Precondition: trashed too.' );
+		$this->select_mode( 'warn' );
+
+		wp_delete_post( $this->team, true );
+
+		$this->assertSame( [ 'company/about/team/leadership' ], $this->ledger->paths_for( $leadership ) );
+	}
+
 	public function test_changing_the_parent_records_the_old_chain(): void {
 		wp_update_post(
 			[

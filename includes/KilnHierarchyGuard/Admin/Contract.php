@@ -73,32 +73,36 @@ final class Contract {
 	public const CLASS_VIEW_REDIRECTS = 'kiln-hierarchy-guard-view-redirects';
 	public const CLASS_DIVIDER        = 'kiln-hierarchy-guard-divider';
 	public const CLASS_NUDGE          = 'kiln-hierarchy-guard-nudge';
+	public const CLASS_NO_PARENT      = 'kiln-hierarchy-guard-no-parent';
 
 	/**
 	 * Data attributes.
 	 */
-	public const DATA_CHILDREN    = 'data-children';
-	public const DATA_URLS_CHANGE = 'data-urls-change';
-	public const DATA_FRONT       = 'data-front';
-	public const DATA_POLICY      = 'data-policy';
-	public const DATA_TITLE       = 'data-title';
-	public const DATA_LEVEL       = 'data-level';
-	public const DATA_PARENT      = 'data-parent';
-	public const DATA_SLUG        = 'data-slug';
-	public const DATA_PAGE        = 'data-page';
-	public const DATA_POSITION    = 'data-position';
-	public const DATA_SETSIZE     = 'data-setsize';
-	public const DATA_OPEN        = 'data-open';
-	public const DATA_TYPE        = 'data-type';
-	public const DATA_PLACE       = 'data-place';
-	public const DATA_DESCENDANTS = 'data-descendants';
-	public const DATA_CAPPED      = 'data-capped';
-	public const DATA_SERVED      = 'data-served';
-	public const DATA_CHANGE      = 'data-change';
-	public const DATA_LABEL       = 'data-label';
-	public const DATA_CONFIRM     = 'data-kiln-hierarchy-guard-confirm';
-	public const DATA_CONFIRM_ONE = 'data-kiln-hierarchy-guard-confirm-one';
-	public const DATA_NONCE       = 'data-kiln-hierarchy-guard-nonce';
+	public const DATA_CHILDREN      = 'data-children';
+	public const DATA_URLS_CHANGE   = 'data-urls-change';
+	public const DATA_SUBPAGES_ONLY = 'data-subpages-only';
+	public const DATA_FRONT         = 'data-front';
+	public const DATA_FRONT_ONLY    = 'data-front-only';
+	public const DATA_POLICY        = 'data-policy';
+	public const DATA_TITLE         = 'data-title';
+	public const DATA_LEVEL         = 'data-level';
+	public const DATA_PARENT        = 'data-parent';
+	public const DATA_SLUG          = 'data-slug';
+	public const DATA_PAGE          = 'data-page';
+	public const DATA_POSITION      = 'data-position';
+	public const DATA_SETSIZE       = 'data-setsize';
+	public const DATA_OPEN          = 'data-open';
+	public const DATA_TYPE          = 'data-type';
+	public const DATA_PLACE         = 'data-place';
+	public const DATA_DESCENDANTS   = 'data-descendants';
+	public const DATA_CAPPED        = 'data-capped';
+	public const DATA_SERVED        = 'data-served';
+	public const DATA_RECORDED      = 'data-recorded';
+	public const DATA_CHANGE        = 'data-change';
+	public const DATA_LABEL         = 'data-label';
+	public const DATA_CONFIRM       = 'data-kiln-hierarchy-guard-confirm';
+	public const DATA_CONFIRM_ONE   = 'data-kiln-hierarchy-guard-confirm-one';
+	public const DATA_NONCE         = 'data-kiln-hierarchy-guard-nonce';
 
 	/**
 	 * Values of DATA_FRONT: the page is the front page, or the front page is at any
@@ -110,17 +114,19 @@ final class Contract {
 	/**
 	 * Keys of the settings returned by Assets::config().
 	 */
-	public const CONFIG_NAMESPACE   = 'namespace';
-	public const CONFIG_SERVED      = 'served';
-	public const CONFIG_URLS_CHANGE = 'urlsChange';
-	public const CONFIG_PROVIDER    = 'provider';
-	public const CONFIG_SETUP_URL   = 'setupUrl';
-	public const CONFIG_POLICY_URL  = 'policyUrl';
-	public const CONFIG_POLICY      = 'policy';
-	public const CONFIG_POLICY_COPY = 'policyCopy';
-	public const CONFIG_POST_TYPES  = 'postTypes';
-	public const CONFIG_CAP         = 'cap';
-	public const CONFIG_LOCALE      = 'locale';
+	public const CONFIG_NAMESPACE    = 'namespace';
+	public const CONFIG_SERVED       = 'served';
+	public const CONFIG_RECORDED     = 'recorded';
+	public const CONFIG_URLS_CHANGE  = 'urlsChange';
+	public const CONFIG_HAS_SUBPAGES = 'hasSubpages';
+	public const CONFIG_PROVIDER     = 'provider';
+	public const CONFIG_SETUP_URL    = 'setupUrl';
+	public const CONFIG_POLICY_URL   = 'policyUrl';
+	public const CONFIG_POLICY       = 'policy';
+	public const CONFIG_POLICY_COPY  = 'policyCopy';
+	public const CONFIG_POST_TYPES   = 'postTypes';
+	public const CONFIG_CAP          = 'cap';
+	public const CONFIG_LOCALE       = 'locale';
 
 	/**
 	 * Names in core's list table, Quick Edit and Bulk Edit markup.
@@ -134,6 +140,8 @@ final class Contract {
 	public const CORE_SAVE_BAR         = 'inline-edit-save';
 	public const CORE_SLUG_FIELD       = 'post_name';
 	public const CORE_PARENT_FIELD     = 'post_parent';
+	public const CORE_STATUS_FIELD     = '_status';
+	public const CORE_PRIVATE_FIELD    = 'keep_private';
 	public const CORE_ROW_ACTIONS      = 'row-actions';
 	public const CORE_TRASH_ACTION     = 'trash';
 	public const CORE_ACTION_SEPARATOR = ' | ';
