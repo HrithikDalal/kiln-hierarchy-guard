@@ -60,9 +60,6 @@ function kiln_hierarchy_guard_uninstall_site(): void {
 	} while ( $deleted && 1000 === $read );
 	wp_cache_set_last_changed( 'kiln_hierarchy_guard' );
 
-	// Core adds this prefix to the user options of a site.
-	delete_metadata( 'user', 0, $wpdb->get_blog_prefix() . 'kiln_hierarchy_guard_nudge_dismissed', '', true );
-
 	wp_unschedule_hook( 'kiln_hierarchy_guard_process_batch' );
 	wp_unschedule_hook( 'kiln_hierarchy_guard_watchdog' );
 	wp_unschedule_hook( 'kiln_hierarchy_guard_rebuild_recent' );
@@ -73,8 +70,26 @@ function kiln_hierarchy_guard_uninstall_site(): void {
 	}
 }
 
-// User meta is shared by all sites of a network.
-delete_metadata( 'user', 0, 'kiln_hierarchy_guard_nudge_dismissed', '', true );
+/**
+ * Removes the plugin's user meta, which all sites of a network share. Core adds the
+ * prefix of a site to its user options and keeps them when the site is deleted.
+ */
+function kiln_hierarchy_guard_uninstall_users(): void {
+	global $wpdb;
+
+	$name = 'kiln_hierarchy_guard_nudge_dismissed';
+	$keys = [ $name, $wpdb->base_prefix . $name ];
+	if ( is_multisite() ) {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The metadata API can't search by key pattern.
+		$found = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT meta_key FROM {$wpdb->usermeta} WHERE meta_key LIKE %s", $wpdb->esc_like( $wpdb->base_prefix ) . '%' . $wpdb->esc_like( '_' . $name ) ) );
+		$keys  = array_merge( $keys, preg_grep( '/^' . preg_quote( $wpdb->base_prefix, '/' ) . '\d+_' . $name . '\z/', $found ) );
+	}
+	foreach ( $keys as $key ) {
+		delete_metadata( 'user', 0, $key, '', true );
+	}
+}
+
+kiln_hierarchy_guard_uninstall_users();
 
 if ( is_multisite() ) {
 	$kiln_hierarchy_guard_sites = get_sites(
