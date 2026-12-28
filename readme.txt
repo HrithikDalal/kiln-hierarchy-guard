@@ -83,9 +83,13 @@ Administrators can also download all recorded redirects there as a CSV, at any t
 * One request moves up to 200 subpages, or trashes or restores up to 25. The rest runs in background batches through WP-Cron, or Action Scheduler when it is installed, with a progress notice on the Pages list. Until it is done, the list of redirects is incomplete.
 * On WordPress VIP, when a recorded redirect changes, its exact old URL is purged from VIP's edge cache, up to 50 URLs per request. URLs under it keep a cached redirect until it expires.
 
+= Why it exists =
+
+It started with a deleted parent page and a late night spent putting its subpages back. The story, and more about how it works, is on [the Kiln Hierarchy Guard page at hrithikdalal.com](https://hrithikdalal.com/kiln/hierarchy-guard/).
+
 = Source code =
 
-The source code is at https://github.com/HrithikDalal/kiln-hierarchy-guard. The files in build/ are compiled from src/ with @wordpress/scripts: run `npm install`, then `npm run build`.
+The source code is [on GitHub](https://github.com/HrithikDalal/kiln-hierarchy-guard). The files in build/ are compiled from src/ with @wordpress/scripts: run `npm install`, then `npm run build`.
 
 == Installation ==
 
