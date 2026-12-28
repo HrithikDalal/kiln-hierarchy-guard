@@ -772,9 +772,12 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_page_restored_while_its_parent_is_in_the_trash_keeps_its_own_old_url_after_the_parent_is_deleted(): void {
+		$expected                      = $this->team_s_own_redirects();
+		$expected['leadership']['url'] = home_url( '/company/team/leadership/' );
 		$this->assertSame(
-			$this->team_s_own_redirects(),
-			$this->restored_after_its_parent( [ 'trash about', 'restore team', 'delete about' ] )
+			$expected,
+			$this->restored_after_its_parent( [ 'trash about', 'restore team', 'delete about' ] ),
+			'Leadership is back under Team.'
 		);
 	}
 

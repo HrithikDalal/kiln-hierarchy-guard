@@ -19,6 +19,7 @@ use KilnHierarchyGuard\Redirects\Server;
 use KilnHierarchyGuard\Root_List;
 use KilnHierarchyGuard\Settings;
 use KilnHierarchyGuard\Trash\Change_Log;
+use KilnHierarchyGuard\Trash\Markers;
 use WP_UnitTestCase;
 
 /**
@@ -306,5 +307,76 @@ final class OldUrlsTest extends WP_UnitTestCase {
 
 		$this->assertSame( 'company/people', get_page_uri( $this->ids['team'] ) );
 		$this->assertSame( [ 'company/team' ], $this->ledger->paths_for( $this->ids['team'] ) );
+	}
+
+	/**
+	 * @dataProvider restore_orders
+	 * @param string[] $steps Steps for apply().
+	 */
+	public function test_a_subpage_moved_twice_goes_back_to_its_parent_in_any_order( array $steps ): void {
+		$this->ids['board'] = $this->page( 'board', $this->ids['leadership'] );
+
+		$this->apply( ...$steps );
+
+		$this->assertSame( 'about/team/leadership/board', get_page_uri( $this->ids['board'] ) );
+		$this->assertSame( 'about/team/leadership', get_page_uri( $this->ids['leadership'] ) );
+		$this->assert_no_markers();
+		$this->assert_redirects( [ '/about/team/leadership/board/' => '' ] );
+	}
+
+	/**
+	 * @return array<string,array{0:string[]}>
+	 */
+	public static function restore_orders(): array {
+		$trash = [ 'leadership trash', 'team trash', 'about trash' ];
+		return [
+			'last trashed first'  => [ [ ...$trash, 'about restore', 'team restore', 'leadership restore' ] ],
+			'first trashed first' => [ [ ...$trash, 'leadership restore', 'team restore', 'about restore' ] ],
+			'first, last, middle' => [ [ ...$trash, 'leadership restore', 'about restore', 'team restore' ] ],
+			'middle, first, last' => [ [ ...$trash, 'team restore', 'leadership restore', 'about restore' ] ],
+			'middle, last, first' => [ [ ...$trash, 'team restore', 'about restore', 'leadership restore' ] ],
+			'last, first, middle' => [ [ ...$trash, 'about restore', 'leadership restore', 'team restore' ] ],
+			'two of them'         => [ [ 'leadership trash', 'team trash', 'leadership restore', 'team restore' ] ],
+		];
+	}
+
+	/**
+	 * @dataProvider user_moves
+	 * @param string[] $steps Steps for apply().
+	 */
+	public function test_a_subpage_that_a_user_moved_stays_there( array $steps ): void {
+		$this->apply( ...$steps );
+
+		$this->assertSame( $this->ids['services'], wp_get_post_parent_id( $this->ids['leadership'] ) );
+		$this->assertSame( 'publish', get_post_status( $this->ids['leadership'] ) );
+	}
+
+	/**
+	 * @return array<string,array{0:string[]}>
+	 */
+	public static function user_moves(): array {
+		return [
+			'between the two' => [ [ 'team trash', 'leadership parent services', 'about trash', 'team restore', 'about restore' ] ],
+			'after the two'   => [ [ 'team trash', 'about trash', 'leadership parent services', 'team restore', 'about restore' ] ],
+		];
+	}
+
+	public function test_a_url_between_two_moves_redirects_after_the_restore_if_it_was_used_for_an_hour(): void {
+		$this->apply( 'team trash' );
+		$this->age_moved_markers( $this->ids['team'], DAY_IN_SECONDS );
+		$this->apply( 'about trash', 'team restore', 'about restore' );
+
+		$this->assertSame( 'about/team/leadership', get_page_uri( $this->ids['leadership'] ), 'Precondition.' );
+		$this->assert_redirects( [ '/about/leadership/' => '/about/team/leadership/' ] );
+	}
+
+	/**
+	 * Asserts that no page has a marker.
+	 */
+	private function assert_no_markers(): void {
+		foreach ( $this->ids as $slug => $id ) {
+			$this->assertSame( [], $this->marked_ids( Markers::moved_key( $id ) ), $slug );
+			$this->assertSame( [], $this->marked_ids( Markers::trashed_key( $id ) ), $slug );
+		}
 	}
 }

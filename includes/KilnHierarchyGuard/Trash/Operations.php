@@ -777,14 +777,16 @@ final class Operations {
 		$done    = [];
 		foreach ( $rows as $row ) {
 			$job['cursor'] = $row['meta_id'];
-			$moved         = Markers::decode_moved( $row['value'] );
+			$chain         = Markers::moved_again( $row );
+			$moved         = Markers::joined( $chain );
 			$result        = $this->restore_row( $job, $row['post_id'], $moved );
 			$job           = $result['job'];
 			if ( $result['back'] ) {
 				$by_from[ $moved['to'] ][] = $row['post_id'];
+				$this->keep_urls_between( $chain );
 			}
 			if ( ! $result['stays'] ) {
-				$done[] = $row;
+				$done = array_merge( $done, $chain );
 			}
 		}
 
@@ -951,6 +953,23 @@ final class Operations {
 		$this->ledger->prune_all( $id, $paths );
 		if ( (string) $post->post_name !== $moved['original'] ) {
 			$this->keep_original_url( $id, $root, $moved['original'] );
+		}
+	}
+
+	/**
+	 * Records the URLs that a subpage had between two moves, if it had them for
+	 * INTERIM_AGE.
+	 *
+	 * @param array<int,array{meta_id:int,post_id:int,value:string}> $chain Result of Markers::moved_again().
+	 */
+	private function keep_urls_between( array $chain ): void {
+		$until = null;
+		foreach ( array_reverse( $chain ) as $row ) {
+			$moved = Markers::decode_moved( $row['value'] );
+			if ( null !== $until && $until - $moved['time'] >= self::INTERIM_AGE ) {
+				$this->keep_original_url( $row['post_id'], $moved['to'], $moved['assigned'] );
+			}
+			$until = $moved['time'];
 		}
 	}
 

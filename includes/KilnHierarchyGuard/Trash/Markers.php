@@ -346,6 +346,68 @@ final class Markers {
 	}
 
 	/**
+	 * Returns the marker of a moved subpage, followed by the markers of its later
+	 * moves: those made when the page that it was moved to was trashed too. Only the
+	 * first one is returned when the subpage isn't where the last move put it.
+	 *
+	 * @param array{meta_id:int,post_id:int,value:string} $row A row from rows().
+	 * @return array<int,array{meta_id:int,post_id:int,value:string}> Oldest first.
+	 * @throws Read_Failed When a query failed.
+	 */
+	public static function moved_again( array $row ): array {
+		$parent = (int) wp_get_post_parent_id( $row['post_id'] );
+		$chain  = [ $row ];
+		$to     = self::decode_moved( $row['value'] )['to'];
+		while ( $to > 0 && $to !== $parent ) {
+			$next = self::row_of( $row['post_id'], self::moved_key( $to ) );
+			if ( null === $next || $next['meta_id'] <= end( $chain )['meta_id'] ) {
+				return [ $row ];
+			}
+			$chain[] = $next;
+			$to      = self::decode_moved( $next['value'] )['to'];
+		}
+		return $to === $parent ? $chain : [ $row ];
+	}
+
+	/**
+	 * Joins the markers of consecutive moves into one: from the first parent to the
+	 * last one, with the slug that the subpage gets back.
+	 *
+	 * @param array<int,array{meta_id:int,post_id:int,value:string}> $chain Result of moved_again().
+	 * @return array{to:int,original:string,assigned:string,time:int}
+	 */
+	public static function joined( array $chain ): array {
+		$out = null;
+		foreach ( $chain as $row ) {
+			$next = self::decode_moved( $row['value'] );
+			// A user changed the slug between the two moves if it isn't the assigned one.
+			$out = null !== $out && $out['assigned'] === $next['original'] ? [ 'original' => $out['original'] ] + $next : $next;
+		}
+		return $out;
+	}
+
+	/**
+	 * Returns a post's marker with a key.
+	 *
+	 * @param int    $post_id Subpage ID.
+	 * @param string $key     Marker key.
+	 * @return array{meta_id:int,post_id:int,value:string}|null
+	 * @throws Read_Failed When the query failed.
+	 */
+	private static function row_of( int $post_id, string $key ): ?array {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- get_post_meta() can't tell a failed read from an empty result.
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT meta_id, meta_value FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = %s ORDER BY meta_id DESC LIMIT 1", $post_id, $key ) );
+		$rows     = Ledger::looked_up( $answered, static fn( array $rows ): array => $rows );
+		return [] === $rows ? null : [
+			'meta_id' => (int) $rows[0]['meta_id'],
+			'post_id' => $post_id,
+			'value'   => (string) $rows[0]['meta_value'],
+		];
+	}
+
+	/**
 	 * Deletes markers.
 	 *
 	 * @param array<int,array{meta_id:int,post_id:int,value:string}> $rows Rows from rows().
