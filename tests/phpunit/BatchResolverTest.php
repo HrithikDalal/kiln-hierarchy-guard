@@ -270,6 +270,25 @@ final class BatchResolverTest extends WP_UnitTestCase {
 		$this->assertSame( $few, $many );
 	}
 
+	public function test_a_post_at_an_old_url_when_many_pages_share_slugs(): void {
+		$paths = $this->pages_with_the_same_subpages( 30 );
+		self::factory()->post->create( [ 'post_name' => $paths[0] ] );
+		wp_cache_flush();
+		$levels = 0;
+		$count  = static function ( string $query ) use ( &$levels ): string {
+			$levels += (int) str_contains( $query, 'post_parent IN' );
+			return $query;
+		};
+		$facts  = [];
+		add_filter( 'query', $count );
+		$served = Batch_Resolver::served( $paths, 'page', $facts );
+		remove_filter( 'query', $count );
+		$this->set_permalink_structure( '' );
+
+		$this->assertGreaterThan( 0, $levels, 'Precondition: the pages are read level by level.' );
+		$this->assertSame( Batch_Resolver::NOT_404, $served[ $paths[0] ] );
+	}
+
 	public function test_a_failed_read_of_a_level_is_thrown(): void {
 		$paths  = $this->pages_with_the_same_subpages( 30 );
 		$thrown = false;
@@ -287,6 +306,23 @@ final class BatchResolverTest extends WP_UnitTestCase {
 		$this->set_permalink_structure( '' );
 
 		$this->assertTrue( $thrown );
+	}
+
+	public function test_page_before_attachment_without_core(): void {
+		global $wpdb;
+
+		$lookup = new \ReflectionMethod( Batch_Resolver::class, 'lookup' );
+		Harness::open( $lookup );
+		$attachment = self::factory()->post->create( [ 'post_type' => 'attachment' ] );
+		$page       = self::factory()->post->create( [ 'post_type' => 'page' ] );
+		foreach ( [ $attachment, $page ] as $id ) {
+			$wpdb->update( $wpdb->posts, [ 'post_name' => 'both' ], [ 'ID' => $id ] );
+		}
+		$budget = 0;
+
+		[ $at ] = $lookup->invokeArgs( null, [ [ 'both' ], [], 'page', &$budget ] );
+
+		$this->assertSame( [ 'both' => $page ], $at );
 	}
 
 	/**

@@ -54,7 +54,8 @@ final class Batch_Resolver {
 
 	/**
 	 * Maximum average number of posts per slug that are read with one query. Above
-	 * it, only the posts that can be on one of the paths are read.
+	 * it, the posts are read level by level, and only those below the posts found on
+	 * the level above.
 	 */
 	private const POSTS_PER_SLUG = 10;
 
@@ -704,8 +705,8 @@ final class Batch_Resolver {
 	}
 
 	/**
-	 * Queries the posts that can be at one of the paths or above it, with one query
-	 * per level from the top. Each reads only posts below those of the level above.
+	 * Queries posts that have the slugs of the paths, with one query per level from
+	 * the top. Each reads only posts below those found on the level above.
 	 *
 	 * @param string[] $paths Normalized paths.
 	 * @param string[] $types Post types.
@@ -876,10 +877,11 @@ final class Batch_Resolver {
 	 * @return array{0:array<string,int>,1:string[]} Post IDs by path, and the paths shared by several posts.
 	 */
 	private static function match( array $paths, array $tree, array $types ): array {
-		$out    = [];
-		$unsure = [];
+		$out     = [];
+		$unsure  = [];
+		$parents = [];
 		foreach ( array_unique( array_map( 'strval', $paths ) ) as $path ) {
-			$found = self::full_matches( $path, $tree, $types );
+			$found = self::full_matches( $path, $tree, $types, $parents );
 			$first = array_keys( $found, $types[0], true );
 			$ids   = [] !== $first ? $first : array_keys( $found );
 			if ( count( $ids ) > 1 ) {
@@ -894,19 +896,22 @@ final class Batch_Resolver {
 	/**
 	 * Returns the posts whose full path matches.
 	 *
-	 * @param string                                     $path  Normalized path.
-	 * @param array<int,array<string,array<int,string>>> $tree  Post types keyed by parent ID, slug and post ID.
-	 * @param string[]                                   $types Post types to match, also for the posts above.
+	 * @param string                                     $path    Normalized path.
+	 * @param array<int,array<string,array<int,string>>> $tree    Post types keyed by parent ID, slug and post ID.
+	 * @param string[]                                   $types   Post types to match, also for the posts above.
+	 * @param array<string,int[]>                        $parents IDs of the posts at each path above that have posts below them; updated.
 	 * @return array<int,string> Post types by ID.
 	 */
-	private static function full_matches( string $path, array $tree, array $types ): array {
-		$found = [ 0 => '' ];
-		foreach ( explode( '/', $path ) as $slug ) {
-			$below = [];
-			foreach ( array_keys( $found ) as $parent ) {
-				$below += array_intersect( $tree[ $parent ][ $slug ] ?? [], $types );
-			}
-			$found = $below;
+	private static function full_matches( string $path, array $tree, array $types, array &$parents ): array {
+		$slugs = explode( '/', $path );
+		$slug  = array_pop( $slugs );
+		$above = implode( '/', $slugs );
+		if ( [] !== $slugs ) {
+			$parents[ $above ] ??= array_keys( array_intersect_key( self::full_matches( $above, $tree, $types, $parents ), $tree ) );
+		}
+		$found = [];
+		foreach ( [] !== $slugs ? $parents[ $above ] : [ 0 ] as $parent ) {
+			$found += array_intersect( $tree[ $parent ][ $slug ] ?? [], $types );
 		}
 		return $found;
 	}
