@@ -148,9 +148,9 @@ export default function bindQuickEdit( win, view ) {
 	const watched = new Map();
 
 	/**
-	 * Displays and announces a notice below the heading, and removes the links
-	 * from earlier notices. In WordPress 6.6, only the first event adds the
-	 * dismiss button.
+	 * Displays and announces a notice in the title cell of the saved row, or below
+	 * the heading when the row has none, and removes the links from earlier
+	 * notices. In WordPress 6.6, only the first event adds the dismiss button.
 	 *
 	 * @param {Object}      notice    Notice.
 	 * @param {Object|null} source    Object with the change ID, or null.
@@ -158,19 +158,24 @@ export default function bindQuickEdit( win, view ) {
 	 * @param {number}      postId    ID of the saved post.
 	 */
 	const printNotice = ( notice, source, redirects, postId ) => {
+		const cell = doc.querySelector(
+			`#${ contract.CORE_ROW_ID }${ postId } .${ contract.CORE_TITLE_COLUMN }`
+		);
 		const end = doc.querySelector( `.${ contract.CORE_HEADER_END }` );
-		if ( ! end ) {
+		if ( ! cell && ! end ) {
 			return;
 		}
-		retireUrlsNotices( doc );
-		end.parentNode.insertBefore(
-			urlsNotice(
-				doc,
-				notice,
-				source ? () => view( source, redirects ) : null
-			),
-			end.nextSibling
+		const box = urlsNotice(
+			doc,
+			notice,
+			source ? () => view( source, redirects ) : null
 		);
+		retireUrlsNotices( doc );
+		if ( cell ) {
+			cell.append( box );
+		} else {
+			end.after( box );
+		}
 		$( doc )
 			.trigger( 'wp-updates-notice-added' )
 			.trigger( 'wp-notice-added' );
