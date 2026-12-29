@@ -488,11 +488,11 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 			`a[href*="${ contract.PARAM_UNDER }"]`
 		);
 		if ( count ) {
-			count.textContent = subpagesLabel( total, capped );
-			count.setAttribute(
-				'aria-label',
-				viewSubpagesLabel( total, capped, titleOf( row ) )
-			);
+			const text = count.querySelector( 'span' );
+			const label = viewSubpagesLabel( total, capped, titleOf( row ) );
+			text.textContent = subpagesLabel( total, capped );
+			text.title = label;
+			count.setAttribute( 'aria-label', label );
 		}
 	};
 

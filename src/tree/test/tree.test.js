@@ -1206,6 +1206,9 @@ describe( 'the tree grid', () => {
 		expect( cell.querySelector( 'a' ).getAttribute( 'aria-label' ) ).toBe(
 			'45 subpages: view all pages under “Locations”'
 		);
+		expect( cell.querySelector( 'a span' ).title ).toBe(
+			'45 subpages: view all pages under “Locations”'
+		);
 		expect( document.activeElement ).toBe( row( 9 ) );
 	} );
 

@@ -278,6 +278,9 @@ describe( 'a loaded subpage’s row', () => {
 		expect( cell.querySelector( 'a' ).getAttribute( 'aria-label' ) ).toBe(
 			'1,000+ subpages: view all pages under “About”'
 		);
+		expect( cell.querySelector( 'a span' ).title, 'The tooltip.' ).toBe(
+			'1,000+ subpages: view all pages under “About”'
+		);
 		expect( { ...cell.dataset } ).toEqual( {
 			children: '1000',
 			capped: '1',

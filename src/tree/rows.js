@@ -341,18 +341,20 @@ function hierarchyContent( doc, child, context, labels ) {
 		cell.setAttribute( name, String( value ) );
 	} );
 	if ( count > 0 ) {
-		cell.appendChild(
-			link(
-				doc,
-				subtreeUrl( context.place, context.type, child.id ),
-				subpagesLabel( count, child.children_capped ),
-				viewSubpagesLabel(
-					count,
-					child.children_capped,
-					child.plain_title
-				)
-			)
+		const label = viewSubpagesLabel(
+			count,
+			child.children_capped,
+			child.plain_title
 		);
+		const all = link(
+			doc,
+			subtreeUrl( context.place, context.type, child.id ),
+			'',
+			label
+		);
+		const text = subpagesLabel( count, child.children_capped );
+		all.appendChild( el( doc, 'span', '', text ) ).title = label;
+		cell.appendChild( all );
 	} else {
 		cell.appendChild( dashWithText( doc, labels.noSubpages ) );
 	}

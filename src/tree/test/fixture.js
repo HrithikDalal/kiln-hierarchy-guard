@@ -70,7 +70,7 @@ function titleCell( row ) {
 function hierarchyCell( row ) {
 	const toggle = undefined === row.toggle ? row.children > 0 : row.toggle;
 	const count = row.children
-		? `<a href="edit.php?post_type=page&kiln_hierarchy_guard_under=${ row.id }">${ row.children } subpages</a>`
+		? `<a href="edit.php?post_type=page&kiln_hierarchy_guard_under=${ row.id }"><span>${ row.children } subpages</span></a>`
 		: '<span aria-hidden="true">—</span>';
 	const open = row.open ? ` data-open="${ row.open }"` : '';
 	// The title without markup, unless the test sets another name.
