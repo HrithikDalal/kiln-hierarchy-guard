@@ -18,9 +18,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * When a page is trashed or deleted, only its own path is recorded, on the page
  * that its subpages move under. This class also stores the path that each moved
- * subpage had, for the CSV file of all redirects. Nothing else reads it. The
- * paths are left out of WXR exports. A failed query doesn't stop the trash or the
- * deletion. The file then lacks the paths that weren't stored.
+ * subpage had, for the CSV file of all redirects and for
+ * Change_Listener::record_earlier(). The paths are left out of WXR exports. A
+ * failed query doesn't stop the trash or the deletion. The file then lacks the
+ * paths that weren't stored.
  */
 final class Former_Paths {
 
