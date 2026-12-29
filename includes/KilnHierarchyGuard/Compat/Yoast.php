@@ -134,6 +134,20 @@ final class Yoast {
 	}
 
 	/**
+	 * Rebuilds the indexables of all pending pages, in as many runs as needed. Stops
+	 * when a run leaves the oldest pending page in place.
+	 */
+	public function rebuild_all_pending(): void {
+		$last = null;
+		$next = array_key_first( self::pending( 1 ) );
+		while ( null !== $next && $next !== $last ) {
+			$this->rebuild_pending();
+			$last = $next;
+			$next = array_key_first( self::pending( 1 ) );
+		}
+	}
+
+	/**
 	 * Schedules a run on activation if pages are pending.
 	 */
 	public static function resume(): void {

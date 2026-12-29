@@ -306,6 +306,30 @@ final class YoastCompatTest extends WP_UnitTestCase {
 		$this->assertFalse( wp_next_scheduled( Yoast::HOOK ) );
 	}
 
+	public function test_all_waiting_pages_are_rebuilt_however_long_it_takes(): void {
+		$this->page( 'jobs', $this->page( 'careers', $this->ids['about'] ) );
+		$this->page( 'news', $this->page( 'press', $this->ids['about'] ) );
+		wp_trash_post( $this->ids['about'] );
+		$this->watcher()->built = [];
+
+		$this->slow_builds()->rebuild_all_pending();
+
+		$this->assertCount( 3, $this->watcher()->built, 'One run ends after two pages.' );
+		$this->assertFalse( wp_next_scheduled( Yoast::HOOK ) );
+	}
+
+	public function test_rebuilding_all_ends_at_a_flag_that_cannot_be_taken_off(): void {
+		wp_trash_post( $this->ids['about'] );
+		$this->watcher()->built = [];
+		$keep                   = static fn( $check, $object_id, $meta_key ) => Yoast::PENDING === $meta_key ? false : $check;
+		add_filter( 'delete_post_metadata', $keep, 10, 3 );
+
+		$this->slow_builds()->rebuild_all_pending();
+		remove_filter( 'delete_post_metadata', $keep, 10 );
+
+		$this->assertSame( [ $this->ids['team'] ], $this->watcher()->built );
+	}
+
 	public function test_deactivation_clears_the_run(): void {
 		wp_trash_post( $this->ids['about'] );
 		$this->assertNotFalse( wp_next_scheduled( Yoast::HOOK ), 'Precondition: a page waits.' );

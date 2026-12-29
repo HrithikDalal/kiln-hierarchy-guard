@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard\Batch;
 
+use KilnHierarchyGuard\Compat\Yoast;
 use KilnHierarchyGuard\Option_Writer;
 use KilnHierarchyGuard\Read_Failed;
 use KilnHierarchyGuard\Trash\Operations;
@@ -54,14 +55,23 @@ final class CLI_Command {
 	private Processor $processor;
 
 	/**
+	 * Yoast SEO compatibility.
+	 *
+	 * @var Yoast
+	 */
+	private Yoast $yoast;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param Queue     $queue     Background job queue.
 	 * @param Processor $processor Background job processor.
+	 * @param Yoast     $yoast     Yoast SEO compatibility.
 	 */
-	public function __construct( Queue $queue, Processor $processor ) {
+	public function __construct( Queue $queue, Processor $processor, Yoast $yoast ) {
 		$this->queue     = $queue;
 		$this->processor = $processor;
+		$this->yoast     = $yoast;
 	}
 
 	/**
@@ -95,6 +105,7 @@ final class CLI_Command {
 			\WP_CLI::error( Option_Writer::text( $e ) );
 			return;
 		}
+		$this->yoast->rebuild_all_pending();
 		$busy   = count( array_filter( $ran['busy'], fn( int $root_id ): bool => $this->queue->has( $root_id ) ) );
 		$failed = count( $ran['failed'] );
 		if ( 0 === $busy && 0 === $failed && [] === $ran['queued'] ) {
