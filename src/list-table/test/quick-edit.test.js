@@ -292,6 +292,30 @@ describe( 'Quick Edit on the screen', () => {
 		expect( speak ).toHaveBeenCalledTimes( 1 );
 	} );
 
+	it( 'adds an element with each text, for scripts that watch the list', async () => {
+		fetchHierarchy.mockResolvedValue( {
+			descendants: { count: 12, capped: false },
+			latest_change: null,
+		} );
+		inline.edit( 5 );
+		const added = [];
+		const observer = new window.MutationObserver( ( records ) =>
+			added.push(
+				...records.flatMap( ( record ) => [ ...record.addedNodes ] )
+			)
+		);
+		observer.observe( window.document.getElementById( 'the-list' ), {
+			childList: true,
+			subtree: true,
+		} );
+		typeSlug( 'about-us' );
+		await settle();
+		observer.disconnect();
+
+		expect( added.map( ( node ) => node.nodeName ) ).toEqual( [ 'P' ] );
+		expect( box().children.length ).toBe( 1 );
+	} );
+
 	it( 'warns from the row’s Hierarchy cell when the count can’t be loaded', async () => {
 		fetchHierarchy.mockRejectedValue(
 			new Error( 'rest_cookie_invalid_nonce' )

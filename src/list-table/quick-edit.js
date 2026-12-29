@@ -11,6 +11,7 @@ import { subpageUrlsChange } from '../common/copy';
 import { getsSlug } from '../common/slug';
 import { speakAfterSave, warningText } from './quick-edit-words';
 import { retireUrlsNotices, urlsNotice } from './urls-notices';
+import showText from './warning-box';
 
 /**
  * Returns the redirect settings of the list's post type.
@@ -223,7 +224,6 @@ export default function bindQuickEdit( win, view ) {
 		box.className =
 			'notice notice-warning notice-alt inline kiln-hierarchy-guard-quick-edit';
 		box.hidden = true;
-		box.appendChild( doc.createElement( 'p' ) );
 		bar.insertBefore( box, bar.firstChild );
 
 		let descendants = null;
@@ -269,14 +269,13 @@ export default function bindQuickEdit( win, view ) {
 					: field.removeAttribute( 'aria-describedby' )
 			);
 			if ( show ) {
-				box.firstChild.textContent = warningText(
-					descendants,
-					front,
-					subpagesOnly
+				showText(
+					box,
+					warningText( descendants, front, subpagesOnly )
 				);
 				if ( ! spoken ) {
 					spoken = true;
-					speak( box.firstChild.textContent, 'polite' );
+					speak( box.textContent, 'polite' );
 				}
 			}
 		};
