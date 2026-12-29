@@ -242,7 +242,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$tree    = $this->get( $route, $params + [ 'tree' => '1' ] )->get_data();
 		$cost    = $wpdb->num_queries - $queries;
 
-		$this->assertSame( [ 'id', 'child_of', 'children', 'children_total', 'children_capped', 'has_more' ], array_keys( $tree ), 'What the tree reads: no ancestors, descendants, redirects or trash policy.' );
+		$this->assertSame( [ 'id', 'child_of', 'texts', 'children', 'children_total', 'children_capped', 'has_more' ], array_keys( $tree ), 'What the tree reads: no ancestors, descendants, redirects or trash policy.' );
 		foreach ( array_keys( $tree ) as $key ) {
 			$this->assertSame( $full[ $key ], $tree[ $key ], "The panel's {$key} too." );
 		}
@@ -469,18 +469,81 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertSame( $author, $children[ $this->ids['team'] ]['author_id'] );
 		$this->assertSame(
 			[
-				'approved' => 2,
-				'pending'  => 1,
+				'approved'      => 2,
+				'pending'       => 1,
+				'approved_text' => '2 approved comments',
+				'pending_text'  => '1 pending comment',
 			],
 			$children[ $this->ids['team'] ]['comments']
 		);
 		$this->assertSame(
 			[
-				'approved' => 0,
-				'pending'  => 0,
+				'approved'      => 0,
+				'pending'       => 0,
+				'approved_text' => 'No comments',
+				'pending_text'  => 'No comments',
 			],
 			$children[ $this->ids['history'] ]['comments']
 		);
+	}
+
+	public function test_the_comment_texts_are_core_s_for_approved_or_pending_comments_only(): void {
+		$comment = fn( string $slug, string $approved ): int => self::factory()->comment->create(
+			[
+				'comment_post_ID'  => $this->ids[ $slug ],
+				'comment_approved' => $approved,
+			]
+		);
+		$comment( 'team', '1' );
+		$comment( 'history', '0' );
+
+		$children = array_column( $this->get( '/posts/' . $this->ids['about'] . '/hierarchy' )->get_data()['children'], 'comments', 'id' );
+
+		$this->assertSame( [ '1 comment', 'No pending comments' ], [ $children[ $this->ids['team'] ]['approved_text'], $children[ $this->ids['team'] ]['pending_text'] ] );
+		$this->assertSame( [ 'No approved comments', '1 pending comment' ], [ $children[ $this->ids['history'] ]['approved_text'], $children[ $this->ids['history'] ]['pending_text'] ] );
+	}
+
+	public function test_the_texts_of_core_s_rows_come_from_wordpress_s_own_translation(): void {
+		wp_update_post(
+			[
+				'ID'         => $this->ids['team'],
+				'post_title' => '',
+				'post_date'  => '2026-09-02 15:04:00',
+			]
+		);
+		$german = [
+			'Edit &#8220;%s&#8221;' => '&#8222;%s&#8220; bearbeiten',
+			'Published'             => 'Veröffentlicht',
+			'%1$s at %2$s'          => '%1$s um %2$s Uhr',
+			'Y/m/d'                 => 'd.m.Y',
+			'g:i a'                 => 'G:i',
+			'(no title)'            => '(kein Titel)',
+			'No comments'           => 'Keine Kommentare',
+		];
+		$loaded = [];
+		add_filter( 'gettext_default', static fn( string $translation, string $text ): string => $german[ $text ] ?? $translation, 10, 2 );
+		add_filter(
+			'load_textdomain_mofile',
+			static function ( string $file, string $domain ) use ( &$loaded ): string {
+				if ( 'default' === $domain ) {
+					$loaded[] = basename( $file );
+				}
+				return $file;
+			},
+			10,
+			2
+		);
+
+		$data = $this->get( '/posts/' . $this->ids['about'] . '/hierarchy', [ 'tree' => '1' ] )->get_data();
+		$team = array_column( $data['children'], null, 'id' )[ $this->ids['team'] ];
+
+		$this->assertSame( [ 'admin-' . determine_locale() . '.mo' ], $loaded, 'REST requests load only the texts of the site.' );
+		$this->assertSame( '„%s“ bearbeiten', $data['texts']['edit_label'] );
+		$this->assertSame( 'Trash', $data['texts']['trash_text'] );
+		$this->assertSame( 'Veröffentlicht', $team['date']['label'] );
+		$this->assertSame( '02.09.2026 um 15:04 Uhr', $team['date']['date'] );
+		$this->assertSame( '(kein Titel)', $team['title'] );
+		$this->assertSame( 'Keine Kommentare', $team['comments']['approved_text'] );
 	}
 
 	public function test_a_child_another_user_is_editing_says_who(): void {

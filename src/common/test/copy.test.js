@@ -1123,8 +1123,18 @@ describe( 'the Tree view', () => {
 		);
 	} );
 
-	it( 'words a loaded row’s actions as core does', () => {
-		const labels = treeRowLabels( 'About' );
+	it( 'takes the texts of core’s row actions from the REST route', () => {
+		const labels = treeRowLabels( 'About', {
+			edit_text: 'Bearbeiten',
+			edit_label: '„%s“ bearbeiten',
+			trash_text: 'Papierkorb',
+			trash_label: '„%s“ in den Papierkorb verschieben',
+			view_text: 'Anzeigen',
+			view_label: '„%s“ anzeigen',
+			details: 'Weitere Details anzeigen',
+			no_author: '(kein Autor)',
+			no_title: 'kein Titel',
+		} );
 		expect( [
 			labels.edit,
 			labels.editLabel,
@@ -1132,15 +1142,21 @@ describe( 'the Tree view', () => {
 			labels.trashLabel,
 			labels.view,
 			labels.viewLabel,
+			labels.details,
+			labels.noAuthor,
+			labels.noTitle,
 			labels.subpages,
 			labels.subpagesLabel,
 		] ).toEqual( [
-			'Edit',
-			'Edit “About”',
-			'Trash',
-			'Move “About” to the Trash',
-			'View',
-			'View “About”',
+			'Bearbeiten',
+			'„About“ bearbeiten',
+			'Papierkorb',
+			'„About“ in den Papierkorb verschieben',
+			'Anzeigen',
+			'„About“ anzeigen',
+			'Weitere Details anzeigen',
+			'(kein Autor)',
+			'kein Titel',
 			'View subpages',
 			'View subpages of “About”',
 		] );

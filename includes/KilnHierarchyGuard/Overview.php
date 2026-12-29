@@ -254,7 +254,7 @@ final class Overview {
 	 * @param WP_Post $post          Post.
 	 * @param int     $children_page Page of children, from 1.
 	 * @param int     $per_page      Children per page, at most MAX_CHILDREN_PER_PAGE.
-	 * @return array{id:int,child_of:string,children:array<int,array<string,mixed>>,children_total:int,children_capped:bool,has_more:bool}
+	 * @return array{id:int,child_of:string,texts:array<string,string>,children:array<int,array<string,mixed>>,children_total:int,children_capped:bool,has_more:bool}
 	 */
 	public function subpages( WP_Post $post, int $children_page = 1, int $per_page = self::CHILDREN_PER_PAGE ): array {
 		$id            = (int) $post->ID;
@@ -264,9 +264,11 @@ final class Overview {
 		$per_page      = max( 1, min( self::MAX_CHILDREN_PER_PAGE, $per_page ) );
 		$total         = Subtree::count_live_children( $id, $type, $cap + 1 );
 
+		Core_Texts::load();
 		return [
 			'id'              => $id,
 			'child_of'        => self::child_of( $post ),
+			'texts'           => Core_Texts::row(),
 			'children'        => $this->children( $id, $type, $children_page, $per_page, $total > $cap ? null : $total ),
 			'children_total'  => min( $total, $cap ),
 			'children_capped' => $total > $cap,
@@ -350,7 +352,7 @@ final class Overview {
 		$title = html_entity_decode( $raw, ENT_QUOTES, 'UTF-8' );
 		$title = $strip ? wp_strip_all_tags( $title ) : $title;
 		// Tests the raw title, like _draft_or_post_title().
-		return empty( $raw ) || '' === $title ? __( '(no title)', 'kiln-hierarchy-guard' ) : $title;
+		return empty( $raw ) || '' === $title ? Core_Texts::untitled() : $title;
 	}
 
 	/**
@@ -514,17 +516,18 @@ final class Overview {
 	 *
 	 * @param WP_Post        $child   The child post.
 	 * @param array<int,int> $pending Result of pending_comments().
-	 * @return array{approved:int,pending:int}|null
+	 * @return array{approved:int,pending:int,approved_text:string,pending_text:string}|null
 	 */
 	private static function comments( WP_Post $child, array $pending ): ?array {
 		$id = (int) $child->ID;
 		if ( post_password_required( $child ) && ! current_user_can( 'edit_post', $id ) ) {
 			return null;
 		}
-		return [
+		$counts = [
 			'approved' => (int) get_comments_number( $child ),
 			'pending'  => $pending[ $id ] ?? 0,
 		];
+		return $counts + Core_Texts::comments( $counts['approved'], $counts['pending'] );
 	}
 
 	/**
@@ -599,7 +602,7 @@ final class Overview {
 			'author_id'       => (int) $child->post_author,
 			'states'          => $states,
 			'locked_by'       => $names[ $holder ] ?? null,
-			'date'            => self::date( $child ),
+			'date'            => Core_Texts::date( $child ),
 			'view_link'       => self::view_link( $child ),
 			'trash_link'      => self::trash_link( $child ),
 		];
@@ -743,44 +746,6 @@ final class Overview {
 			$classes[] = 'post_tag' === $taxonomy ? 'tag-' . $term_class : sanitize_html_class( $taxonomy . '-' . $term_class, $taxonomy . '-' . $term->term_id );
 		}
 		return $classes;
-	}
-
-	/**
-	 * Returns the label and date shown in core's Date column.
-	 *
-	 * @param WP_Post $post Post.
-	 * @return array{label:string,date:string,missed:bool}
-	 */
-	public static function date( WP_Post $post ): array {
-		if ( '0000-00-00 00:00:00' === $post->post_date ) {
-			$date = __( 'Unpublished', 'kiln-hierarchy-guard' );
-			$late = false;
-		} else {
-			$date = sprintf(
-				/* translators: 1: post date, 2: post time. */
-				__( '%1$s at %2$s', 'kiln-hierarchy-guard' ),
-				/* translators: Post date format. See https://www.php.net/manual/datetime.format.php */
-				get_the_time( __( 'Y/m/d', 'kiln-hierarchy-guard' ), $post ),
-				/* translators: Post time format. See https://www.php.net/manual/datetime.format.php */
-				get_the_time( __( 'g:i a', 'kiln-hierarchy-guard' ), $post )
-			);
-			$late = time() > (int) get_post_timestamp( $post );
-		}
-
-		$missed = 'future' === $post->post_status && $late;
-		if ( 'publish' === $post->post_status ) {
-			$label = __( 'Published', 'kiln-hierarchy-guard' );
-		} elseif ( 'future' === $post->post_status ) {
-			$label = $missed ? __( 'Missed schedule', 'kiln-hierarchy-guard' ) : __( 'Scheduled', 'kiln-hierarchy-guard' );
-		} else {
-			$label = __( 'Last Modified', 'kiln-hierarchy-guard' );
-		}
-
-		return [
-			'label'  => $label,
-			'date'   => $date,
-			'missed' => $missed,
-		];
 	}
 
 	/**

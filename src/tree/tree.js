@@ -662,6 +662,7 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 				setsize: child.setsize,
 				place: data.dataset.place,
 				type: data.dataset.type,
+				texts: result.texts,
 			} );
 			place( node );
 			if ( child.children_count > 0 && child.edit_link ) {

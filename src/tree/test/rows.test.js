@@ -4,7 +4,7 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { childRow, placeUrl, safeHref, statusRow } from '../rows';
-import { child, coreRow, mountScreen } from './fixture';
+import { child, coreRow, mountScreen, TEXTS } from './fixture';
 
 const PLACE =
 	'https://example.org/wp-admin/edit.php?post_type=page&kiln_hierarchy_guard_view=tree&paged=2';
@@ -16,6 +16,7 @@ const context = ( overrides = {} ) => ( {
 	setsize: 3,
 	place: PLACE,
 	type: 'page',
+	texts: TEXTS,
 	...overrides,
 } );
 
@@ -336,19 +337,39 @@ describe( 'a loaded subpage’s row', () => {
 	it.each( [
 		[ null, '' ],
 		[
-			{ approved: 0, pending: 0 },
+			{
+				approved: 0,
+				pending: 0,
+				approved_text: 'No comments',
+				pending_text: 'No comments',
+			},
 			'<span aria-hidden="true">—</span><span class="screen-reader-text">No comments</span><span class="post-com-count post-com-count-pending post-com-count-no-pending"><span class="comment-count comment-count-no-pending" aria-hidden="true">0</span><span class="screen-reader-text">No comments</span></span>',
 		],
 		[
-			{ approved: 1, pending: 0 },
+			{
+				approved: 1,
+				pending: 0,
+				approved_text: '1 comment',
+				pending_text: 'No pending comments',
+			},
 			'<a href="edit-comments.php?p=5&amp;comment_status=approved" class="post-com-count post-com-count-approved"><span class="comment-count-approved" aria-hidden="true">1</span><span class="screen-reader-text">1 comment</span></a><span class="post-com-count post-com-count-pending post-com-count-no-pending"><span class="comment-count comment-count-no-pending" aria-hidden="true">0</span><span class="screen-reader-text">No pending comments</span></span>',
 		],
 		[
-			{ approved: 2, pending: 3 },
+			{
+				approved: 2,
+				pending: 3,
+				approved_text: '2 approved comments',
+				pending_text: '3 pending comments',
+			},
 			'<a href="edit-comments.php?p=5&amp;comment_status=approved" class="post-com-count post-com-count-approved"><span class="comment-count-approved" aria-hidden="true">2</span><span class="screen-reader-text">2 approved comments</span></a><a href="edit-comments.php?p=5&amp;comment_status=moderated" class="post-com-count post-com-count-pending"><span class="comment-count-pending" aria-hidden="true">3</span><span class="screen-reader-text">3 pending comments</span></a>',
 		],
 		[
-			{ approved: 0, pending: 1 },
+			{
+				approved: 0,
+				pending: 1,
+				approved_text: 'No approved comments',
+				pending_text: '1 pending comment',
+			},
 			'<span class="post-com-count post-com-count-no-comments"><span class="comment-count comment-count-no-comments" aria-hidden="true">0</span><span class="screen-reader-text">No approved comments</span></span><a href="edit-comments.php?p=5&amp;comment_status=moderated" class="post-com-count post-com-count-pending"><span class="comment-count-pending" aria-hidden="true">1</span><span class="screen-reader-text">1 pending comment</span></a>',
 		],
 	] )( 'prints core’s Comments cell for %o', ( comments, html ) => {
