@@ -261,6 +261,15 @@ final class OldUrlsTest extends WP_UnitTestCase {
 		];
 	}
 
+	public function test_an_earlier_url_below_a_page_does_not_hide_those_of_a_page_that_moved_away(): void {
+		$this->ids['board'] = $this->page( 'board', $this->ids['leadership'] );
+		$this->ids['news']  = $this->page( 'news', $this->ids['services'] );
+
+		$this->apply( 'about slug company', 'news parent team', 'news parent board', 'team slug people', 'news parent none', 'team slug crew' );
+
+		$this->assert_redirects( [ '/company/team/leadership/board/news/' => '/news/' ] );
+	}
+
 	public function test_a_url_that_another_page_uses_now_is_not_recorded(): void {
 		$this->apply( 'about slug company' );
 		$this->ids['new']  = $this->page( 'about' );

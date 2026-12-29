@@ -215,11 +215,11 @@ final class Change_Listener {
 	private function record_earlier( array $paths, WP_Post $before ): void {
 		$type = (string) $before->post_type;
 		$left = self::EARLIER_PATHS;
-		foreach ( $this->unrecorded_paths( $paths, $before ) as [ $id, $path, $below ] ) {
+		foreach ( $this->unrecorded_paths( $paths, $before ) as [ $id, $path, $moved ] ) {
 			if ( --$left < 0 ) {
 				return;
 			}
-			if ( null === $this->ledger->holders( $type, $path )[ $path ] && null === get_page_by_path( $path, OBJECT, $type ) && $this->ledger->record( $id, $path ) && $below ) {
+			if ( null === $this->ledger->holders( $type, $path )[ $path ] && null === get_page_by_path( $path, OBJECT, $type ) && $this->ledger->record( $id, $path ) && $moved ) {
 				Former_Paths::add_mark( $id, $type, $path );
 			}
 		}
@@ -233,7 +233,7 @@ final class Change_Listener {
 	 *
 	 * @param array<int,string> $paths  Result of Subpage_Urls::old_paths().
 	 * @param WP_Post           $before The page before the save.
-	 * @return iterable<array{0:int,1:string,2:bool}> Post ID, path, and whether only a page below the post had it.
+	 * @return iterable<array{0:int,1:string,2:bool}> Post ID, path, and whether it is a moved record.
 	 * @throws Read_Failed When a query failed.
 	 */
 	private function unrecorded_paths( array $paths, WP_Post $before ): iterable {
@@ -249,9 +249,8 @@ final class Change_Listener {
 			}
 			$rows ??= $this->records_below( $type, $this->path_before( $before ) );
 			foreach ( $rows as $row ) {
-				$holder = (int) $row['post_id'];
 				if ( str_starts_with( $row['meta_value'], $paths[ $id ] . '/' ) ) {
-					yield [ $holder, $path . substr( $row['meta_value'], strlen( $paths[ $id ] ) ), metadata_exists( 'post', $holder, Former_Paths::key( Former_Paths::BELOW, $type, $row['meta_value'] ) ) ];
+					yield [ (int) $row['post_id'], $path . substr( $row['meta_value'], strlen( $paths[ $id ] ) ), true ];
 				}
 			}
 		}
@@ -269,7 +268,7 @@ final class Change_Listener {
 		global $wpdb;
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The metadata API can't search by the start of a value.
-		$answered = $wpdb->query( $wpdb->prepare( "SELECT pm.post_id, pm.meta_value FROM {$wpdb->postmeta} pm JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key LIKE %s AND pm.meta_value LIKE %s AND p.post_type = %s ORDER BY pm.meta_id DESC LIMIT %d", $wpdb->esc_like( Ledger::KEY_PREFIX ) . '%', $wpdb->esc_like( $path . '/' ) . '%', $type, self::EARLIER_PATHS ) );
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT pm.post_id, pm.meta_value FROM {$wpdb->postmeta} pm FORCE INDEX ( meta_key ) STRAIGHT_JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key LIKE %s AND pm.meta_value LIKE %s AND p.post_type = %s ORDER BY pm.meta_id DESC LIMIT %d", $wpdb->esc_like( Ledger::KEY_PREFIX ) . '%', $wpdb->esc_like( $path . '/' ) . '%', $type, self::EARLIER_PATHS ) );
 		return Ledger::looked_up( $answered, static fn( array $rows ): array => $rows );
 	}
 
