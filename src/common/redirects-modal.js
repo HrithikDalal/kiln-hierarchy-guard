@@ -162,6 +162,8 @@ function useCopyAll( source, setError ) {
 	useEffect( () => {
 		if ( copy.text ) {
 			fallback.current?.focus();
+			// The footer would cover part of the field.
+			fallback.current?.scrollIntoView();
 		}
 	}, [ copy.text ] );
 
@@ -435,6 +437,20 @@ function ModalBody( {
 					{ unresolvedSentence( row, editor ) }
 				</p>
 			) ) }
+			{ copy.text && (
+				<textarea
+					ref={ fallback }
+					className="large-text code"
+					rows={ 6 }
+					readOnly
+					value={ copy.text }
+					aria-label={ __(
+						'Redirects as text',
+						'kiln-hierarchy-guard'
+					) }
+					onFocus={ ( event ) => event.target.select() }
+				/>
+			) }
 			<div ref={ footer } className="kiln-hierarchy-guard-modal__footer">
 				{ data.pages > 1 && (
 					<Pager
@@ -444,20 +460,11 @@ function ModalBody( {
 						setPage={ setPage }
 					/>
 				) }
-				{ copy.text && (
-					<textarea
-						ref={ fallback }
-						className="large-text code"
-						rows={ 6 }
-						readOnly
-						value={ copy.text }
-						aria-label={ __(
-							'Redirects as text',
-							'kiln-hierarchy-guard'
-						) }
-						onFocus={ ( event ) => event.target.select() }
-					/>
-				) }
+				{ shownImportNotes( data, provider ).map( ( note ) => (
+					<p key={ note } className="description">
+						{ note }
+					</p>
+				) ) }
 				<Actions
 					data={ data }
 					served={ served }
@@ -466,11 +473,6 @@ function ModalBody( {
 					copyAll={ copyAll }
 				/>
 			</div>
-			{ shownImportNotes( data, provider ).map( ( note ) => (
-				<p key={ note } className="description">
-					{ note }
-				</p>
-			) ) }
 		</>
 	);
 }

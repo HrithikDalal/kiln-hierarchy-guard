@@ -96,7 +96,7 @@ describe( 'the redirects modal', () => {
 		);
 	} );
 
-	it( 'keeps the count and the buttons in a footer, and displays the next page from the top', async () => {
+	it( 'keeps the count, the notes about the import and the buttons in a footer, and displays the next page from the top and the text field above the footer', async () => {
 		config.locale = 'en-US';
 		fetchPairs.mockImplementation( ( source, page ) =>
 			Promise.resolve( {
@@ -119,7 +119,14 @@ describe( 'the redirects modal', () => {
 			root.render(
 				createElement( RedirectsModal, {
 					source: { change: 'a' },
-					redirects: { served: false, provider: null },
+					redirects: {
+						served: false,
+						provider: {
+							name: 'Rank Math',
+							url: '#',
+							notes: [ 'A note.' ],
+						},
+					},
 					onClose: () => {},
 				} )
 			)
@@ -132,6 +139,9 @@ describe( 'the redirects modal', () => {
 		expect( footer.textContent ).toContain( 'of 21' );
 		expect( footer.textContent ).toContain( 'Copy as text' );
 		expect( footer.querySelector( 'table' ) ).toBe( null );
+		expect(
+			footer.querySelector( '.description' )?.nextElementSibling.className
+		).toBe( 'kiln-hierarchy-guard-modal__actions' );
 
 		const content = window.document.querySelector( '[role="document"]' );
 		content.scrollTop = 300;
@@ -141,6 +151,19 @@ describe( 'the redirects modal', () => {
 		await wait();
 		expect( content.textContent ).toContain( '/old-2/' );
 		expect( content.scrollTop ).toBe( 0 );
+
+		window.Element.prototype.scrollIntoView = vi.fn();
+		Array.from( footer.querySelectorAll( 'button' ) )
+			.find( ( button ) => 'Copy as text' === button.textContent )
+			.click();
+		await wait();
+		const field = content.querySelector( 'textarea' );
+		expect( window.document.activeElement ).toBe( field );
+		expect( field.nextElementSibling, 'Leaves room for the list.' ).toBe(
+			footer
+		);
+		expect( field.scrollIntoView ).toHaveBeenCalledTimes( 1 );
+		delete window.Element.prototype.scrollIntoView;
 		root.unmount();
 	} );
 } );

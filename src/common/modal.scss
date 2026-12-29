@@ -23,19 +23,15 @@
 	}
 
 	// The count and the buttons stay visible while the redirects scroll behind
-	// them, except on screens too low for both. The shadow covers the padding of
-	// core's modal, up to 32px.
+	// them, except on screens too low for both. The shadows cover the padding of
+	// core's modal, up to 32px, and the focus outline of the text field.
 	@media screen and (min-height: 600px) {
 
 		&__footer {
 			position: sticky;
 			bottom: 0;
 			background: #fff;
-			box-shadow: 0 32px 0 #fff;
-		}
-
-		&__footer ~ .description {
-			position: relative;
+			box-shadow: 0 0 0 2px #fff, 0 32px 0 2px #fff;
 		}
 	}
 }
