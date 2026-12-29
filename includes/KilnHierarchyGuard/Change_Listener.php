@@ -27,6 +27,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class Change_Listener {
 
 	/**
+	 * Maximum number of earlier paths checked per save, newest first.
+	 */
+	private const EARLIER_PATHS = 50;
+
+	/**
 	 * Ledger.
 	 *
 	 * @var Ledger
@@ -152,7 +157,7 @@ final class Change_Listener {
 			return;
 		}
 
-		$this->record_save( $after, $paths );
+		$this->record_save( $after, $paths, $before );
 	}
 
 	/**
@@ -178,16 +183,78 @@ final class Change_Listener {
 	/**
 	 * Records the old paths of a save and logs it.
 	 *
-	 * @param WP_Post           $after The saved page.
-	 * @param array<int,string> $paths Result of Subpage_Urls::old_paths().
+	 * @param WP_Post           $after  The saved page.
+	 * @param array<int,string> $paths  Result of Subpage_Urls::old_paths().
+	 * @param WP_Post           $before The page before the save.
 	 */
-	private function record_save( WP_Post $after, array $paths ): void {
+	private function record_save( WP_Post $after, array $paths, WP_Post $before ): void {
 		$held = $this->ledger->record_all( $paths );
+		try {
+			Ledger::deferred( fn() => $this->record_earlier( $paths, $before ) );
+		} catch ( Read_Failed $e ) {
+			Option_Writer::report( __METHOD__, $e );
+		}
 		$this->ledger->prune_all( (int) $after->ID, $paths );
 
 		// Log the change only when the ledger holds an old path.
 		if ( [] !== $held ) {
 			$this->log_save( $after, $held + [ (int) $after->ID => '' ] );
+		}
+	}
+
+	/**
+	 * Records the paths that a page had below earlier paths of the pages above it,
+	 * because their redirects lead to where the page was before the save. For example,
+	 * when `about` was renamed to `company` and `company/team` now moves, `about/team`
+	 * is recorded for it too. Leaves out paths with a record and those of another page.
+	 *
+	 * @param array<int,string> $paths  Result of Subpage_Urls::old_paths().
+	 * @param WP_Post           $before The page before the save.
+	 * @throws Read_Failed When a query failed.
+	 */
+	private function record_earlier( array $paths, WP_Post $before ): void {
+		$type = (string) $before->post_type;
+		$left = self::EARLIER_PATHS;
+		foreach ( $this->earlier_paths( $paths, $before ) as [ $id, $path ] ) {
+			if ( $this->ledger->holds( $id, $path ) ) {
+				continue;
+			}
+			if ( --$left < 0 ) {
+				return;
+			}
+			if ( null === $this->ledger->holders( $type, $path )[ $path ] && null === get_page_by_path( $path, OBJECT, $type ) ) {
+				$this->ledger->record( $id, $path );
+			}
+		}
+	}
+
+	/**
+	 * Returns the paths for record_earlier(), newest first.
+	 *
+	 * @param array<int,string> $paths  Result of Subpage_Urls::old_paths().
+	 * @param WP_Post           $before The page before the save.
+	 * @return iterable<array{0:int,1:string}> Post ID and path.
+	 * @throws Read_Failed When the query failed.
+	 */
+	private function earlier_paths( array $paths, WP_Post $before ): iterable {
+		$above = [];
+		foreach ( [ $before, ...array_filter( array_map( 'get_post', get_post_ancestors( $before ) ) ) ] as $page ) {
+			$above[ (int) $page->ID ] = $this->bulk['paths'][ (int) $page->ID ] ?? Paths::uri( $page, $this->sorted );
+		}
+		$levels = array_flip( array_keys( $above ) );
+		$lowest = count( $above );
+		foreach ( Former_Paths::of( array_keys( $above ) ) as $earlier ) {
+			$holder = $earlier['holder'];
+			// A page further down has a newer path, so it wasn't below this one yet.
+			if ( $earlier['below'] || $levels[ $holder ] > $lowest || ( $paths[ $holder ] ?? '' ) === $earlier['path'] ) {
+				continue;
+			}
+			$lowest = $levels[ $holder ];
+			foreach ( $paths as $id => $path ) {
+				if ( str_starts_with( $path . '/', $above[ $holder ] . '/' ) && ! Paths::has_trashed_segment( $earlier['path'] ) ) {
+					yield [ $id, $earlier['path'] . substr( $path, strlen( $above[ $holder ] ) ) ];
+				}
+			}
 		}
 	}
 
