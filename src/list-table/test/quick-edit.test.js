@@ -485,6 +485,57 @@ describe( 'Quick Edit on the screen', () => {
 		).toContain( 'kiln-hierarchy-guard-urls' );
 	} );
 
+	/**
+	 * Saves row 5 again without a changed URL. Core replaces the row.
+	 */
+	const saveAgain = async () => {
+		inline.edit( 5 );
+		const row = window.document.getElementById( 'post-5' );
+		const saved = row.cloneNode( true );
+		saved.querySelector( '.kiln-hierarchy-guard-urls' )?.remove();
+		row.replaceWith( saved );
+		handlers.ajaxSuccess(
+			{},
+			{},
+			{
+				data: 'post_name=contact-us&post_parent=7&action=inline-save&post_ID=5',
+			}
+		);
+		await settle();
+	};
+
+	it( 'keeps the notice in the row after another save without a changed URL, and does not announce it again', async () => {
+		await saveLeaf( 'c2' );
+		const cell = '#post-5 .column-title .kiln-hierarchy-guard-urls';
+		const notice = window.document.querySelector( cell );
+		notice.insertAdjacentHTML(
+			'beforeend',
+			'<button class="notice-dismiss"></button>'
+		);
+
+		await saveAgain();
+
+		expect( window.document.querySelector( cell ) ).toBe( notice );
+		expect(
+			notice.querySelector( '.notice-dismiss' ),
+			'Core adds a new button, as the old one has lost its handler.'
+		).toBe( null );
+		notice.querySelector( '.kiln-hierarchy-guard-view-redirects' ).click();
+		expect( view ).toHaveBeenCalledTimes( 1 );
+		expect( speak ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'does not bring a dismissed notice back', async () => {
+		await saveLeaf( 'c2' );
+		window.document.querySelector( '.kiln-hierarchy-guard-urls' ).remove();
+
+		await saveAgain();
+
+		expect(
+			window.document.querySelector( '.kiln-hierarchy-guard-urls' )
+		).toBe( null );
+	} );
+
 	it( 'prints nothing after a save of a page without subpages that recorded no change', async () => {
 		await saveLeaf( 'c1' );
 
