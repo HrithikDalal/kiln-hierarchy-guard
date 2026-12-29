@@ -12,6 +12,14 @@ describe( 'urlParts', () => {
 		] );
 	} );
 
+	it( 'keeps the start of a full URL in one piece', () => {
+		expect( urlParts( 'https://example.org/shop/caf%c3%a9/' ) ).toEqual( [
+			{ head: 'https://example.or', end: 'g/' },
+			{ head: 'sho', end: 'p/' },
+			{ head: 'caf', end: 'é/' },
+		] );
+	} );
+
 	it( 'renders a lone slash as one piece', () => {
 		expect( urlParts( '/' ) ).toEqual( [ { head: '', end: '/' } ] );
 	} );

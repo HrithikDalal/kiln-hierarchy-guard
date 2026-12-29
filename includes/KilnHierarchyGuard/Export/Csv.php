@@ -124,6 +124,37 @@ final class Csv {
 	}
 
 	/**
+	 * Converts the URLs of one page of a list to the format's notation on a site
+	 * whose home URL has a path, so that the list has the URLs of the CSV.
+	 *
+	 * @param string              $layout Key of LAYOUTS.
+	 * @param array<string,mixed> $page   Result of Redirects\Pairs::page().
+	 * @return array<string,mixed>
+	 */
+	public static function converted( string $layout, array $page ): array {
+		if ( '' === self::folder() ) {
+			return $page;
+		}
+		$urls = self::converter( $layout );
+		foreach ( $page['pairs'] as $i => $pair ) {
+			[ $page['pairs'][ $i ]['old'], $page['pairs'][ $i ]['new'] ] = $urls( (string) $pair['old'], (string) $pair['new'] );
+		}
+		foreach ( $page['unresolved'] as $i => $row ) {
+			[ $page['unresolved'][ $i ]['old'] ] = $urls( (string) $row['old'], '' );
+		}
+		return $page;
+	}
+
+	/**
+	 * Returns the path of the home URL without a trailing slash, or an empty string.
+	 *
+	 * @return string
+	 */
+	private static function folder(): string {
+		return untrailingslashit( (string) wp_parse_url( Paths::home_absolute( '/' ), PHP_URL_PATH ) );
+	}
+
+	/**
 	 * Returns a function that converts an old URL and its target to the format's
 	 * notation. Protocol-relative targets get the home URL's scheme, because Yoast
 	 * SEO Premium and Simple 301 Redirects treat them as paths.
@@ -133,9 +164,8 @@ final class Csv {
 	 */
 	private static function converter( string $layout ): \Closure {
 		// Use the home URL's scheme instead of the request's.
-		$home     = Paths::home_absolute( '/' );
-		$scheme   = (string) wp_parse_url( $home, PHP_URL_SCHEME );
-		$folder   = untrailingslashit( (string) wp_parse_url( $home, PHP_URL_PATH ) );
+		$scheme   = (string) wp_parse_url( Paths::home_absolute( '/' ), PHP_URL_SCHEME );
+		$folder   = self::folder();
 		$old_base = in_array( $layout, self::OLD_FROM_ROOT, true ) ? $folder : '';
 		$new_base = in_array( $layout, self::NEW_FROM_ROOT, true ) ? $folder : '';
 		$full     = in_array( $layout, self::FULL_TARGETS, true );

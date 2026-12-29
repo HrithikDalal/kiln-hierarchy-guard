@@ -26,23 +26,28 @@ export function decodePath( path ) {
 /**
  * Splits a URL path into decoded segments for display. The last character of
  * each segment is returned with the slash after it, so that a line never breaks
- * before a slash.
+ * before a slash. The scheme of a full URL stays with its domain.
  *
- * @param {string} value Path, such as /about/team/.
+ * @param {string} value Path, such as /about/team/, or full URL.
  * @return {Array<{head: string, end: string}>} Parts of the path.
  */
 export default function urlParts( value ) {
 	const path = String( value );
-	const pieces = path.split( '/' ).filter( ( piece ) => '' !== piece );
+	const [ scheme ] = path.match( /^[a-z][a-z\d+.-]*:\/\//i ) ?? [ '' ];
+	const pieces = path
+		.slice( scheme.length )
+		.split( '/' )
+		.filter( ( piece ) => '' !== piece );
 	if ( ! pieces.length ) {
 		return [ { head: '', end: path } ];
 	}
+	const start = scheme || ( path.startsWith( '/' ) ? '/' : '' );
 	const last = pieces.length - 1;
 	return pieces.map( ( piece, index ) => {
 		// Array.from() keeps characters outside the basic multilingual plane
 		// whole.
 		const text = Array.from(
-			( 0 === index && path.startsWith( '/' ) ? '/' : '' ) +
+			( 0 === index ? start : '' ) +
 				decodeSegment( piece ) +
 				( index < last || path.endsWith( '/' ) ? '/' : '' )
 		);

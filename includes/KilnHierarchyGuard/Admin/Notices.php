@@ -549,8 +549,17 @@ final class Notices {
 	 * @return string Unescaped URL.
 	 */
 	public function csv_url( string $change_id ): string {
+		return Csv_Download::url( $change_id, $this->csv_layout() );
+	}
+
+	/**
+	 * Returns the CSV format of the detected redirect plugin.
+	 *
+	 * @return string Key of Csv::LAYOUTS.
+	 */
+	public function csv_layout(): string {
 		$provider = $this->providers->detect();
-		return Csv_Download::url( $change_id, null !== $provider ? $provider['csv'] : Csv::GENERIC );
+		return null !== $provider ? $provider['csv'] : Csv::GENERIC;
 	}
 
 	/**
