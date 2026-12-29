@@ -215,17 +215,72 @@ final class Change_Listener {
 	private function record_earlier( array $paths, WP_Post $before ): void {
 		$type = (string) $before->post_type;
 		$left = self::EARLIER_PATHS;
+		foreach ( $this->unrecorded_paths( $paths, $before ) as [ $id, $path, $below ] ) {
+			if ( --$left < 0 ) {
+				return;
+			}
+			if ( null === $this->ledger->holders( $type, $path )[ $path ] && null === get_page_by_path( $path, OBJECT, $type ) && $this->ledger->record( $id, $path ) && $below ) {
+				Former_Paths::add_mark( $id, $type, $path );
+			}
+		}
+	}
+
+	/**
+	 * Returns the paths of earlier_paths() without a record. After each one that the
+	 * caller records, it returns the records below the page's old path, moved below
+	 * that path. A redirect uses the longest recorded path, so the new record would
+	 * hide them.
+	 *
+	 * @param array<int,string> $paths  Result of Subpage_Urls::old_paths().
+	 * @param WP_Post           $before The page before the save.
+	 * @return iterable<array{0:int,1:string,2:bool}> Post ID, path, and whether only a page below the post had it.
+	 * @throws Read_Failed When a query failed.
+	 */
+	private function unrecorded_paths( array $paths, WP_Post $before ): iterable {
+		$type = (string) $before->post_type;
+		$rows = null;
 		foreach ( $this->earlier_paths( $paths, $before ) as [ $id, $path ] ) {
 			if ( $this->ledger->holds( $id, $path ) ) {
 				continue;
 			}
-			if ( --$left < 0 ) {
-				return;
+			yield [ $id, $path, false ];
+			if ( ! $this->ledger->holds( $id, $path ) ) {
+				continue;
 			}
-			if ( null === $this->ledger->holders( $type, $path )[ $path ] && null === get_page_by_path( $path, OBJECT, $type ) ) {
-				$this->ledger->record( $id, $path );
+			$rows ??= $this->records_below( $type, $this->path_before( $before ) );
+			foreach ( $rows as $row ) {
+				$holder = (int) $row['post_id'];
+				if ( str_starts_with( $row['meta_value'], $paths[ $id ] . '/' ) ) {
+					yield [ $holder, $path . substr( $row['meta_value'], strlen( $paths[ $id ] ) ), metadata_exists( 'post', $holder, Former_Paths::key( Former_Paths::BELOW, $type, $row['meta_value'] ) ) ];
+				}
 			}
 		}
+	}
+
+	/**
+	 * Returns the newest records below a path.
+	 *
+	 * @param string $type Post type name.
+	 * @param string $path Normalized path.
+	 * @return array<int,array<string,string>> Rows with `post_id` and `meta_value`.
+	 * @throws Read_Failed When the query failed.
+	 */
+	private function records_below( string $type, string $path ): array {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The metadata API can't search by the start of a value.
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT pm.post_id, pm.meta_value FROM {$wpdb->postmeta} pm JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key LIKE %s AND pm.meta_value LIKE %s AND p.post_type = %s ORDER BY pm.meta_id DESC LIMIT %d", $wpdb->esc_like( Ledger::KEY_PREFIX ) . '%', $wpdb->esc_like( $path . '/' ) . '%', $type, self::EARLIER_PATHS ) );
+		return Ledger::looked_up( $answered, static fn( array $rows ): array => $rows );
+	}
+
+	/**
+	 * Returns the path that a page had before the save.
+	 *
+	 * @param WP_Post $page The page.
+	 * @return string Normalized path.
+	 */
+	private function path_before( WP_Post $page ): string {
+		return $this->bulk['paths'][ (int) $page->ID ] ?? Paths::uri( $page, $this->sorted );
 	}
 
 	/**
@@ -239,7 +294,7 @@ final class Change_Listener {
 	private function earlier_paths( array $paths, WP_Post $before ): iterable {
 		$above = [];
 		foreach ( [ $before, ...array_filter( array_map( 'get_post', get_post_ancestors( $before ) ) ) ] as $page ) {
-			$above[ (int) $page->ID ] = $this->bulk['paths'][ (int) $page->ID ] ?? Paths::uri( $page, $this->sorted );
+			$above[ (int) $page->ID ] = $this->path_before( $page );
 		}
 		$levels = array_flip( array_keys( $above ) );
 		$lowest = count( $above );

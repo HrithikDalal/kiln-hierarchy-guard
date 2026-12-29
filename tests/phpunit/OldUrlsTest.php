@@ -212,6 +212,55 @@ final class OldUrlsTest extends WP_UnitTestCase {
 		];
 	}
 
+	/**
+	 * @dataProvider changes_with_a_trash_in_between
+	 * @param string[]             $steps    Steps for apply().
+	 * @param array<string,string> $expected Targets keyed by old URL.
+	 */
+	public function test_the_earlier_urls_below_a_page_still_redirect_when_it_changes_after_a_trash( array $steps, array $expected ): void {
+		$this->ids['board'] = $this->page( 'board', $this->ids['leadership'] );
+
+		$this->apply( ...$steps );
+
+		$this->assert_redirects( $expected );
+	}
+
+	/**
+	 * @return array<string,array{0:string[],1:array<string,string>}>
+	 */
+	public static function changes_with_a_trash_in_between(): array {
+		return [
+			'renamed, trashed, renamed'                => [
+				[ 'about slug company', 'leadership trash', 'team slug people' ],
+				[
+					'/about/team/leadership/board/'   => '/company/people/board/',
+					'/company/team/leadership/board/' => '/company/people/board/',
+				],
+			],
+			'renamed, trashed, restored, renamed'      => [
+				[ 'about slug company', 'team trash', 'team restore', 'board slug council', 'team slug people' ],
+				[
+					'/about/team/leadership/board/'   => '/company/people/leadership/council/',
+					'/company/team/leadership/board/' => '/company/people/leadership/council/',
+				],
+			],
+			'moved, renamed above, trashed, renamed'   => [
+				[ 'team parent services', 'services slug offers', 'leadership trash', 'team slug people' ],
+				[
+					'/services/team/leadership/board/' => '/offers/people/board/',
+					'/offers/team/leadership/board/'   => '/offers/people/board/',
+				],
+			],
+			'moved, trashed, renamed, restored, moved' => [
+				[ 'team parent services', 'leadership trash', 'board slug council', 'leadership restore', 'leadership parent about' ],
+				[
+					'/about/team/leadership/board/'    => '/about/leadership/council/',
+					'/services/team/leadership/board/' => '/about/leadership/council/',
+				],
+			],
+		];
+	}
+
 	public function test_a_url_that_another_page_uses_now_is_not_recorded(): void {
 		$this->apply( 'about slug company' );
 		$this->ids['new']  = $this->page( 'about' );
@@ -258,6 +307,22 @@ final class OldUrlsTest extends WP_UnitTestCase {
 		$this->assertContains( 'about-60/team', $paths );
 		$this->assertContains( 'about-11/team', $paths );
 		$this->assertNotContains( 'about-10/team', $paths );
+	}
+
+	public function test_the_earlier_urls_below_a_page_count_towards_the_limit(): void {
+		$this->ids['board'] = $this->page( 'board', $this->ids['leadership'] );
+		$this->apply( 'leadership trash' );
+		foreach ( range( 1, 60 ) as $n ) {
+			$this->ledger->record( $this->ids['about'], "about-{$n}" );
+		}
+
+		$this->apply( 'team slug people' );
+
+		$paths = [ ...$this->ledger->paths_for( $this->ids['team'] ), ...$this->ledger->paths_for( $this->ids['leadership'] ) ];
+		$this->assertCount( 53, $paths, 'Three old ones and 50 earlier ones.' );
+		$this->assertContains( 'about-60/team/leadership', $paths );
+		$this->assertContains( 'about-44/team', $paths );
+		$this->assertNotContains( 'about-43/team', $paths );
 	}
 
 	public function test_a_bulk_edit_of_a_page_and_its_subpage_keeps_the_earlier_url(): void {
