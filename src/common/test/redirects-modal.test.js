@@ -95,4 +95,52 @@ describe( 'the redirects modal', () => {
 			'No redirect plugin was found, so these old URLs may not redirect yet.'
 		);
 	} );
+
+	it( 'keeps the count and the buttons in a footer, and displays the next page from the top', async () => {
+		config.locale = 'en-US';
+		fetchPairs.mockImplementation( ( source, page ) =>
+			Promise.resolve( {
+				page,
+				pages: 2,
+				total: 21,
+				capped: false,
+				pairs: [ { old: `/old-${ page }/`, new: `/new-${ page }/` } ],
+				unresolved: [],
+				csv: '#',
+				moving: false,
+			} )
+		);
+		const host = window.document.createElement( 'div' );
+		window.document.body.appendChild( host );
+		const root = createRoot( host );
+		const wait = () =>
+			new Promise( ( resolve ) => window.setTimeout( resolve, 20 ) );
+		flushSync( () =>
+			root.render(
+				createElement( RedirectsModal, {
+					source: { change: 'a' },
+					redirects: { served: false, provider: null },
+					onClose: () => {},
+				} )
+			)
+		);
+		await wait();
+
+		const footer = window.document.querySelector(
+			'.kiln-hierarchy-guard-modal__footer'
+		);
+		expect( footer.textContent ).toContain( 'of 21' );
+		expect( footer.textContent ).toContain( 'Copy as text' );
+		expect( footer.querySelector( 'table' ) ).toBe( null );
+
+		const content = window.document.querySelector( '[role="document"]' );
+		content.scrollTop = 300;
+		Array.from( footer.querySelectorAll( 'button' ) )
+			.find( ( button ) => 'Next' === button.textContent )
+			.click();
+		await wait();
+		expect( content.textContent ).toContain( '/old-2/' );
+		expect( content.scrollTop ).toBe( 0 );
+		root.unmount();
+	} );
 } );

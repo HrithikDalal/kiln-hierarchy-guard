@@ -415,6 +415,16 @@ function ModalBody( {
 	copying,
 } ) {
 	const { copy, copyAll, fallback } = copying;
+	const footer = useRef();
+
+	// Display each page of redirects from its first row.
+	useEffect( () => {
+		const content = footer.current.closest( '[role="document"]' );
+		if ( content ) {
+			content.scrollTop = 0;
+		}
+	}, [ data.page ] );
+
 	return (
 		<>
 			{ data.moving && <p>{ movingText() }</p> }
@@ -425,35 +435,37 @@ function ModalBody( {
 					{ unresolvedSentence( row, editor ) }
 				</p>
 			) ) }
-			{ data.pages > 1 && (
-				<Pager
+			<div ref={ footer } className="kiln-hierarchy-guard-modal__footer">
+				{ data.pages > 1 && (
+					<Pager
+						data={ data }
+						page={ page }
+						loading={ loading }
+						setPage={ setPage }
+					/>
+				) }
+				{ copy.text && (
+					<textarea
+						ref={ fallback }
+						className="large-text code"
+						rows={ 6 }
+						readOnly
+						value={ copy.text }
+						aria-label={ __(
+							'Redirects as text',
+							'kiln-hierarchy-guard'
+						) }
+						onFocus={ ( event ) => event.target.select() }
+					/>
+				) }
+				<Actions
 					data={ data }
-					page={ page }
-					loading={ loading }
-					setPage={ setPage }
+					served={ served }
+					provider={ provider }
+					copy={ copy }
+					copyAll={ copyAll }
 				/>
-			) }
-			{ copy.text && (
-				<textarea
-					ref={ fallback }
-					className="large-text code"
-					rows={ 6 }
-					readOnly
-					value={ copy.text }
-					aria-label={ __(
-						'Redirects as text',
-						'kiln-hierarchy-guard'
-					) }
-					onFocus={ ( event ) => event.target.select() }
-				/>
-			) }
-			<Actions
-				data={ data }
-				served={ served }
-				provider={ provider }
-				copy={ copy }
-				copyAll={ copyAll }
-			/>
+			</div>
 			{ shownImportNotes( data, provider ).map( ( note ) => (
 				<p key={ note } className="description">
 					{ note }

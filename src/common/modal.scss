@@ -1,8 +1,8 @@
-// Layout only. Colors and type come from the admin styles.
+// Layout only. Type and other colors come from the admin styles.
 .kiln-hierarchy-guard-modal {
 
 	.kiln-hierarchy-guard-pairs {
-		margin: 12px 0;
+		margin: 12px 0 0;
 	}
 
 	&__pager,
@@ -16,6 +16,27 @@
 
 	&__actions {
 		justify-content: flex-end;
+	}
+
+	&__footer {
+		display: flow-root;
+	}
+
+	// The count and the buttons stay visible while the redirects scroll behind
+	// them, except on screens too low for both. The shadow covers the padding of
+	// core's modal, up to 32px.
+	@media screen and (min-height: 600px) {
+
+		&__footer {
+			position: sticky;
+			bottom: 0;
+			background: #fff;
+			box-shadow: 0 32px 0 #fff;
+		}
+
+		&__footer ~ .description {
+			position: relative;
+		}
 	}
 }
 
