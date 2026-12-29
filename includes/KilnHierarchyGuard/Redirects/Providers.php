@@ -83,6 +83,12 @@ final class Providers {
 				'csv'    => 'simple-301',
 				'note'   => __( 'Simple 301 Redirects imports every row as a 301.', 'kiln-hierarchy-guard' ),
 			],
+			'eps-301'               => [
+				'name'   => '301 Redirects',
+				'active' => defined( 'EPS_REDIRECT_VERSION' ),
+				'url'    => admin_url( 'options-general.php?page=eps_redirects' ),
+				'csv'    => 'eps-301',
+			],
 		];
 
 		/**

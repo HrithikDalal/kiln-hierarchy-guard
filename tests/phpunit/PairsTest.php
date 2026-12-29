@@ -2577,6 +2577,7 @@ final class PairsTest extends WP_UnitTestCase {
 				'yoast'       => "Origin,Target,Type,Format\n/company/about/,http://example.org/blog/careers/,302,plain\n",
 				'rank-math'   => "source,destination,type\n/company/about/,http://example.org/blog/careers/,302\n",
 				'simple-301'  => "request,destination\n/company/about/,http://example.org/blog/careers/\n",
+				'eps-301'     => "302,company/about/,http://example.org/blog/careers/\n",
 				'generic'     => "source,target,code\n/company/about/,http://example.org/blog/careers/,302\n",
 			],
 			$files,

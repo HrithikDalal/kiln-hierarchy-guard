@@ -58,6 +58,11 @@ final class Csv {
 			'request'     => 'old',
 			'destination' => 'new',
 		],
+		'eps-301'     => [
+			'status' => 'code',
+			'source' => 'old',
+			'target' => 'new',
+		],
 		self::GENERIC => [
 			'source' => 'old',
 			'target' => 'new',
@@ -66,10 +71,27 @@ final class Csv {
 	];
 
 	/**
-	 * Formats of plugins that match the full request path. Their paths include the
-	 * home URL's path, such as /blog/about/.
+	 * Formats without a header, for plugins that import a header as a redirect.
 	 */
-	private const FROM_ROOT = [ 'redirection' ];
+	private const WITHOUT_HEADER = [ 'eps-301' ];
+
+	/**
+	 * Formats of plugins that match the full request path. Their old URLs include
+	 * the home URL's path, such as /blog/about/.
+	 */
+	private const OLD_FROM_ROOT = [ 'redirection' ];
+
+	/**
+	 * Formats of plugins that send a path target as it is. Their targets include
+	 * the home URL's path.
+	 */
+	private const NEW_FROM_ROOT = [ 'redirection', 'eps-301' ];
+
+	/**
+	 * Formats of plugins that find an existing redirect only by an old URL without
+	 * its first slash.
+	 */
+	private const WITHOUT_SLASH = [ 'eps-301' ];
 
 	/**
 	 * Formats of plugins that treat a path target as relative to the domain. Their
@@ -84,36 +106,50 @@ final class Csv {
 	private const DECODED = [ 'simple-301' ];
 
 	/**
-	 * Returns the header and one row per redirect. Protocol-relative targets get
-	 * the home URL's scheme, because Yoast SEO Premium and Simple 301 Redirects
-	 * treat them as paths.
+	 * Returns one row per redirect, after the header if the format has one.
 	 *
 	 * @param string                                                  $layout Key of LAYOUTS.
 	 * @param array<int,array{old:string,new:string,temporary?:bool}> $pairs  Old URLs, relative to the home URL, their targets, and whether each redirect is temporary.
+	 * @param bool                                                    $header Whether these are the first rows of the file.
 	 * @return array<int,string[]>
 	 */
-	public static function rows( string $layout, array $pairs ): array {
-		// Use the home URL's scheme instead of the request's.
-		$home   = Paths::home_absolute( '/' );
-		$scheme = (string) wp_parse_url( $home, PHP_URL_SCHEME );
-		$base   = in_array( $layout, self::FROM_ROOT, true ) ? untrailingslashit( (string) wp_parse_url( $home, PHP_URL_PATH ) ) : '';
-		$full   = in_array( $layout, self::FULL_TARGETS, true );
-		$rows   = [ array_keys( self::LAYOUTS[ $layout ] ) ];
+	public static function rows( string $layout, array $pairs, bool $header = true ): array {
+		$urls = self::converter( $layout );
+		$rows = $header && ! in_array( $layout, self::WITHOUT_HEADER, true ) ? [ array_keys( self::LAYOUTS[ $layout ] ) ] : [];
 		foreach ( $pairs as $pair ) {
-			$old = $base . (string) $pair['old'];
-			$new = (string) $pair['new'];
-			if ( str_starts_with( $new, '//' ) ) {
-				$new = $scheme . ':' . $new;
-			} elseif ( str_starts_with( $new, '/' ) ) {
-				$new = $full ? Paths::home_absolute( $new ) : $base . $new;
-			}
-			if ( in_array( $layout, self::DECODED, true ) ) {
-				$old = Paths::decoded( $old );
-				$new = Paths::decoded( $new );
-			}
-			$rows[] = array_map( [ self::class, 'cell' ], self::row( $layout, $old, $new, ! empty( $pair['temporary'] ) ) );
+			[ $old, $new ] = $urls( (string) $pair['old'], (string) $pair['new'] );
+			$rows[]        = array_map( [ self::class, 'cell' ], self::row( $layout, $old, $new, ! empty( $pair['temporary'] ) ) );
 		}
 		return $rows;
+	}
+
+	/**
+	 * Returns a function that converts an old URL and its target to the format's
+	 * notation. Protocol-relative targets get the home URL's scheme, because Yoast
+	 * SEO Premium and Simple 301 Redirects treat them as paths.
+	 *
+	 * @param string $layout Key of LAYOUTS.
+	 * @return \Closure(string,string):array{0:string,1:string}
+	 */
+	private static function converter( string $layout ): \Closure {
+		// Use the home URL's scheme instead of the request's.
+		$home     = Paths::home_absolute( '/' );
+		$scheme   = (string) wp_parse_url( $home, PHP_URL_SCHEME );
+		$folder   = untrailingslashit( (string) wp_parse_url( $home, PHP_URL_PATH ) );
+		$old_base = in_array( $layout, self::OLD_FROM_ROOT, true ) ? $folder : '';
+		$new_base = in_array( $layout, self::NEW_FROM_ROOT, true ) ? $folder : '';
+		$full     = in_array( $layout, self::FULL_TARGETS, true );
+		$bare     = in_array( $layout, self::WITHOUT_SLASH, true );
+		$decode   = in_array( $layout, self::DECODED, true );
+		return static function ( string $old, string $target ) use ( $scheme, $old_base, $new_base, $full, $bare, $decode ): array {
+			$old = $old_base . ( $bare ? ltrim( $old, '/' ) : $old );
+			if ( str_starts_with( $target, '//' ) ) {
+				$target = $scheme . ':' . $target;
+			} elseif ( str_starts_with( $target, '/' ) ) {
+				$target = $full ? Paths::home_absolute( $target ) : $new_base . $target;
+			}
+			return $decode ? [ Paths::decoded( $old ), Paths::decoded( $target ) ] : [ $old, $target ];
+		};
 	}
 
 	/**

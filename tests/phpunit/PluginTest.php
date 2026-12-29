@@ -571,7 +571,7 @@ final class PluginTest extends WP_UnitTestCase {
 				// Method name.
 				"Processor::register 'handle'"             => 1,
 				// Field of each redirect plugin.
-				"Providers::all 'active'"                  => 7,
+				"Providers::all 'active'"                  => 8,
 				"Records::page_reason 'trash'"             => 1,
 				"Records::reachable 'trash'"               => 1,
 				"Request::loop 'trash'"                    => 1,
