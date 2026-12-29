@@ -156,6 +156,27 @@ final class NoticesTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Renames About outside the editors and the Pages list, as a plugin does, and
+	 * returns the change recorded for the administrator.
+	 *
+	 * @param string $slug New slug.
+	 * @return array<string,mixed>|null
+	 */
+	private function save_elsewhere( string $slug ): ?array {
+		$this->set_permalink_structure( '/%postname%/' );
+		Harness::new_request();
+		wp_update_post(
+			[
+				'ID'        => $this->ids['about'],
+				'post_name' => $slug,
+			]
+		);
+		$change = $this->log->latest( $this->admin );
+		Harness::new_request();
+		return $change;
+	}
+
+	/**
 	 * Returns the output of render() on the edit screen.
 	 *
 	 * @param int  $post_id Post ID.
@@ -176,11 +197,13 @@ final class NoticesTest extends WP_UnitTestCase {
 	 */
 	private function record_an_old_url(): void {
 		$this->set_permalink_structure( '/%postname%/' );
-		wp_update_post(
-			[
-				'ID'        => $this->ids['history'],
-				'post_name' => 'our-history',
-			]
+		$this->as_classic_save(
+			fn() => wp_update_post(
+				[
+					'ID'        => $this->ids['history'],
+					'post_name' => 'our-history',
+				]
+			)
 		);
 	}
 
@@ -523,21 +546,14 @@ final class NoticesTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_save_change_leaves_core_s_trash_and_restore_notices_alone(): void {
-		$this->set_permalink_structure( '/%postname%/' );
-		wp_update_post(
-			[
-				'ID'        => $this->ids['about'],
-				'post_name' => 'about-us',
-			]
-		);
-		$change = $this->log->latest( $this->admin );
+		$change = $this->save_about();
 		$this->assertSame( 'save', $change['action'] );
 
 		foreach ( [ 'trashed', 'untrashed' ] as $slot ) {
 			$this->assertSame( $this->core_messages(), $this->appended( [ $slot => 1 ] ), $slot );
 		}
 		$this->assertFalse( $this->log->latest( $this->admin )['shown'], 'The save’s own notice is still to come.' );
-		$this->assertStringNotContainsString( 'kiln-hierarchy-guard-urls', $this->rendered(), 'The list screen prints no URLs notice for a save.' );
+		$this->assertStringNotContainsString( 'kiln-hierarchy-guard-urls', $this->rendered(), 'The list screen prints no URLs notice for a save in the classic editor.' );
 	}
 
 	public function test_the_number_of_changed_urls_leaves_out_the_front_page(): void {
@@ -682,6 +698,38 @@ final class NoticesTest extends WP_UnitTestCase {
 
 		$this->assertStringNotContainsString( 'kiln-hierarchy-guard-urls', $this->rendered(), 'Shown once.' );
 		$this->assertSame( '', $this->rendered_on_edit( $this->ids['about'] ), 'Nor on the edit screen.' );
+	}
+
+	public function test_a_change_made_by_another_plugin_is_told_once_on_the_next_pages_list(): void {
+		$change = $this->save_elsewhere( 'about-elsewhere' );
+		$this->assertSame( Change_Log::ORIGIN_OTHER, $change['origin'] );
+		$this->assertSame( '', $this->rendered_on_edit( $this->ids['about'] ) );
+		$this->assertFalse( $this->log->latest( $this->admin )['shown'], 'The edit screen leaves it for the list.' );
+
+		$html = $this->rendered();
+
+		$this->assertStringContainsString( '4 old URLs may now show “Page not found”.', $html );
+		$this->assertStringContainsString( 'data-change="' . $change['id'] . '"', $html );
+		$this->assertTrue( $this->log->latest( $this->admin )['shown'] );
+		$this->assertStringNotContainsString( 'kiln-hierarchy-guard-urls', $this->rendered(), 'Shown once.' );
+
+		$newer = $this->save_elsewhere( 'about-again' );
+		$this->assertStringContainsString( 'data-change="' . $newer['id'] . '"', $this->rendered(), 'A newer change has its own notice.' );
+	}
+
+	public function test_a_change_made_by_another_plugin_is_told_only_when_the_redirects_are_listed(): void {
+		foreach ( [ Settings::MODE_REDIRECT, Settings::MODE_WARN ] as $mode ) {
+			update_option( Settings::OPTION, [ Settings::KEY_MODE => $mode ] );
+			$this->save_elsewhere( 'about-' . $mode );
+			$this->assertStringNotContainsString( 'kiln-hierarchy-guard-urls', $this->rendered(), $mode );
+		}
+	}
+
+	public function test_a_change_made_without_a_user_is_not_told(): void {
+		wp_set_current_user( 0 );
+		$this->assertNull( $this->save_elsewhere( 'about-cron' ) );
+		wp_set_current_user( $this->admin );
+		$this->assertStringNotContainsString( 'kiln-hierarchy-guard-urls', $this->rendered() );
 	}
 
 	public function test_the_pages_list_prints_no_urls_notice_for_a_quick_edit_or_another_type(): void {

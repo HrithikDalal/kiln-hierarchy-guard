@@ -678,8 +678,8 @@ final class Notices {
 	}
 
 	/**
-	 * Prints the notice about changed URLs after a Bulk Edit, once. Quick Edit
-	 * displays its own notice.
+	 * Prints the notice about changed URLs after a Bulk Edit or a change made by
+	 * another plugin, once. Quick Edit displays its own notice.
 	 *
 	 * @param string $post_type Post type of the list.
 	 * @return bool Whether a notice was printed.
@@ -687,7 +687,7 @@ final class Notices {
 	private function render_list_save( string $post_type ): bool {
 		$user   = get_current_user_id();
 		$change = $this->log->latest( $user );
-		if ( null === $change || Change_Log::ACTION_SAVE !== $change['action'] || Change_Log::ORIGIN_LIST !== $change['origin'] || ! empty( $change['shown'] ) || $post_type !== $change['post_type'] ) {
+		if ( null === $change || Change_Log::ACTION_SAVE !== $change['action'] || ! self::is_told_on_list( (string) $change['origin'] ) || ! empty( $change['shown'] ) || $post_type !== $change['post_type'] ) {
 			return false;
 		}
 
@@ -700,6 +700,18 @@ final class Notices {
 		do_action( 'kiln_hierarchy_guard_list_script' );
 		self::print_urls( $notice );
 		return true;
+	}
+
+	/**
+	 * Checks whether the Pages list displays the notice of a save. A save made
+	 * outside the editors and the list counts only in Settings::MODE_HANDLE.
+	 *
+	 * @param string $origin One of the Change_Log::ORIGIN_ constants.
+	 * @return bool
+	 */
+	private static function is_told_on_list( string $origin ): bool {
+		return Change_Log::ORIGIN_LIST === $origin
+			|| ( Change_Log::ORIGIN_OTHER === $origin && Settings::MODE_HANDLE === Settings::mode() );
 	}
 
 	/**
