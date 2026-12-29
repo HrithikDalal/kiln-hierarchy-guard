@@ -1543,6 +1543,18 @@ final class NoticesTest extends WP_UnitTestCase {
 		$this->assertSame( '“About” moved to the Trash. 2 subpages moved up under “Company”.', $text, 'Core adds Undo after it.' );
 	}
 
+	public function test_a_rename_without_any_changed_url_has_no_urls_notice(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		$urls = array_combine( $this->ids, array_map( 'get_permalink', $this->ids ) );
+		add_filter( 'page_link', static fn( string $url, int $id ): string => $urls[ $id ] ?? $url, 10, 2 );
+
+		$change = $this->save_elsewhere( 'about-us' );
+
+		$this->assertNotNull( $change );
+		$this->assertNull( $this->notice->urls_notice( $change ) );
+		$this->assertStringNotContainsString( 'kiln-hierarchy-guard-urls', $this->rendered() );
+	}
+
 	public function test_with_a_redirect_plugin_the_urls_notice_says_where_to_add_them(): void {
 		$this->with_provider();
 		$this->trash_about();
