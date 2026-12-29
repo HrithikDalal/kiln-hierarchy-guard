@@ -487,9 +487,13 @@ describe( 'Quick Edit on the screen', () => {
 
 	/**
 	 * Saves row 5 again without a changed URL. Core replaces the row.
+	 *
+	 * @param {boolean} watch Whether the plugin watches the row.
 	 */
-	const saveAgain = async () => {
-		inline.edit( 5 );
+	const saveAgain = async ( watch = true ) => {
+		if ( watch ) {
+			inline.edit( 5 );
+		}
 		const row = window.document.getElementById( 'post-5' );
 		const saved = row.cloneNode( true );
 		saved.querySelector( '.kiln-hierarchy-guard-urls' )?.remove();
@@ -523,6 +527,16 @@ describe( 'Quick Edit on the screen', () => {
 		notice.querySelector( '.kiln-hierarchy-guard-view-redirects' ).click();
 		expect( view ).toHaveBeenCalledTimes( 1 );
 		expect( speak ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'keeps the notice in the row after a save of a row that is not watched', async () => {
+		await saveLeaf( 'c2' );
+		const cell = '#post-5 .column-title .kiln-hierarchy-guard-urls';
+		const notice = window.document.querySelector( cell );
+
+		await saveAgain( false );
+
+		expect( window.document.querySelector( cell ) ).toBe( notice );
 	} );
 
 	it( 'does not bring a dismissed notice back', async () => {

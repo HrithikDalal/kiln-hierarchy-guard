@@ -328,6 +328,7 @@ export default function bindQuickEdit( win, view ) {
 	$( doc ).on( 'ajaxSuccess', ( event, xhr, settings ) => {
 		const row = savedRow( settings.data, watched );
 		if ( ! row ) {
+			[ ...printed.keys() ].forEach( keepNotice );
 			return;
 		}
 		watched.delete( row.id );
