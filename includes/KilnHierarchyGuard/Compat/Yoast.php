@@ -95,19 +95,29 @@ final class Yoast {
 	}
 
 	/**
-	 * Rebuilds the indexables of pending pages, oldest first, until none is left or
-	 * the time limit is reached.
+	 * Rebuilds the indexables of pending pages in a scheduled run.
 	 */
 	public function rebuild_pending(): void {
+		$this->run();
+	}
+
+	/**
+	 * Rebuilds the indexables of pending pages, oldest first, until none is left or
+	 * the time limit is reached.
+	 *
+	 * @return int Number of pending pages that were rebuilt.
+	 */
+	private function run(): int {
 		$watcher = self::watcher();
 		if ( null === $watcher ) {
-			return;
+			return 0;
 		}
 		// Uses the same time limit as the background jobs.
 		$max   = null === $this->limit ? Processor::max_execution_time() : (int) ( $this->limit )();
 		$limit = Processor::time_limit( $max );
 		$start = Processor::box_start( $max, $this->now() );
 		$after = 0;
+		$built = 0;
 		// Schedule first, so that work continues if this run is interrupted.
 		self::schedule();
 		while ( true ) {
@@ -117,13 +127,13 @@ final class Yoast {
 			}
 			foreach ( $flags as $meta_id => $id ) {
 				if ( $this->now() - $start >= $limit ) {
-					return;
+					return $built;
 				}
 				// Continue after this row even if it can't be deleted.
 				$after = $meta_id;
 				// Delete the marker first, so that a page whose rebuild ends the process isn't tried again.
 				Meta_Guard::writing( static fn() => delete_post_meta( $id, self::PENDING ) );
-				self::build( $watcher, $id );
+				$built += self::build( $watcher, $id ) ? 1 : 0;
 			}
 		}
 		wp_clear_scheduled_hook( self::HOOK );
@@ -131,20 +141,25 @@ final class Yoast {
 		if ( [] !== self::pending( 1, $after ) ) {
 			self::schedule();
 		}
+		return $built;
 	}
 
 	/**
 	 * Rebuilds the indexables of all pending pages, in as many runs as needed. Stops
 	 * when a run leaves the oldest pending page in place.
+	 *
+	 * @return int Number of pending pages that were rebuilt.
 	 */
-	public function rebuild_all_pending(): void {
-		$last = null;
-		$next = array_key_first( self::pending( 1 ) );
+	public function rebuild_all_pending(): int {
+		$built = 0;
+		$last  = null;
+		$next  = array_key_first( self::pending( 1 ) );
 		while ( null !== $next && $next !== $last ) {
-			$this->rebuild_pending();
-			$last = $next;
-			$next = array_key_first( self::pending( 1 ) );
+			$built += $this->run();
+			$last   = $next;
+			$next   = array_key_first( self::pending( 1 ) );
 		}
+		return $built;
 	}
 
 	/**
@@ -211,10 +226,12 @@ final class Yoast {
 	 *
 	 * @param object $watcher Yoast's post watcher.
 	 * @param int    $id      Post ID.
+	 * @return bool Whether it was rebuilt without an error.
 	 */
-	private static function build( object $watcher, int $id ): void {
+	private static function build( object $watcher, int $id ): bool {
 		try {
 			$watcher->build_indexable( $id );
+			return true;
 		} catch ( Throwable $e ) {
 			wp_trigger_error(
 				__METHOD__,
@@ -225,6 +242,7 @@ final class Yoast {
 					$e->getMessage()
 				)
 			);
+			return false;
 		}
 	}
 

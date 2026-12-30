@@ -13,6 +13,7 @@ use KilnHierarchyGuard\Batch\CLI_Command;
 use KilnHierarchyGuard\Batch\Processor;
 use KilnHierarchyGuard\Batch\Queue;
 use KilnHierarchyGuard\Compat\Yoast;
+use KilnHierarchyGuard\Meta_Guard;
 use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Plugin;
 use KilnHierarchyGuard\Settings;
@@ -566,6 +567,42 @@ final class CLICommandTest extends WP_UnitTestCase {
 
 		$this->assertSame( [ $child ], $watcher->built, 'The page that the job moved.' );
 		$this->assertSame( '', get_post_meta( $child, Yoast::PENDING, true ) );
-		$this->assertSame( 'Success: Processed 1 job.', end( WP_CLI::$lines ) );
+		$this->assertSame( 'Success: Processed 1 job. Updated the SEO data of 1 page in Yoast SEO.', end( WP_CLI::$lines ) );
+	}
+
+	/**
+	 * Runs in a separate process, because it loads the WP-CLI and Yoast SEO stubs.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_a_run_that_only_updates_yoast_data_says_for_how_many_pages(): void {
+		require_once __DIR__ . '/stubs/wp-cli.php';
+		require_once __DIR__ . '/stubs/yoast-watcher.php';
+		require_once __DIR__ . '/stubs/yoast-main.php';
+		$pages   = self::factory()->post->create_many( 4, [ 'post_type' => 'page' ] );
+		$queue   = new Queue();
+		$command = new CLI_Command( $queue, new Processor( $queue, new Operations( new Ledger(), new Mover() ), new Change_Log() ), new Yoast() );
+
+		YoastSEO()->classes->get( Indexable_Post_Watcher::class )->broken_for = [ $pages[3] ];
+		// The failed update of the last page is reported under WP_DEBUG.
+		add_filter( 'wp_trigger_error_trigger_error', '__return_false' );
+		foreach ( [ [ $pages[0] ], [ $pages[1], $pages[2], $pages[3] ], [ $pages[3] ], [] ] as $waiting ) {
+			foreach ( $waiting as $id ) {
+				Meta_Guard::writing( static fn() => update_post_meta( $id, Yoast::PENDING, '1' ) );
+			}
+			$command->process_jobs( [], [ 'sleep' => '0' ] );
+		}
+
+		$this->assertSame(
+			[
+				'Success: Updated the SEO data of 1 page in Yoast SEO.',
+				'Success: Updated the SEO data of 2 pages in Yoast SEO.',
+				'Success: No queued jobs.',
+				'Success: No queued jobs.',
+			],
+			WP_CLI::$lines,
+			'A page whose update failed is not counted.'
+		);
 	}
 }
