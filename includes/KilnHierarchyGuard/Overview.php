@@ -190,9 +190,19 @@ final class Overview {
 			return sprintf( _n( 'Trashing this page leaves its %s subpage where it is.', 'Trashing this page leaves its %s subpages where they are.', $children, 'kiln-hierarchy-guard' ), $direct );
 		}
 		/* translators: %s: number of direct subpages. */
-		$note  = sprintf( _n( 'Trashing this page leaves its %s subpage where it is, but changes its URL.', 'Trashing this page leaves its %s subpages where they are, but changes their URLs.', $children, 'kiln-hierarchy-guard' ), $direct );
+		$note = sprintf( _n( 'Trashing this page leaves its %s subpage where it is, but changes its URL.', 'Trashing this page leaves its %s subpages where they are, but changes their URLs.', $children, 'kiln-hierarchy-guard' ), $direct );
+		return self::is_above_front_page( $post ) ? $note . ' ' . __( 'The front page’s URL stays the same.', 'kiln-hierarchy-guard' ) : $note;
+	}
+
+	/**
+	 * Checks whether the front page is a direct subpage of a page and keeps its URL.
+	 *
+	 * @param WP_Post $post The page.
+	 * @return bool
+	 */
+	private static function is_above_front_page( WP_Post $post ): bool {
 		$front = Special_Pages::fixed_front_page();
-		return $front > 0 && (int) wp_get_post_parent_id( $front ) === (int) $post->ID ? $note . ' ' . __( 'The front page’s URL stays the same.', 'kiln-hierarchy-guard' ) : $note;
+		return $front > 0 && (int) wp_get_post_parent_id( $front ) === (int) $post->ID;
 	}
 
 	/**
@@ -210,7 +220,7 @@ final class Overview {
 		} catch ( Read_Failed ) {
 			return '';
 		}
-		return Trash_Handler::trash_is_off() ? self::deleted_note( $children, $direct, $to ) : self::moved_note( $children, $direct, $to );
+		return Trash_Handler::trash_is_off() ? self::deleted_note( $children, $direct, $to ) : self::moved_note( $children, $direct, $to, $post );
 	}
 
 	/**
@@ -232,20 +242,32 @@ final class Overview {
 	}
 
 	/**
-	 * Returns the note for a page whose direct subpages move when it is trashed.
+	 * Returns the note for a page whose direct subpages move when it is trashed. It
+	 * says that their URLs change, unless none is published, one is the front page or
+	 * the page has no slug.
 	 *
-	 * @param int    $children Number of direct subpages.
-	 * @param string $direct   The number, formatted.
-	 * @param int    $to       ID of the page they move under, or 0.
+	 * @param int     $children Number of direct subpages.
+	 * @param string  $direct   The number, formatted.
+	 * @param int     $to       ID of the page they move under, or 0.
+	 * @param WP_Post $post     The page.
 	 * @return string
 	 */
-	private static function moved_note( int $children, string $direct, int $to ): string {
+	private static function moved_note( int $children, string $direct, int $to, WP_Post $post ): string {
+		$changes = '' !== $post->post_name && Trash_Handler::would_change_urls( $post ) && ! self::is_above_front_page( $post );
 		if ( $to > 0 ) {
-			/* translators: 1: number of direct subpages, 2: title of the page they would move under. */
-			return sprintf( _n( 'Trashing this page moves its %1$s subpage under “%2$s”.', 'Trashing this page moves its %1$s subpages under “%2$s”.', $children, 'kiln-hierarchy-guard' ), $direct, self::ref( $to )['title'] );
+			$text = $changes
+				? /* translators: 1: number of direct subpages, 2: title of the page they would move under. */
+				_n( 'Trashing this page moves its %1$s subpage under “%2$s” and changes its URL.', 'Trashing this page moves its %1$s subpages under “%2$s” and changes their URLs.', $children, 'kiln-hierarchy-guard' )
+				: /* translators: 1: number of direct subpages, 2: title of the page they would move under. */
+				_n( 'Trashing this page moves its %1$s subpage under “%2$s”.', 'Trashing this page moves its %1$s subpages under “%2$s”.', $children, 'kiln-hierarchy-guard' );
+			return sprintf( $text, $direct, self::ref( $to )['title'] );
 		}
-		/* translators: %s: number of direct subpages. */
-		return sprintf( _n( 'Trashing this page makes its %s subpage a top-level page.', 'Trashing this page makes its %s subpages top-level pages.', $children, 'kiln-hierarchy-guard' ), $direct );
+		$text = $changes
+			? /* translators: %s: number of direct subpages. */
+			_n( 'Trashing this page makes its %s subpage a top-level page and changes its URL.', 'Trashing this page makes its %s subpages top-level pages and changes their URLs.', $children, 'kiln-hierarchy-guard' )
+			: /* translators: %s: number of direct subpages. */
+			_n( 'Trashing this page makes its %s subpage a top-level page.', 'Trashing this page makes its %s subpages top-level pages.', $children, 'kiln-hierarchy-guard' );
+		return sprintf( $text, $direct );
 	}
 
 	/**

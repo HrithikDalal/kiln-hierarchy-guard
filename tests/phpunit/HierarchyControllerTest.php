@@ -140,7 +140,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertTrue( $data['urls_change'], 'A published page with pretty permalinks.' );
 		$this->assertSame( [ true, true ], array_column( $data['children'], 'urls_change' ) );
 		$this->assertSame( Settings::POLICY_REPARENT, $data['trash_outcome'] );
-		$this->assertSame( 'Trashing this page moves its 2 subpages under “Company”.', $data['trash_note'] );
+		$this->assertSame( 'Trashing this page moves its 2 subpages under “Company” and changes their URLs.', $data['trash_note'] );
 		$this->assertTrue( $data['show_all'], 'Three subpages in all, two of them listed.' );
 		$this->assertArrayNotHasKey( 'trash_policy', $data, 'The outcome is the one code; the note is its sentence.' );
 		$this->assertArrayNotHasKey( 'trash_fallback', $data );
@@ -1112,7 +1112,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$data   = $this->get( '/posts/' . $this->ids['about'] . '/hierarchy' )->get_data();
 		remove_filter( 'number_format_i18n', $spaced );
 
-		$this->assertSame( "Trashing this page moves its 1\u{00A0}2 subpages under “Company”.", $data['trash_note'], 'A no-break space, not "&nbsp;".' );
+		$this->assertSame( "Trashing this page moves its 1\u{00A0}2 subpages under “Company” and changes their URLs.", $data['trash_note'], 'A no-break space, not "&nbsp;".' );
 	}
 
 	public function test_the_trash_policy_shows_the_fallback_for_a_large_subtree(): void {
@@ -1122,7 +1122,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$data = $this->get( '/posts/' . $this->ids['about'] . '/hierarchy' )->get_data();
 
 		$this->assertSame( Settings::POLICY_REPARENT, $data['trash_outcome'] );
-		$this->assertSame( 'Trashing this page moves its 2 subpages under “Company”.', $data['trash_note'] );
+		$this->assertSame( 'Trashing this page moves its 2 subpages under “Company” and changes their URLs.', $data['trash_note'] );
 		$this->assertTrue( $data['descendants']['capped'] );
 	}
 
@@ -1133,8 +1133,8 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 	 */
 	public static function trash_notes(): array {
 		return [
-			'move up, under a parent' => [ 'reparent', 'about', 'Trashing this page moves its 2 subpages under “Company”.' ],
-			'move up, to the top'     => [ 'reparent', 'company', 'Trashing this page makes its 1 subpage a top-level page.' ],
+			'move up, under a parent' => [ 'reparent', 'about', 'Trashing this page moves its 2 subpages under “Company” and changes their URLs.' ],
+			'move up, to the top'     => [ 'reparent', 'company', 'Trashing this page makes its 1 subpage a top-level page and changes its URL.' ],
 			'trash them too'          => [ 'trash_children', 'about', 'Trashing this page moves its 3 subpages to the Trash too.' ],
 			'trash one too'           => [ 'trash_children', 'team', 'Trashing this page moves its 1 subpage to the Trash too.' ],
 			'leave them'              => [ 'keep', 'about', 'Trashing this page leaves its 2 subpages where they are, but changes their URLs.' ],
@@ -1223,6 +1223,66 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 		$this->assertSame( $note, $this->get( '/posts/' . $this->ids['about'] . '/hierarchy' )->get_data()['trash_note'] );
 	}
 
+	/**
+	 * Subpages that move up, and whether the note says that their URLs change.
+	 *
+	 * @return array<string,array{string,string[],string,string,string}>
+	 */
+	public static function moved_urls(): array {
+		return [
+			'plain permalinks'                  => [ '', [], '', 'about', 'Trashing this page moves its 2 subpages under “Company”.' ],
+			'plain permalinks, to the top'      => [ '', [], '', 'company', 'Trashing this page makes its 1 subpage a top-level page.' ],
+			'a draft among them'                => [ '/%postname%/', [ 'history' ], '', 'about', 'Trashing this page moves its 2 subpages under “Company” and changes their URLs.' ],
+			'only drafts'                       => [ '/%postname%/', [ 'history', 'team' ], '', 'about', 'Trashing this page moves its 2 subpages under “Company”.' ],
+			'the front page is the only one'    => [ '/%postname%/', [], 'leadership', 'team', 'Trashing this page moves its 1 subpage under “About”.' ],
+			'the front page is one of them'     => [ '/%postname%/', [], 'history', 'about', 'Trashing this page moves its 2 subpages under “Company”.' ],
+			'the front page is further below'   => [ '/%postname%/', [], 'leadership', 'about', 'Trashing this page moves its 2 subpages under “Company” and changes their URLs.' ],
+			'the front page is one, to the top' => [ '/%postname%/', [], 'about', 'company', 'Trashing this page makes its 1 subpage a top-level page.' ],
+		];
+	}
+
+	/**
+	 * @dataProvider moved_urls
+	 *
+	 * @param string   $structure Permalink structure.
+	 * @param string[] $drafts    Slugs of the pages that are drafts.
+	 * @param string   $front     Slug of the front page, or an empty string.
+	 * @param string   $page      Slug of the page.
+	 * @param string   $note      Expected note.
+	 */
+	public function test_the_note_for_subpages_that_move_says_that_their_urls_change( string $structure, array $drafts, string $front, string $page, string $note ): void {
+		$this->set_permalink_structure( $structure );
+		foreach ( $drafts as $draft ) {
+			wp_update_post(
+				[
+					'ID'          => $this->ids[ $draft ],
+					'post_status' => 'draft',
+				]
+			);
+		}
+		if ( '' !== $front ) {
+			update_option( 'show_on_front', 'page' );
+			update_option( 'page_on_front', $this->ids[ $front ] );
+		}
+
+		$this->assertSame( $note, $this->get( '/posts/' . $this->ids[ $page ] . '/hierarchy' )->get_data()['trash_note'] );
+	}
+
+	public function test_the_note_for_a_draft_without_a_slug_names_no_changed_url(): void {
+		$draft = self::factory()->post->create(
+			[
+				'post_type'   => 'page',
+				'post_title'  => 'Draft',
+				'post_status' => 'draft',
+				'post_parent' => $this->ids['company'],
+			]
+		);
+		$this->page( 'below', $draft );
+
+		$this->assertSame( '', get_post( $draft )->post_name, 'Precondition: the draft has no slug.' );
+		$this->assertSame( 'Trashing this page moves its 1 subpage under “Company”.', $this->get( "/posts/{$draft}/hierarchy" )->get_data()['trash_note'] );
+	}
+
 	public function test_the_note_for_trashed_subpages_leaves_out_the_pages_that_stay(): void {
 		update_option( Settings::OPTION, [ Settings::KEY_TRASH_POLICY => Settings::POLICY_TRASH_CHILDREN ] );
 		update_option( 'show_on_front', 'page' );
@@ -1305,7 +1365,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 
 		$data = $this->get( '/posts/' . $this->ids['team'] . '/hierarchy' )->get_data();
 
-		$this->assertSame( 'Trashing this page moves its 1 subpage under “Company”.', $data['trash_note'], 'Not under About, which is in the Trash.' );
+		$this->assertSame( 'Trashing this page moves its 1 subpage under “Company” and changes its URL.', $data['trash_note'], 'Not under About, which is in the Trash.' );
 	}
 
 	public function test_a_page_without_subpages_has_no_trash_note_and_nothing_more_to_view(): void {
@@ -1355,7 +1415,7 @@ final class HierarchyControllerTest extends WP_UnitTestCase {
 
 		$this->assertSame( [ '(private)' ], array_column( $data['ancestors'], 'title' ) );
 		$this->assertArrayNotHasKey( 'status', $data['ancestors'][0], 'Nothing reads it, and the user may not read the ancestor.' );
-		$this->assertSame( 'Trashing this page moves its 2 subpages under “(private)”.', $data['trash_note'] );
+		$this->assertSame( 'Trashing this page moves its 2 subpages under “(private)” and changes their URLs.', $data['trash_note'] );
 	}
 
 	public function test_an_ancestor_in_the_trash_has_no_edit_link(): void {

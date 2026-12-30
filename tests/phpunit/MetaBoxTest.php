@@ -91,7 +91,7 @@ final class MetaBoxTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '<strong>', $html );
 		$this->assertStringContainsString( '2 direct · 3 in total', $html );
 		$this->assertStringContainsString( '>Team</a><span aria-hidden="true"> · </span>1 subpage</li>', $html );
-		$this->assertStringContainsString( 'Trashing this page moves its 2 subpages under “Company”.', $html );
+		$this->assertStringContainsString( 'Trashing this page moves its 2 subpages under “Company” and changes their URLs.', $html );
 	}
 
 	public function test_the_box_holds_the_saved_slug_and_parent_as_core_s_fields_first_show_them(): void {
@@ -128,7 +128,7 @@ final class MetaBoxTest extends WP_UnitTestCase {
 		$html = $this->html( $this->ids['about'] );
 
 		$this->assertStringContainsString( '>Price &amp;times; 2</a>', $html, 'Its parent.' );
-		$this->assertStringContainsString( 'Trashing this page moves its 2 subpages under “Price &amp;times; 2”.', $html, 'The trash note.' );
+		$this->assertStringContainsString( 'Trashing this page moves its 2 subpages under “Price &amp;times; 2” and changes their URLs.', $html, 'The trash note.' );
 	}
 
 	public function test_a_parent_in_the_trash_is_not_linked(): void {
@@ -197,7 +197,7 @@ final class MetaBoxTest extends WP_UnitTestCase {
 			[
 				Settings::POLICY_TRASH_CHILDREN => 'Trashing this page moves its 3 subpages to the Trash too.',
 				Settings::POLICY_KEEP           => 'Trashing this page leaves its 2 subpages where they are, but changes their URLs.',
-				Settings::POLICY_REPARENT       => 'Trashing this page moves its 2 subpages under “Company”.',
+				Settings::POLICY_REPARENT       => 'Trashing this page moves its 2 subpages under “Company” and changes their URLs.',
 			] as $policy => $note
 		) {
 			update_option( Settings::OPTION, [ Settings::KEY_TRASH_POLICY => $policy ] );
@@ -207,7 +207,7 @@ final class MetaBoxTest extends WP_UnitTestCase {
 
 		add_filter( 'kiln_hierarchy_guard_count_cap', static fn(): int => 2 );
 		update_option( Settings::OPTION, [ Settings::KEY_TRASH_POLICY => Settings::POLICY_TRASH_CHILDREN ] );
-		$this->assertStringContainsString( '<p class="description">Trashing this page moves its 2 subpages under “Company”.</p>', $this->html( $this->ids['about'] ), 'Past the cap they move up.' );
+		$this->assertStringContainsString( '<p class="description">Trashing this page moves its 2 subpages under “Company” and changes their URLs.</p>', $this->html( $this->ids['about'] ), 'Past the cap they move up.' );
 	}
 
 	public function test_view_all_follows_the_server(): void {
