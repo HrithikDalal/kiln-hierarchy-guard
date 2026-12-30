@@ -125,14 +125,15 @@ final class Server {
 
 	/**
 	 * Returns the current request if it is a GET or HEAD request with a 404
-	 * response and redirects are enabled.
+	 * response and redirects are enabled. Another plugin may have changed the
+	 * response to 410 (Gone).
 	 *
 	 * @return array{path:string,page:int,paged:int,cpage:int,trackback:bool,feed:string,embed:bool}|null
 	 */
 	private function request(): ?array {
 		global $wp;
 
-		if ( ! is_404() || null !== self::switch_refusal() || ! in_array( $this->request_method(), [ 'GET', 'HEAD' ], true ) || ! $wp instanceof WP ) {
+		if ( ! is_404() || 410 === http_response_code() || null !== self::switch_refusal() || ! in_array( $this->request_method(), [ 'GET', 'HEAD' ], true ) || ! $wp instanceof WP ) {
 			return null;
 		}
 		$request = self::parse_request( (string) $wp->request );
