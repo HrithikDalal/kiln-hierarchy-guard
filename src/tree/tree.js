@@ -834,6 +834,10 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 		) {
 			setTabStop( rows()[ 0 ] );
 		}
+		speak(
+			__( 'All subpages are hidden.', 'kiln-hierarchy-guard' ),
+			'polite'
+		);
 	};
 
 	// Rows printed by the server.

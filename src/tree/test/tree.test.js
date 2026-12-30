@@ -300,6 +300,21 @@ describe( 'the tree grid', () => {
 		expect( fetchChildren ).not.toHaveBeenCalled();
 	} );
 
+	it( 'announces that Collapse all hid the subpages', async () => {
+		const tree = bindTree( document, fetchChildren );
+		await tree.toggle( row( 4 ) );
+		await tree.toggle( row( 9 ) );
+		speak.mockClear();
+
+		document
+			.querySelector( 'button.kiln-hierarchy-guard-collapse' )
+			.click();
+
+		expect( speak.mock.calls ).toEqual( [
+			[ 'All subpages are hidden.', 'polite' ],
+		] );
+	} );
+
 	it( 'moves between rows with up and down', () => {
 		bindTree( document, fetchChildren );
 		row( 4 ).focus();
