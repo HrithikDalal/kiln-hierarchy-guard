@@ -19,6 +19,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * Returns texts that core prints in the rows of a list, as plain text.
+ *
+ * @since 1.2.0
  */
 final class Core_Texts {
 

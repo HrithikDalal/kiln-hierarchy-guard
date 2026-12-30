@@ -148,6 +148,8 @@ final class Yoast {
 	 * Rebuilds the indexables of all pending pages, in as many runs as needed. Stops
 	 * when a run leaves the oldest pending page in place.
 	 *
+	 * @since 1.2.0
+	 *
 	 * @return int Number of pending pages that were rebuilt.
 	 */
 	public function rebuild_all_pending(): int {

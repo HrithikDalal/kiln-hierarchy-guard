@@ -604,6 +604,8 @@ final class Notices {
 	/**
 	 * Returns the CSV format of the detected redirect plugin.
 	 *
+	 * @since 1.2.0
+	 *
 	 * @return string Key of Csv::LAYOUTS.
 	 */
 	public function csv_layout(): string {

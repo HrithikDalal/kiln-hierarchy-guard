@@ -73,6 +73,8 @@ function kiln_hierarchy_guard_uninstall_site(): void {
 /**
  * Removes the plugin's user meta, which all sites of a network share. Core adds the
  * prefix of a site to its user options and keeps them when the site is deleted.
+ *
+ * @since 1.2.0
  */
 function kiln_hierarchy_guard_uninstall_users(): void {
 	global $wpdb;

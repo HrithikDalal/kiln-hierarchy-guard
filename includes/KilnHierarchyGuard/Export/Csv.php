@@ -127,6 +127,8 @@ final class Csv {
 	 * Converts the URLs of one page of a list to the format's notation on a site
 	 * whose home URL has a path, so that the list has the URLs of the CSV.
 	 *
+	 * @since 1.2.0
+	 *
 	 * @param string              $layout Key of LAYOUTS.
 	 * @param array<string,mixed> $page   Result of Redirects\Pairs::page().
 	 * @return array<string,mixed>

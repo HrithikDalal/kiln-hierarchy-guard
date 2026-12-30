@@ -350,6 +350,8 @@ final class Markers {
 	 * moves: those made when the page that it was moved to was trashed too. Only the
 	 * first one is returned when the subpage isn't where the last move put it.
 	 *
+	 * @since 1.2.0
+	 *
 	 * @param array{meta_id:int,post_id:int,value:string} $row A row from rows().
 	 * @return array<int,array{meta_id:int,post_id:int,value:string}> Oldest first.
 	 * @throws Read_Failed When a query failed.
@@ -372,6 +374,8 @@ final class Markers {
 	/**
 	 * Joins the markers of consecutive moves into one: from the first parent to the
 	 * last one, with the slug that the subpage gets back.
+	 *
+	 * @since 1.2.0
 	 *
 	 * @param array<int,array{meta_id:int,post_id:int,value:string}> $chain Result of moved_again().
 	 * @return array{to:int,original:string,assigned:string,time:int}

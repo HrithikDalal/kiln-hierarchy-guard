@@ -38,7 +38,7 @@ You can switch at any time. Recorded URLs are kept, and redirect again if you sw
 
 - Changing the slug or parent of a page with subpages shows a warning before you save, in the block editor, Quick Edit and Bulk Edit. The classic editor asks you to confirm.
 - Trashing a page with subpages from the Pages list, from its row or in bulk, opens a dialog. It says what will happen to the subpages and, unless "Only warn" is selected, lets you choose another option.
-- In the block editor, a line above "Move to trash" says what will happen to the subpages.
+- In the block editor, a line above "Move to trash" says what will happen to the subpages, and when their URLs change.
 
 Changes made with other tools, such as WP-CLI, the REST API or another plugin, show no warning. Deleting a page permanently shows none either: WordPress then moves its subpages up one level.
 
@@ -64,8 +64,12 @@ With "Warn and list the redirects to add", "View redirects" in that notice lists
 
 Hierarchy Guard is not a redirect plugin. Redirects are a small add-on for sites that need them:
 
-- If you use a redirect plugin, keep "Warn and list the redirects to add". The notice asks you to add the redirects there and offers a CSV to import. Redirection, Safe Redirect Manager, Yoast SEO Premium, Rank Math and Simple 301 Redirects get their own import layout. Safe Redirect Manager imports a CSV only with WP-CLI, and Rank Math only in its PRO version. All in One SEO, SEOPress PRO and others get a plain source, target and code file.
+- If you use a redirect plugin, keep "Warn and list the redirects to add". The notice asks you to add the redirects there and offers a CSV to import. Redirection, Safe Redirect Manager, Yoast SEO Premium, Rank Math, Simple 301 Redirects and 301 Redirects get their own import layout. Safe Redirect Manager imports a CSV only with WP-CLI, and Rank Math only in its PRO version. All in One SEO, SEOPress PRO and others get a plain source, target and code file.
 - If you don't, choose "Warn and redirect automatically". Old URLs then redirect to their pages' current URLs. A redirect runs only where WordPress would show "Page not found", so a live page at an old URL always wins. If another page later takes a renamed page's old URL, the old URLs of that page's subpages may stop redirecting.
+
+"Warn and redirect automatically" also works next to a redirect plugin: the redirects in that plugin run first, and Hierarchy Guard redirects only old URLs that no page uses now.
+
+If you undo a change, delete the redirects you added for it in your redirect plugin. A redirect from a URL that a page uses again leads visitors away from the page, or in a loop. With "Warn and list the redirects to add", the notice reminds you when a page is back at an earlier URL.
 
 Redirects use 301, or 302 while restoring a page from the Trash could still undo the move. If you choose another option later, the redirects stop.
 
@@ -97,6 +101,8 @@ Large changes finish in the background. Where WP-Cron is disabled or only runs o
 wp kiln-hierarchy-guard process-jobs
 ```
 
+This also updates the Yoast SEO data that is waiting for WP-Cron.
+
 The Redirects tab's list of the newest records is rebuilt daily by WP-Cron. Rebuild it with:
 
 ```bash
@@ -111,9 +117,11 @@ Renaming or moving a page doesn't change its URL then. Hierarchy Guard records n
 
 Old URLs are recorded when a tool saves pages the way WordPress does, as WP-CLI and the REST API do. There is no warning before the change. The Nested Pages plugin writes its moves directly to the database, and Hierarchy Guard records those too. It can't see other changes that are written directly to the database. With "Only warn", nothing is recorded.
 
+With "Warn and list the redirects to add", the Pages list shows a notice once when another plugin, such as Simple Page Ordering, changed URLs.
+
 ### Translation plugins
 
-Old URLs redirect if the translation plugin puts the language in front of the path, such as `/de/about/`, or uses a domain per language. This is tested with Polylang. If pages in two languages had the same address apart from the language, only the newest of the old URLs redirects.
+Old URLs redirect if the translation plugin puts the language in front of the path, such as `/de/about/`, or uses a domain per language. This is tested with Polylang. If pages in two languages had the same address apart from the language, only the newest of the old URLs redirects. Polylang's "Page parent" synchronization writes to the database directly, so Hierarchy Guard doesn't see the translated pages move.
 
 ### ElasticPress
 
