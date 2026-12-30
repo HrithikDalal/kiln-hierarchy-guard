@@ -652,8 +652,8 @@ final class Trash_Handler {
 
 	/**
 	 * Starts the restore of a page's subpages, or finishes it immediately when
-	 * there are none and the page isn't back at a URL recorded for it. If another process holds the lock or the database fails, the
-	 * job is always queued.
+	 * there are none and the page isn't back at a URL recorded for it. If another
+	 * process holds the lock or the database fails, the job is always queued.
 	 *
 	 * @param int    $root_id ID of the restored page.
 	 * @param string $type    Post type of the page.

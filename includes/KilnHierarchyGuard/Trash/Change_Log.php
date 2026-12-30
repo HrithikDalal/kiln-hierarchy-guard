@@ -59,6 +59,7 @@ final class Change_Log {
 	private const JOB_FIELDS = [
 		'counts'   => true,
 		'kept_ids' => true,
+		'back'     => true,
 		'job'      => true,
 		'failed'   => true,
 	];
@@ -219,6 +220,7 @@ final class Change_Log {
 			[
 				'counts'   => $job['counts'] ?? [],
 				'kept_ids' => $job['kept_ids'] ?? [],
+				'back'     => $job['back'] ?? false,
 				'job'      => $running,
 				'failed'   => $failed,
 			]

@@ -10,12 +10,16 @@ declare( strict_types=1 );
 namespace KilnHierarchyGuard\Tests;
 
 use KilnHierarchyGuard\Admin\Notices;
+use KilnHierarchyGuard\Batch\Processor;
 use KilnHierarchyGuard\Batch\Queue;
+use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Redirects\Pairs;
 use KilnHierarchyGuard\Redirects\Providers;
 use KilnHierarchyGuard\Settings;
 use KilnHierarchyGuard\Trash\Change_Log;
+use KilnHierarchyGuard\Trash\Mover;
+use KilnHierarchyGuard\Trash\Operations;
 use WP_REST_Request;
 use WP_UnitTestCase;
 
@@ -24,6 +28,7 @@ use WP_UnitTestCase;
  *
  * @covers \KilnHierarchyGuard\Admin\Notices
  * @covers \KilnHierarchyGuard\Change_Listener
+ * @covers \KilnHierarchyGuard\Trash\Operations
  * @covers \KilnHierarchyGuard\Trash\Trash_Handler
  */
 final class PagesBackTest extends WP_UnitTestCase {
@@ -68,16 +73,17 @@ final class PagesBackTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Selects a mode. Subpages of a trashed page move up one level.
+	 * Selects a mode and what happens to the subpages of a trashed page.
 	 *
-	 * @param string $mode One of the Settings::MODE_ constants.
+	 * @param string $mode   One of the Settings::MODE_ constants.
+	 * @param string $policy One of the Settings::POLICY_ constants.
 	 */
-	private function use_mode( string $mode ): void {
+	private function use_mode( string $mode, string $policy = Settings::POLICY_REPARENT ): void {
 		update_option(
 			Settings::OPTION,
 			[
 				Settings::KEY_MODE         => $mode,
-				Settings::KEY_TRASH_POLICY => Settings::POLICY_REPARENT,
+				Settings::KEY_TRASH_POLICY => $policy,
 			]
 		);
 	}
@@ -384,6 +390,162 @@ final class PagesBackTest extends WP_UnitTestCase {
 		wp_trash_post( $this->ids['leadership'] );
 
 		$this->assertStringNotContainsString( self::TEXT, $this->undone( 'leadership' ) );
+	}
+
+	/**
+	 * Moves a page that was next to a page below it, in a request of its own.
+	 *
+	 * @param string $slug  Slug of the page to create.
+	 * @param string $under Key in $ids.
+	 * @return int ID of the moved page.
+	 */
+	private function moved_below( string $slug, string $under ): int {
+		$id = $this->page( $slug, (int) wp_get_post_parent_id( $this->ids[ $under ] ) );
+		Harness::new_request();
+		wp_update_post(
+			[
+				'ID'          => $id,
+				'post_parent' => $this->ids[ $under ],
+			]
+		);
+		Harness::new_request();
+		return $id;
+	}
+
+	/**
+	 * Trashes pages with the bulk action of the Pages list.
+	 *
+	 * @param string ...$pages Keys in $ids, in the order of the list.
+	 */
+	private function bulk_trash( string ...$pages ): void {
+		$ids = array_map( fn( string $page ): int => $this->ids[ $page ], $pages );
+		$this->start_core_bulk( 'trash', $ids );
+		array_map( 'wp_trash_post', $ids );
+		$this->end_core_bulk();
+	}
+
+	public function test_a_trash_that_moves_a_subpage_back_says_it(): void {
+		$sub = $this->moved_below( 'sub', 'about' );
+
+		wp_trash_post( $this->ids['about'] );
+
+		$this->assertSame( 'company/sub', get_page_uri( $sub ), 'Precondition.' );
+		$this->assertSame( self::TEXT, $this->notice()['back'], 'For the redirects window.' );
+		$this->assertStringEndsWith( ' ' . self::TEXT, $this->notice()['sentence'] );
+		$this->assertStringEndsWith( ' ' . self::TEXT, $this->from_the_server() );
+	}
+
+	public function test_a_trash_to_the_top_level_says_it(): void {
+		$sub = $this->moved_below( 'sub', 'company' );
+
+		wp_trash_post( $this->ids['company'] );
+
+		$this->assertSame( 'sub', get_page_uri( $sub ), 'Precondition.' );
+		$this->assertSame( self::TEXT, $this->notice()['back'] );
+	}
+
+	public function test_a_trash_that_moves_a_subpage_to_another_slug_does_not_say_it(): void {
+		$sub = $this->moved_below( 'sub', 'about' );
+		$this->page( 'sub', $this->ids['company'] );
+
+		wp_trash_post( $this->ids['about'] );
+
+		$this->assertSame( 'company/sub-2', get_page_uri( $sub ), 'Precondition.' );
+		$this->assertArrayNotHasKey( 'back', $this->notice() );
+	}
+
+	public function test_a_trash_says_it_when_the_subpage_is_moved_in_the_background(): void {
+		$this->moved_below( 'sub', 'about' );
+		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 1 );
+		wp_trash_post( $this->ids['about'] );
+		$this->assertArrayNotHasKey( 'back', $this->notice(), 'The subpage is not back yet.' );
+
+		Harness::new_request();
+		( new Processor( new Queue(), new Operations( new Ledger(), new Mover() ), new Change_Log() ) )->run( $this->ids['about'] );
+
+		$this->assertFalse( $this->log->latest( get_current_user_id() )['roots'][ $this->ids['about'] ]['job'], 'Precondition: the job is finished.' );
+		$this->assertSame( self::TEXT, $this->notice()['back'] );
+	}
+
+	public function test_a_background_trash_that_goes_on_keeps_saying_it(): void {
+		$this->moved_below( 'sub', 'about' );
+		$this->page( 'later', $this->ids['about'] );
+		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 3 );
+		wp_trash_post( $this->ids['about'] );
+		$this->assertTrue( $this->log->latest( get_current_user_id() )['roots'][ $this->ids['about'] ]['job'], 'Precondition: a job is left.' );
+		$this->assertSame( self::TEXT, $this->notice()['back'], 'At once.' );
+
+		Harness::new_request();
+		( new Processor( new Queue(), new Operations( new Ledger(), new Mover() ), new Change_Log() ) )->run( $this->ids['about'] );
+
+		$this->assertSame( self::TEXT, $this->notice()['back'], 'After the last step.' );
+	}
+
+	public function test_a_bulk_trash_says_it(): void {
+		$this->moved_below( 'sub', 'about' );
+		$this->ids['other'] = $this->page( 'other' );
+		$this->page( 'below', $this->ids['other'] );
+
+		$this->bulk_trash( 'about', 'other' );
+
+		$this->assertCount( 2, $this->log->latest( get_current_user_id() )['roots'], 'Precondition.' );
+		$this->assertSame( self::TEXT, $this->notice()['back'] );
+	}
+
+	public function test_a_bulk_trash_does_not_say_it_for_a_url_on_the_way(): void {
+		$sub = $this->moved_below( 'sub', 'team' );
+
+		$this->bulk_trash( 'team', 'about' );
+
+		$this->assertSame( 'company/sub', get_page_uri( $sub ), 'Precondition.' );
+		$this->assertArrayNotHasKey( 'back', $this->notice() );
+	}
+
+	public function test_a_normal_trash_does_not_say_it(): void {
+		$this->rename( 'team', 'crew' );
+
+		wp_trash_post( $this->ids['about'] );
+
+		$this->assertStringContainsString( 'old URLs may now show', $this->notice()['sentence'] );
+		$this->assertArrayNotHasKey( 'back', $this->notice() );
+	}
+
+	/**
+	 * @return array<string,array{0:string,1:string}>
+	 */
+	public static function other_settings(): array {
+		return [
+			'only warn'                => [ Settings::MODE_WARN, Settings::POLICY_REPARENT ],
+			'redirect'                 => [ Settings::MODE_REDIRECT, Settings::POLICY_REPARENT ],
+			'subpages are trashed too' => [ Settings::MODE_HANDLE, Settings::POLICY_TRASH_CHILDREN ],
+			'subpages stay'            => [ Settings::MODE_HANDLE, Settings::POLICY_KEEP ],
+		];
+	}
+
+	/**
+	 * @dataProvider other_settings
+	 *
+	 * @param string $mode   One of the Settings::MODE_ constants.
+	 * @param string $policy One of the Settings::POLICY_ constants.
+	 */
+	public function test_a_trash_with_other_settings_does_not_say_it( string $mode, string $policy ): void {
+		$this->moved_below( 'sub', 'about' );
+		$this->use_mode( $mode, $policy );
+
+		wp_trash_post( $this->ids['about'] );
+
+		$this->assertStringNotContainsString( 'back at an earlier URL', (string) wp_json_encode( $this->notice() ) );
+	}
+
+	public function test_a_trash_that_moves_the_front_page_does_not_say_it(): void {
+		$sub = $this->moved_below( 'sub', 'about' );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $sub );
+
+		wp_trash_post( $this->ids['about'] );
+
+		$this->assertSame( 'company/sub', get_page_uri( $sub ), 'Precondition.' );
+		$this->assertArrayNotHasKey( 'back', $this->notice(), 'Its URL never changed.' );
 	}
 
 	public function test_a_change_stored_without_the_field_is_read(): void {

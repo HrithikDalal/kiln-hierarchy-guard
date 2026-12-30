@@ -381,8 +381,8 @@ final class Notices {
 
 	/**
 	 * Returns the content of the notice about URLs changed by a trash or a save, and
-	 * about pages that a save or restore put back at an earlier URL. Used in both PHP
-	 * and JavaScript.
+	 * about pages that the change put back at an earlier URL. Used in both PHP and
+	 * JavaScript.
 	 *
 	 * @param array<string,mixed> $change A change from Change_Log.
 	 * @return array{status:string,sentence:string,view:string,setup:string,back?:string}|null Null when there is nothing to say or the redirect list couldn't be read. `view` and `setup` are empty when their link isn't displayed. `back` is the part of the sentence about pages at an earlier URL.

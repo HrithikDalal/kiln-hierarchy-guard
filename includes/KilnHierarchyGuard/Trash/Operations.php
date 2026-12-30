@@ -468,7 +468,25 @@ final class Operations {
 			// The redirect of the parent's old path doesn't match a renamed slug.
 			$this->ledger->record_all( Subpage_Urls::old_paths( $post, $plan['old_path'] ) );
 		}
+		$job['back'] = ! empty( $job['back'] ) || $this->is_back( $child_id );
 		return $job;
+	}
+
+	/**
+	 * Checks whether a moved subpage is at a path recorded for it earlier. False when
+	 * the same bulk action will trash a page above it, which moves it again, and for
+	 * a front page without subpages, whose URL never changes.
+	 *
+	 * @param int $child_id Subpage ID.
+	 * @return bool
+	 * @throws Read_Failed When the front page's subpages could not be read.
+	 */
+	private function is_back( int $child_id ): bool {
+		$post = get_post( $child_id );
+		return $post instanceof WP_Post
+			&& $this->ledger->holds( $child_id, Paths::uri( $post ) )
+			&& [] === array_intersect( get_post_ancestors( $post ), Request::core_ids() )
+			&& ( self::front_page_id() !== $child_id || Trash_Handler::front_page_has_subpages() );
 	}
 
 	/**
