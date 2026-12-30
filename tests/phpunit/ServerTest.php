@@ -202,7 +202,7 @@ final class ServerTest extends WP_UnitTestCase {
 		$this->go_to( '/company/about/team/' );
 		$this->assertNotNull( $this->server->target_for_current_request(), 'Precondition.' );
 
-		http_response_code( 410 );
+		status_header( 410 );
 
 		$this->assertTrue( is_404(), 'Precondition.' );
 		$this->assertNull( $this->server->target_for_current_request() );
