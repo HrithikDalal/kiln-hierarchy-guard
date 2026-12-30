@@ -1,8 +1,9 @@
 // Layout only. Type and other colors come from the admin styles.
 .kiln-hierarchy-guard-modal {
 
+	// The bottom margin keeps the footer's shadow off the table's border.
 	.kiln-hierarchy-guard-pairs {
-		margin: 12px 0 0;
+		margin: 12px 0 2px;
 	}
 
 	&__pager,
