@@ -115,6 +115,7 @@ final class ChangeLogTest extends WP_UnitTestCase {
 					'capped' => false,
 				],
 				'new_urls' => false,
+				'back'     => false,
 				'job'      => true,
 				'failed'   => false,
 			],

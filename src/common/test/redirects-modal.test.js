@@ -23,9 +23,15 @@ let displayed = '';
  * @param {number}  total  Number of redirects.
  * @param {boolean} moving Whether a background job still moves subpages.
  * @param {boolean} served Whether old URLs are redirected.
+ * @param {Object}  notice Notice of the change.
  * @return {Promise<string[]>} Announced texts.
  */
-async function announced( total, moving = false, served = true ) {
+async function announced(
+	total,
+	moving = false,
+	served = true,
+	notice = null
+) {
 	config.locale = 'en-US';
 	speak.mockClear();
 	fetchPairs.mockResolvedValue( {
@@ -40,6 +46,7 @@ async function announced( total, moving = false, served = true ) {
 		unresolved: [],
 		csv: '#',
 		moving,
+		notice,
 	} );
 	const host = window.document.createElement( 'div' );
 	window.document.body.appendChild( host );
@@ -94,6 +101,16 @@ describe( 'the redirects modal', () => {
 		expect( displayed ).toContain(
 			'No redirect plugin was found, so these old URLs may not redirect yet.'
 		);
+	} );
+
+	it( 'says that pages are back at an earlier URL', async () => {
+		const back = 'Some pages are back at an earlier URL.';
+
+		await announced( 2, false, false, { sentence: '', back } );
+		expect( displayed ).toContain( back );
+
+		await announced( 2, false, false, { sentence: '' } );
+		expect( displayed ).not.toContain( back );
 	} );
 
 	it( 'keeps the count, the notes about the import and the buttons in a footer, and displays the next page from the top and the text field above the footer', async () => {

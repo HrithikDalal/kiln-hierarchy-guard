@@ -431,6 +431,7 @@ function ModalBody( {
 		<>
 			{ data.moving && <p>{ movingText() }</p> }
 			{ data.total > 0 && <p>{ introSentence( served, provider ) }</p> }
+			{ data.notice?.back && <p>{ data.notice.back }</p> }
 			<PairsTable data={ data } loading={ loading } />
 			{ data.unresolved.map( ( row ) => (
 				<p key={ row.old } className="description">

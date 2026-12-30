@@ -53,6 +53,7 @@ final class Operations {
 		'policy'      => '',
 		'fallback'    => false,
 		'paths'       => [],
+		'back'        => false,
 		'urls'        => [
 			'count'  => 0,
 			'capped' => false,
@@ -228,7 +229,7 @@ final class Operations {
 	 * @param int                 $root_id   ID of the page being trashed, restored or deleted.
 	 * @param string              $post_type Post type of the page.
 	 * @param int                 $user_id   ID of the user whose capabilities are checked, or 0 for none.
-	 * @param array<string,mixed> $args      Optional fields: to, policy, fallback, paths, urls, total, marks_after.
+	 * @param array<string,mixed> $args      Optional fields: to, policy, fallback, paths, back, urls, total, marks_after.
 	 * @return array<string,mixed>
 	 */
 	public static function new_job( string $type, int $root_id, string $post_type, int $user_id, array $args = [] ): array {
@@ -246,6 +247,7 @@ final class Operations {
 			'policy'      => (string) $args['policy'],
 			'fallback'    => (bool) $args['fallback'],
 			'paths'       => array_values( array_map( 'strval', (array) $args['paths'] ) ),
+			'back'        => (bool) $args['back'],
 			'aliased'     => false,
 			'urls'        => [
 				'count'  => (int) $urls['count'],

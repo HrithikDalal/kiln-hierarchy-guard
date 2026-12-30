@@ -194,11 +194,11 @@ final class Change_Listener {
 		} catch ( Read_Failed $e ) {
 			Option_Writer::report( __METHOD__, $e );
 		}
-		$this->ledger->prune_all( (int) $after->ID, $paths );
+		$back = $this->ledger->prune_all( (int) $after->ID, $paths );
 
-		// Log the change only when the ledger holds an old path.
-		if ( [] !== $held ) {
-			$this->log_save( $after, $held + [ (int) $after->ID => '' ] );
+		// Log the change only when the ledger holds an old path or held the new one.
+		if ( [] !== $held || $back ) {
+			$this->log_save( $after, $held + [ (int) $after->ID => '' ], $back );
 		}
 	}
 
@@ -317,8 +317,9 @@ final class Change_Listener {
 	 *
 	 * @param WP_Post           $after The saved page.
 	 * @param array<int,string> $paths Old paths keyed by post ID. The path is empty for a saved page that had no public URL.
+	 * @param bool              $back  Whether pages are back at an earlier URL.
 	 */
-	private function log_save( WP_Post $after, array $paths ): void {
+	private function log_save( WP_Post $after, array $paths, bool $back ): void {
 		$user = get_current_user_id();
 		if ( 0 === $user ) {
 			return;
@@ -335,6 +336,7 @@ final class Change_Listener {
 					'path'   => $path,
 					'policy' => '',
 					'counts' => Change_Log::empty_counts(),
+					'back'   => $back,
 				],
 				$origin,
 				Change_Log::ORIGIN_EDITOR === $origin || ( Change_Log::ORIGIN_LIST === $origin && wp_doing_ajax() )
