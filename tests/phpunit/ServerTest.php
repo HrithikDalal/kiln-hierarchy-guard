@@ -159,7 +159,7 @@ final class ServerTest extends WP_UnitTestCase {
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 */
-	public function test_a_served_redirect_goes_out_with_core_s_no_cache_headers(): void {
+	public function test_core_s_no_cache_headers_replace_those_of_a_plugin_that_filters_the_redirect(): void {
 		wp_update_post(
 			[
 				'ID'        => $this->about,
@@ -181,7 +181,9 @@ final class ServerTest extends WP_UnitTestCase {
 
 		$this->server->maybe_redirect();
 
-		$this->assertSame( [ 'no-cache', 'redirect' ], $order );
+		$this->assertSame( [ 'redirect', 'no-cache' ], $order );
+		wp_redirect( home_url( '/' ) ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect,WordPressVIPMinimum.Security.ExitAfterRedirect.NoExit -- The filter above stops it.
+		$this->assertSame( [ 'redirect', 'no-cache', 'redirect' ], $order, 'A later redirect of another plugin keeps its own headers.' );
 	}
 
 	public function test_redirects_an_old_subpage_url_to_the_new_permalink(): void {
