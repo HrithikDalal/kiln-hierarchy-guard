@@ -115,6 +115,7 @@ final class ChangeLogTest extends WP_UnitTestCase {
 					'capped' => false,
 				],
 				'new_urls' => false,
+				'back'     => false,
 				'job'      => true,
 				'failed'   => false,
 			],
@@ -232,7 +233,7 @@ final class ChangeLogTest extends WP_UnitTestCase {
 		$this->assertTrue( $record['job'] );
 		$this->assertFalse( $record['failed'] );
 		$this->assertIsInt( $record['updated'] );
-		$this->assertSame( [ 'change', 'counts', 'kept_ids', 'job', 'failed', 'updated' ], array_keys( $record ) );
+		$this->assertSame( [ 'change', 'counts', 'kept_ids', 'back', 'job', 'failed', 'updated' ], array_keys( $record ) );
 		$expires = (int) get_option( '_transient_timeout_' . Change_Log::job_key( $this->admin, 12 ) );
 		$this->assertEqualsWithDelta( time() + Change_Log::TTL + 5 * MINUTE_IN_SECONDS, $expires, 2, 'It outlives the change it belongs to.' );
 		$this->assertSame( 200, get_transient( Change_Log::key( $this->admin ) )['roots'][12]['counts']['moved'], 'The stored change keeps its own copy.' );

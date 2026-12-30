@@ -82,10 +82,11 @@ final class CsvTest extends WP_UnitTestCase {
 				'yoast'       => "Origin,Target,Type,Format\n/about/team/,/company/team/,301,plain\n/old/,https://other.example/new/,301,plain\n/cdn/,http://cdn.example/new/,301,plain\n",
 				'rank-math'   => "source,destination,type\n/about/team/,/company/team/,301\n/old/,https://other.example/new/,301\n/cdn/,http://cdn.example/new/,301\n",
 				'simple-301'  => "request,destination\n/about/team/,/company/team/\n/old/,https://other.example/new/\n/cdn/,http://cdn.example/new/\n",
+				'eps-301'     => "301,about/team/,/blog/company/team/\n301,old/,https://other.example/new/\n301,cdn/,http://cdn.example/new/\n",
 				'generic'     => "source,target,code\n/about/team/,/company/team/,301\n/old/,https://other.example/new/,301\n/cdn/,http://cdn.example/new/,301\n",
 			],
 			$files,
-			'Redirection matches the whole request path and sends a target as it is; Safe Redirect Manager strips the home path from the request only and sends a path target from the domain root; the others strip the home path from both, and Yoast SEO Premium and Simple 301 Redirects read a protocol-relative target as a path.'
+			'Redirection matches the whole request path and sends a target as it is; Safe Redirect Manager strips the home path from the request only and sends a path target from the domain root; 301 Redirects adds the home path to the request only; the others strip it from both, and Yoast SEO Premium and Simple 301 Redirects read a protocol-relative target as a path.'
 		);
 	}
 
@@ -165,6 +166,17 @@ final class CsvTest extends WP_UnitTestCase {
 		);
 	}
 
+	public function test_301_redirects_reads_status_source_and_target_without_a_header(): void {
+		$pairs                 = $this->pairs();
+		$pairs[1]['temporary'] = true;
+
+		$this->assertSame(
+			"301,about/team/,/company/team/\n302,about/team/leadership/,/company/team/leadership/\n",
+			Harness::csv( 'eps-301', $pairs ),
+			'It finds an existing redirect only without the first slash.'
+		);
+	}
+
 	public function test_only_simple_301_gets_decoded_urls(): void {
 		$pair = [
 			'old' => '/%c3%bcber/%d9%81%d8%b1%d9%8a%d9%82/',
@@ -173,7 +185,7 @@ final class CsvTest extends WP_UnitTestCase {
 
 		$this->assertSame( "request,destination\n/über/فريق/,/فريق/\n", Harness::csv( 'simple-301', [ $pair ] ) );
 		foreach ( array_diff( array_keys( Csv::LAYOUTS ), [ 'simple-301' ] ) as $layout ) {
-			$this->assertStringContainsString( $pair['old'], Harness::csv( $layout, [ $pair ] ), $layout );
+			$this->assertStringContainsString( ltrim( $pair['old'], '/' ), Harness::csv( $layout, [ $pair ] ), $layout );
 			$this->assertStringContainsString( $pair['new'], Harness::csv( $layout, [ $pair ] ), $layout );
 		}
 	}

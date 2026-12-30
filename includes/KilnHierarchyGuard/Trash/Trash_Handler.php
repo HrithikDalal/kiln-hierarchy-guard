@@ -652,16 +652,18 @@ final class Trash_Handler {
 
 	/**
 	 * Starts the restore of a page's subpages, or finishes it immediately when
-	 * there are none. If another process holds the lock or the database fails, the
-	 * job is always queued.
+	 * there are none and the page isn't back at a URL recorded for it. If another
+	 * process holds the lock or the database fails, the job is always queued.
 	 *
 	 * @param int    $root_id ID of the restored page.
 	 * @param string $type    Post type of the page.
 	 * @param bool   $inline  Whether to run the first step in this request.
 	 */
 	private function start_restore( int $root_id, string $type, bool $inline ): void {
+		$post = get_post( $root_id );
+		$back = $post instanceof WP_Post && ( new Ledger() )->holds( $root_id, Paths::uri( $post ) );
 		try {
-			$size = $this->end_if_nothing_to_restore( $root_id, $type );
+			$size = $back ? null : $this->end_if_nothing_to_restore( $root_id, $type );
 			if ( 0 === $size ) {
 				$this->log->retire( get_current_user_id(), Change_Log::ACTION_RESTORE );
 				return;
@@ -672,7 +674,11 @@ final class Trash_Handler {
 			$total = 0;
 		}
 		// dispatch() takes the lock again.
-		$this->dispatch( Operations::new_job( Operations::TYPE_RESTORE, $root_id, $type, get_current_user_id(), [ 'total' => $total ] ), $inline );
+		$args = [
+			'total' => $total,
+			'back'  => $back,
+		];
+		$this->dispatch( Operations::new_job( Operations::TYPE_RESTORE, $root_id, $type, get_current_user_id(), $args ), $inline );
 	}
 
 	/**
@@ -859,6 +865,7 @@ final class Trash_Handler {
 				'kept_ids' => (array) $job['kept_ids'],
 				'urls'     => (array) $job['urls'],
 				'new_urls' => self::leaves_changed_urls( $job ),
+				'back'     => (bool) $job['back'],
 				'job'      => $running,
 			]
 		);

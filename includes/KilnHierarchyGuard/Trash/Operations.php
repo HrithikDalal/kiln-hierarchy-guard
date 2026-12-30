@@ -53,6 +53,7 @@ final class Operations {
 		'policy'      => '',
 		'fallback'    => false,
 		'paths'       => [],
+		'back'        => false,
 		'urls'        => [
 			'count'  => 0,
 			'capped' => false,
@@ -228,7 +229,7 @@ final class Operations {
 	 * @param int                 $root_id   ID of the page being trashed, restored or deleted.
 	 * @param string              $post_type Post type of the page.
 	 * @param int                 $user_id   ID of the user whose capabilities are checked, or 0 for none.
-	 * @param array<string,mixed> $args      Optional fields: to, policy, fallback, paths, urls, total, marks_after.
+	 * @param array<string,mixed> $args      Optional fields: to, policy, fallback, paths, back, urls, total, marks_after.
 	 * @return array<string,mixed>
 	 */
 	public static function new_job( string $type, int $root_id, string $post_type, int $user_id, array $args = [] ): array {
@@ -246,6 +247,7 @@ final class Operations {
 			'policy'      => (string) $args['policy'],
 			'fallback'    => (bool) $args['fallback'],
 			'paths'       => array_values( array_map( 'strval', (array) $args['paths'] ) ),
+			'back'        => (bool) $args['back'],
 			'aliased'     => false,
 			'urls'        => [
 				'count'  => (int) $urls['count'],
@@ -466,7 +468,25 @@ final class Operations {
 			// The redirect of the parent's old path doesn't match a renamed slug.
 			$this->ledger->record_all( Subpage_Urls::old_paths( $post, $plan['old_path'] ) );
 		}
+		$job['back'] = ! empty( $job['back'] ) || $this->is_back( $child_id );
 		return $job;
+	}
+
+	/**
+	 * Checks whether a moved subpage is at a path recorded for it earlier. False when
+	 * the same bulk action will trash a page above it, which moves it again, and for
+	 * a front page without subpages, whose URL never changes.
+	 *
+	 * @param int $child_id Subpage ID.
+	 * @return bool
+	 * @throws Read_Failed When the front page's subpages could not be read.
+	 */
+	private function is_back( int $child_id ): bool {
+		$post = get_post( $child_id );
+		return $post instanceof WP_Post
+			&& $this->ledger->holds( $child_id, Paths::uri( $post ) )
+			&& [] === array_intersect( get_post_ancestors( $post ), Request::core_ids() )
+			&& ( self::front_page_id() !== $child_id || Trash_Handler::front_page_has_subpages() );
 	}
 
 	/**
@@ -777,14 +797,16 @@ final class Operations {
 		$done    = [];
 		foreach ( $rows as $row ) {
 			$job['cursor'] = $row['meta_id'];
-			$moved         = Markers::decode_moved( $row['value'] );
+			$chain         = Markers::moved_again( $row );
+			$moved         = Markers::joined( $chain );
 			$result        = $this->restore_row( $job, $row['post_id'], $moved );
 			$job           = $result['job'];
 			if ( $result['back'] ) {
 				$by_from[ $moved['to'] ][] = $row['post_id'];
+				$this->keep_urls_between( $chain );
 			}
 			if ( ! $result['stays'] ) {
-				$done[] = $row;
+				$done = array_merge( $done, $chain );
 			}
 		}
 
@@ -951,6 +973,23 @@ final class Operations {
 		$this->ledger->prune_all( $id, $paths );
 		if ( (string) $post->post_name !== $moved['original'] ) {
 			$this->keep_original_url( $id, $root, $moved['original'] );
+		}
+	}
+
+	/**
+	 * Records the URLs that a subpage had between two moves, if it had them for
+	 * INTERIM_AGE.
+	 *
+	 * @param array<int,array{meta_id:int,post_id:int,value:string}> $chain Result of Markers::moved_again().
+	 */
+	private function keep_urls_between( array $chain ): void {
+		$until = null;
+		foreach ( array_reverse( $chain ) as $row ) {
+			$moved = Markers::decode_moved( $row['value'] );
+			if ( null !== $until && $until - $moved['time'] >= self::INTERIM_AGE ) {
+				$this->keep_original_url( $row['post_id'], $moved['to'], $moved['assigned'] );
+			}
+			$until = $moved['time'];
 		}
 	}
 

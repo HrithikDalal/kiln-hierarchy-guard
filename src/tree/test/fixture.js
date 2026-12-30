@@ -3,6 +3,23 @@
  */
 
 /**
+ * Texts of core's rows, as the REST route sends them.
+ */
+export const TEXTS = {
+	edit_text: 'Edit',
+	edit_label: 'Edit “%s”',
+	trash_text: 'Trash',
+	trash_label: 'Move “%s” to the Trash',
+	view_text: 'View',
+	view_label: 'View “%s”',
+	details: 'Show more details',
+	no_author: '(no author)',
+	no_title: 'no title',
+	child_of: 'Child of %s',
+	locked: '%s is currently editing',
+};
+
+/**
  * Default values of a row.
  */
 const ROW = {
@@ -53,7 +70,7 @@ function titleCell( row ) {
 function hierarchyCell( row ) {
 	const toggle = undefined === row.toggle ? row.children > 0 : row.toggle;
 	const count = row.children
-		? `<a href="edit.php?post_type=page&kiln_hierarchy_guard_under=${ row.id }">${ row.children } subpages</a>`
+		? `<a href="edit.php?post_type=page&kiln_hierarchy_guard_under=${ row.id }"><span>${ row.children } subpages</span></a>`
 		: '<span aria-hidden="true">—</span>';
 	const open = row.open ? ` data-open="${ row.open }"` : '';
 	// The title without markup, unless the test sets another name.
@@ -137,7 +154,12 @@ export function child( id, title, overrides = {} ) {
 		children_capped: false,
 		author: 'Priya',
 		author_id: 9,
-		comments: { approved: 0, pending: 0 },
+		comments: {
+			approved: 0,
+			pending: 0,
+			approved_text: 'No comments',
+			pending_text: 'No comments',
+		},
 		// A published page has no states.
 		states: [],
 		locked_by: null,
@@ -171,6 +193,7 @@ export function page(
 	return {
 		id: parent.id,
 		child_of: parent.child_of,
+		texts: TEXTS,
 		children: children.map( ( item, index ) => ( {
 			position: capped ? null : start + index + 1,
 			setsize: capped ? null : total,

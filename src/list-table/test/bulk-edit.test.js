@@ -154,6 +154,28 @@ describe( 'the Bulk Edit warning about private pages', () => {
 		);
 	} );
 
+	it( 'adds an element with each text, for scripts that watch the list', async () => {
+		render( [ row( 1, 'private', 3 ), row( 2, 'draft', 0 ) ] );
+		choose( '7' );
+		choose( '-1' );
+		const added = [];
+		const observer = new window.MutationObserver( ( records ) =>
+			added.push(
+				...records.flatMap( ( record ) => [ ...record.addedNodes ] )
+			)
+		);
+		observer.observe( box(), { childList: true, subtree: true } );
+		window.document.querySelector(
+			'#post-2 .kiln-hierarchy-guard-cell'
+		).dataset.urlsChange = '1';
+		choose( '7' );
+		choose( '7' );
+		await new Promise( ( resolve ) => window.setTimeout( resolve, 0 ) );
+		observer.disconnect();
+
+		expect( added.map( ( node ) => node.nodeName ) ).toEqual( [ 'P' ] );
+	} );
+
 	it( 'names the pages too when a published page is among them', () => {
 		render( [ row( 1, 'private', 3 ), row( 2, 'publish', 0 ) ] );
 		choose( '7' );

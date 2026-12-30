@@ -446,12 +446,13 @@ final class Ledger {
 	 *
 	 * @param int               $post_id Post ID.
 	 * @param array<int,string> $paths   Result of Subpage_Urls::old_paths() for the post.
+	 * @return bool Whether one of them is back at a path recorded for it.
 	 */
-	public function prune_all( int $post_id, array $paths ): void {
+	public function prune_all( int $post_id, array $paths ): bool {
 		$selected = array_diff( Request::bulk_edit_ids(), [ $post_id ] );
 		$settled  = static fn( int $id ): bool => $id !== $post_id && [] === array_intersect( [ $id, ...get_post_ancestors( $id ) ], $selected );
 		$below    = array_filter( array_keys( $paths ), $settled );
-		self::deferred( fn(): array => array_map( [ $this, 'prune' ], [ $post_id, ...$below ] ) );
+		return array_sum( self::deferred( fn(): array => array_map( [ $this, 'prune' ], [ $post_id, ...$below ] ) ) ) > 0;
 	}
 
 	/**

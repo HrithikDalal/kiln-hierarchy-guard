@@ -373,6 +373,35 @@ final class PairsTest extends WP_UnitTestCase {
 		];
 	}
 
+	public function test_pages_whose_url_another_plugin_keeps_are_not_listed(): void {
+		$kept = [ $this->ids['about'], $this->ids['team'] ];
+		$urls = array_combine( $kept, array_map( 'get_permalink', $kept ) );
+		add_filter( 'page_link', static fn( string $url, int $id ): string => $urls[ $id ] ?? $url, 10, 2 );
+
+		$change    = $this->save( $this->ids['about'], [ 'post_name' => 'about-us' ] );
+		$collected = $this->pairs->collect_change( $change );
+
+		$olds = array_column( $collected['pairs'], 'id' );
+		$this->assertNotContains( $this->ids['about'], $olds );
+		$this->assertNotContains( $this->ids['team'], $olds );
+		$this->assertContains( $this->ids['history'], $olds, 'Its URL did change.' );
+		$this->assertSame( [], $collected['unresolved'], 'The kept URL still works.' );
+		$this->assertSame( count( $collected['pairs'] ), $this->pairs->count( $collected )['count'] );
+		foreach ( $this->pairs->all( $collected ) as $row ) {
+			$this->assertNotSame( $row['old'], $row['new'] );
+		}
+	}
+
+	public function test_a_kept_url_that_the_user_sends_elsewhere_is_listed(): void {
+		$url = get_permalink( $this->ids['history'] );
+		add_filter( 'page_link', fn( string $link, int $id ): string => $id === $this->ids['history'] ? $url : $link, 10, 2 );
+		$change = $this->save( $this->ids['history'], [ 'post_name' => 'our-history' ] );
+		$this->assertSame( [], $this->lines( $this->pairs->collect_change( $change ) ) );
+
+		$this->send_to_url( 'company/about/history', 'https://elsewhere.test/h/' );
+		$this->assertSame( [ '/company/about/history/ -> https://elsewhere.test/h/' ], $this->lines( $this->pairs->collect_change( $change ) ) );
+	}
+
 	public function test_a_restored_page_needs_no_redirects(): void {
 		wp_trash_post( $this->ids['about'] );
 		$change = $this->log->latest( $this->admin );
@@ -772,9 +801,12 @@ final class PairsTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_page_restored_while_its_parent_is_in_the_trash_keeps_its_own_old_url_after_the_parent_is_deleted(): void {
+		$expected                      = $this->team_s_own_redirects();
+		$expected['leadership']['url'] = home_url( '/company/team/leadership/' );
 		$this->assertSame(
-			$this->team_s_own_redirects(),
-			$this->restored_after_its_parent( [ 'trash about', 'restore team', 'delete about' ] )
+			$expected,
+			$this->restored_after_its_parent( [ 'trash about', 'restore team', 'delete about' ] ),
+			'Leadership is back under Team.'
 		);
 	}
 
@@ -2574,6 +2606,7 @@ final class PairsTest extends WP_UnitTestCase {
 				'yoast'       => "Origin,Target,Type,Format\n/company/about/,http://example.org/blog/careers/,302,plain\n",
 				'rank-math'   => "source,destination,type\n/company/about/,http://example.org/blog/careers/,302\n",
 				'simple-301'  => "request,destination\n/company/about/,http://example.org/blog/careers/\n",
+				'eps-301'     => "302,company/about/,http://example.org/blog/careers/\n",
 				'generic'     => "source,target,code\n/company/about/,http://example.org/blog/careers/,302\n",
 			],
 			$files,

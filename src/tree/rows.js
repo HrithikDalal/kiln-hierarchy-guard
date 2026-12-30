@@ -4,13 +4,11 @@
  */
 import { addQueryArgs } from '@wordpress/url';
 import {
-	childOfLabel,
-	commentLabels,
 	formatCount,
-	lockedLabel,
 	subpagesLabel,
 	treeRowLabels,
 	viewSubpagesLabel,
+	withName,
 } from '../common/copy';
 import contract from '../common/contract.json';
 
@@ -129,11 +127,12 @@ function rowActions( doc, actions ) {
 /**
  * Creates core's edit lock notice.
  *
- * @param {Document} doc   The document.
- * @param {Object}   child Subpage from the REST route.
+ * @param {Document} doc    The document.
+ * @param {Object}   child  Subpage from the REST route.
+ * @param {string}   locked Text of the notice, with "%s" for the user's name.
  * @return {HTMLElement} Notice.
  */
-function lockNotice( doc, child ) {
+function lockNotice( doc, child, locked ) {
 	const lock = el( doc, 'div', 'locked-info' );
 	lock.appendChild( el( doc, 'span', 'locked-avatar' ) );
 	lock.appendChild( doc.createTextNode( ' ' ) );
@@ -142,7 +141,7 @@ function lockNotice( doc, child ) {
 			doc,
 			'span',
 			'locked-text',
-			child.locked_by ? lockedLabel( child.locked_by ) : ''
+			child.locked_by ? withName( locked, child.locked_by ) : ''
 		)
 	);
 	return lock;
@@ -160,7 +159,9 @@ function lockNotice( doc, child ) {
 function titleWithDescription( doc, child, context ) {
 	const out = doc.createDocumentFragment();
 	const described = `post-hierarchy-${ child.id }`;
-	const childOf = 'string' === typeof context.parentTitle;
+	const childOf =
+		'string' === typeof context.parentTitle &&
+		withName( context.texts.child_of, context.parentTitle );
 	if ( ! child.edit_link ) {
 		const title = el( doc, 'span', '', child.title );
 		if ( childOf ) {
@@ -168,7 +169,7 @@ function titleWithDescription( doc, child, context ) {
 				doc,
 				'span',
 				'screen-reader-text',
-				` (${ childOfLabel( context.parentTitle ) })`
+				` (${ childOf })`
 			);
 			description.id = described;
 			title.appendChild( description );
@@ -181,12 +182,7 @@ function titleWithDescription( doc, child, context ) {
 	out.appendChild( title );
 	if ( childOf ) {
 		title.setAttribute( 'aria-describedby', described );
-		const description = el(
-			doc,
-			'span',
-			'hidden',
-			childOfLabel( context.parentTitle )
-		);
+		const description = el( doc, 'span', 'hidden', childOf );
 		description.id = described;
 		out.appendChild( description );
 	}
@@ -287,7 +283,7 @@ function actionsOf( doc, child, context, labels ) {
 function titleContent( doc, child, context, labels ) {
 	const out = doc.createDocumentFragment();
 	if ( child.edit_link ) {
-		out.appendChild( lockNotice( doc, child ) );
+		out.appendChild( lockNotice( doc, child, context.texts.locked ) );
 	}
 	const strong = el( doc, 'strong' );
 	strong.appendChild( titleWithDescription( doc, child, context ) );
@@ -345,18 +341,20 @@ function hierarchyContent( doc, child, context, labels ) {
 		cell.setAttribute( name, String( value ) );
 	} );
 	if ( count > 0 ) {
-		cell.appendChild(
-			link(
-				doc,
-				subtreeUrl( context.place, context.type, child.id ),
-				subpagesLabel( count, child.children_capped ),
-				viewSubpagesLabel(
-					count,
-					child.children_capped,
-					child.plain_title
-				)
-			)
+		const label = viewSubpagesLabel(
+			count,
+			child.children_capped,
+			child.plain_title
 		);
+		const all = link(
+			doc,
+			subtreeUrl( context.place, context.type, child.id ),
+			'',
+			label
+		);
+		const text = subpagesLabel( count, child.children_capped );
+		all.appendChild( el( doc, 'span', '', text ) ).title = label;
+		cell.appendChild( all );
 	} else {
 		cell.appendChild( dashWithText( doc, labels.noSubpages ) );
 	}
@@ -454,7 +452,6 @@ function commentsContent( doc, child ) {
 		return box;
 	}
 	const { approved, pending } = child.comments;
-	const text = commentLabels( approved, pending );
 	box.append(
 		approved || pending
 			? commentBubble(
@@ -463,16 +460,16 @@ function commentsContent( doc, child ) {
 					'approved',
 					'approved',
 					approved,
-					text.approved
+					child.comments.approved_text
 				)
-			: dashWithText( doc, text.approved ),
+			: dashWithText( doc, child.comments.approved_text ),
 		commentBubble(
 			doc,
 			child.id,
 			'pending',
 			'moderated',
 			pending,
-			text.pending
+			child.comments.pending_text
 		)
 	);
 	return box;
@@ -514,12 +511,12 @@ function fill( doc, cell, column, child, context, labels ) {
  *
  * @param {HTMLTableRowElement} template Row printed by core.
  * @param {Object}              child    Subpage from the REST route.
- * @param {Object}              context  Position of the row: level (from 0), parent, parentTitle, page, position, setsize, place and type. Without parentTitle there is no "Child of" description.
+ * @param {Object}              context  Position of the row: level (from 0), parent, parentTitle, page, position, setsize, place, type and texts. Without parentTitle there is no "Child of" description.
  * @return {HTMLTableRowElement} Row.
  */
 export function childRow( template, child, context ) {
 	const doc = template.ownerDocument;
-	const labels = treeRowLabels( child.title );
+	const labels = treeRowLabels( child.title, context.texts );
 	// Classes that core adds to a row, and one for loaded rows.
 	const row = el(
 		doc,

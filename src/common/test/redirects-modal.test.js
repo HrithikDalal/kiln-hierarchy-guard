@@ -23,9 +23,15 @@ let displayed = '';
  * @param {number}  total  Number of redirects.
  * @param {boolean} moving Whether a background job still moves subpages.
  * @param {boolean} served Whether old URLs are redirected.
+ * @param {Object}  notice Notice of the change.
  * @return {Promise<string[]>} Announced texts.
  */
-async function announced( total, moving = false, served = true ) {
+async function announced(
+	total,
+	moving = false,
+	served = true,
+	notice = null
+) {
 	config.locale = 'en-US';
 	speak.mockClear();
 	fetchPairs.mockResolvedValue( {
@@ -40,6 +46,7 @@ async function announced( total, moving = false, served = true ) {
 		unresolved: [],
 		csv: '#',
 		moving,
+		notice,
 	} );
 	const host = window.document.createElement( 'div' );
 	window.document.body.appendChild( host );
@@ -94,5 +101,86 @@ describe( 'the redirects modal', () => {
 		expect( displayed ).toContain(
 			'No redirect plugin was found, so these old URLs may not redirect yet.'
 		);
+	} );
+
+	it( 'says that pages are back at an earlier URL', async () => {
+		const back = 'Some pages are back at an earlier URL.';
+
+		await announced( 2, false, false, { sentence: '', back } );
+		expect( displayed ).toContain( back );
+
+		await announced( 2, false, false, { sentence: '' } );
+		expect( displayed ).not.toContain( back );
+	} );
+
+	it( 'keeps the count, the notes about the import and the buttons in a footer, and displays the next page from the top and the text field above the footer', async () => {
+		config.locale = 'en-US';
+		fetchPairs.mockImplementation( ( source, page ) =>
+			Promise.resolve( {
+				page,
+				pages: 2,
+				total: 21,
+				capped: false,
+				pairs: [ { old: `/old-${ page }/`, new: `/new-${ page }/` } ],
+				unresolved: [],
+				csv: '#',
+				moving: false,
+			} )
+		);
+		const host = window.document.createElement( 'div' );
+		window.document.body.appendChild( host );
+		const root = createRoot( host );
+		const wait = () =>
+			new Promise( ( resolve ) => window.setTimeout( resolve, 20 ) );
+		flushSync( () =>
+			root.render(
+				createElement( RedirectsModal, {
+					source: { change: 'a' },
+					redirects: {
+						served: false,
+						provider: {
+							name: 'Rank Math',
+							url: '#',
+							notes: [ 'A note.' ],
+						},
+					},
+					onClose: () => {},
+				} )
+			)
+		);
+		await wait();
+
+		const footer = window.document.querySelector(
+			'.kiln-hierarchy-guard-modal__footer'
+		);
+		expect( footer.textContent ).toContain( 'of 21' );
+		expect( footer.textContent ).toContain( 'Copy as text' );
+		expect( footer.querySelector( 'table' ) ).toBe( null );
+		expect(
+			footer.querySelector( '.description' )?.nextElementSibling.className
+		).toBe( 'kiln-hierarchy-guard-modal__actions' );
+
+		const content = window.document.querySelector( '[role="document"]' );
+		content.scrollTop = 300;
+		Array.from( footer.querySelectorAll( 'button' ) )
+			.find( ( button ) => 'Next' === button.textContent )
+			.click();
+		await wait();
+		expect( content.textContent ).toContain( '/old-2/' );
+		expect( content.scrollTop ).toBe( 0 );
+
+		window.Element.prototype.scrollIntoView = vi.fn();
+		Array.from( footer.querySelectorAll( 'button' ) )
+			.find( ( button ) => 'Copy as text' === button.textContent )
+			.click();
+		await wait();
+		const field = content.querySelector( 'textarea' );
+		expect( window.document.activeElement ).toBe( field );
+		expect( field.nextElementSibling, 'Leaves room for the list.' ).toBe(
+			footer
+		);
+		expect( field.scrollIntoView ).toHaveBeenCalledTimes( 1 );
+		delete window.Element.prototype.scrollIntoView;
+		root.unmount();
 	} );
 } );

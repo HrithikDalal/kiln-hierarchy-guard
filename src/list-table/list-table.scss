@@ -50,6 +50,12 @@
 	}
 }
 
+// The general notice about old URLs, while the notice about a change is on the
+// screen.
+.wrap:has(.kiln-hierarchy-guard-urls) .kiln-hierarchy-guard-nudge {
+	display: none;
+}
+
 // The empty Parent field on very large sites.
 .inline-edit-row label:has(> .kiln-hierarchy-guard-no-parent) {
 	display: none;

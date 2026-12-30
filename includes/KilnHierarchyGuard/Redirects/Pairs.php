@@ -251,7 +251,20 @@ final class Pairs {
 		}
 		// Another plugin can read the terms of every post for its permalink.
 		_prime_post_caches( array_filter( array_column( $kept, 'id' ) ), Server::links_change(), false );
-		return array_values( array_map( static fn( array $pair ): array => $pair + self::served_as( $pair, $post_type, $chosen[ $pair['old'] ] ?? [], isset( $temporary[ $pair['old'] ] ) ), $kept ) );
+		$kept = array_map( static fn( array $pair ): array => $pair + self::served_as( $pair, $post_type, $chosen[ $pair['old'] ] ?? [], isset( $temporary[ $pair['old'] ] ) ), $kept );
+		return array_values( Server::links_change() ? array_filter( $kept, static fn( array $pair ): bool => ! self::leads_to_itself( $pair, $post_type ) ) : $kept );
+	}
+
+	/**
+	 * Checks whether a page's current URL is the pair's old URL, as when another
+	 * plugin sets the permalink.
+	 *
+	 * @param array{old:string,id:int,url:string} $pair      The pair.
+	 * @param string                              $post_type Post type name.
+	 * @return bool
+	 */
+	private static function leads_to_itself( array $pair, string $post_type ): bool {
+		return '' === $pair['url'] && Server::same_path( (string) get_permalink( $pair['id'] ), Paths::url( $post_type, $pair['old'], Server::front( $pair['id'] ) ) );
 	}
 
 	/**

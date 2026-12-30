@@ -14,6 +14,7 @@ use KilnHierarchyGuard\Batch\Queue;
 use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Recent_Records;
 use KilnHierarchyGuard\Post_Types;
+use KilnHierarchyGuard\Redirects\Pairs;
 use KilnHierarchyGuard\Root_List;
 use KilnHierarchyGuard\Settings;
 use KilnHierarchyGuard\Trash\Change_Log;
@@ -88,6 +89,70 @@ final class ChangesControllerTest extends WP_UnitTestCase {
 			],
 			$data['notice'],
 			'The notice the list screen prints for this change, for the scripts to show.'
+		);
+	}
+
+	/**
+	 * Returns the layouts of redirect plugins with the URLs of the first pair and of
+	 * the first unresolved URL on a site in the folder /blog.
+	 *
+	 * @return array<string,array{0:string,1:string,2:string,3:string}>
+	 */
+	public static function layouts_in_a_folder(): array {
+		return [
+			'Redirection'           => [ 'redirection', '/blog/company/about/history/', '/blog/company/history/', '/blog/company/about/' ],
+			'Safe Redirect Manager' => [ 'srm', '/company/about/history/', 'http://example.org/blog/company/history/', '/company/about/' ],
+			'301 Redirects'         => [ 'eps-301', 'company/about/history/', '/blog/company/history/', 'company/about/' ],
+			'Simple 301 Redirects'  => [ 'simple-301', '/company/about/history/', '/company/history/', '/company/about/' ],
+			'no plugin of its own'  => [ 'generic', '/company/about/history/', '/company/history/', '/company/about/' ],
+		];
+	}
+
+	/**
+	 * @dataProvider layouts_in_a_folder
+	 *
+	 * @param string $layout Key of Csv::LAYOUTS.
+	 * @param string $old    Expected old URL of the first pair.
+	 * @param string $target Expected target of the first pair.
+	 * @param string $trashed Expected old URL of the trashed page.
+	 */
+	public function test_on_a_site_in_a_folder_the_pairs_have_the_urls_of_the_csv( string $layout, string $old, string $target, string $trashed ): void {
+		$this->with_layout( $layout );
+		add_filter( 'pre_option_home', static fn(): string => 'http://example.org/blog' );
+
+		$data = $this->get( '/changes/' . $this->change_id . '/pairs' )->get_data();
+
+		$this->assertSame( [ $old, $target ], [ $data['pairs'][0]['old'], $data['pairs'][0]['new'] ] );
+		$this->assertSame( [ $trashed ], array_column( $data['unresolved'], 'old' ) );
+		$this->assertStringContainsString( 'format=' . $layout, $data['csv'] );
+		$csv = Harness::csv( $layout, ( new Pairs() )->all( ( new Pairs() )->collect_change( ( new Change_Log() )->latest( $this->admin ) ) ) );
+		foreach ( $data['pairs'] as $pair ) {
+			$this->assertStringContainsString( $pair['old'] . ',' . $pair['new'], $csv, 'The CSV has the same URLs.' );
+		}
+	}
+
+	public function test_on_a_site_at_the_root_of_its_domain_the_pairs_stay_paths(): void {
+		$this->with_layout( 'srm' );
+		$data = $this->get( '/changes/' . $this->change_id . '/pairs' )->get_data();
+		$this->assertSame( [ '/company/about/history/', '/company/history/' ], [ $data['pairs'][0]['old'], $data['pairs'][0]['new'] ] );
+	}
+
+	/**
+	 * Has a redirect plugin with the given CSV layout detected.
+	 *
+	 * @param string $layout Key of Csv::LAYOUTS.
+	 */
+	private function with_layout( string $layout ): void {
+		add_filter(
+			'kiln_hierarchy_guard_redirect_providers',
+			static fn(): array => [
+				'some' => [
+					'name'   => 'Some Redirects',
+					'active' => true,
+					'url'    => admin_url( 'tools.php?page=some' ),
+					'csv'    => $layout,
+				],
+			]
 		);
 	}
 

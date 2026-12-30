@@ -277,7 +277,8 @@ final class List_Table {
 			$aria    = sprintf( _n( '%1$s subpage: view all pages under “%2$s”', '%1$s subpages: view all pages under “%2$s”', min( $count, $cap ), 'kiln-hierarchy-guard' ), $shown, Overview::title_html( (int) $post->ID ) );
 			$url     = self::filter_url( (string) $post->post_type, (int) $post->ID );
 			$parts[] = static function () use ( $url, $aria, $label ): void {
-				printf( '<a href="%1$s" aria-label="%2$s">%3$s</a>', esc_url( $url ), esc_attr( $aria ), esc_html( $label ) );
+				// On the link itself, screen readers would read the tooltip after the label.
+				printf( '<a href="%1$s" aria-label="%2$s"><span title="%2$s">%3$s</span></a>', esc_url( $url ), esc_attr( $aria ), esc_html( $label ) );
 			};
 		}
 		$back = 'trash' === $post->post_status ? ( $this->restorable[ (int) $post->ID ] ?? 0 ) : 0;

@@ -32,7 +32,7 @@ function render(
 	cell = 'data-children="4" data-capped="0" data-urls-change="1"',
 	bar = '<div class="submit inline-edit-save"><button type="button" class="button button-primary save">Update</button></div>'
 ) {
-	window.document.body.innerHTML = `<div class="wrap"><h1>Pages</h1><hr class="wp-header-end"><table><tbody id="the-list"><tr id="post-5" class="hidden"><td><span class="kiln-hierarchy-guard-cell" ${ cell }></span></td></tr><tr id="edit-5" class="inline-edit-row"><td><input type="text" name="post_name" value="about"><select name="post_parent"><option value="0">Main Page (no parent)</option><option value="7" selected>Company</option></select>${ bar }</td></tr></tbody></table></div>`;
+	window.document.body.innerHTML = `<div class="wrap"><h1>Pages</h1><hr class="wp-header-end"><table><tbody id="the-list"><tr id="post-5" class="hidden"><td class="title column-title has-row-actions column-primary page-title"><strong>About</strong></td><td><span class="kiln-hierarchy-guard-cell" ${ cell }></span></td></tr><tr id="edit-5" class="inline-edit-row"><td><input type="text" name="post_name" value="about"><select name="post_parent"><option value="0">Main Page (no parent)</option><option value="7" selected>Company</option></select>${ bar }</td></tr></tbody></table></div>`;
 }
 
 /**
@@ -292,6 +292,30 @@ describe( 'Quick Edit on the screen', () => {
 		expect( speak ).toHaveBeenCalledTimes( 1 );
 	} );
 
+	it( 'adds an element with each text, for scripts that watch the list', async () => {
+		fetchHierarchy.mockResolvedValue( {
+			descendants: { count: 12, capped: false },
+			latest_change: null,
+		} );
+		inline.edit( 5 );
+		const added = [];
+		const observer = new window.MutationObserver( ( records ) =>
+			added.push(
+				...records.flatMap( ( record ) => [ ...record.addedNodes ] )
+			)
+		);
+		observer.observe( window.document.getElementById( 'the-list' ), {
+			childList: true,
+			subtree: true,
+		} );
+		typeSlug( 'about-us' );
+		await settle();
+		observer.disconnect();
+
+		expect( added.map( ( node ) => node.nodeName ) ).toEqual( [ 'P' ] );
+		expect( box().children.length ).toBe( 1 );
+	} );
+
 	it( 'warns from the row’s Hierarchy cell when the count can’t be loaded', async () => {
 		fetchHierarchy.mockRejectedValue(
 			new Error( 'rest_cookie_invalid_nonce' )
@@ -387,9 +411,10 @@ describe( 'Quick Edit on the screen', () => {
 	/**
 	 * Saves a new slug for a page without subpages.
 	 *
-	 * @param {string} after ID of the latest change after the save.
+	 * @param {string}     after ID of the latest change after the save.
+	 * @param {() => void} alter Changes the list before the save.
 	 */
-	const saveLeaf = async ( after ) => {
+	const saveLeaf = async ( after, alter = () => {} ) => {
 		render( 'data-children="0" data-capped="0" data-urls-change="1"' );
 		fetchHierarchy
 			.mockResolvedValueOnce( {
@@ -412,6 +437,7 @@ describe( 'Quick Edit on the screen', () => {
 		typeSlug( 'contact-us' );
 		await settle();
 		expect( box().hidden ).toBe( true );
+		alter();
 
 		handlers.ajaxSuccess(
 			{},
@@ -431,6 +457,97 @@ describe( 'Quick Edit on the screen', () => {
 			window.document.querySelector( '.kiln-hierarchy-guard-urls' )
 				.textContent
 		).toBe( '1 old URL may now show “Page not found”. View redirects' );
+	} );
+
+	it( 'prints the notice in the title cell of the saved row, without moving the focus', async () => {
+		await saveLeaf( 'c2' );
+
+		const notice = window.document.querySelector(
+			'.kiln-hierarchy-guard-urls'
+		);
+		expect( notice.parentNode ).toBe(
+			window.document.querySelector( '#post-5 .column-title' )
+		);
+		expect( notice.contains( window.document.activeElement ) ).toBe(
+			false
+		);
+		expect( speak ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'prints the notice below the heading when the saved row has no title cell', async () => {
+		await saveLeaf( 'c2', () =>
+			window.document.querySelector( '#post-5 .column-title' ).remove()
+		);
+
+		expect(
+			window.document.querySelector( '.wp-header-end' ).nextSibling
+				.className
+		).toContain( 'kiln-hierarchy-guard-urls' );
+	} );
+
+	/**
+	 * Saves row 5 again without a changed URL. Core replaces the row.
+	 *
+	 * @param {boolean} watch Whether the plugin watches the row.
+	 */
+	const saveAgain = async ( watch = true ) => {
+		if ( watch ) {
+			inline.edit( 5 );
+		}
+		const row = window.document.getElementById( 'post-5' );
+		const saved = row.cloneNode( true );
+		saved.querySelector( '.kiln-hierarchy-guard-urls' )?.remove();
+		row.replaceWith( saved );
+		handlers.ajaxSuccess(
+			{},
+			{},
+			{
+				data: 'post_name=contact-us&post_parent=7&action=inline-save&post_ID=5',
+			}
+		);
+		await settle();
+	};
+
+	it( 'keeps the notice in the row after another save without a changed URL, and does not announce it again', async () => {
+		await saveLeaf( 'c2' );
+		const cell = '#post-5 .column-title .kiln-hierarchy-guard-urls';
+		const notice = window.document.querySelector( cell );
+		notice.insertAdjacentHTML(
+			'beforeend',
+			'<button class="notice-dismiss"></button>'
+		);
+
+		await saveAgain();
+
+		expect( window.document.querySelector( cell ) ).toBe( notice );
+		expect(
+			notice.querySelector( '.notice-dismiss' ),
+			'Core adds a new button, as the old one has lost its handler.'
+		).toBe( null );
+		notice.querySelector( '.kiln-hierarchy-guard-view-redirects' ).click();
+		expect( view ).toHaveBeenCalledTimes( 1 );
+		expect( speak ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'keeps the notice in the row after a save of a row that is not watched', async () => {
+		await saveLeaf( 'c2' );
+		const cell = '#post-5 .column-title .kiln-hierarchy-guard-urls';
+		const notice = window.document.querySelector( cell );
+
+		await saveAgain( false );
+
+		expect( window.document.querySelector( cell ) ).toBe( notice );
+	} );
+
+	it( 'does not bring a dismissed notice back', async () => {
+		await saveLeaf( 'c2' );
+		window.document.querySelector( '.kiln-hierarchy-guard-urls' ).remove();
+
+		await saveAgain();
+
+		expect(
+			window.document.querySelector( '.kiln-hierarchy-guard-urls' )
+		).toBe( null );
 	} );
 
 	it( 'prints nothing after a save of a page without subpages that recorded no change', async () => {

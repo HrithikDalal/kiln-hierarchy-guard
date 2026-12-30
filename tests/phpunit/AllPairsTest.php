@@ -193,17 +193,17 @@ final class AllPairsTest extends WP_UnitTestCase {
 				'/company/about/team/ /company/history/ 302',
 				'/outside/ https://example.org/new/?a=b 301',
 				'/coded/ /coded-now/ 302',
+				'/office/rooms/ /company/rooms/ 301',
+				'/office/rooms/garden/ /company/rooms/garden/ 301',
+				'/offices/rooms/ /company/rooms/ 301',
+				'/offices/rooms/garden/ /company/rooms/garden/ 301',
 				'/studio/rooms/ /company/rooms/ 301',
 				'/studio/rooms/garden/ /company/rooms/garden/ 301',
 				'/offices/ /studio/ 301',
 				'/office/ /studio/ 301',
-				'/offices/rooms/ /company/rooms/ 301',
-				'/offices/rooms/garden/ /company/rooms/garden/ 301',
-				'/office/rooms/ /company/rooms/ 301',
-				'/office/rooms/garden/ /company/rooms/garden/ 301',
 			],
 			$lines,
-			'The newest records come first, and URLs that need two of them come after all records.'
+			'The newest records come first.'
 		);
 		$this->assertNotSame( '', $this->answer( '/company/about/rooms/' ), 'Redirected, but no page had this URL.' );
 	}

@@ -11,6 +11,7 @@ namespace KilnHierarchyGuard\REST;
 
 use KilnHierarchyGuard\Admin\Notices;
 use KilnHierarchyGuard\Admin\Settings_Page;
+use KilnHierarchyGuard\Export\Csv;
 use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Post_Types;
@@ -136,7 +137,8 @@ final class Changes_Controller {
 
 	/**
 	 * Returns one page of a change's redirects, with its notice, its CSV download
-	 * URL and whether a background job still moves subpages.
+	 * URL and whether a background job still moves subpages. On a site in a
+	 * subfolder, the URLs are those of the CSV.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response|WP_Error
@@ -152,7 +154,8 @@ final class Changes_Controller {
 			'csv'    => $this->notices->csv_url( (string) $request['id'] ),
 			'moving' => null !== $this->notices->running_root( (array) $change ),
 		];
-		return new WP_REST_Response( $this->pairs->page( $collected, (int) $request['page'], (int) $request['per_page'] ) + $shown );
+		$page  = $this->pairs->page( $collected, (int) $request['page'], (int) $request['per_page'] );
+		return new WP_REST_Response( Csv::converted( $this->notices->csv_layout(), $page ) + $shown );
 	}
 
 	/**

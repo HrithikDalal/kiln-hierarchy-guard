@@ -288,7 +288,7 @@ final class ListTableTest extends WP_UnitTestCase {
 		$this->set_permalink_structure( '/%postname%/' );
 		$this->assertStringContainsString( 'data-urls-change="1"', $this->cell( $this->ids['about'] ), 'A published page whose URL a save changes, with pretty permalinks only.' );
 		$this->set_permalink_structure( '' );
-		$this->assertStringContainsString( '>Company</a><span aria-hidden="true"> · </span><a href="' . esc_url( List_Table::filter_url( 'page', $this->ids['about'] ) ) . '" aria-label="2 subpages: view all pages under “About”">2 subpages</a>', $cell );
+		$this->assertStringContainsString( '>Company</a><span aria-hidden="true"> · </span><a href="' . esc_url( List_Table::filter_url( 'page', $this->ids['about'] ) ) . '" aria-label="2 subpages: view all pages under “About”"><span title="2 subpages: view all pages under “About”">2 subpages</span></a>', $cell, 'The tooltip says what the link opens.' );
 	}
 
 	public function test_a_cell_says_whether_its_page_is_the_front_page_or_above_it(): void {
@@ -464,7 +464,7 @@ final class ListTableTest extends WP_UnitTestCase {
 
 		$cell = $this->cell( $this->ids['about'] );
 
-		$this->assertStringContainsString( 'aria-label="1+ subpage: view all pages under “About”">1+ subpage</a>', $cell );
+		$this->assertStringContainsString( 'aria-label="1+ subpage: view all pages under “About”"><span title="1+ subpage: view all pages under “About”">1+ subpage</span></a>', $cell );
 		$this->assertStringContainsString( 'data-children="1" data-capped="1"', $cell, 'The count shown, up to the cap, and whether more exist.' );
 	}
 
@@ -542,7 +542,7 @@ final class ListTableTest extends WP_UnitTestCase {
 		$cell = $this->cell( $this->ids['history'] );
 
 		$this->assertStringContainsString( 'data-children="1"', $cell );
-		$this->assertStringContainsString( '1 subpage</a>', $cell );
+		$this->assertStringContainsString( '1 subpage</span></a>', $cell );
 		$this->assertSame( 1, $asked, 'The script is asked, so the Trash link opens the dialog.' );
 	}
 
@@ -1040,7 +1040,7 @@ final class ListTableTest extends WP_UnitTestCase {
 
 		$this->assertStringNotContainsString( 'Parent:', $cell, 'The indent shows the parent.' );
 		$this->assertStringContainsString( '<a class="kiln-hierarchy-guard-toggle" href="' . esc_url( $this->tree->place_url( 'page', $this->ids['team'] ) ) . '"><span class="dashicons dashicons-arrow-right-alt2" aria-hidden="true"></span><span class="screen-reader-text">Show the subpages of “Team”</span></a><a', $cell, 'Without JavaScript the toggle reloads the view opened at the page.' );
-		$this->assertStringContainsString( 'aria-label="1 subpage: view all pages under “Team”">1 subpage</a>', $cell );
+		$this->assertStringContainsString( 'aria-label="1 subpage: view all pages under “Team”"><span title="1 subpage: view all pages under “Team”">1 subpage</span></a>', $cell );
 		$this->assertStringContainsString( 'class="kiln-hierarchy-guard-cell" data-children="1" data-capped="0" data-urls-change="0" data-subpages-only="0" data-policy="reparent" data-title="Team" data-level="2" data-parent="' . $this->ids['about'] . '" data-page="1" data-position="2" data-setsize="2"', $cell );
 	}
 
@@ -1086,7 +1086,7 @@ final class ListTableTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'aria-label="Show more subpages of “About &amp; Co”">Show more</a>', $about );
 		$this->assertStringContainsString( 'data-title="About &amp; Co"', $about );
 		$this->assertStringContainsString( '<span class="screen-reader-text">Show the subpages of “Team”</span>', $team );
-		$this->assertStringContainsString( 'aria-label="1 subpage: view all pages under “Team”">1 subpage</a>', $team );
+		$this->assertStringContainsString( 'aria-label="1 subpage: view all pages under “Team”"><span title="1 subpage: view all pages under “Team”">1 subpage</span></a>', $team );
 	}
 
 	public function test_past_the_cap_an_opened_tree_row_says_only_the_oldest_are_shown(): void {
@@ -1114,7 +1114,7 @@ final class ListTableTest extends WP_UnitTestCase {
 		$cell = $this->cell( $this->ids['about'] );
 
 		$this->assertStringNotContainsString( 'kiln-hierarchy-guard-toggle', $cell, 'The route needs edit rights on the page it opens.' );
-		$this->assertStringContainsString( '2 subpages</a>', $cell, 'Its count still links to what sits under it.' );
+		$this->assertStringContainsString( '2 subpages</span></a>', $cell, 'Its count still links to what sits under it.' );
 	}
 
 	public function test_a_page_opened_whose_subpages_the_user_may_not_read_keeps_its_toggle_and_count_and_says_so(): void {
@@ -1137,7 +1137,7 @@ final class ListTableTest extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( '<span class="screen-reader-text">Hide the subpages of “Team”</span>', $cell, 'Open, with its toggle.' );
 		$this->assertStringContainsString( 'data-children="52"', $cell, 'The live count, so Trash still asks what happens to them.' );
-		$this->assertStringContainsString( '52 subpages</a>', $cell );
+		$this->assertStringContainsString( '52 subpages</span></a>', $cell );
 		$this->assertStringContainsString( '<span class="kiln-hierarchy-guard-hidden">You can’t view these subpages.</span>', $cell );
 		$this->assertStringContainsString( 'kiln_hierarchy_guard_children_page=2', $cell, 'Show more leads to the readable one.' );
 		$this->assertArrayHasKey( 'kiln_hierarchy_guard_subpages', $this->table->row_actions( [], get_post( $this->ids['team'] ) ) );
@@ -1170,7 +1170,7 @@ final class ListTableTest extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( '<span class="screen-reader-text">Parent pages: </span><a href="' . esc_url( List_Table::filter_url( 'page', $this->ids['company'] ) ) . '">Company</a><span aria-hidden="true"> › </span><a href="' . esc_url( List_Table::filter_url( 'page', $this->ids['about'] ) ) . '">About</a><span aria-hidden="true"> › </span><a href="' . esc_url( List_Table::filter_url( 'page', $this->ids['team'] ) ) . '">Team</a>', $cell, 'Every ancestor links to its own subtree.' );
 		$this->assertStringContainsString( 'Top level, no subpages', $this->cell( $this->page( 'lonely-lead' ) ) );
-		$this->assertStringContainsString( '1 subpage</a>', $this->cell( $this->ids['company'] ) );
+		$this->assertStringContainsString( '1 subpage</span></a>', $this->cell( $this->ids['company'] ) );
 	}
 
 	public function test_a_tree_search_names_one_parent_page_in_the_singular(): void {

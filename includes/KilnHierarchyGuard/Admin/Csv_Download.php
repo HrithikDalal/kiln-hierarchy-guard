@@ -193,8 +193,7 @@ final class Csv_Download {
 		$file  = fopen( 'php://temp', 'w+' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- A PHP stream without a path.
 		$empty = true;
 		foreach ( ( new All_Pairs() )->batches() as $pairs ) {
-			// The first row is the header.
-			foreach ( array_slice( Csv::rows( $layout, $pairs ), $empty ? 0 : 1 ) as $row ) {
+			foreach ( Csv::rows( $layout, $pairs, $empty ) as $row ) {
 				if ( false === fputcsv( $file, $row, ',', '"', '' ) ) {
 					throw new Read_Failed( 'The CSV file could not be written.' );
 				}

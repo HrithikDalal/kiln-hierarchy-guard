@@ -200,7 +200,8 @@ final class Plugin {
 		add_action( 'switch_blog', [ $queue, 'forget_queued' ] );
 		$this->keep( new Trash\Trash_Handler( $operations, $queue, $log ) )->register();
 		Trash\Request::register();
-		$this->keep( new Compat\Yoast() )->register();
+		$yoast = $this->keep( new Compat\Yoast() );
+		$yoast->register();
 
 		$pairs    = $this->keep( new Redirects\Pairs() );
 		$overview = $this->keep( new Overview( $providers, $log ) );
@@ -219,7 +220,7 @@ final class Plugin {
 		$this->keep( new Admin\Assets( $providers ) )->register();
 
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
-			\WP_CLI::add_command( 'kiln-hierarchy-guard', new Batch\CLI_Command( $queue, $processor ) );
+			\WP_CLI::add_command( 'kiln-hierarchy-guard', new Batch\CLI_Command( $queue, $processor, $yoast ) );
 		}
 	}
 }

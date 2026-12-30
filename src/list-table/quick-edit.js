@@ -11,6 +11,7 @@ import { subpageUrlsChange } from '../common/copy';
 import { getsSlug } from '../common/slug';
 import { speakAfterSave, warningText } from './quick-edit-words';
 import { retireUrlsNotices, urlsNotice } from './urls-notices';
+import showText from './warning-box';
 
 /**
  * Returns the redirect settings of the list's post type.
@@ -146,10 +147,46 @@ export default function bindQuickEdit( win, view ) {
 	 */
 	const watched = new Map();
 
+	/** Latest notice of each saved row, keyed by post ID. */
+	const printed = new Map();
+
 	/**
-	 * Displays and announces a notice below the heading, and removes the links
-	 * from earlier notices. In WordPress 6.6, only the first event adds the
-	 * dismiss button.
+	 * Adds a notice to the title cell of a row, or below the heading when the row
+	 * has none. In WordPress 6.6, only the first event adds the dismiss button.
+	 *
+	 * @param {HTMLElement} box    Notice element.
+	 * @param {number}      postId Post ID of the row.
+	 */
+	const place = ( box, postId ) => {
+		const cell = doc.querySelector(
+			`#${ contract.CORE_ROW_ID }${ postId } .${ contract.CORE_TITLE_COLUMN }`
+		);
+		if ( cell ) {
+			cell.append( box );
+		} else {
+			doc.querySelector( `.${ contract.CORE_HEADER_END }` )?.after( box );
+		}
+		$( doc )
+			.trigger( 'wp-updates-notice-added' )
+			.trigger( 'wp-notice-added' );
+	};
+
+	/**
+	 * Moves a notice that core removed with its row to the new row, with a new
+	 * dismiss button. A dismissed notice has no parent and stays removed.
+	 *
+	 * @param {number} postId ID of the saved post.
+	 */
+	const keepNotice = ( postId ) => {
+		const box = printed.get( postId );
+		if ( box?.parentNode && ! box.isConnected ) {
+			box.querySelector( '.notice-dismiss' )?.remove();
+			place( box, postId );
+		}
+	};
+
+	/**
+	 * Displays and announces a notice, and removes the links from earlier notices.
 	 *
 	 * @param {Object}      notice    Notice.
 	 * @param {Object|null} source    Object with the change ID, or null.
@@ -157,22 +194,14 @@ export default function bindQuickEdit( win, view ) {
 	 * @param {number}      postId    ID of the saved post.
 	 */
 	const printNotice = ( notice, source, redirects, postId ) => {
-		const end = doc.querySelector( `.${ contract.CORE_HEADER_END }` );
-		if ( ! end ) {
-			return;
-		}
-		retireUrlsNotices( doc );
-		end.parentNode.insertBefore(
-			urlsNotice(
-				doc,
-				notice,
-				source ? () => view( source, redirects ) : null
-			),
-			end.nextSibling
+		const box = urlsNotice(
+			doc,
+			notice,
+			source ? () => view( source, redirects ) : null
 		);
-		$( doc )
-			.trigger( 'wp-updates-notice-added' )
-			.trigger( 'wp-notice-added' );
+		retireUrlsNotices( doc );
+		place( box, postId );
+		printed.set( postId, box );
 		speakAfterSave( postId, notice.sentence );
 	};
 
@@ -223,7 +252,6 @@ export default function bindQuickEdit( win, view ) {
 		box.className =
 			'notice notice-warning notice-alt inline kiln-hierarchy-guard-quick-edit';
 		box.hidden = true;
-		box.appendChild( doc.createElement( 'p' ) );
 		bar.insertBefore( box, bar.firstChild );
 
 		let descendants = null;
@@ -269,14 +297,13 @@ export default function bindQuickEdit( win, view ) {
 					: field.removeAttribute( 'aria-describedby' )
 			);
 			if ( show ) {
-				box.firstChild.textContent = warningText(
-					descendants,
-					front,
-					subpagesOnly
+				showText(
+					box,
+					warningText( descendants, front, subpagesOnly )
 				);
 				if ( ! spoken ) {
 					spoken = true;
-					speak( box.firstChild.textContent, 'polite' );
+					speak( box.textContent, 'polite' );
 				}
 			}
 		};
@@ -301,10 +328,12 @@ export default function bindQuickEdit( win, view ) {
 	$( doc ).on( 'ajaxSuccess', ( event, xhr, settings ) => {
 		const row = savedRow( settings.data, watched );
 		if ( ! row ) {
+			[ ...printed.keys() ].forEach( keepNotice );
 			return;
 		}
 		watched.delete( row.id );
 		if ( ! row.changed || ! config.recorded ) {
+			keepNotice( row.id );
 			return;
 		}
 		fetchHierarchy( row.id )
@@ -312,6 +341,8 @@ export default function bindQuickEdit( win, view ) {
 				const change = newChange( row.latest, data.latest_change );
 				if ( change ) {
 					announce( row.id, change, data.redirects );
+				} else {
+					keepNotice( row.id );
 				}
 			} )
 			.catch( () => printFailure( row.id, null ) );

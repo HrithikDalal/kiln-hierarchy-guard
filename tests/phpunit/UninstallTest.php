@@ -112,6 +112,41 @@ final class UninstallTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_deleting_the_plugin_removes_the_dismissed_notices_of_deleted_sites_only(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only: run with npm run test:php:multisite.' );
+		}
+		global $wpdb;
+		$user  = self::factory()->user->create();
+		$site  = self::factory()->blog->create();
+		$flag  = $wpdb->get_blog_prefix( $site ) . Notices::NUDGE_META;
+		$other = [
+			'other_' . Notices::NUDGE_META,
+			$wpdb->base_prefix . 'x_' . Notices::NUDGE_META,
+			$wpdb->base_prefix . $site . '_other_' . Notices::NUDGE_META,
+			$flag . '_too',
+			$wpdb->get_blog_prefix( $site ) . 'capabilities_kept',
+		];
+		foreach ( [ $flag, ...$other ] as $key ) {
+			update_user_meta( $user, $key, '1' );
+		}
+		update_user_option( $user, Notices::NUDGE_META, '1' );
+		wp_delete_site( $site );
+		$this->assertTrue( metadata_exists( 'user', $user, $flag ), 'Precondition: core keeps it.' );
+
+		$this->uninstall();
+
+		$this->assertFalse( metadata_exists( 'user', $user, $flag ) );
+		$this->assertFalse( metadata_exists( 'user', $user, $wpdb->get_blog_prefix() . Notices::NUDGE_META ) );
+		foreach ( $other as $key ) {
+			$this->assertTrue( metadata_exists( 'user', $user, $key ), $key );
+		}
+	}
+
+	/**
 	 * The plugin's classes aren't loaded during an uninstall, so uninstall.php
 	 * repeats their names as strings.
 	 */
@@ -132,8 +167,6 @@ final class UninstallTest extends WP_UnitTestCase {
 				'_transient_' . substr( Change_Log::key( 1 ), 0, -1 ),
 				'_transient_timeout_' . substr( Change_Log::key( 1 ), 0, -1 ),
 				Meta_Guard::PREFIX,
-				// With and without the prefix of a site.
-				Notices::NUDGE_META,
 				Notices::NUDGE_META,
 				Ledger::CACHE_GROUP,
 				Queue::GROUP,

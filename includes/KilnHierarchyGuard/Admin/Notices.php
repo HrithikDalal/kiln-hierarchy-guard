@@ -14,6 +14,7 @@ use KilnHierarchyGuard\Batch\Queue;
 use KilnHierarchyGuard\Export\Csv;
 use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Overview;
+use KilnHierarchyGuard\Paths;
 use KilnHierarchyGuard\Post_Types;
 use KilnHierarchyGuard\Read_Failed;
 use KilnHierarchyGuard\Redirects\Pairs;
@@ -26,6 +27,7 @@ use KilnHierarchyGuard\Trash\Change_Log;
 use KilnHierarchyGuard\Trash\Guard;
 use KilnHierarchyGuard\Trash\Operations;
 use KilnHierarchyGuard\Trash\Special_Pages;
+use KilnHierarchyGuard\Trash\Trash_Handler;
 use WP_Post;
 use WP_Screen;
 
@@ -378,26 +380,73 @@ final class Notices {
 	}
 
 	/**
-	 * Returns the content of the notice about URLs changed by a trash or a save,
-	 * used in both PHP and JavaScript.
+	 * Returns the content of the notice about URLs changed by a trash or a save, and
+	 * about pages that the change put back at an earlier URL. Used in both PHP and
+	 * JavaScript.
 	 *
 	 * @param array<string,mixed> $change A change from Change_Log.
-	 * @return array{status:string,sentence:string,view:string,setup:string}|null Null when no URL changed or the redirect list couldn't be read. `view` and `setup` are empty when their link isn't displayed.
+	 * @return array{status:string,sentence:string,view:string,setup:string,back?:string}|null Null when there is nothing to say or the redirect list couldn't be read. `view` and `setup` are empty when their link isn't displayed. `back` is the part of the sentence about pages at an earlier URL.
 	 */
 	public function change_notice( array $change ): ?array {
-		if ( ! Pairs_Blocks::lists_pairs( (string) $change['action'] ) ) {
-			return null;
-		}
+		$provider = $this->providers->detect();
 		try {
+			$back = self::back_sentence( $change, $provider );
+			if ( '' === $back && ! Pairs_Blocks::lists_pairs( (string) $change['action'] ) ) {
+				return null;
+			}
 			$collected = $this->pairs->collect_change( $change );
 		} catch ( Read_Failed ) {
 			return null;
 		}
-		$count = $this->pairs->count( $collected );
-		if ( 0 === $count['count'] ) {
-			return null;
+		$count  = $this->pairs->count( $collected );
+		$notice = 0 === $count['count'] ? null : self::notice_model( $count['count'], Subtree::format_count( $count['count'], $count['capped'] ), (string) $change['post_type'], $provider, $this->pairs->count_front( $collected ) );
+		return '' === $back ? $notice : self::with_back( $notice, $back, null !== $provider );
+	}
+
+	/**
+	 * Returns the sentences about redirects to delete when a change put pages back at
+	 * an earlier URL. Empty unless the user adds the redirects, with Plain permalinks,
+	 * and when the only page is the front page without subpages, whose URL never
+	 * changes.
+	 *
+	 * @param array<string,mixed>      $change   A change from Change_Log.
+	 * @param array<string,mixed>|null $provider The detected redirect plugin, or null.
+	 * @return string
+	 * @throws Read_Failed When the front page's subpages could not be read.
+	 */
+	private static function back_sentence( array $change, ?array $provider ): string {
+		$back = array_keys( array_filter( (array) $change['roots'], static fn( array $root ): bool => ! empty( $root['back'] ) ) );
+		if ( [] === $back || Settings::MODE_HANDLE !== Settings::mode() || ! Paths::pretty() ) {
+			return '';
 		}
-		return self::notice_model( $count['count'], Subtree::format_count( $count['count'], $count['capped'] ), (string) $change['post_type'], $this->providers->detect(), $this->pairs->count_front( $collected ) );
+		if ( [ Special_Pages::fixed_front_page() ] === $back && ! Trash_Handler::front_page_has_subpages() ) {
+			return '';
+		}
+		$name = (string) ( $provider['name'] ?? '' );
+		return '' !== $name
+			? /* translators: %s: name of the redirect plugin. */
+			sprintf( __( 'Some pages are back at an earlier URL. If you added redirects from those URLs, delete them in %s, or the pages won’t open.', 'kiln-hierarchy-guard' ), $name )
+			: __( 'Some pages are back at an earlier URL. If you added redirects from those URLs, delete them, or the pages won’t open.', 'kiln-hierarchy-guard' );
+	}
+
+	/**
+	 * Adds the sentences from back_sentence() to a notice, or builds a notice with
+	 * only them.
+	 *
+	 * @param array{status:string,sentence:string,view:string,setup:string}|null $notice The notice about changed URLs, or null.
+	 * @param string                                                             $back   Result of back_sentence().
+	 * @param bool                                                               $plugin Whether a redirect plugin was detected.
+	 * @return array{status:string,sentence:string,view:string,setup:string,back:string}
+	 */
+	private static function with_back( ?array $notice, string $back, bool $plugin ): array {
+		$notice           ??= [
+			'status'   => $plugin ? 'info' : 'warning',
+			'sentence' => '',
+			'view'     => '',
+			'setup'    => '',
+		];
+		$notice['sentence'] = ltrim( $notice['sentence'] . ' ' . $back );
+		return $notice + [ 'back' => $back ];
 	}
 
 	/**
@@ -549,8 +598,19 @@ final class Notices {
 	 * @return string Unescaped URL.
 	 */
 	public function csv_url( string $change_id ): string {
+		return Csv_Download::url( $change_id, $this->csv_layout() );
+	}
+
+	/**
+	 * Returns the CSV format of the detected redirect plugin.
+	 *
+	 * @since 1.2.0
+	 *
+	 * @return string Key of Csv::LAYOUTS.
+	 */
+	public function csv_layout(): string {
 		$provider = $this->providers->detect();
-		return Csv_Download::url( $change_id, null !== $provider ? $provider['csv'] : Csv::GENERIC );
+		return null !== $provider ? $provider['csv'] : Csv::GENERIC;
 	}
 
 	/**
@@ -678,8 +738,8 @@ final class Notices {
 	}
 
 	/**
-	 * Prints the notice about changed URLs after a Bulk Edit, once. Quick Edit
-	 * displays its own notice.
+	 * Prints the notice about changed URLs after a Bulk Edit or a change made by
+	 * another plugin, once. Quick Edit displays its own notice.
 	 *
 	 * @param string $post_type Post type of the list.
 	 * @return bool Whether a notice was printed.
@@ -687,7 +747,7 @@ final class Notices {
 	private function render_list_save( string $post_type ): bool {
 		$user   = get_current_user_id();
 		$change = $this->log->latest( $user );
-		if ( null === $change || Change_Log::ACTION_SAVE !== $change['action'] || Change_Log::ORIGIN_LIST !== $change['origin'] || ! empty( $change['shown'] ) || $post_type !== $change['post_type'] ) {
+		if ( null === $change || Change_Log::ACTION_SAVE !== $change['action'] || ! self::is_told_on_list( (string) $change['origin'] ) || ! empty( $change['shown'] ) || $post_type !== $change['post_type'] ) {
 			return false;
 		}
 
@@ -700,6 +760,18 @@ final class Notices {
 		do_action( 'kiln_hierarchy_guard_list_script' );
 		self::print_urls( $notice );
 		return true;
+	}
+
+	/**
+	 * Checks whether the Pages list displays the notice of a save. A save made
+	 * outside the editors and the list counts only in Settings::MODE_HANDLE.
+	 *
+	 * @param string $origin One of the Change_Log::ORIGIN_ constants.
+	 * @return bool
+	 */
+	private static function is_told_on_list( string $origin ): bool {
+		return Change_Log::ORIGIN_LIST === $origin
+			|| ( Change_Log::ORIGIN_OTHER === $origin && Settings::MODE_HANDLE === Settings::mode() );
 	}
 
 	/**

@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace KilnHierarchyGuard\Batch;
 
+use KilnHierarchyGuard\Compat\Yoast;
 use KilnHierarchyGuard\Option_Writer;
 use KilnHierarchyGuard\Read_Failed;
 use KilnHierarchyGuard\Trash\Operations;
@@ -54,14 +55,23 @@ final class CLI_Command {
 	private Processor $processor;
 
 	/**
+	 * Yoast SEO compatibility.
+	 *
+	 * @var Yoast
+	 */
+	private Yoast $yoast;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param Queue     $queue     Background job queue.
 	 * @param Processor $processor Background job processor.
+	 * @param Yoast     $yoast     Yoast SEO compatibility.
 	 */
-	public function __construct( Queue $queue, Processor $processor ) {
+	public function __construct( Queue $queue, Processor $processor, Yoast $yoast ) {
 		$this->queue     = $queue;
 		$this->processor = $processor;
+		$this->yoast     = $yoast;
 	}
 
 	/**
@@ -95,14 +105,15 @@ final class CLI_Command {
 			\WP_CLI::error( Option_Writer::text( $e ) );
 			return;
 		}
+		$seo    = $this->yoast->rebuild_all_pending();
 		$busy   = count( array_filter( $ran['busy'], fn( int $root_id ): bool => $this->queue->has( $root_id ) ) );
 		$failed = count( $ran['failed'] );
 		if ( 0 === $busy && 0 === $failed && [] === $ran['queued'] ) {
-			\WP_CLI::success( self::summary( $ran['processed'], [] !== $ran['busy'] ) );
+			\WP_CLI::success( self::summary( $ran['processed'], [] !== $ran['busy'], $seo ) );
 			return;
 		}
 		// Don't report success while jobs are left or have failed.
-		\WP_CLI::log( self::summary( $ran['processed'], true ) );
+		\WP_CLI::log( self::summary( $ran['processed'], true, $seo ) );
 		if ( $busy > 0 ) {
 			\WP_CLI::warning(
 				1 === $busy
@@ -241,13 +252,21 @@ final class CLI_Command {
 	 *
 	 * @param int  $processed Number of finished jobs.
 	 * @param bool $passed    Whether any page was skipped.
+	 * @param int  $seo       Number of pages whose Yoast SEO data was updated.
 	 * @return string
 	 */
-	private static function summary( int $processed, bool $passed ): string {
-		if ( 0 === $processed && ! $passed ) {
-			return 'No queued jobs.';
+	private static function summary( int $processed, bool $passed, int $seo ): string {
+		$parts = [];
+		if ( $processed > 0 || $passed ) {
+			$parts[] = 1 === $processed ? 'Processed 1 job.' : sprintf( 'Processed %d jobs.', $processed );
 		}
-		return 1 === $processed ? 'Processed 1 job.' : sprintf( 'Processed %d jobs.', $processed );
+		if ( $seo > 0 ) {
+			$parts[] = sprintf(
+				1 === $seo ? 'Updated the SEO data of %s page in Yoast SEO.' : 'Updated the SEO data of %s pages in Yoast SEO.',
+				number_format( $seo )
+			);
+		}
+		return [] === $parts ? 'No queued jobs.' : implode( ' ', $parts );
 	}
 
 	/**

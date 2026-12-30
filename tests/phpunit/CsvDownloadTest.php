@@ -183,6 +183,7 @@ final class CsvDownloadTest extends WP_UnitTestCase {
 			'Yoast SEO Premium'    => [ 'yoast', "Origin,Target,Type,Format\n/company/about/history/,/company/history/,302,plain\n" ],
 			'Rank Math'            => [ 'rank-math', "source,destination,type\n/company/about/history/,/company/history/,302\n" ],
 			'Simple 301 Redirects' => [ 'simple-301', "request,destination\n/company/about/history/,/company/history/\n" ],
+			'301 Redirects'        => [ 'eps-301', "302,company/about/history/,/company/history/\n302,company/about/team/,/company/team/\n" ],
 		];
 	}
 
@@ -305,5 +306,10 @@ final class CsvDownloadTest extends WP_UnitTestCase {
 		$this->assertSame( '/former-1/,/company/team/leadership/,0,302', $lines[300] );
 		$this->assertCount( 1, preg_grep( '/^source,/', $lines ) );
 		$this->assertStringStartsWith( "Origin,Target,Type,Format\n/former-300/,", $this->whole_file( 'yoast' ) );
+
+		$bare = explode( "\n", rtrim( $this->whole_file( 'eps-301' ) ) );
+		$this->assertCount( count( $lines ) - 1, $bare, 'No header.' );
+		$this->assertSame( '302,former-300/,/company/team/leadership/', $bare[0] );
+		$this->assertCount( count( $bare ), preg_grep( '#^30[12],[^/]#', $bare ) );
 	}
 }

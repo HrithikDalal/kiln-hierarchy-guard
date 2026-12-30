@@ -5,6 +5,7 @@ import { speak } from '@wordpress/a11y';
 import config from '../common/config';
 import contract from '../common/contract.json';
 import { bulkEditWarning } from '../common/copy';
+import showText from './warning-box';
 
 const BOX = 'kiln-hierarchy-guard-bulk-edit';
 
@@ -96,7 +97,6 @@ function warningBox( doc, bar ) {
 		box.id = BOX;
 		box.className = `notice notice-warning notice-alt inline ${ BOX }`;
 		box.hidden = true;
-		box.appendChild( doc.createElement( 'p' ) );
 		bar.insertBefore( box, bar.firstChild );
 	}
 	return box;
@@ -154,8 +154,8 @@ export function updateBulkWarning( doc = window.document, say = 'changed' ) {
 		moved.some( ( cell ) => !! cell.dataset.front ),
 		! moved.some( getsNewUrl )
 	);
-	const changed = box.hidden || box.firstChild.textContent !== text;
-	box.firstChild.textContent = text;
+	const changed = box.hidden || box.textContent !== text;
+	showText( box, text );
 	box.hidden = false;
 	parent.setAttribute( 'aria-describedby', BOX );
 	if ( speaks( say, changed, open ) ) {

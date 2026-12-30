@@ -10,7 +10,7 @@ A page's URL is built from its parent pages. Rename a parent, move it under anot
 
 Hierarchy Guard shows the structure of your pages in wp-admin and warns before a change gives subpages new URLs. It can also list the redirects to add, or redirect the old URLs itself. It is for editors and site owners who manage many nested pages, such as documentation, locations or company sections.
 
-<p align="center"><img src=".wordpress-org/screenshot-4.png" width="760" alt="The trash dialog for a page with 11 subpages: move them up, trash them too or leave them where they are, with example URLs"></p>
+<p align="center"><img src=".wordpress-org/screenshot-3.png" width="760" alt="The trash dialog for a page with 11 subpages: move them up, trash them too or leave them where they are, with example URLs"></p>
 
 <p align="center"><sub>Screenshots show a demo site on WordPress 7.2.</sub></p>
 
@@ -22,7 +22,7 @@ Hierarchy Guard shows the structure of your pages in wp-admin and warns before a
 - A Tree view, next to All and Published in the list's views, shows the top-level pages. Each page's subpages open below it on demand, 50 at a time. It works with the arrow keys and without JavaScript. If a page's parent is missing or in the Trash, the tree can't show it, so a line above the tree links to these pages.
 - In the block editor, a Hierarchy panel shows the page's subpages, and its parent pages when it has more than one level above it, and says what trashing the page does to them. The classic editor gets the same as a box.
 
-<p align="center"><img src=".wordpress-org/screenshot-1.png" width="760" alt="The Tree view of the Pages list, with the subpages of Our Company open"></p>
+<p align="center"><img src=".wordpress-org/screenshot-4.png" width="760" alt="The Tree view of the Pages list, with the subpages of Our Company open"></p>
 
 ### Choose what it does
 
@@ -38,7 +38,7 @@ You can switch at any time. Recorded URLs are kept, and redirect again if you sw
 
 - Changing the slug or parent of a page with subpages shows a warning before you save, in the block editor, Quick Edit and Bulk Edit. The classic editor asks you to confirm.
 - Trashing a page with subpages from the Pages list, from its row or in bulk, opens a dialog. It says what will happen to the subpages and, unless "Only warn" is selected, lets you choose another option.
-- In the block editor, a line above "Move to trash" says what will happen to the subpages.
+- In the block editor, a line above "Move to trash" says what will happen to the subpages, and when their URLs change.
 
 Changes made with other tools, such as WP-CLI, the REST API or another plugin, show no warning. Deleting a page permanently shows none either: WordPress then moves its subpages up one level.
 
@@ -60,12 +60,16 @@ Unless "Only warn" is selected, old URLs are recorded when a page is renamed or 
 
 With "Warn and list the redirects to add", "View redirects" in that notice lists each old URL with its new one, up to 1,000, with a CSV download. In the classic editor, the notice offers only the CSV. The list is kept for 30 minutes or until your next change. After that, administrators can download a CSV on the Redirects tab.
 
-<p align="center"><img src=".wordpress-org/screenshot-7.png" width="760" alt="The Redirects needed window after a trash, with each old URL, its new URL and a CSV download"></p>
+<p align="center"><img src=".wordpress-org/screenshot-2.png" width="760" alt="The Redirects needed window after a slug change, with each old URL, its new URL and a CSV download"></p>
 
 Hierarchy Guard is not a redirect plugin. Redirects are a small add-on for sites that need them:
 
-- If you use a redirect plugin, keep "Warn and list the redirects to add". The notice asks you to add the redirects there and offers a CSV to import. Redirection, Safe Redirect Manager, Yoast SEO Premium, Rank Math and Simple 301 Redirects get their own import layout. Safe Redirect Manager imports a CSV only with WP-CLI, and Rank Math only in its PRO version. All in One SEO, SEOPress PRO and others get a plain source, target and code file.
+- If you use a redirect plugin, keep "Warn and list the redirects to add". The notice asks you to add the redirects there and offers a CSV to import. Redirection, Safe Redirect Manager, Yoast SEO Premium, Rank Math, Simple 301 Redirects and 301 Redirects get their own import layout. Safe Redirect Manager imports a CSV only with WP-CLI, and Rank Math only in its PRO version. All in One SEO, SEOPress PRO and others get a plain source, target and code file.
 - If you don't, choose "Warn and redirect automatically". Old URLs then redirect to their pages' current URLs. A redirect runs only where WordPress would show "Page not found", so a live page at an old URL always wins. If another page later takes a renamed page's old URL, the old URLs of that page's subpages may stop redirecting.
+
+"Warn and redirect automatically" also works next to a redirect plugin: the redirects in that plugin run first, and Hierarchy Guard redirects only old URLs that no page uses now.
+
+If you undo a change, delete the redirects you added for it in your redirect plugin. A redirect from a URL that a page uses again leads visitors away from the page, or in a loop. With "Warn and list the redirects to add", the notice reminds you when a page is back at an earlier URL.
 
 Redirects use 301, or 302 while restoring a page from the Trash could still undo the move. If you choose another option later, the redirects stop.
 
@@ -73,7 +77,7 @@ The Redirects tab in Settings › Hierarchy Guard lists the newest 1,000 redirec
 
 Administrators can also download all recorded redirects there as a CSV, at any time. The file has one line for each old URL, including the URLs of subpages, up to 50,000. It leaves out redirects that aren't needed or can't work right now.
 
-<p align="center"><img src=".wordpress-org/screenshot-8.png" width="760" alt="The Redirects tab: a button to download a CSV, and a list with each old URL, where it leads, its code and its status"></p>
+<p align="center"><img src=".wordpress-org/screenshot-7.png" width="760" alt="The Redirects tab: a button to download a CSV, and a list with each old URL, where it leads, its code and its status"></p>
 
 ### Yoast SEO
 
@@ -97,6 +101,8 @@ Large changes finish in the background. Where WP-Cron is disabled or only runs o
 wp kiln-hierarchy-guard process-jobs
 ```
 
+This also updates the Yoast SEO data that is waiting for WP-Cron.
+
 The Redirects tab's list of the newest records is rebuilt daily by WP-Cron. Rebuild it with:
 
 ```bash
@@ -111,9 +117,11 @@ Renaming or moving a page doesn't change its URL then. Hierarchy Guard records n
 
 Old URLs are recorded when a tool saves pages the way WordPress does, as WP-CLI and the REST API do. There is no warning before the change. The Nested Pages plugin writes its moves directly to the database, and Hierarchy Guard records those too. It can't see other changes that are written directly to the database. With "Only warn", nothing is recorded.
 
+With "Warn and list the redirects to add", the Pages list shows a notice once when another plugin, such as Simple Page Ordering, changed URLs.
+
 ### Translation plugins
 
-Old URLs redirect if the translation plugin puts the language in front of the path, such as `/de/about/`, or uses a domain per language. This is tested with Polylang. If pages in two languages had the same address apart from the language, only the newest of the old URLs redirects.
+Old URLs redirect if the translation plugin puts the language in front of the path, such as `/de/about/`, or uses a domain per language. This is tested with Polylang. If pages in two languages had the same address apart from the language, only the newest of the old URLs redirects. Polylang's "Page parent" synchronization writes to the database directly, so Hierarchy Guard doesn't see the translated pages move.
 
 ### ElasticPress
 
@@ -149,7 +157,7 @@ Then activate **Kiln Hierarchy Guard** on the Plugins screen.
 1. Go to **Settings › Hierarchy Guard** to choose what happens when a change affects subpages.
 2. If the site has no redirect plugin, choose **Warn and redirect automatically**.
 
-<p align="center"><img src=".wordpress-org/screenshot-2.png" width="760" alt="The Settings tab: what happens when a change affects subpages, trashing a page with subpages, and post types"></p>
+<p align="center"><img src=".wordpress-org/screenshot-6.png" width="760" alt="The Settings tab: what happens when a change affects subpages, trashing a page with subpages, and post types"></p>
 
 ## Going back to version 1.0.1
 

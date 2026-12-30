@@ -36,7 +36,7 @@ final class PluginTest extends WP_UnitTestCase {
 
 	public function test_plugin_is_loaded(): void {
 		$this->assertTrue( defined( 'KILN_HIERARCHY_GUARD_VERSION' ) );
-		$this->assertSame( '1.1.0', KILN_HIERARCHY_GUARD_VERSION );
+		$this->assertSame( '1.2.0', KILN_HIERARCHY_GUARD_VERSION );
 		$this->assertInstanceOf( Plugin::class, Plugin::instance() );
 		$this->assertSame( Plugin::instance(), Plugin::instance() );
 	}
@@ -571,7 +571,7 @@ final class PluginTest extends WP_UnitTestCase {
 				// Method name.
 				"Processor::register 'handle'"             => 1,
 				// Field of each redirect plugin.
-				"Providers::all 'active'"                  => 7,
+				"Providers::all 'active'"                  => 8,
 				"Records::page_reason 'trash'"             => 1,
 				"Records::reachable 'trash'"               => 1,
 				"Request::loop 'trash'"                    => 1,

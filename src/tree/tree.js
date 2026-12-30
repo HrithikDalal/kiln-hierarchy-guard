@@ -488,11 +488,11 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 			`a[href*="${ contract.PARAM_UNDER }"]`
 		);
 		if ( count ) {
-			count.textContent = subpagesLabel( total, capped );
-			count.setAttribute(
-				'aria-label',
-				viewSubpagesLabel( total, capped, titleOf( row ) )
-			);
+			const text = count.querySelector( 'span' );
+			const label = viewSubpagesLabel( total, capped, titleOf( row ) );
+			text.textContent = subpagesLabel( total, capped );
+			text.title = label;
+			count.setAttribute( 'aria-label', label );
 		}
 	};
 
@@ -662,6 +662,7 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 				setsize: child.setsize,
 				place: data.dataset.place,
 				type: data.dataset.type,
+				texts: result.texts,
 			} );
 			place( node );
 			if ( child.children_count > 0 && child.edit_link ) {
@@ -833,6 +834,10 @@ export function createTree( { body, data, cap, fetchChildren } ) {
 		) {
 			setTabStop( rows()[ 0 ] );
 		}
+		speak(
+			__( 'All subpages are hidden.', 'kiln-hierarchy-guard' ),
+			'polite'
+		);
 	};
 
 	// Rows printed by the server.

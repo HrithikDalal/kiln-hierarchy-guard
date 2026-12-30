@@ -1,7 +1,7 @@
 /**
  * Texts that depend on counts, trash policies or redirect settings.
  */
-import { __, _n, _x, sprintf } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import config from './config';
 import contract from './contract.json';
 import { decodePath } from './url-parts';
@@ -1351,97 +1351,42 @@ export function treeCappedSentence( cap ) {
 }
 
 /**
- * Returns the row actions and labels of a loaded subpage, worded like core's
- * rows.
+ * Puts a title or name in the place of "%s" in a text from the REST route.
  *
- * @param {string} title Page title.
+ * @param {string} text Text with "%s".
+ * @param {string} name Title or name.
+ * @return {string} Text.
+ */
+export function withName( text, name ) {
+	return sprintf( text, name );
+}
+
+/**
+ * Returns the row actions and labels of a loaded subpage. Those that core's rows
+ * have too come from the REST route, in WordPress's own translation.
+ *
+ * @param {string}                title Page title.
+ * @param {Object<string,string>} texts Texts of core's rows.
  * @return {Object<string,string>} Labels.
  */
-export function treeRowLabels( title ) {
+export function treeRowLabels( title, texts ) {
 	return {
-		edit: __( 'Edit', 'kiln-hierarchy-guard' ),
-		editLabel: sprintf(
-			/* translators: %s: page title. */
-			__( 'Edit “%s”', 'kiln-hierarchy-guard' ),
-			title
-		),
-		trash: _x( 'Trash', 'verb', 'kiln-hierarchy-guard' ),
-		trashLabel: sprintf(
-			/* translators: %s: page title. */
-			__( 'Move “%s” to the Trash', 'kiln-hierarchy-guard' ),
-			title
-		),
-		view: _x( 'View', 'verb', 'kiln-hierarchy-guard' ),
-		viewLabel: sprintf(
-			/* translators: %s: page title. */
-			__( 'View “%s”', 'kiln-hierarchy-guard' ),
-			title
-		),
+		edit: texts.edit_text,
+		editLabel: withName( texts.edit_label, title ),
+		trash: texts.trash_text,
+		trashLabel: withName( texts.trash_label, title ),
+		view: texts.view_text,
+		viewLabel: withName( texts.view_label, title ),
 		subpages: __( 'View subpages', 'kiln-hierarchy-guard' ),
 		subpagesLabel: sprintf(
 			/* translators: %s: page title. */
 			__( 'View subpages of “%s”', 'kiln-hierarchy-guard' ),
 			title
 		),
-		details: __( 'Show more details', 'kiln-hierarchy-guard' ),
+		details: texts.details,
 		noSubpages: __( 'No subpages', 'kiln-hierarchy-guard' ),
-		noAuthor: __( '(no author)', 'kiln-hierarchy-guard' ),
-		// Same text as in WordPress 7.1.
-		noTitle: __( 'no title', 'kiln-hierarchy-guard' ),
-	};
-}
-
-/**
- * Returns the screen reader text of a loaded subpage's Comments cell, worded
- * like core's.
- *
- * @param {number} approved Number of approved comments.
- * @param {number} pending  Number of pending comments.
- * @return {{approved: string, pending: string}} Text for each count.
- */
-export function commentLabels( approved, pending ) {
-	const none = __( 'No comments', 'kiln-hierarchy-guard' );
-	if ( ! approved && ! pending ) {
-		return { approved: none, pending: none };
-	}
-	if ( ! pending ) {
-		return {
-			approved: sprintf(
-				/* translators: %s: number of comments. */
-				_n(
-					'%s comment',
-					'%s comments',
-					approved,
-					'kiln-hierarchy-guard'
-				),
-				formatCount( approved )
-			),
-			pending: __( 'No pending comments', 'kiln-hierarchy-guard' ),
-		};
-	}
-	return {
-		approved: approved
-			? sprintf(
-					/* translators: %s: number of comments. */
-					_n(
-						'%s approved comment',
-						'%s approved comments',
-						approved,
-						'kiln-hierarchy-guard'
-					),
-					formatCount( approved )
-				)
-			: __( 'No approved comments', 'kiln-hierarchy-guard' ),
-		pending: sprintf(
-			/* translators: %s: number of comments. */
-			_n(
-				'%s pending comment',
-				'%s pending comments',
-				pending,
-				'kiln-hierarchy-guard'
-			),
-			formatCount( pending )
-		),
+		noAuthor: texts.no_author,
+		noTitle: texts.no_title,
 	};
 }
 
@@ -1465,33 +1410,5 @@ export function viewSubpagesLabel( count, capped, title ) {
 		),
 		formatCount( count, capped ),
 		title
-	);
-}
-
-/**
- * Returns the description of a loaded subpage, such as "Child of About".
- *
- * @param {string} title Title of the parent page.
- * @return {string} Description.
- */
-export function childOfLabel( title ) {
-	return sprintf(
-		/* translators: %s: parent page title. */
-		__( 'Child of %s', 'kiln-hierarchy-guard' ),
-		title
-	);
-}
-
-/**
- * Returns the edit lock notice, such as "Priya is currently editing".
- *
- * @param {string} name Name of the user who is editing.
- * @return {string} Notice.
- */
-export function lockedLabel( name ) {
-	return sprintf(
-		/* translators: %s: user's display name. */
-		__( '%s is currently editing', 'kiln-hierarchy-guard' ),
-		name
 	);
 }

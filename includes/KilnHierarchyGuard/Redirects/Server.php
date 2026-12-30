@@ -89,14 +89,18 @@ final class Server {
 		if ( '' !== $target['host'] ) {
 			add_filter( 'allowed_redirect_hosts', $allow_host );
 		}
-		// wp_safe_redirect() would redirect an invalid URL to wp-admin.
-		if ( '' !== wp_validate_redirect( $target['url'], '' ) ) {
-			// Prevent browsers from storing redirects that a restore or edit could change.
+		// Prevent browsers from storing redirects that a restore or edit could change.
+		// This filter runs after 'wp_redirect', in which other plugins set their own headers.
+		$no_cache = static function ( $status ) {
 			nocache_headers();
-			if ( wp_safe_redirect( $target['url'], $target['status'], 'Hierarchy Guard' ) ) {
-				exit;
-			}
+			return $status;
+		};
+		add_filter( 'wp_redirect_status', $no_cache, PHP_INT_MAX );
+		// wp_safe_redirect() would redirect an invalid URL to wp-admin.
+		if ( '' !== wp_validate_redirect( $target['url'], '' ) && wp_safe_redirect( $target['url'], $target['status'], 'Hierarchy Guard' ) ) {
+			exit;
 		}
+		remove_filter( 'wp_redirect_status', $no_cache, PHP_INT_MAX );
 		remove_filter( 'allowed_redirect_hosts', $allow_host );
 	}
 
@@ -121,14 +125,15 @@ final class Server {
 
 	/**
 	 * Returns the current request if it is a GET or HEAD request with a 404
-	 * response and redirects are enabled.
+	 * response and redirects are enabled. Another plugin may have changed the
+	 * response to 410 (Gone).
 	 *
 	 * @return array{path:string,page:int,paged:int,cpage:int,trackback:bool,feed:string,embed:bool}|null
 	 */
 	private function request(): ?array {
 		global $wp;
 
-		if ( ! is_404() || null !== self::switch_refusal() || ! in_array( $this->request_method(), [ 'GET', 'HEAD' ], true ) || ! $wp instanceof WP ) {
+		if ( ! is_404() || 410 === http_response_code() || null !== self::switch_refusal() || ! in_array( $this->request_method(), [ 'GET', 'HEAD' ], true ) || ! $wp instanceof WP ) {
 			return null;
 		}
 		$request = self::parse_request( (string) $wp->request );

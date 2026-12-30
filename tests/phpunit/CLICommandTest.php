@@ -12,6 +12,8 @@ namespace KilnHierarchyGuard\Tests;
 use KilnHierarchyGuard\Batch\CLI_Command;
 use KilnHierarchyGuard\Batch\Processor;
 use KilnHierarchyGuard\Batch\Queue;
+use KilnHierarchyGuard\Compat\Yoast;
+use KilnHierarchyGuard\Meta_Guard;
 use KilnHierarchyGuard\Ledger;
 use KilnHierarchyGuard\Plugin;
 use KilnHierarchyGuard\Settings;
@@ -20,6 +22,7 @@ use KilnHierarchyGuard\Trash\Mover;
 use KilnHierarchyGuard\Trash\Operations;
 use WP_CLI;
 use WP_UnitTestCase;
+use Yoast\WP\SEO\Integrations\Watchers\Indexable_Post_Watcher;
 
 /**
  * @covers \KilnHierarchyGuard\Batch\CLI_Command
@@ -208,7 +211,7 @@ final class CLICommandTest extends WP_UnitTestCase {
 			]
 		);
 		$queue->save( Operations::new_job( Operations::TYPE_REPARENT, $root, 'page', 0, [ 'to' => 0 ] ) );
-		$command = new CLI_Command( $queue, new Processor( $queue, new Operations( new Ledger(), new Mover() ), new Change_Log() ) );
+		$command = new CLI_Command( $queue, new Processor( $queue, new Operations( new Ledger(), new Mover() ), new Change_Log() ), new Yoast() );
 
 		try {
 			$command->process_jobs( [], [ 'sleep' => $sleep ] );
@@ -270,7 +273,7 @@ final class CLICommandTest extends WP_UnitTestCase {
 			}
 		};
 		add_action( 'kiln_hierarchy_guard_children_reparented', $finish, 10, 2 );
-		$command = new CLI_Command( $queue, new Processor( $queue, new Operations( new Ledger(), new Mover() ), new Change_Log() ) );
+		$command = new CLI_Command( $queue, new Processor( $queue, new Operations( new Ledger(), new Mover() ), new Change_Log() ), new Yoast() );
 
 		$command->process_jobs( [], [ 'sleep' => '0' ] );
 
@@ -343,7 +346,7 @@ final class CLICommandTest extends WP_UnitTestCase {
 		add_filter( 'kiln_hierarchy_guard_batch_threshold', static fn(): int => 1 );
 		// Memory use is above 80% of the limit, so each run stops after one step.
 		ini_set( 'memory_limit', (string) (int) ( memory_get_usage() / 0.8 * 0.9 ) ); // phpcs:ignore WordPress.PHP.IniSet.memory_limit_Disallowed -- The test runs in a separate process.
-		$command = new CLI_Command( $queue, new Processor( $queue, new Operations( new Ledger(), new Mover() ), new Change_Log() ) );
+		$command = new CLI_Command( $queue, new Processor( $queue, new Operations( new Ledger(), new Mover() ), new Change_Log() ), new Yoast() );
 
 		$command->process_jobs( [], [ 'sleep' => '0' ] );
 
@@ -377,7 +380,7 @@ final class CLICommandTest extends WP_UnitTestCase {
 			]
 		);
 		$queue   = new Queue();
-		$command = new CLI_Command( $queue, new Processor( $queue, new Operations( new Ledger(), new Mover() ), new Change_Log() ) );
+		$command = new CLI_Command( $queue, new Processor( $queue, new Operations( new Ledger(), new Mover() ), new Change_Log() ), new Yoast() );
 
 		$command->process_jobs( [], [ 'sleep' => '0' ] );
 
@@ -413,7 +416,7 @@ final class CLICommandTest extends WP_UnitTestCase {
 			throw new \RuntimeException( esc_html( "kiln_hierarchy_guard_root_paths could not be updated: Table 'wp.x' doesn't exist" ) );
 		};
 		add_action( 'clean_post_cache', $fail );
-		$command = new CLI_Command( $queue, new Processor( $queue, new Operations( new Ledger(), new Mover() ), new Change_Log() ) );
+		$command = new CLI_Command( $queue, new Processor( $queue, new Operations( new Ledger(), new Mover() ), new Change_Log() ), new Yoast() );
 
 		$halted = $this->halts( $command );
 		remove_action( 'clean_post_cache', $fail );
@@ -449,7 +452,7 @@ final class CLICommandTest extends WP_UnitTestCase {
 		$job['type'] = 'trash_childrn';
 		$queue->save( $job );
 		$queue->save( Operations::new_job( Operations::TYPE_REPARENT, $good, 'page', 0, [ 'to' => 0 ] ) );
-		$command = new CLI_Command( $queue, new Processor( $queue, new Operations( new Ledger(), new Mover() ), new Change_Log() ) );
+		$command = new CLI_Command( $queue, new Processor( $queue, new Operations( new Ledger(), new Mover() ), new Change_Log() ), new Yoast() );
 
 		$this->assertTrue( $this->halts( $command ), 'A failure ends the command with an error, exit 1.' );
 
@@ -513,7 +516,7 @@ final class CLICommandTest extends WP_UnitTestCase {
 			$roots[] = $root;
 		}
 		$queue->lock( $roots[2] );
-		$command = new CLI_Command( $queue, new Processor( $queue, new Operations( new Ledger(), new Mover() ), new Change_Log() ) );
+		$command = new CLI_Command( $queue, new Processor( $queue, new Operations( new Ledger(), new Mover() ), new Change_Log() ), new Yoast() );
 
 		$this->assertTrue( $this->halts( $command ) );
 		$this->assertSame(
@@ -526,6 +529,80 @@ final class CLICommandTest extends WP_UnitTestCase {
 				'Error: 2 jobs failed.',
 			],
 			WP_CLI::$lines
+		);
+	}
+
+	/**
+	 * Runs in a separate process, because it loads the WP-CLI and Yoast SEO stubs.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_the_pages_waiting_for_yoast_are_rebuilt_after_the_jobs(): void {
+		require_once __DIR__ . '/stubs/wp-cli.php';
+		require_once __DIR__ . '/stubs/yoast-watcher.php';
+		require_once __DIR__ . '/stubs/yoast-main.php';
+		$queue = new Queue();
+		$yoast = new Yoast();
+		$yoast->register();
+		$root  = $this->trashed_with_subpages( 1 );
+		$child = (int) get_children(
+			[
+				'post_parent' => $root,
+				'fields'      => 'ids',
+			]
+		)[0];
+		self::factory()->post->create(
+			[
+				'post_type'   => 'page',
+				'post_parent' => $child,
+			]
+		);
+		$queue->save( Operations::new_job( Operations::TYPE_REPARENT, $root, 'page', 0, [ 'to' => 0 ] ) );
+		$watcher        = YoastSEO()->classes->get( Indexable_Post_Watcher::class );
+		$watcher->built = [];
+		$command        = new CLI_Command( $queue, new Processor( $queue, new Operations( new Ledger(), new Mover() ), new Change_Log() ), $yoast );
+
+		$command->process_jobs( [], [ 'sleep' => '0' ] );
+
+		$this->assertSame( [ $child ], $watcher->built, 'The page that the job moved.' );
+		$this->assertSame( '', get_post_meta( $child, Yoast::PENDING, true ) );
+		$this->assertSame( 'Success: Processed 1 job. Updated the SEO data of 1 page in Yoast SEO.', end( WP_CLI::$lines ) );
+	}
+
+	/**
+	 * Runs in a separate process, because it loads the WP-CLI and Yoast SEO stubs.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_a_run_that_only_updates_yoast_data_says_for_how_many_pages(): void {
+		require_once __DIR__ . '/stubs/wp-cli.php';
+		require_once __DIR__ . '/stubs/yoast-watcher.php';
+		require_once __DIR__ . '/stubs/yoast-main.php';
+		$pages   = self::factory()->post->create_many( 4, [ 'post_type' => 'page' ] );
+		$queue   = new Queue();
+		$command = new CLI_Command( $queue, new Processor( $queue, new Operations( new Ledger(), new Mover() ), new Change_Log() ), new Yoast() );
+
+		YoastSEO()->classes->get( Indexable_Post_Watcher::class )->broken_for = [ $pages[3] ];
+		// The failed update of the last page is reported under WP_DEBUG.
+		add_filter( 'wp_trigger_error_trigger_error', '__return_false' );
+		foreach ( [ [ $pages[0] ], [ $pages[1], $pages[2], $pages[3] ], [ $pages[3] ], [] ] as $waiting ) {
+			foreach ( $waiting as $id ) {
+				Meta_Guard::writing( static fn() => update_post_meta( $id, Yoast::PENDING, '1' ) );
+			}
+			$command->process_jobs( [], [ 'sleep' => '0' ] );
+		}
+
+		$this->assertSame(
+			[
+				'Success: Updated the SEO data of 1 page in Yoast SEO.',
+				'Success: Updated the SEO data of 2 pages in Yoast SEO.',
+				'Success: No queued jobs.',
+				'Success: No queued jobs.',
+			],
+			WP_CLI::$lines,
+			'A page whose update failed is not counted.'
 		);
 	}
 }

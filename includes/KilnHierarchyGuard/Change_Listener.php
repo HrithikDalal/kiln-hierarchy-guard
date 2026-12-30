@@ -27,6 +27,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class Change_Listener {
 
 	/**
+	 * Maximum number of earlier paths checked per save, newest first.
+	 */
+	private const EARLIER_PATHS = 50;
+
+	/**
 	 * Ledger.
 	 *
 	 * @var Ledger
@@ -152,7 +157,7 @@ final class Change_Listener {
 			return;
 		}
 
-		$this->record_save( $after, $paths );
+		$this->record_save( $after, $paths, $before );
 	}
 
 	/**
@@ -178,16 +183,132 @@ final class Change_Listener {
 	/**
 	 * Records the old paths of a save and logs it.
 	 *
-	 * @param WP_Post           $after The saved page.
-	 * @param array<int,string> $paths Result of Subpage_Urls::old_paths().
+	 * @param WP_Post           $after  The saved page.
+	 * @param array<int,string> $paths  Result of Subpage_Urls::old_paths().
+	 * @param WP_Post           $before The page before the save.
 	 */
-	private function record_save( WP_Post $after, array $paths ): void {
+	private function record_save( WP_Post $after, array $paths, WP_Post $before ): void {
 		$held = $this->ledger->record_all( $paths );
-		$this->ledger->prune_all( (int) $after->ID, $paths );
+		try {
+			Ledger::deferred( fn() => $this->record_earlier( $paths, $before ) );
+		} catch ( Read_Failed $e ) {
+			Option_Writer::report( __METHOD__, $e );
+		}
+		$back = $this->ledger->prune_all( (int) $after->ID, $paths );
 
-		// Log the change only when the ledger holds an old path.
-		if ( [] !== $held ) {
-			$this->log_save( $after, $held + [ (int) $after->ID => '' ] );
+		// Log the change only when the ledger holds an old path or held the new one.
+		if ( [] !== $held || $back ) {
+			$this->log_save( $after, $held + [ (int) $after->ID => '' ], $back );
+		}
+	}
+
+	/**
+	 * Records the paths that a page had below earlier paths of the pages above it,
+	 * because their redirects lead to where the page was before the save. For example,
+	 * when `about` was renamed to `company` and `company/team` now moves, `about/team`
+	 * is recorded for it too. Leaves out paths with a record and those of another page.
+	 *
+	 * @param array<int,string> $paths  Result of Subpage_Urls::old_paths().
+	 * @param WP_Post           $before The page before the save.
+	 * @throws Read_Failed When a query failed.
+	 */
+	private function record_earlier( array $paths, WP_Post $before ): void {
+		$type = (string) $before->post_type;
+		$left = self::EARLIER_PATHS;
+		foreach ( $this->unrecorded_paths( $paths, $before ) as [ $id, $path, $moved ] ) {
+			if ( --$left < 0 ) {
+				return;
+			}
+			if ( null === $this->ledger->holders( $type, $path )[ $path ] && null === get_page_by_path( $path, OBJECT, $type ) && $this->ledger->record( $id, $path ) && $moved ) {
+				Former_Paths::add_mark( $id, $type, $path );
+			}
+		}
+	}
+
+	/**
+	 * Returns the paths of earlier_paths() without a record. After each one that the
+	 * caller records, it returns the records below the page's old path, moved below
+	 * that path. A redirect uses the longest recorded path, so the new record would
+	 * hide them.
+	 *
+	 * @param array<int,string> $paths  Result of Subpage_Urls::old_paths().
+	 * @param WP_Post           $before The page before the save.
+	 * @return iterable<array{0:int,1:string,2:bool}> Post ID, path, and whether it is a moved record.
+	 * @throws Read_Failed When a query failed.
+	 */
+	private function unrecorded_paths( array $paths, WP_Post $before ): iterable {
+		$type = (string) $before->post_type;
+		$rows = null;
+		foreach ( $this->earlier_paths( $paths, $before ) as [ $id, $path ] ) {
+			if ( $this->ledger->holds( $id, $path ) ) {
+				continue;
+			}
+			yield [ $id, $path, false ];
+			if ( ! $this->ledger->holds( $id, $path ) ) {
+				continue;
+			}
+			$rows ??= $this->records_below( $type, $this->path_before( $before ) );
+			foreach ( $rows as $row ) {
+				if ( str_starts_with( $row['meta_value'], $paths[ $id ] . '/' ) ) {
+					yield [ (int) $row['post_id'], $path . substr( $row['meta_value'], strlen( $paths[ $id ] ) ), true ];
+				}
+			}
+		}
+	}
+
+	/**
+	 * Returns the newest records below a path.
+	 *
+	 * @param string $type Post type name.
+	 * @param string $path Normalized path.
+	 * @return array<int,array<string,string>> Rows with `post_id` and `meta_value`.
+	 * @throws Read_Failed When the query failed.
+	 */
+	private function records_below( string $type, string $path ): array {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The metadata API can't search by the start of a value.
+		$answered = $wpdb->query( $wpdb->prepare( "SELECT pm.post_id, pm.meta_value FROM {$wpdb->postmeta} pm FORCE INDEX ( meta_key ) STRAIGHT_JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key LIKE %s AND pm.meta_value LIKE %s AND p.post_type = %s ORDER BY pm.meta_id DESC LIMIT %d", $wpdb->esc_like( Ledger::KEY_PREFIX ) . '%', $wpdb->esc_like( $path . '/' ) . '%', $type, self::EARLIER_PATHS ) );
+		return Ledger::looked_up( $answered, static fn( array $rows ): array => $rows );
+	}
+
+	/**
+	 * Returns the path that a page had before the save.
+	 *
+	 * @param WP_Post $page The page.
+	 * @return string Normalized path.
+	 */
+	private function path_before( WP_Post $page ): string {
+		return $this->bulk['paths'][ (int) $page->ID ] ?? Paths::uri( $page, $this->sorted );
+	}
+
+	/**
+	 * Returns the paths for record_earlier(), newest first.
+	 *
+	 * @param array<int,string> $paths  Result of Subpage_Urls::old_paths().
+	 * @param WP_Post           $before The page before the save.
+	 * @return iterable<array{0:int,1:string}> Post ID and path.
+	 * @throws Read_Failed When the query failed.
+	 */
+	private function earlier_paths( array $paths, WP_Post $before ): iterable {
+		$above = [];
+		foreach ( [ $before, ...array_filter( array_map( 'get_post', get_post_ancestors( $before ) ) ) ] as $page ) {
+			$above[ (int) $page->ID ] = $this->path_before( $page );
+		}
+		$levels = array_flip( array_keys( $above ) );
+		$lowest = count( $above );
+		foreach ( Former_Paths::of( array_keys( $above ) ) as $earlier ) {
+			$holder = $earlier['holder'];
+			// A page further down has a newer path, so it wasn't below this one yet.
+			if ( $earlier['below'] || $levels[ $holder ] > $lowest || ( $paths[ $holder ] ?? '' ) === $earlier['path'] ) {
+				continue;
+			}
+			$lowest = $levels[ $holder ];
+			foreach ( $paths as $id => $path ) {
+				if ( str_starts_with( $path . '/', $above[ $holder ] . '/' ) && ! Paths::has_trashed_segment( $earlier['path'] ) ) {
+					yield [ $id, $earlier['path'] . substr( $path, strlen( $above[ $holder ] ) ) ];
+				}
+			}
 		}
 	}
 
@@ -196,8 +317,9 @@ final class Change_Listener {
 	 *
 	 * @param WP_Post           $after The saved page.
 	 * @param array<int,string> $paths Old paths keyed by post ID. The path is empty for a saved page that had no public URL.
+	 * @param bool              $back  Whether pages are back at an earlier URL.
 	 */
-	private function log_save( WP_Post $after, array $paths ): void {
+	private function log_save( WP_Post $after, array $paths, bool $back ): void {
 		$user = get_current_user_id();
 		if ( 0 === $user ) {
 			return;
@@ -214,6 +336,7 @@ final class Change_Listener {
 					'path'   => $path,
 					'policy' => '',
 					'counts' => Change_Log::empty_counts(),
+					'back'   => $back,
 				],
 				$origin,
 				Change_Log::ORIGIN_EDITOR === $origin || ( Change_Log::ORIGIN_LIST === $origin && wp_doing_ajax() )

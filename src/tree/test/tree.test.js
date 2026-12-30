@@ -300,6 +300,21 @@ describe( 'the tree grid', () => {
 		expect( fetchChildren ).not.toHaveBeenCalled();
 	} );
 
+	it( 'announces that Collapse all hid the subpages', async () => {
+		const tree = bindTree( document, fetchChildren );
+		await tree.toggle( row( 4 ) );
+		await tree.toggle( row( 9 ) );
+		speak.mockClear();
+
+		document
+			.querySelector( 'button.kiln-hierarchy-guard-collapse' )
+			.click();
+
+		expect( speak.mock.calls ).toEqual( [
+			[ 'All subpages are hidden.', 'polite' ],
+		] );
+	} );
+
 	it( 'moves between rows with up and down', () => {
 		bindTree( document, fetchChildren );
 		row( 4 ).focus();
@@ -1204,6 +1219,9 @@ describe( 'the tree grid', () => {
 		const cell = row( 9 ).querySelector( '.kiln-hierarchy-guard-cell' );
 		expect( cell.textContent ).toBe( '45 subpages' );
 		expect( cell.querySelector( 'a' ).getAttribute( 'aria-label' ) ).toBe(
+			'45 subpages: view all pages under “Locations”'
+		);
+		expect( cell.querySelector( 'a span' ).title ).toBe(
 			'45 subpages: view all pages under “Locations”'
 		);
 		expect( document.activeElement ).toBe( row( 9 ) );

@@ -59,6 +59,7 @@ final class Change_Log {
 	private const JOB_FIELDS = [
 		'counts'   => true,
 		'kept_ids' => true,
+		'back'     => true,
 		'job'      => true,
 		'failed'   => true,
 	];
@@ -76,6 +77,7 @@ final class Change_Log {
 		'kept_ids' => [],
 		'urls'     => [],
 		'new_urls' => false,
+		'back'     => false,
 		'job'      => false,
 		'failed'   => false,
 	];
@@ -141,7 +143,7 @@ final class Change_Log {
 	 * @param int                 $user_id   User ID. Nothing is stored for 0.
 	 * @param string              $action    One of the ACTION_ constants.
 	 * @param string              $post_type Post type of the root page.
-	 * @param array<string,mixed> $entry     Keys: root, to, policy, fallback, path, counts, kept_ids, urls, new_urls, job, failed.
+	 * @param array<string,mixed> $entry     Keys: root, to, policy, fallback, path, counts, kept_ids, urls, new_urls, back, job, failed.
 	 * @param string              $origin    One of the ORIGIN_ constants. Used only when the change is created.
 	 * @param bool                $shown     Whether the user has already seen the result. Used only when the change is created.
 	 * @return string The change ID, or an empty string when nothing was stored.
@@ -218,6 +220,7 @@ final class Change_Log {
 			[
 				'counts'   => $job['counts'] ?? [],
 				'kept_ids' => $job['kept_ids'] ?? [],
+				'back'     => $job['back'] ?? false,
 				'job'      => $running,
 				'failed'   => $failed,
 			]
@@ -476,6 +479,7 @@ final class Change_Log {
 				'capped' => (bool) $urls['capped'],
 			],
 			'new_urls' => (bool) $entry['new_urls'],
+			'back'     => (bool) $entry['back'],
 			'job'      => (bool) $entry['job'],
 			'failed'   => (bool) $entry['failed'],
 		];

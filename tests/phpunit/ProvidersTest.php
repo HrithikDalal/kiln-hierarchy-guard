@@ -21,7 +21,7 @@ final class ProvidersTest extends WP_UnitTestCase {
 	public function test_known_providers_are_listed_with_the_required_shape(): void {
 		$all = ( new Providers() )->all();
 
-		foreach ( [ 'redirection', 'safe-redirect-manager', 'yoast-premium', 'rank-math', 'aioseo', 'seopress-pro', 'simple-301' ] as $slug ) {
+		foreach ( [ 'redirection', 'safe-redirect-manager', 'yoast-premium', 'rank-math', 'aioseo', 'seopress-pro', 'simple-301', 'eps-301' ] as $slug ) {
 			$this->assertArrayHasKey( $slug, $all );
 			$this->assertIsString( $all[ $slug ]['name'] );
 			$this->assertIsBool( $all[ $slug ]['active'] );
@@ -42,6 +42,7 @@ final class ProvidersTest extends WP_UnitTestCase {
 				'aioseo'                => 'generic',
 				'seopress-pro'          => 'generic',
 				'simple-301'            => 'simple-301',
+				'eps-301'               => 'eps-301',
 			],
 			$layouts
 		);
@@ -99,6 +100,28 @@ final class ProvidersTest extends WP_UnitTestCase {
 					'note' => '',
 				]
 			)
+		);
+	}
+
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_301_redirects_is_detected(): void {
+		$this->assertNull( ( new Providers() )->detect(), 'Precondition.' );
+		Providers::reset();
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- That plugin's constant.
+		define( 'EPS_REDIRECT_VERSION', '2.85' );
+
+		$this->assertSame(
+			[
+				'slug' => 'eps-301',
+				'name' => '301 Redirects',
+				'url'  => admin_url( 'options-general.php?page=eps_redirects' ),
+				'csv'  => 'eps-301',
+				'note' => '',
+			],
+			( new Providers() )->detect()
 		);
 	}
 

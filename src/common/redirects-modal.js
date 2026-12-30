@@ -162,6 +162,8 @@ function useCopyAll( source, setError ) {
 	useEffect( () => {
 		if ( copy.text ) {
 			fallback.current?.focus();
+			// The footer would cover part of the field.
+			fallback.current?.scrollIntoView();
 		}
 	}, [ copy.text ] );
 
@@ -415,24 +417,27 @@ function ModalBody( {
 	copying,
 } ) {
 	const { copy, copyAll, fallback } = copying;
+	const footer = useRef();
+
+	// Display each page of redirects from its first row.
+	useEffect( () => {
+		const content = footer.current.closest( '[role="document"]' );
+		if ( content ) {
+			content.scrollTop = 0;
+		}
+	}, [ data.page ] );
+
 	return (
 		<>
 			{ data.moving && <p>{ movingText() }</p> }
 			{ data.total > 0 && <p>{ introSentence( served, provider ) }</p> }
+			{ data.notice?.back && <p>{ data.notice.back }</p> }
 			<PairsTable data={ data } loading={ loading } />
 			{ data.unresolved.map( ( row ) => (
 				<p key={ row.old } className="description">
 					{ unresolvedSentence( row, editor ) }
 				</p>
 			) ) }
-			{ data.pages > 1 && (
-				<Pager
-					data={ data }
-					page={ page }
-					loading={ loading }
-					setPage={ setPage }
-				/>
-			) }
 			{ copy.text && (
 				<textarea
 					ref={ fallback }
@@ -447,18 +452,28 @@ function ModalBody( {
 					onFocus={ ( event ) => event.target.select() }
 				/>
 			) }
-			<Actions
-				data={ data }
-				served={ served }
-				provider={ provider }
-				copy={ copy }
-				copyAll={ copyAll }
-			/>
-			{ shownImportNotes( data, provider ).map( ( note ) => (
-				<p key={ note } className="description">
-					{ note }
-				</p>
-			) ) }
+			<div ref={ footer } className="kiln-hierarchy-guard-modal__footer">
+				{ data.pages > 1 && (
+					<Pager
+						data={ data }
+						page={ page }
+						loading={ loading }
+						setPage={ setPage }
+					/>
+				) }
+				{ shownImportNotes( data, provider ).map( ( note ) => (
+					<p key={ note } className="description">
+						{ note }
+					</p>
+				) ) }
+				<Actions
+					data={ data }
+					served={ served }
+					provider={ provider }
+					copy={ copy }
+					copyAll={ copyAll }
+				/>
+			</div>
 		</>
 	);
 }
